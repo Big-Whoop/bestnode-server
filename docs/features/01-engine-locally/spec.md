@@ -32,7 +32,7 @@ Not in:
 - Anything over the network, the `protocol` module, the server deciding results: F02.
 - `info` lines beyond logging them at DEBUG; throttling and MultiPV arrows: F02 and F03.
 - Playing with MultiPV or Ponder. Their options are read and typed (the base for the capability check of
-  ADR 0012), but self-play neither sets MultiPV nor ponders: F05.
+  ADR 0012), but self-play neither sets MultiPV nor ponders: F04.
 - Openings books or several games in a row: not planned for the client.
 - Windows tests. The code stays platform neutral; CI tests Linux only.
 
