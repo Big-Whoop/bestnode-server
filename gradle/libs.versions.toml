@@ -1,0 +1,7 @@
+[versions]
+spring-boot = "4.2.0"
+archunit = "1.5.1"
+
+[libraries]
+spring-boot-gradle-plugin = { module = "org.springframework.boot:spring-boot-gradle-plugin", version.ref = "spring-boot" }
+archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }

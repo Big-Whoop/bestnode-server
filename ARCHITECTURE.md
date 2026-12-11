@@ -1,0 +1,62 @@
+# Architecture
+
+This is the picture the code grows into. Features fill it in one by one (`docs/features/`); the decisions
+behind it are in `docs/decisions/`.
+
+## Parts
+
+```
+ user's machine                         BestNode server                          browser
+┌──────────────────────┐   WebSocket   ┌─────────────────────────────────┐  SSE  ┌─────────────┐
+│ bestnode-client      │──────────────▶│ link      clients, engines      │──────▶│ spectator   │
+│  process: UCI engine │  (outbound)   │ game      arbiter, clocks       │       │ UI (React,  │
+│  link:    protocol   │◀──────────────│ tournament pairings, standings  │◀──────│ chessground)│
+└──────────────────────┘               │ account   users, registration   │ HTTP  └─────────────┘
+                                       │ live      SSE streams           │
+                                       └───────────────┬─────────────────┘
+                                                       │ R2DBC
+                                                ┌──────┴──────┐
+                                                │ PostgreSQL  │
+                                                └─────────────┘
+```
+
+- **Client** (other repository): runs the user's UCI engines as local processes and connects out to the
+  server over one WebSocket. It listens on no port and builds every UCI line itself from typed fields.
+- **Server**: one Spring Boot WebFlux application on Netty. It owns clocks, legality and results.
+- **Browser**: a React app bundled into the server jar. Spectators receive live events over SSE.
+- **PostgreSQL**: accounts, engines, tournaments, games, through R2DBC. Flyway migrates the schema.
+
+## Packages of the server
+
+Planned; each appears with the feature that needs it. They are plain packages under
+`ch.fahsel.bestnode.server`, guarded by ArchUnit, without Spring Modulith (ADR 0002).
+
+| Package | Responsibility | From |
+|---|---|---|
+| `link` | WebSocket endpoint for clients; the only package that talks to them | F02 |
+| `game` | One game: position, clocks with lag compensation, adjudication, result | F02 |
+| `live` | SSE streams for games and tournaments, replay of the latest state | F03 |
+| `account` | Registration with e-mail confirmation, sign-in, users' engines | F04 |
+| `tournament` | Tournaments, entries, capability checks, pairings, standings | F05 |
+| `reactive` | `@SchedulerWrapper` and the few hand-offs to virtual threads | F00 |
+
+## Protocol
+
+`protocol` is a plain Java module with the message records exchanged over the WebSocket as JSON:
+`hello`, `engines`, `assign`, `go`, `info`, `bestmove`, `stop`, `end`, `ping`. It carries a
+`ProtocolVersion`; client and server agree on a major version in `hello` (ADR 0005).
+
+## Live data
+
+The engine's `info` lines are throttled by the client to one update per 100 ms per engine. The server keeps
+the latest state per game in a replaying sink and sends each spectator what is newest
+(`onBackpressureLatest`), with a heartbeat every 30 s so proxies keep the stream open (ADR 0006).
+
+| Stream | Events |
+|---|---|
+| per game | `snapshot`, `move`, `pv`, `clocks`, `gameEnded` |
+| per tournament | `pairing`, `gameStarted`, `result`, `standings` |
+
+## Rules that hold everywhere
+
+See `CLAUDE.md`, "Working rules". They are enforced in `server/src/test/java/.../architecture/`.

@@ -1,0 +1,38 @@
+# Features
+
+BestNode is built feature by feature. Each feature has a folder `NN-short-name/` with a `spec.md`,
+written before the code, and a `verification.md`, written when it is built. Templates are in
+[`TEMPLATE/`](TEMPLATE/).
+
+## The flow
+
+1. **Spec.** An agent drafts `spec.md` from the backlog entry, after asking Peter the open questions. It
+   goes up as a pull request that contains only the spec.
+2. **Approval.** Peter reviews the spec and merges the spec pull request. This is the only human gate.
+3. **Build.** An agent implements the spec on a branch `feat/NN-short-name`, with tests. The working rules
+   in `CLAUDE.md` and the ArchUnit rules apply without exception.
+4. **Verification.** The agent fills `verification.md`: every acceptance criterion with how it was checked
+   (test name, command, observation), and any deviation from the spec with its reason.
+5. **Review.** A second agent, which did not write the code, reviews the pull request against the spec and
+   the rules.
+6. **Merge.** When CI and the review are green, the building agent merges the pull request itself.
+
+**Stop and ask Peter** instead of continuing when the spec turns out to be wrong or incomplete, when a
+rule seems to stand in the way, when a secret or an infrastructure change is needed, or when the
+review and the builder do not agree. Never weaken a rule or skip a test to get green.
+
+A feature that touches the client gets a pull request in each repository; the spec lives here.
+
+## Backlog
+
+| # | Feature | Goal |
+|---|---|---|
+| F00 | Skeleton | Both repositories, build, rules, CI, decisions. No spec. |
+| F01 | Engine locally | The client starts a configured UCI engine, reads its options and plays a game against itself. |
+| F02 | First networked game | Client connects over WebSocket; the server arbitrates one game between two engines. |
+| F03 | Live spectating | Board, clocks and MultiPV arrows in the browser over SSE. |
+| F04 | Accounts and engines | Registration with e-mail confirmation, sign-in, managing one's engines and client tokens. |
+| F05 | Tournaments | Round robin and double round robin, open or closed, MultiPV and Ponder settings, capability checks, standings. |
+| F06 | Robustness | Reconnects, lost clients, time forfeits, crash handling. |
+| F07 | Operation | Container image (Jib), configuration, `docker-compose.yaml` proposal, metrics. |
+| F08 | Going public | Licences checked, fork pull requests kept off the self-hosted runners, repositories public. |
