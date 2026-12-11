@@ -27,10 +27,10 @@ In:
 
 Not in:
 
-- Accounts, sign-in and the operator's switch whether guests may spectate: F04. In F03 every game is public.
-- Tournament streams (`pairing`, `gameStarted`, `result`, `standings`) and the tournament setting that
-  allows or forbids spectating: F05.
-- Showing ponder analysis: F05 (pondering is not played before).
+- Accounts, sign-in and the operator's switch whether guests may spectate: F05. In F03 every game is public.
+- Tournament streams (`pairing`, `gameStarted`, `result`, `standings`): F04. The tournament setting that
+  allows or forbids spectating: F05, with accounts.
+- Showing ponder analysis: F04 (pondering is not played before).
 - Reconnects of spectators beyond what `EventSource` does by itself (a new `snapshot` on reconnect is
   enough): nothing more is planned.
 - Translations of the UI: a later feature if wanted. The UI is in English.
@@ -59,7 +59,7 @@ analysis of the side that just moved, or of a ply that is over, is dropped). Bef
 - the PV is replayed with chesslib from the current position; it is cut at the first move that is not
   legal, and kept as UCI and as SAN;
 - a line with an empty PV after cutting is dropped;
-- the number of lines is capped at the game's MultiPV setting (1 in F02 and F03; F05 sets it per
+- the number of lines is capped at the game's MultiPV setting (1 in F02 and F03; F04 sets it per
   tournament), the PV length at 32 moves.
 
 Scores are kept as the engine reported them, from the point of view of the side to move, and turned to
@@ -206,7 +206,7 @@ the side to move, number of moves. Refreshed every 10 s; a click opens the game.
 
 ## Decisions
 
-- Every game is public in F03; access control arrives with accounts (F04) and tournaments (F05).
+- Every game is public in F03; access control arrives with accounts (F05).
 - The server validates PVs and converts them to SAN once, so every spectator gets clean data and a
   modified client cannot send the UI garbage. The browser does not need its own move validation for live
   data; chessops is used only to rebuild positions while stepping through.

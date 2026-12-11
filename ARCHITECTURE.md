@@ -36,8 +36,8 @@ Planned; each appears with the feature that needs it. They are plain packages un
 | `link` | WebSocket endpoint for clients; the only package that talks to them | F02 |
 | `game` | One game: position, clocks with lag compensation, adjudication, result | F02 |
 | `live` | SSE streams for games and tournaments, replay of the latest state | F03 |
-| `account` | Registration with e-mail confirmation, sign-in, users' engines | F04 |
-| `tournament` | Tournaments, entries, capability checks, pairings, standings | F05 |
+| `tournament` | Tournaments, entries, capability checks, pairings, standings | F04 |
+| `account` | Registration with e-mail confirmation, sign-in, users' engines | F05 |
 | `reactive` | `@SchedulerWrapper` and the few hand-offs to virtual threads | F00 |
 
 ## Protocol

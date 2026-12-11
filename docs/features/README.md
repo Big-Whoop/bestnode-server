@@ -25,14 +25,17 @@ A feature that touches the client gets a pull request in each repository; the sp
 
 ## Backlog
 
+Tournaments (F04) come before accounts (F05), decided by Peter on 2026-12-12: tournaments are usable
+with the static client tokens of F02, and accounts then add owners and permissions to them.
+
 | # | Feature | Goal |
 |---|---|---|
 | F00 | Skeleton | Both repositories, build, rules, CI, decisions. No spec. |
 | F01 | Engine locally | The client starts a configured UCI engine, reads its options and plays a game against itself. |
 | F02 | First networked game | Client connects over WebSocket; the server arbitrates one game between two engines. |
 | F03 | Live spectating | Board, clocks and MultiPV arrows in the browser over SSE. |
-| F04 | Accounts and engines | Registration with e-mail confirmation, sign-in, managing one's engines and client tokens. |
-| F05 | Tournaments | Round robin and double round robin, open or closed, MultiPV and Ponder settings, capability checks, standings. |
+| F04 | Tournaments | Round robin and double round robin, open or closed, MultiPV and Ponder settings, capability checks, standings. Before accounts: one open UI, one engine per client. |
+| F05 | Accounts and engines | Registration with e-mail confirmation, sign-in, managing one's engines and client tokens; tournament owners and spectating permission per tournament. |
 | F06 | Robustness | Reconnects, lost clients, time forfeits, crash handling. |
 | F07 | Operation | Container image (Jib), configuration, `docker-compose.yaml` proposal, metrics. |
 | F08 | Going public | Licences checked, fork pull requests kept off the self-hosted runners, repositories public. |

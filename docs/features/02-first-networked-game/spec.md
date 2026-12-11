@@ -30,8 +30,8 @@ In:
 Not in:
 
 - Spectating, SSE and the web UI: F03. The server keeps the latest `info` per game but shows it nowhere.
-- Accounts, tokens in the database, managing engines on the web: F04. Tokens come from configuration.
-- Tournaments, pairings, standings, capability checks, MultiPV and Ponder: F05.
+- Accounts, tokens in the database, managing engines on the web: F05. Tokens come from configuration.
+- Tournaments, pairings, standings, capability checks, MultiPV and Ponder: F04.
 - Reconnects, pausing, resuming a game after a lost connection: F06. In F02 a lost connection loses the
   game, and a client whose connection ends exits.
 - Container image and deployment: F07. Moving `protocol` to Maven Central: F08.
@@ -69,7 +69,7 @@ version differs.
 ```yaml
 bestnode:
   site-name: BestNode              # PGN Site tag
-  clients:                         # static until F04
+  clients:                         # static until F05
     - name: peter-laptop
       token: ${PETER_LAPTOP_TOKEN} # at least 32 characters
   link:
@@ -163,7 +163,7 @@ each move the remaining clock as `{[%clk h:mm:ss.f]}`. Moves in SAN.
 - `GET /api/games`: the stored games, newest first, without PGN.
 - `GET /api/games/{id}/pgn`: the PGN as `application/x-chess-pgn`; 404 for an unknown id.
 
-Both are public in F02; F04 adds sign-in.
+Both are public in F02; F05 adds sign-in.
 
 ### `info` on the server
 
@@ -292,9 +292,9 @@ needed.
 
 ## Decisions
 
-- The match comes from the server's configuration; F05 replaces it with tournaments and keeps the
+- The match comes from the server's configuration; F04 replaces it with tournaments and keeps the
   arbiter. Assigning is the server's job from the start, so the client never chooses its games.
-- Tokens are static in the server's configuration and travel in `hello`. F04 changes their source, not the
+- Tokens are static in the server's configuration and travel in `hello`. F05 changes their source, not the
   protocol.
 - Lag compensation credits at most the measured round trip, at most what the client says its engine did
   not use, and at most `max-lag-compensation` (1 s) per move. A client lying about `engineTimeMs` gains
