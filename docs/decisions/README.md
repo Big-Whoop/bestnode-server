@@ -1,0 +1,24 @@
+# Decisions
+
+Light architecture decision records, one file each, `NNNN-title.md`. They hold the decisions that span both
+repositories and those of the server. The client's own decisions are numbered from 1001 in
+[bestnode-client/docs/decisions](https://github.com/Big-Whoop/bestnode-client/tree/main/docs/decisions).
+
+A record has a status (proposed, accepted, superseded by NNNN), a context, the decision and its
+consequences. A decision is changed by a new record that supersedes the old one.
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-repositories-name-licences.md) | Two repositories, the name BestNode and their licences | accepted |
+| [0002](0002-stack-without-modulith.md) | Java 25, Spring Boot 4.2, WebFlux, no Spring Modulith | accepted |
+| [0003](0003-reactive-working-rules.md) | The reactive working rules from PIUS | accepted |
+| [0004](0004-server-authority-typed-uci.md) | The server is the authority; the client builds UCI from typed fields | accepted |
+| [0005](0005-websocket-protocol.md) | One outbound WebSocket per client with JSON messages | accepted |
+| [0006](0006-sse-and-arrow-throttling.md) | Spectators over SSE, with throttled engine output | accepted |
+| [0007](0007-chesslib.md) | chesslib for chess rules | accepted |
+| [0008](0008-postgres-r2dbc-flyway-accounts.md) | PostgreSQL with R2DBC and Flyway; own registration | accepted |
+| [0009](0009-frontend.md) | React web UI with chessground | accepted |
+| [0010](0010-hosting-compose-only.md) | The repositories ship an image and a Compose proposal, nothing more | accepted |
+| [0011](0011-feature-process.md) | Spec-driven features with one human gate | accepted |
+| [0012](0012-tournament-settings-capabilities.md) | Tournament settings and engine capabilities | accepted |
+| [0013](0013-ci-on-llmb.md) | CI on self-hosted runners in Peter's homelab | accepted |
