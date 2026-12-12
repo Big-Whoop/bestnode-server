@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,7 +16,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ServerWebInputException;
 import reactor.core.publisher.Mono;
+import tools.jackson.core.JacksonException;
 
 /**
  * Tournaments over HTTP: list, create, change, delete, start, cancel, enter and withdraw, and the PGN. Open to
@@ -127,6 +130,22 @@ public class TournamentController {
 					.header("Content-Disposition", "attachment; filename=\"tournament-" + id + ".pgn\"")
 					.body(String.join("\n", pgns))))
 			.defaultIfEmpty(ResponseEntity.notFound().build());
+	}
+
+	/**
+	 * A body that cannot be read, such as an unknown value for {@code format} or {@code roundMode}: a 400 that
+	 * names the field, like every other invalid setting (F11).
+	 */
+	@ExceptionHandler(ServerWebInputException.class)
+	public ResponseEntity<Failure> unreadable(ServerWebInputException exception) {
+		String field = null;
+		for (Throwable cause = exception; cause != null && field == null; cause = cause.getCause()) {
+			if (cause instanceof JacksonException jackson && !jackson.getPath().isEmpty()) {
+				field = jackson.getPath().getLast().getPropertyName();
+			}
+		}
+		return ResponseEntity.badRequest()
+			.body(Failure.invalid(field, field == null ? "the request cannot be read" : "not a value " + field + " takes"));
 	}
 
 	private Mono<ResponseEntity<Object>> answer(Function<Tournaments, Effects> request, HttpStatus success) {

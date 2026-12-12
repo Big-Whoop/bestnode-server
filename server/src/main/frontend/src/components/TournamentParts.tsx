@@ -1,8 +1,9 @@
 import { ResumeButton } from '@/components/Interruption';
 import { Link } from '@/components/Link';
+import { Counts } from '@/components/RoundProgress';
 import { Card, CardHeader } from '@/components/ui/card';
 import { shortNames } from '@/lib/names';
-import { gameResult, labelOf, rounds } from '@/lib/tournamentState';
+import { gameResult, labelOf, progressOf, rounds } from '@/lib/tournamentState';
 import type { Pairing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -34,7 +35,7 @@ export function GameRow({
       </span>
       <span
         className={cn(
-          game.status === 'playing' ? 'rounded bg-red-600 px-1.5 text-xs font-semibold text-white' : 'tabular-nums',
+          game.status === 'playing' ? 'rounded bg-blue-600 px-1.5 text-xs font-semibold text-white' : 'tabular-nums',
           game.status === 'interrupted' && 'text-amber-700 dark:text-amber-400',
         )}
         title={game.status === 'interrupted' ? (game.resume?.reason ?? undefined) : undefined}
@@ -71,6 +72,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
     return null;
   }
   const name = shortNames(view.entries.map((entry) => entry.id));
+  const progress = progressOf(view);
   return (
     <Card>
       <CardHeader>
@@ -84,7 +86,10 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
       <div className={cn('grid gap-x-4 text-sm', !single && 'sm:grid-cols-2')}>
         {rounds(view.games).map(({ round, games }) => (
           <div key={round} className="py-1">
-            <h3 className="text-muted-foreground px-3 text-xs font-semibold">Round {round}</h3>
+            <h3 className="text-muted-foreground flex justify-between px-3 text-xs font-semibold">
+              <span>Round {round}</span>
+              <Counts counts={progress.rounds.find((counts) => counts.round === round) ?? { completed: 0, running: 0, pending: 0 }} />
+            </h3>
             {games.map((game) => (
               <GameRow
                 key={labelOf(game)}

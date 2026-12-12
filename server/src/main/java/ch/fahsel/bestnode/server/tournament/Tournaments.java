@@ -515,6 +515,8 @@ final class Tournaments {
 		overtimeSince.remove(id);
 		forfeitAwaitingResume(effects, id);
 		finishIfComplete(effects, id, now);
+		// round by round: the next round starts (F11)
+		schedule(effects, now);
 		return effects;
 	}
 
@@ -800,8 +802,10 @@ final class Tournaments {
 		else if (!overtimeSince.containsKey(id)) {
 			overtimeSince.put(id, now);
 			effects.overtimes.add(new Effects.Overtime(tournament.settings().overtime(), id, now));
-			LOG.info("Tournament {}: only interrupted games are left; they may be resumed for {}",
-					tournament.settings().name(), tournament.settings().overtime());
+			LOG.info("Tournament {}: only interrupted games are left{}; they may be resumed for {}",
+					tournament.settings().name(),
+					tournament.settings().roundByRound() ? " in round " + tournament.releasedRound() : "",
+					tournament.settings().overtime());
 		}
 		if (!tournament.complete()) {
 			return;
@@ -818,8 +822,9 @@ final class Tournaments {
 	/**
 	 * Starts every game whose two engines are connected and free and whose cost fits both clients' limits
 	 * (ADR 0019): first the replacement games of interrupted games in every tournament (F06), then the pending
-	 * games, tournaments in the order they started, games in playing order. An engine plays one game at a time
-	 * across all tournaments. Nothing starts while the server stops.
+	 * games, tournaments in the order they started, games in playing order; round by round only those of the
+	 * released round (F11). An engine plays one game at a time across all tournaments. Nothing starts while the
+	 * server stops.
 	 */
 	private void schedule(Effects effects, Instant now) {
 		// e.g. after a restart that forfeited the last interrupted game of a withdrawn entry
@@ -850,7 +855,9 @@ final class Tournaments {
 			.map(Tournament::id)
 			.toList();
 		running.forEach(id -> startGames(effects, id, Pairing::resumable, usage, playing));
-		running.forEach(id -> startGames(effects, id, pairing -> pairing.status() == Pairing.Status.PENDING, usage,
+		// Round by round, only the released round's games start (F11); its replacement games are always released.
+		running.forEach(id -> startGames(effects, id,
+				pairing -> pairing.status() == Pairing.Status.PENDING && tournaments.get(id).released(pairing), usage,
 				playing));
 	}
 

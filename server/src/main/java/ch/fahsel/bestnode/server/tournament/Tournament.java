@@ -81,11 +81,24 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 
 	/**
 	 * Whether the only games left are interrupted ones that wait for a resume (F06): then the tournament's overtime
-	 * runs.
+	 * runs. In round by round mode only the games of the released round count (F11).
 	 */
 	boolean onlyAwaitingResume() {
-		return pairings.stream().anyMatch(Pairing::awaitingResume)
-				&& pairings.stream().filter(Tournament::open).allMatch(Pairing::awaitingResume);
+		List<Pairing> left = pairings.stream().filter(Tournament::open).filter(this::released).toList();
+		return !left.isEmpty() && left.stream().allMatch(Pairing::awaitingResume);
+	}
+
+	/**
+	 * Whether a pairing's round may be played (F11): with available opponents every round, round by round only the
+	 * lowest round with a game still to be played.
+	 */
+	boolean released(Pairing pairing) {
+		return !settings.roundByRound() || pairing.round() <= releasedRound();
+	}
+
+	/** The lowest round with a game still to be played, or 0 when every game is done. */
+	int releasedRound() {
+		return pairings.stream().filter(Tournament::open).mapToInt(Pairing::round).min().orElse(0);
 	}
 
 	/** A game still to be played: pending, playing or interrupted. */

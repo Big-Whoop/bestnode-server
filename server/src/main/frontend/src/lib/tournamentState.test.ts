@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  currentRound,
+  progressOf,
   liveGameOf,
   allowedActions,
   formatPoints,
@@ -14,7 +14,7 @@ import {
   whyNotEnter,
   type TournamentState,
 } from './tournamentState';
-import type { ClientView, EngineView, Pairing, TournamentView } from './types';
+import type { ClientView, EngineView, Pairing, TournamentSettings, TournamentView } from './types';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -186,10 +186,35 @@ describe('live tournament on the game page', () => {
     gameId,
   });
 
-  it('finds the round being played and how many there are', () => {
-    expect(currentRound([])).toBeNull();
-    expect(currentRound([game(1, 'played', 'a', 'b'), game(2, 'playing', 'b', 'c'), game(3, 'pending', 'c', 'a')])).toEqual({ round: 2, of: 3 });
-    expect(currentRound([game(1, 'played', 'a', 'b'), game(2, 'played', 'b', 'c')])).toEqual({ round: 2, of: 2 });
+  it('counts completed, running and pending games by round and in all, byes left out (F11)', () => {
+    // Peter's example: eight entries, rounds 2, 4 and 5 running at once.
+    const games: Pairing[] = [];
+    const statuses: Record<number, Pairing['status'][]> = {
+      1: ['played', 'played', 'forfeit', 'played'],
+      2: ['playing', 'pending', 'played', 'pending'],
+      3: ['pending', 'pending', 'pending', 'pending'],
+      4: ['pending', 'pending', 'playing', 'playing'],
+      5: ['pending', 'pending', 'pending', 'playing'],
+      6: ['pending', 'pending', 'pending', 'pending'],
+      7: ['pending', 'pending', 'played', 'pending'],
+    };
+    for (const [round, list] of Object.entries(statuses)) {
+      list.forEach((status) => games.push(game(Number(round), status, 'a', 'b')));
+    }
+    const settings = { roundMode: 'available-opponents' } as TournamentSettings;
+    const available = progressOf({ games, settings, status: 'running' });
+    expect(available.total).toEqual({ completed: 6, running: 4, pending: 18 });
+    expect(available.rounds[1]).toEqual({ round: 2, completed: 1, running: 1, pending: 2 });
+    expect(available.released).toBeNull();
+
+    const byRound = progressOf({
+      games: [game(1, 'played', 'a', 'b'), game(1, 'bye', 'c', ''), game(2, 'playing', 'a', 'c'), game(2, 'interrupted', 'b', 'd'), game(3, 'pending', 'a', 'd')],
+      settings: { ...settings, roundMode: 'round-by-round' },
+      status: 'running',
+    });
+    expect(byRound.rounds[0]).toEqual({ round: 1, completed: 1, running: 0, pending: 0 });
+    expect(byRound.released).toEqual({ round: 2, completed: 0, running: 1, pending: 1 });
+    expect(progressOf({ games, settings: { ...settings, roundMode: null }, status: 'running' }).released).toBeNull();
   });
 
   it('finds the game an entry is playing now', () => {

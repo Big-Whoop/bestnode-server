@@ -1,6 +1,6 @@
 # F11: Round modes
 
-- **Status:** approved when this pull request is merged
+- **Status:** built
 - **Repositories:** server (the spec lives here). The client and the protocol do not change.
 - **Builds on:** F04 (tournaments, Berger schedule), F09 (limits, greedy schedule across rounds, ADR 0019) and
   F06 (interrupted games, replacement games, `overtime`).
@@ -39,7 +39,7 @@ Not in:
 
 | Setting | Values | Default |
 |---|---|---|
-| `roundMode` | `round-by-round`, `available-opponents` | `round-by-round` for a new tournament (open question 1) |
+| `roundMode` | `round-by-round`, `available-opponents` | `round-by-round` for a new tournament |
 
 `TournamentSettings` gains `roundMode` (enum `RoundMode`, JSON values as above). Settings stored before F11
 have no `roundMode`; they read as `available-opponents`, so a tournament that is running during the upgrade
@@ -82,7 +82,7 @@ round simply waits for it.
 A game a client interrupted waits for a resume. F06 waits `overtime` for such games once every other game of
 the **tournament** is done, then forfeits them for the interrupting side. In round by round mode the round
 cannot wait that long, because nothing else would be played in the meantime. In round by round mode the same
-rule applies per **round** (recommended, open question 2): once the only open pairings of the released round
+rule applies per **round**: once the only open pairings of the released round
 are interrupted ones waiting for a resume, the tournament's `overtime` runs (as a per-tournament timer, keyed
 by the round), and when it runs out they are forfeited for the interrupting side and the next round is
 released. With `overtime` 0, the default, they are forfeited as soon as the rest of the round is done, just
@@ -174,7 +174,7 @@ Where it appears:
 
 ## Decisions
 
-- **Default round by round for new tournaments** (pending open question 1): it is what most people expect from
+- **Default round by round for new tournaments:** it is what most people expect from
   a round robin, and available opponents is a deliberate choice for speed. Old settings read as available
   opponents so that nothing changes under a running tournament.
 - **The released round is derived, not stored:** it follows from the pairings, so restarts and replacement
@@ -186,11 +186,6 @@ Where it appears:
 
 ## Open questions
 
-1. **Default mode for a new tournament:** round by round (recommended) or available opponents (today's
-   behaviour)?
-2. **Unresumed interrupted games in round by round mode:** apply `overtime` per round as described
-   (recommended), or let the round wait until the game is resumed or the entry is withdrawn, with `overtime`
-   only at the end of the tournament as in F06? The second never forfeits early, but one client that stays
-   connected without anyone pressing resume holds the tournament up indefinitely.
-3. **The existing red `live` badges** (rounds list, compact column, game list): make them blue as well, so that
-   running is blue everywhere and red stays for errors (recommended), or keep them red?
+None. Peter merged the spec on 2026-12-12 with the three recommendations: round by round is the default for a
+new tournament; `overtime` applies per round in round by round mode; the red `live` and `running` badges
+become blue, so that running is blue everywhere and red is left to errors (the clock under 10 s stays red).
