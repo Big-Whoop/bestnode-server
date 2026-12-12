@@ -5,16 +5,19 @@ import java.time.Instant;
 /**
  * An entry as spectators see it.
  *
+ * @param id the entrant, {@code <client>/<engine>} ({@link Entry#id()}), which pairings and standings name
  * @param client the client's name
+ * @param engine the engine's name in the client's configuration, or {@code null} for an entry from before F09
+ *        that is not bound to an engine yet
  * @param number its order of entry
  * @param engineIdName the engine's {@code id name} at entry
  * @param status active, withdrawn, or {@code removed} in the event of an entry that is gone
  * @param withdrawnReason why it was withdrawn or removed, or {@code null}
  * @param withdrawnAt when, or {@code null}
- * @param connected whether its client is connected with its engine
+ * @param connected whether its client is connected and announces its engine
  * @param absentSince since when it is absent while it has games to play, or {@code null}
  */
-public record EntryView(String client, int number, String engineIdName, String status, String withdrawnReason,
+public record EntryView(String id, String client, String engine, int number, String engineIdName, String status, String withdrawnReason,
 		Instant withdrawnAt, boolean connected, Instant absentSince) {
 
 	static final String REMOVED = "removed";

@@ -1,6 +1,6 @@
 # 0019: Several engines per client, within limits the client declares
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-12
 - **Decided by:** Peter (F09 spec)
 - **Supersedes:** "one engine per client" in ADR 0016

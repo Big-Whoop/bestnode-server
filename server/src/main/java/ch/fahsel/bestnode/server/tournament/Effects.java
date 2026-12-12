@@ -59,8 +59,18 @@ final class Effects {
 	record SaveEntry(UUID tournamentId, Entry entry) implements Write {
 	}
 
-	/** An entry removed before the start. */
-	record DeleteEntry(UUID tournamentId, String client) implements Write {
+	/** An entry removed before the start, by its entrant. */
+	record DeleteEntry(UUID tournamentId, String entrant) implements Write {
+	}
+
+	/**
+	 * An entry from before F09 bound to its engine: its entrant changes, in the entry and in the pairings.
+	 *
+	 * @param tournamentId the tournament
+	 * @param formerEntrant the entrant it had, the client's name
+	 * @param entry the entry with its engine
+	 */
+	record BindEntry(UUID tournamentId, String formerEntrant, Entry entry) implements Write {
 	}
 
 	/** Pairings, new or changed. */
@@ -88,9 +98,9 @@ final class Effects {
 	 *
 	 * @param delay how long from now
 	 * @param tournamentId the tournament
-	 * @param client the entry
+	 * @param entrant the entry ({@link Entry#id()})
 	 * @param since when its absence began
 	 */
-	record Timer(Duration delay, UUID tournamentId, String client, Instant since) {
+	record Timer(Duration delay, UUID tournamentId, String entrant, Instant since) {
 	}
 }

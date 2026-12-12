@@ -130,8 +130,8 @@ class ClientSocketHandler implements WebSocketHandler {
 			throw new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "this server needs a token");
 		}
 		String name = hello.name();
-		if (name == null || name.isBlank() || !Connection.printable(name)) {
-			throw new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "a name of at most 100 printable characters is needed");
+		if (name == null || name.isBlank() || !Connection.printable(name) || name.contains("/")) {
+			throw new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "a name of at most 100 printable characters without / is needed");
 		}
 		if (clients.has(name)) {
 			throw new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "the name " + name + " needs its token");
@@ -149,7 +149,8 @@ class ClientSocketHandler implements WebSocketHandler {
 					+ ProtocolVersion.MAJOR);
 		}
 		String client = identify(hello);
-		var connection = new Connection(client, outbound, new RoundTrips(properties.rttSamples()), registry);
+		var connection = new Connection(client, outbound, new RoundTrips(properties.rttSamples()), registry,
+				properties.maxEnginesPerClient());
 		if (!registry.register(connection)) {
 			throw new LinkRefusal(LinkRefusal.ALREADY_CONNECTED, "client " + client + " is already connected");
 		}

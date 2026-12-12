@@ -20,7 +20,7 @@ class StandingsTests {
 				game("a", "c", Outcome.DRAW), game("d", "a", Outcome.WHITE_WINS), game("b", "c", Outcome.WHITE_WINS),
 				game("b", "d", Outcome.WHITE_WINS), game("c", "d", Outcome.WHITE_WINS)));
 
-		assertThat(standings.standings()).extracting(Standings.Standing::client).containsExactly("b", "a", "c", "d");
+		assertThat(standings.standings()).extracting(Standings.Standing::entrant).containsExactly("b", "a", "c", "d");
 		Standings.Standing a = standings.standings().get(1);
 		Standings.Standing c = standings.standings().get(2);
 		// SB a: beat b (2) + half of c (1.5/2) = 2.75; c: half of a (0.75) + beat d (1) = 1.75.
@@ -48,7 +48,7 @@ class StandingsTests {
 		Standings tied = Standings.of(tournament(List.of("a", "b", "c", "d"), game("a", "b", Outcome.WHITE_WINS),
 				game("a", "c", Outcome.DRAW), game("a", "d", Outcome.BLACK_WINS), game("b", "c", Outcome.WHITE_WINS),
 				game("b", "d", Outcome.DRAW), game("c", "d", Outcome.DRAW)));
-		assertThat(tied.standings()).extracting(Standings.Standing::client).containsExactly("d", "a", "b", "c");
+		assertThat(tied.standings()).extracting(Standings.Standing::entrant).containsExactly("d", "a", "b", "c");
 		Standings.Standing first = tied.standings().get(1);
 		Standings.Standing second = tied.standings().get(2);
 		assertThat(first.points()).isEqualTo(second.points());
@@ -67,7 +67,7 @@ class StandingsTests {
 				game("b", "c", Outcome.WHITE_WINS), game("b", "d", Outcome.DRAW), game("b", "e", Outcome.DRAW),
 				game("c", "d", Outcome.WHITE_WINS), game("c", "e", Outcome.WHITE_WINS), game("d", "e", Outcome.WHITE_WINS)));
 
-		assertThat(standings.standings()).extracting(Standings.Standing::client).containsExactly("a", "b", "c", "e", "d");
+		assertThat(standings.standings()).extracting(Standings.Standing::entrant).containsExactly("a", "b", "c", "e", "d");
 		assertThat(standings.standings().get(0).sonnebornBerger()).isEqualTo(standings.standings().get(1).sonnebornBerger());
 		assertThat(standings.standings().get(0).directEncounter()).isEqualTo(0.5);
 		assertThat(standings.standings().get(1).directEncounter()).isEqualTo(0.5);
@@ -84,10 +84,10 @@ class StandingsTests {
 		assertThat(a.wins()).isZero();
 		assertThat(a.played()).isEqualTo(1);
 		assertThat(standing(standings, "c").points()).isEqualTo(0.5);
-		assertThat(standings.crosstable().stream().filter(row -> row.client().equals("a")).findFirst().orElseThrow().results())
+		assertThat(standings.crosstable().stream().filter(row -> row.entrant().equals("a")).findFirst().orElseThrow().results())
 			.containsEntry("b", List.of("+"))
 			.containsEntry("c", List.of());
-		assertThat(standings.crosstable().stream().filter(row -> row.client().equals("b")).findFirst().orElseThrow().results())
+		assertThat(standings.crosstable().stream().filter(row -> row.entrant().equals("b")).findFirst().orElseThrow().results())
 			.containsEntry("a", List.of("−"))
 			.containsEntry("c", List.of("½"));
 	}
@@ -98,12 +98,12 @@ class StandingsTests {
 				game("b", "a", Outcome.DRAW)));
 
 		Map<String, List<String>> a = standings.crosstable().getFirst().results();
-		assertThat(standings.crosstable().getFirst().client()).isEqualTo("a");
+		assertThat(standings.crosstable().getFirst().entrant()).isEqualTo("a");
 		assertThat(a).containsExactly(Map.entry("b", List.of("1", "½")));
 	}
 
 	private static Standings.Standing standing(Standings standings, String client) {
-		return standings.standings().stream().filter(standing -> standing.client().equals(client)).findFirst().orElseThrow();
+		return standings.standings().stream().filter(standing -> standing.entrant().equals(client)).findFirst().orElseThrow();
 	}
 
 	private static Pairing game(String white, String black, Outcome outcome) {
@@ -119,7 +119,7 @@ class StandingsTests {
 	private static Tournament tournament(List<String> clients, Pairing... games) {
 		List<Entry> entries = new ArrayList<>();
 		for (int i = 0; i < clients.size(); i++) {
-			entries.add(new Entry(clients.get(i), null, i + 1, Entry.Status.ACTIVE, null, null, T0));
+			entries.add(new Entry(clients.get(i), null, null, i + 1, Entry.Status.ACTIVE, null, null, T0));
 		}
 		List<Pairing> numbered = new ArrayList<>();
 		for (int i = 0; i < games.length; i++) {

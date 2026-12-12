@@ -13,11 +13,12 @@ import org.springframework.util.unit.DataSize;
  * @param rttSamples how many of the latest round trips make the median
  * @param maxFrame the largest frame a client may send
  * @param open whether a client may connect with only a name, without a token from {@code bestnode.clients}
+ * @param maxEnginesPerClient the most engines one client may report
  */
 @ConfigurationProperties("bestnode.link")
 public record LinkProperties(@DefaultValue("10s") Duration helloTimeout, @DefaultValue("5s") Duration pingInterval,
 		@DefaultValue("5") int rttSamples, @DefaultValue("64KB") DataSize maxFrame,
-		@DefaultValue("false") boolean open) {
+		@DefaultValue("false") boolean open, @DefaultValue("64") int maxEnginesPerClient) {
 
 	public LinkProperties {
 		if (!helloTimeout.isPositive()) {
@@ -28,6 +29,9 @@ public record LinkProperties(@DefaultValue("10s") Duration helloTimeout, @Defaul
 		}
 		if (rttSamples < 1) {
 			throw new IllegalArgumentException("bestnode.link.rtt-samples must be at least 1");
+		}
+		if (maxEnginesPerClient < 1) {
+			throw new IllegalArgumentException("bestnode.link.max-engines-per-client must be at least 1");
 		}
 		if (maxFrame.toBytes() < 1024 || maxFrame.toBytes() > Integer.MAX_VALUE) {
 			throw new IllegalArgumentException("bestnode.link.max-frame must be between 1KB and 2GB");

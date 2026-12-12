@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.link;
 
 import ch.fahsel.bestnode.protocol.EngineDescription;
+import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.PlayerDirectory;
@@ -15,7 +16,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
 /**
- * The signed-in clients and the engines they reported. Every change publishes an immutable {@link Lobby};
+ * The signed-in clients, the engines they reported and their limits. Every change publishes an immutable {@link Lobby};
  * changes are serialized, so that the sink is never emitted to concurrently.
  */
 @Component
@@ -47,15 +48,16 @@ class ClientRegistry implements PlayerDirectory {
 		if (clients.containsKey(connection.client())) {
 			return false;
 		}
-		clients.put(connection.client(), new Present(connection, List.of()));
+		clients.put(connection.client(), new Present(connection, List.of(), null));
 		publish();
 		return true;
 	}
 
-	synchronized void engines(Connection connection, List<EngineDescription> engines) {
+	synchronized void engines(Connection connection, List<EngineDescription> engines, Limits limits) {
 		Present present = clients.get(connection.client());
 		if (present != null && present.connection() == connection) {
-			clients.put(connection.client(), new Present(connection, List.copyOf(engines)));
+			List<Player> players = engines.stream().map(connection::player).toList();
+			clients.put(connection.client(), new Present(connection, players, limits));
 			publish();
 		}
 	}
@@ -72,7 +74,8 @@ class ClientRegistry implements PlayerDirectory {
 		lobbies.tryEmitNext(new Snapshot(Map.copyOf(clients)));
 	}
 
-	private record Present(Connection connection, List<EngineDescription> engines) {
+	/** A connected client; {@code limits} is {@code null} until it has reported its engines. */
+	private record Present(Connection connection, List<Player> players, Limits limits) {
 	}
 
 	private record Snapshot(Map<String, Present> present) implements Lobby {
@@ -83,12 +86,14 @@ class ClientRegistry implements PlayerDirectory {
 		}
 
 		@Override
-		public Optional<Player> player(String client) {
-			return Optional.ofNullable(present.get(client))
-				.flatMap(found -> found.engines()
-					.stream()
-					.findFirst()
-					.map(description -> found.connection().player(description)));
+		public List<Player> players(String client) {
+			Present found = present.get(client);
+			return found == null ? List.of() : found.players();
+		}
+
+		@Override
+		public Optional<Limits> limits(String client) {
+			return Optional.ofNullable(present.get(client)).map(Present::limits);
 		}
 	}
 }

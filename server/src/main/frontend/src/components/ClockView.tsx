@@ -40,7 +40,7 @@ export function ClockView({
               color === 'white' ? 'bg-white' : 'bg-neutral-900',
             )}
           />
-          <span className="truncate">{competitor.client}</span>
+          <span className="truncate">{competitor.client}/{competitor.engine}</span>
         </div>
         {competitor.idName && <div className="text-muted-foreground truncate text-xs">{competitor.idName}</div>}
       </div>

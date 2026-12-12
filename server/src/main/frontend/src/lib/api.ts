@@ -120,12 +120,13 @@ export const tournamentsApi = {
   remove: (id: string) => call<void>('DELETE', `/api/tournaments/${encodeURIComponent(id)}`),
   start: (id: string) => call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/start`),
   cancel: (id: string) => call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/cancel`),
-  enter: (id: string, client: string) =>
-    call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/entries`, { client }),
-  leave: (id: string, client: string) =>
+  enter: (id: string, client: string, engine: string) =>
+    call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/entries`, { client, engine }),
+  leave: (id: string, entry: Pick<EntryView, 'client' | 'engine'>) =>
     call<TournamentView>(
       'DELETE',
-      `/api/tournaments/${encodeURIComponent(id)}/entries/${encodeURIComponent(client)}`,
+      `/api/tournaments/${encodeURIComponent(id)}/entries/${encodeURIComponent(entry.client)}` +
+        (entry.engine ? `/${encodeURIComponent(entry.engine)}` : ''),
     ),
   clients: () => call<ClientView[]>('GET', '/api/clients'),
 };

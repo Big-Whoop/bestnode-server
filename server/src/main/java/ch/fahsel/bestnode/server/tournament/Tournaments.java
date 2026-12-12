@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Color;
+import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.game.GameSetup;
@@ -13,6 +14,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -43,7 +45,7 @@ final class Tournaments {
 
 	private final Map<UUID, Long> versions = new HashMap<>();
 
-	/** Since when an entry of a running tournament is absent, by tournament and client. */
+	/** Since when an entry of a running tournament is absent, by tournament and entrant. */
 	private final Map<EntryKey, Instant> absentSince = new HashMap<>();
 
 	private Lobby lobby = EmptyLobby.INSTANCE;
@@ -96,7 +98,7 @@ final class Tournaments {
 		return effects.reply(view(tournament));
 	}
 
-	Effects update(UUID id, TournamentSettings requested) {
+	Effects update(UUID id, TournamentSettings requested, Instant now) {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
 		if (tournament == null) {
@@ -122,12 +124,19 @@ final class Tournaments {
 		LOG.info("Tournament {} changed its settings", settings.name());
 		// An entry whose engine is connected must still be able to play; the others are checked when they connect.
 		for (Entry entry : changed.entries()) {
-			Optional<String> lack = lobby.player(entry.client())
-				.flatMap(player -> Capabilities.lack(player.engine(), settings));
+			Optional<String> lack = player(entry).flatMap(player -> Capabilities.lack(player.engine(), settings));
 			if (lack.isPresent()) {
 				removeEntry(effects, id, entry, lack.get());
 			}
 		}
+		// e.g. pondering switched on with two engines of a client that allows one busy engine
+		tournaments.get(id)
+			.entries()
+			.stream()
+			.map(Entry::client)
+			.distinct()
+			.toList()
+			.forEach(client -> fitLimits(effects, id, client, now));
 		return effects.reply(view(tournaments.get(id)));
 	}
 
@@ -148,7 +157,7 @@ final class Tournaments {
 		return effects.reply(id);
 	}
 
-	Effects enter(UUID id, String client, Instant now) {
+	Effects enter(UUID id, String client, String engine, Instant now) {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
 		if (tournament == null) {
@@ -157,37 +166,37 @@ final class Tournaments {
 		if (tournament.status() != TournamentStatus.REGISTERING) {
 			return effects.fail(Failure.conflict("entries close at the start"));
 		}
-		Optional<String> refusal = whyNot(tournament, client);
+		Optional<String> refusal = whyNot(tournament, client, engine);
 		if (refusal.isPresent()) {
 			return effects.fail(Failure.refused(refusal.get()));
 		}
-		Player player = lobby.player(client).orElseThrow();
+		Player player = lobby.player(client, engine).orElseThrow();
 		int number = tournament.entries().stream().mapToInt(Entry::number).max().orElse(0) + 1;
-		var entry = new Entry(client, player.engine().idName(), number, Entry.Status.ACTIVE, null, null, now);
+		var entry = new Entry(client, engine, player.engine().idName(), number, Entry.Status.ACTIVE, null, null, now);
 		tournaments.put(id, tournament.withEntries(append(tournament.entries(), entry)));
 		effects.writes.add(new Effects.SaveEntry(id, entry));
 		event(effects, id, TournamentEvent.ENTRY, entryView(tournaments.get(id), entry));
-		LOG.info("Tournament {}: {} entered with {}", tournament.settings().name(), client, entry.engineIdName());
+		LOG.info("Tournament {}: {} entered with {}", tournament.settings().name(), entry.id(), entry.engineIdName());
 		return effects.reply(view(tournaments.get(id)));
 	}
 
-	Effects remove(UUID id, String client, Instant now) {
+	Effects remove(UUID id, String entrant, Instant now) {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
 		if (tournament == null) {
 			return effects.fail(Failure.unknown("the tournament"));
 		}
-		Optional<Entry> entry = tournament.entry(client);
+		Optional<Entry> entry = tournament.entry(entrant);
 		if (entry.isEmpty()) {
-			return effects.fail(Failure.unknown("the entry " + client));
+			return effects.fail(Failure.unknown("the entry " + entrant));
 		}
 		switch (tournament.status()) {
 			case REGISTERING -> removeEntry(effects, id, entry.get(), "removed");
 			case RUNNING -> {
 				if (!entry.get().active()) {
-					return effects.fail(Failure.conflict(client + " is already withdrawn"));
+					return effects.fail(Failure.conflict(entrant + " is already withdrawn"));
 				}
-				withdraw(effects, id, client, "withdrawn", now);
+				withdraw(effects, id, entrant, "withdrawn", now);
 				schedule(effects, now);
 			}
 			default -> {
@@ -209,8 +218,8 @@ final class Tournaments {
 		if (tournament.entries().size() < 2) {
 			return effects.fail(Failure.conflict("a tournament needs at least 2 entries to start"));
 		}
-		List<String> clients = tournament.entries().stream().map(Entry::client).toList();
-		List<Pairing> pairings = Berger.pairings(clients, tournament.settings());
+		List<String> entrants = tournament.entries().stream().map(Entry::id).toList();
+		List<Pairing> pairings = Berger.pairings(entrants, tournament.settings());
 		Tournament started = tournament.withPairings(pairings).withStatus(TournamentStatus.RUNNING, now, null);
 		tournaments.put(id, started);
 		effects.writes.add(new Effects.SaveTournament(started));
@@ -218,7 +227,7 @@ final class Tournaments {
 		event(effects, id, TournamentEvent.STATUS, status(started));
 		event(effects, id, TournamentEvent.PAIRING, started.pairings());
 		event(effects, id, TournamentEvent.STANDINGS, Standings.of(started));
-		LOG.info("Tournament {} started with {} entries and {} games", tournament.settings().name(), clients.size(),
+		LOG.info("Tournament {} started with {} entries and {} games", tournament.settings().name(), entrants.size(),
 				pairings.stream().filter(pairing -> !pairing.bye()).count());
 		for (Entry entry : started.entries()) {
 			checkPresence(effects, started, entry, now);
@@ -278,14 +287,15 @@ final class Tournaments {
 					|| tournament.status() == TournamentStatus.RUNNING)
 			.flatMap(tournament -> tournament.activeEntries().stream())
 			.forEach(entry -> names.add(entry.client()));
-		List<ClientView> clients = names.stream().map(name -> {
-			Optional<Player> player = lobby.player(name);
-			return new ClientView(name, configuredClients.contains(name) ? "token" : "name", lobby.connected(name),
-					player.map(found -> found.engine().name()).orElse(null),
-					player.map(found -> found.engine().idName()).orElse(null),
-					player.map(found -> Capabilities.multiPvMax(found.engine())).orElse(null),
-					player.map(found -> Capabilities.ponders(found.engine())).orElse(false));
-		}).toList();
+		List<ClientView> clients = names.stream()
+			.map(name -> new ClientView(name, configuredClients.contains(name) ? "token" : "name",
+					lobby.connected(name), lobby.limits(name).orElse(null),
+					lobby.players(name)
+						.stream()
+						.map(player -> new EngineView(player.engine().name(), player.engine().idName(),
+								Capabilities.multiPvMax(player.engine()), Capabilities.ponders(player.engine())))
+						.toList()))
+			.toList();
 		return new Effects().reply(clients);
 	}
 
@@ -300,29 +310,40 @@ final class Tournaments {
 			if (tournament.status() != TournamentStatus.REGISTERING && tournament.status() != TournamentStatus.RUNNING) {
 				continue;
 			}
-			for (Entry entry : tournament.activeEntries()) {
-				Optional<Player> before = previous.player(entry.client());
-				Optional<Player> after = next.player(entry.client());
-				if (after.isPresent() && !after.equals(before)) {
-					Optional<String> lack = lackOnConnection(tournament, entry, after.get());
+			UUID id = tournament.id();
+			Set<String> reported = new LinkedHashSet<>();
+			for (Entry each : tournament.activeEntries()) {
+				Entry entry = each;
+				List<Player> players = next.players(entry.client());
+				boolean reportedAgain = !players.equals(previous.players(entry.client()))
+						|| !next.limits(entry.client()).equals(previous.limits(entry.client()));
+				if (!players.isEmpty() && reportedAgain) {
+					if (entry.engine() == null) {
+						Optional<Entry> bound = bind(effects, id, entry, next);
+						if (bound.isEmpty()) {
+							drop(effects, id, entry, "engine not identifiable", now);
+							continue;
+						}
+						entry = bound.get();
+					}
+					Optional<String> lack = lackOnConnection(tournaments.get(id), entry, next);
 					if (lack.isPresent()) {
-						if (tournament.status() == TournamentStatus.REGISTERING) {
-							removeEntry(effects, tournament.id(), entry, lack.get());
-						}
-						else {
-							withdraw(effects, tournament.id(), entry.client(), lack.get(), now);
-						}
+						drop(effects, id, entry, lack.get(), now);
 						continue;
 					}
+					reported.add(entry.client());
 				}
-				Tournament current = tournaments.get(tournament.id());
-				boolean presenceChanged = before.isPresent() != after.isPresent();
+				Tournament current = tournaments.get(id);
+				boolean presenceChanged = previous.player(entry.client(), entry.engine()).isPresent() != next
+					.player(entry.client(), entry.engine())
+					.isPresent();
 				boolean absenceChanged = current.status() == TournamentStatus.RUNNING
 						&& checkPresence(effects, current, entry, now);
 				if (presenceChanged && !absenceChanged) {
-					event(effects, current.id(), TournamentEvent.ENTRY, entryView(current, entry));
+					event(effects, id, TournamentEvent.ENTRY, entryView(current, entry));
 				}
 			}
+			reported.forEach(client -> fitLimits(effects, id, client, now));
 		}
 		schedule(effects, now);
 		return effects;
@@ -370,87 +391,170 @@ final class Tournaments {
 	}
 
 	/** The absence timer of an entry ran out: withdraw it if it is still absent since then. */
-	Effects absenceDue(UUID id, String client, Instant since, Instant now) {
+	Effects absenceDue(UUID id, String entrant, Instant since, Instant now) {
 		var effects = new Effects();
-		var key = new EntryKey(id, client);
+		var key = new EntryKey(id, entrant);
 		Tournament tournament = tournaments.get(id);
 		if (tournament == null || tournament.status() != TournamentStatus.RUNNING || !since.equals(absentSince.get(key))) {
 			return effects;
 		}
 		Duration absent = Duration.between(since, now);
-		withdraw(effects, id, client, "absent for " + absent.toMinutes() + " min", now);
+		withdraw(effects, id, entrant, "absent for " + absent.toMinutes() + " min", now);
 		schedule(effects, now);
 		return effects;
 	}
 
 	// Steps
 
-	private Optional<String> whyNot(Tournament tournament, String client) {
+	private Optional<String> whyNot(Tournament tournament, String client, String engine) {
 		if (!lobby.connected(client)) {
 			return Optional.of(client + " is not connected");
 		}
-		Optional<Player> player = lobby.player(client);
+		if (!lobby.reported(client)) {
+			return Optional.of(client + " has not reported its engines yet");
+		}
+		Optional<Player> player = lobby.player(client, engine);
 		if (player.isEmpty()) {
-			return Optional.of(client + " has not reported its engine yet");
+			return Optional.of(client + " does not announce an engine " + engine);
 		}
 		if (tournament.settings().access() == Access.CLOSED && !tournament.settings().allowedClients().contains(client)) {
 			return Optional.of(client + " is not allowed in this closed tournament");
 		}
-		if (tournament.entry(client).isPresent()) {
-			return Optional.of(client + " has already entered");
+		String entrant = Entry.id(client, engine);
+		if (tournament.entry(entrant).isPresent()) {
+			return Optional.of(entrant + " has already entered");
 		}
 		Integer max = tournament.settings().maxEntrants();
 		int limit = max == null ? properties.maxEntrants() : max;
 		if (tournament.entries().size() >= limit) {
 			return Optional.of("the tournament is full (" + limit + " entries)");
 		}
+		Optional<String> lack = Capabilities.lack(player.get().engine(), tournament.settings());
+		if (lack.isPresent() || tournament.activeEntriesOf(client).isEmpty()) {
+			return lack;
+		}
+		return Optional.ofNullable(
+				Usage.whyOwnEnginesCannotMeet(client, lobby.limits(client).orElseThrow(), tournament.settings().ponder()));
+	}
+
+	private static Optional<String> lackOnConnection(Tournament tournament, Entry entry, Lobby next) {
+		Optional<Player> player = next.player(entry.client(), entry.engine());
+		if (player.isEmpty()) {
+			return Optional.of(entry.client() + " no longer announces " + entry.engine());
+		}
+		if (!Objects.equals(entry.engineIdName(), player.get().engine().idName())) {
+			return Optional.of("the engine changed from " + entry.engineIdName() + " to " + player.get().engine().idName());
+		}
 		return Capabilities.lack(player.get().engine(), tournament.settings());
 	}
 
-	private static Optional<String> lackOnConnection(Tournament tournament, Entry entry, Player player) {
-		if (!Objects.equals(entry.engineIdName(), player.engine().idName())) {
-			return Optional.of("the engine changed from " + entry.engineIdName() + " to " + player.engine().idName());
+	/**
+	 * Binds an entry from before F09 to its engine when its client reports: the only engine, or the one with the
+	 * entry's {@code id name}. Its entrant changes from the client's name to {@code <client>/<engine>}.
+	 */
+	private Optional<Entry> bind(Effects effects, UUID id, Entry entry, Lobby next) {
+		List<Player> players = next.players(entry.client());
+		List<Player> candidates = players.size() == 1 ? players
+				: entry.engineIdName() == null ? List.of()
+						: players.stream().filter(player -> entry.engineIdName().equals(player.engine().idName())).toList();
+		if (candidates.size() != 1) {
+			return Optional.empty();
 		}
-		return Capabilities.lack(player.engine(), tournament.settings());
+		Tournament tournament = tournaments.get(id);
+		String former = entry.id();
+		Entry bound = entry.bound(candidates.getFirst().engine().name());
+		if (tournament.entry(bound.id()).isPresent()) {
+			return Optional.empty();
+		}
+		Tournament changed = tournament.withEntry(former, unbound -> bound)
+			.withPairings(tournament.pairings().stream().map(pairing -> pairing.renamed(former, bound.id())).toList());
+		tournaments.put(id, changed);
+		Instant since = absentSince.remove(new EntryKey(id, former));
+		if (since != null) {
+			absentSince.put(new EntryKey(id, bound.id()), since);
+		}
+		effects.writes.add(new Effects.BindEntry(id, former, bound));
+		// Spectators replace the entry under its former name and see the pairings and standings with the new one.
+		event(effects, id, TournamentEvent.ENTRY, new EntryView(former, entry.client(), null, entry.number(),
+				entry.engineIdName(), EntryView.REMOVED, "bound to " + bound.id(), null, false, null));
+		event(effects, id, TournamentEvent.ENTRY, entryView(changed, bound));
+		if (!changed.pairings().isEmpty()) {
+			event(effects, id, TournamentEvent.PAIRING, changed.pairings());
+			event(effects, id, TournamentEvent.STANDINGS, Standings.of(changed));
+		}
+		LOG.info("Tournament {}: the entry {} from before F09 is bound to {}", tournament.settings().name(), former,
+				bound.id());
+		return Optional.of(bound);
+	}
+
+	/**
+	 * Keeps the entries of a client in this tournament within its limits: when two of its engines could never
+	 * meet, the first entered stays and the later ones go.
+	 */
+	private void fitLimits(Effects effects, UUID id, String client, Instant now) {
+		Tournament tournament = tournaments.get(id);
+		List<Entry> own = tournament.activeEntriesOf(client);
+		Optional<Limits> limits = lobby.limits(client);
+		if (own.size() < 2 || limits.isEmpty()) {
+			return;
+		}
+		String why = Usage.whyOwnEnginesCannotMeet(client, limits.get(), tournament.settings().ponder());
+		if (why != null) {
+			own.subList(1, own.size()).forEach(later -> drop(effects, id, later, why, now));
+		}
+	}
+
+	/** Removes an entry before the start, withdraws it after. */
+	private void drop(Effects effects, UUID id, Entry entry, String reason, Instant now) {
+		if (tournaments.get(id).status() == TournamentStatus.REGISTERING) {
+			removeEntry(effects, id, entry, reason);
+		}
+		else {
+			withdraw(effects, id, entry.id(), reason, now);
+		}
+	}
+
+	private Optional<Player> player(Entry entry) {
+		return entry.engine() == null ? Optional.empty() : lobby.player(entry.client(), entry.engine());
 	}
 
 	private void removeEntry(Effects effects, UUID id, Entry entry, String reason) {
 		Tournament tournament = tournaments.get(id);
 		tournaments.put(id, tournament.withEntries(
-				tournament.entries().stream().filter(other -> !other.client().equals(entry.client())).toList()));
-		effects.writes.add(new Effects.DeleteEntry(id, entry.client()));
-		event(effects, id, TournamentEvent.ENTRY, new EntryView(entry.client(), entry.number(), entry.engineIdName(),
-				EntryView.REMOVED, reason, null, lobby.player(entry.client()).isPresent(), null));
-		LOG.info("Tournament {}: {} removed ({})", tournament.settings().name(), entry.client(), reason);
+				tournament.entries().stream().filter(other -> !other.id().equals(entry.id())).toList()));
+		effects.writes.add(new Effects.DeleteEntry(id, entry.id()));
+		event(effects, id, TournamentEvent.ENTRY, new EntryView(entry.id(), entry.client(), entry.engine(),
+				entry.number(), entry.engineIdName(), EntryView.REMOVED, reason, null, player(entry).isPresent(), null));
+		LOG.info("Tournament {}: {} removed ({})", tournament.settings().name(), entry.id(), reason);
 	}
 
 	/**
 	 * Withdraws an entry: its pending games are forfeited, a game it plays is lost by abandonment once the
 	 * arbiter has ended it.
 	 */
-	private void withdraw(Effects effects, UUID id, String client, String reason, Instant now) {
+	private void withdraw(Effects effects, UUID id, String entrant, String reason, Instant now) {
 		Tournament tournament = tournaments.get(id);
-		Tournament changed = tournament.withEntry(client, entry -> entry.withdrawn(reason, now));
+		Tournament changed = tournament.withEntry(entrant, entry -> entry.withdrawn(reason, now));
 		List<Pairing> forfeited = new ArrayList<>();
 		for (Pairing pairing : changed.pairings()) {
-			if (!pairing.involves(client)) {
+			if (!pairing.involves(entrant)) {
 				continue;
 			}
 			if (pairing.status() == Pairing.Status.PENDING) {
 				forfeited.add(forfeit(changed, pairing));
 			}
 			else if (pairing.status() == Pairing.Status.PLAYING) {
-				Color loser = client.equals(pairing.white()) ? Color.WHITE : Color.BLACK;
+				Color loser = entrant.equals(pairing.white()) ? Color.WHITE : Color.BLACK;
 				effects.aborts.add(new Effects.AbortGame(pairing.gameId(),
-						new GameRunner.Abort(loser, client + " was withdrawn: " + reason)));
+						new GameRunner.Abort(loser, entrant + " was withdrawn: " + reason)));
 			}
 		}
 		for (Pairing pairing : forfeited) {
 			changed = changed.withPairing(pairing);
 		}
 		tournaments.put(id, changed);
-		absentSince.remove(new EntryKey(id, client));
-		Entry entry = changed.entry(client).orElseThrow();
+		absentSince.remove(new EntryKey(id, entrant));
+		Entry entry = changed.entry(entrant).orElseThrow();
 		effects.writes.add(new Effects.SaveEntry(id, entry));
 		if (!forfeited.isEmpty()) {
 			effects.writes.add(new Effects.SavePairings(id, forfeited));
@@ -458,7 +562,7 @@ final class Tournaments {
 		event(effects, id, TournamentEvent.ENTRY, entryView(changed, entry));
 		forfeited.forEach(pairing -> event(effects, id, TournamentEvent.RESULT, pairing));
 		event(effects, id, TournamentEvent.STANDINGS, Standings.of(changed));
-		LOG.info("Tournament {}: {} withdrawn ({}), {} games forfeited", changed.settings().name(), client, reason,
+		LOG.info("Tournament {}: {} withdrawn ({}), {} games forfeited", changed.settings().name(), entrant, reason,
 				forfeited.size());
 		finishIfComplete(effects, id, now);
 	}
@@ -488,13 +592,13 @@ final class Tournaments {
 	 * whether it changed, after publishing the entry.
 	 */
 	private boolean checkPresence(Effects effects, Tournament tournament, Entry entry, Instant now) {
-		var key = new EntryKey(tournament.id(), entry.client());
-		boolean present = lobby.player(entry.client()).isPresent();
+		var key = new EntryKey(tournament.id(), entry.id());
+		boolean present = player(entry).isPresent();
 		boolean absent = absentSince.containsKey(key);
-		if (!present && !absent && entry.active() && tournament.hasGamesFor(entry.client())) {
+		if (!present && !absent && entry.active() && tournament.hasGamesFor(entry.id())) {
 			absentSince.put(key, now);
 			effects.timers.add(new Effects.Timer(Duration.ofMillis(tournament.settings().absentTimeoutMs()),
-					tournament.id(), entry.client(), now));
+					tournament.id(), entry.id(), now));
 			event(effects, tournament.id(), TournamentEvent.ENTRY, entryView(tournament, entry));
 			return true;
 		}
@@ -520,21 +624,28 @@ final class Tournaments {
 	}
 
 	/**
-	 * Starts every pending game whose two clients are connected and free, tournaments in the order they
-	 * started, games in playing order. A client plays one game at a time across all tournaments.
+	 * Starts every pending game whose two engines are connected and free and whose cost fits both clients' limits
+	 * (ADR 0019), tournaments in the order they started, games in playing order. An engine plays one game at a
+	 * time across all tournaments.
 	 */
 	private void schedule(Effects effects, Instant now) {
 		// e.g. after a restart that forfeited the last interrupted game of a withdrawn entry
 		List.copyOf(tournaments.keySet()).forEach(id -> finishIfComplete(effects, id, now));
-		Set<String> busy = new HashSet<>();
+		var usage = new Usage(client -> lobby.limits(client).orElse(Limits.ONE_GAME));
+		Set<String> playing = new HashSet<>();
 		for (Tournament tournament : tournaments.values()) {
-			tournament.pairings()
-				.stream()
-				.filter(pairing -> pairing.status() == Pairing.Status.PLAYING)
-				.forEach(pairing -> {
-					busy.add(pairing.white());
-					busy.add(pairing.black());
-				});
+			for (Pairing pairing : tournament.pairings()) {
+				if (pairing.status() != Pairing.Status.PLAYING) {
+					continue;
+				}
+				playing.add(pairing.white());
+				playing.add(pairing.black());
+				Optional<Entry> white = tournament.entry(pairing.white());
+				Optional<Entry> black = tournament.entry(pairing.black());
+				if (white.isPresent() && black.isPresent()) {
+					usage.add(white.get().client(), black.get().client(), tournament.settings().ponder());
+				}
+			}
 		}
 		List<Tournament> running = tournaments.values()
 			.stream()
@@ -542,25 +653,29 @@ final class Tournaments {
 			.sorted(Comparator.comparing(Tournament::startedAt))
 			.toList();
 		for (Tournament tournament : running) {
+			TournamentSettings settings = tournament.settings();
 			List<Pairing> started = new ArrayList<>();
 			for (Pairing pairing : tournament.pairings()) {
-				if (pairing.status() != Pairing.Status.PENDING || busy.contains(pairing.white())
-						|| busy.contains(pairing.black()) || !active(tournament, pairing)) {
+				if (pairing.status() != Pairing.Status.PENDING || playing.contains(pairing.white())
+						|| playing.contains(pairing.black()) || !active(tournament, pairing)) {
 					continue;
 				}
-				Optional<Player> white = lobby.player(pairing.white());
-				Optional<Player> black = lobby.player(pairing.black());
-				if (white.isEmpty() || black.isEmpty()) {
+				Entry whiteEntry = tournament.entry(pairing.white()).orElseThrow();
+				Entry blackEntry = tournament.entry(pairing.black()).orElseThrow();
+				Optional<Player> white = player(whiteEntry);
+				Optional<Player> black = player(blackEntry);
+				if (white.isEmpty() || black.isEmpty()
+						|| !usage.fits(whiteEntry.client(), blackEntry.client(), settings.ponder())) {
 					continue;
 				}
 				UUID gameId = ids.get();
-				TournamentSettings settings = tournament.settings();
 				var setup = new GameSetup(gameId, tournament.id(), settings.name(), pairing.label(), white.get(),
 						black.get(), pairing.startFen(), settings.timeControl(), settings.multiPv(), settings.ponder());
 				effects.launches.add(new Effects.Launch(setup));
 				started.add(pairing.with(Pairing.Status.PLAYING, null, null, gameId));
-				busy.add(pairing.white());
-				busy.add(pairing.black());
+				playing.add(pairing.white());
+				playing.add(pairing.black());
+				usage.add(whiteEntry.client(), blackEntry.client(), settings.ponder());
 			}
 			if (started.isEmpty()) {
 				continue;
@@ -589,9 +704,9 @@ final class Tournaments {
 	}
 
 	private EntryView entryView(Tournament tournament, Entry entry) {
-		return new EntryView(entry.client(), entry.number(), entry.engineIdName(), entry.status().value(),
-				entry.withdrawnReason(), entry.withdrawnAt(), lobby.player(entry.client()).isPresent(),
-				absentSince.get(new EntryKey(tournament.id(), entry.client())));
+		return new EntryView(entry.id(), entry.client(), entry.engine(), entry.number(), entry.engineIdName(),
+				entry.status().value(), entry.withdrawnReason(), entry.withdrawnAt(), player(entry).isPresent(),
+				absentSince.get(new EntryKey(tournament.id(), entry.id())));
 	}
 
 	private static StatusView status(Tournament tournament) {
@@ -627,7 +742,7 @@ final class Tournaments {
 		return copy;
 	}
 
-	private record EntryKey(UUID tournamentId, String client) {
+	private record EntryKey(UUID tournamentId, String entrant) {
 	}
 
 	/** Nobody, before the first lobby. */
@@ -641,7 +756,12 @@ final class Tournaments {
 		}
 
 		@Override
-		public Optional<Player> player(String client) {
+		public List<Player> players(String client) {
+			return List.of();
+		}
+
+		@Override
+		public Optional<Limits> limits(String client) {
 			return Optional.empty();
 		}
 	}
