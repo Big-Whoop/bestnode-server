@@ -122,7 +122,8 @@ public class GameRunner {
 				Seat seat = player.seat(setup.id(), color);
 				players.put(color, player);
 				seats.put(color, seat);
-				return Flux.concat(Mono.just(new Input.Returned(color)), seatInputs(seat, color));
+				// Listen to the new seat before the assign of Returned goes out, as for the start.
+				return Flux.merge(seatInputs(seat, color), Mono.just(new Input.Returned(color)));
 			}));
 	}
 

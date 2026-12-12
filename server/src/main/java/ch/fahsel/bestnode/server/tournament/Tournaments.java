@@ -89,7 +89,9 @@ final class Tournaments {
 					continue;
 				}
 				RunningGame game = pairing.gameId() == null ? null : running.remove(pairing.gameId());
-				Pairing changed = game == null ? again(tournament, pairing)
+				// A replacement game lost before its first write continues from the same position again.
+				Pairing changed = game == null ? pairing.replacing() ? again(tournament, pairing, null)
+						: again(tournament, pairing)
 						: interrupted(tournament, pairing, game.interrupted("the server stopped", now), restart);
 				interrupted.add(changed);
 				LOG.info("Tournament {}: game {} was interrupted by a restart, {}", tournament.settings().name(),
@@ -461,7 +463,7 @@ final class Tournaments {
 									: "waiting for a resume");
 		}
 		else if (!game.assigned() || !game.counted()) {
-			ended = again(tournament, pairing);
+			ended = pairing.replacing() ? again(tournament, pairing, game.setup().continues()) : again(tournament, pairing);
 			LOG.info("Tournament {}: game {} did not count ({}), {}", name, pairing.label(), game.reason(),
 					ended.status() == Pairing.Status.FORFEIT ? "forfeited for a withdrawn entry" : "played again");
 		}
@@ -734,6 +736,17 @@ final class Tournaments {
 
 	private static Pairing again(Tournament tournament, Pairing pairing) {
 		return active(tournament, pairing) ? pairing.with(Pairing.Status.PENDING, null, null, null) : forfeit(tournament, pairing);
+	}
+
+	/**
+	 * A replacement game that did not count, or was lost before its first write: the pairing is interrupted again
+	 * at the same position and continues at once (F06).
+	 *
+	 * @param part the interrupted part the replacement continued, or {@code null} when it is not known
+	 */
+	private static Pairing again(Tournament tournament, Pairing pairing, UUID part) {
+		Pairing interrupted = pairing.interrupted(part, pairing.resume().resumed());
+		return active(tournament, interrupted) ? interrupted : forfeit(tournament, interrupted);
 	}
 
 	private static Pairing forfeit(Tournament tournament, Pairing pairing) {

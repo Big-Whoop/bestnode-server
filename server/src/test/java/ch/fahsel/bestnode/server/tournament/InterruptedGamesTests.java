@@ -58,10 +58,51 @@ class InterruptedGamesTests {
 		assertThat(replacement.continues()).isEqualTo(first.id());
 		Pairing playing = pairing(id, first.round());
 		assertThat(playing.status()).isEqualTo(Pairing.Status.PLAYING);
-		assertThat(playing.resume()).isNull();
+		assertThat(playing.resume()).as("kept while the replacement is played").isNotNull();
 
 		tournaments.gameEnded(played(replacement, Result.BLACK_WINS), T0);
 		assertThat(pairing(id, first.round()).outcome()).isEqualTo(Outcome.BLACK_WINS);
+	}
+
+	@Test
+	void aReplacementGameThatDoesNotCountStartsFromTheSamePositionAgain() {
+		tournaments.lobby(clients.connect("a", "b").lobby(), T0);
+		UUID id = started(null, "a", "b");
+		GameSetup first = onlyLaunch(lastStart);
+		GameSetup replacement = onlyLaunch(tournaments.gameEnded(interrupted(first, null), T0));
+
+		Effects notStarted = tournaments.gameEnded(
+				new FinishedGame(replacement, null, Termination.ABORTED, "a client left before the assign", List.of(), T0,
+						T0, false), T0);
+
+		GameSetup next = onlyLaunch(notStarted);
+		Pairing again = pairing(id, first.round());
+		assertThat(again.status()).isEqualTo(Pairing.Status.PLAYING);
+		assertThat(again.gameId()).isEqualTo(next.id());
+		assertThat(next.startFen()).isEqualTo(AFTER_E4);
+		assertThat(next.whiteStartMs()).isEqualTo(59_000);
+		assertThat(next.continues()).isEqualTo(first.id());
+	}
+
+	@Test
+	void aReplacementGameLostInACrashBeforeItsFirstWriteStartsFromThePositionAgain() {
+		UUID id = UUID.randomUUID();
+		var settings = BergerTests.settings(Format.ROUND_ROBIN, List.of());
+		var resume = new Pairing.Resume(AFTER_E4, 59_000, 60_000, null, "the server stopped", true);
+		Tournament stored = new Tournament(id, settings, TournamentStatus.RUNNING, T0, T0, null,
+				List.of(new Entry("a", "engine", "a 1.0", 1, Entry.Status.ACTIVE, null, null, T0),
+						new Entry("b", "engine", "b 1.0", 2, Entry.Status.ACTIVE, null, null, T0)),
+				List.of(new Pairing(1, 1, 1, "a/engine", "b/engine", Notation.START_FEN, Pairing.Status.PLAYING, null, null,
+						UUID.randomUUID(), resume)));
+
+		var after = new Tournaments(List.of(stored), List.of(), PROPERTIES, Set.of(), UUID::randomUUID, new Effects(),
+				T0);
+
+		Effects connected = after.lobby(new Clients().connect("a", "b").lobby(), T0);
+		assertThat(connected.launches).singleElement().satisfies(launch -> {
+			assertThat(launch.setup().startFen()).isEqualTo(AFTER_E4);
+			assertThat(launch.setup().continues()).isNull();
+		});
 	}
 
 	@Test

@@ -48,10 +48,19 @@ public record Pairing(int round, int board, int game, String white, String black
 		return white == null || black == null;
 	}
 
-	/** The pairing in another state; a pairing that is no longer interrupted drops its {@link #resume()}. */
+	/**
+	 * The pairing in another state. An interrupted pairing keeps its {@link #resume()} while its replacement game is
+	 * played, so that a replacement game that does not count or is lost in a crash starts from the position again;
+	 * every other state drops it.
+	 */
 	Pairing with(Status newStatus, Outcome newOutcome, String newTermination, UUID newGameId) {
 		return new Pairing(round, board, game, white, black, startFen, newStatus, newOutcome, newTermination,
-				newGameId, newStatus == Status.INTERRUPTED ? resume : null);
+				newGameId, newStatus == Status.INTERRUPTED || newStatus == Status.PLAYING ? resume : null);
+	}
+
+	/** Whether the game being played is a replacement game, which continues from {@link #resume()} (F06). */
+	boolean replacing() {
+		return status == Status.PLAYING && resume != null;
 	}
 
 	/** The pairing interrupted: to be continued from {@code from}, by a replacement game. */

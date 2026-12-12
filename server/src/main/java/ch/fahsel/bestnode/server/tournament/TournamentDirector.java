@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +40,9 @@ public class TournamentDirector implements SmartLifecycle {
 	private static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(30);
 
 	private final Sinks.Many<Input> requests = Sinks.many().unicast().onBackpressureBuffer();
+
+	/** The server's stop report, for the shutdown timeout, which runs beside the inputs so that none can hold it up. */
+	private final Sinks.One<Runnable> stops = Sinks.one();
 
 	private final TournamentRepository repository;
 
@@ -91,10 +95,15 @@ public class TournamentDirector implements SmartLifecycle {
 			callback.run();
 			return;
 		}
-		submit(new Input.Stop(() -> {
-			stop();
-			callback.run();
-		}));
+		var reported = new AtomicBoolean();
+		Runnable report = () -> {
+			if (reported.compareAndSet(false, true)) {
+				stop();
+				callback.run();
+			}
+		};
+		submit(new Input.Stop(report));
+		stops.tryEmitValue(report);
 	}
 
 	@Override
@@ -144,9 +153,15 @@ public class TournamentDirector implements SmartLifecycle {
 								Integer.MAX_VALUE),
 					overtimes.asFlux()
 						.flatMap(overtime -> Mono.delay(overtime.delay()).thenReturn(new Input.OvertimeDue(overtime)),
-								Integer.MAX_VALUE),
-					stopping.started.asMono()
-						.flatMap(started -> Mono.delay(shutdown.timeout()).thenReturn(new Input.StopDue())));
+								Integer.MAX_VALUE));
+			// The timeout starts with the stop request, whatever input is being carried out at that moment.
+			Mono<Void> stopTimeout = stops.asMono()
+				.flatMap(report -> Mono.delay(shutdown.timeout()).doOnNext(late -> {
+					LOG.warn("The running games were not all stored within the shutdown timeout; they continue from"
+							+ " their last written move");
+					report.run();
+				}))
+				.then();
 			return Mono.zip(repository.load(), repository.leftBehind()).flatMapMany(loaded -> {
 				var restart = new Effects();
 				var tournaments = new Tournaments(loaded.getT1(), loaded.getT2(), properties,
@@ -160,7 +175,7 @@ public class TournamentDirector implements SmartLifecycle {
 					.concatMap(input -> Mono.defer(() -> carryOut(handle(tournaments, input, aborts, stopping), launches,
 							timers, overtimes, aborts))
 						.then(Mono.fromRunnable(() -> stopping.finishIfDone(aborts)))));
-			});
+			}).then().mergeWith(stopTimeout);
 		});
 	}
 
@@ -172,12 +187,6 @@ public class TournamentDirector implements SmartLifecycle {
 				case Input.Stop(Runnable stopped) -> {
 					stopping.begin(stopped);
 					yield new Handled(tournaments.shutdown(), null);
-				}
-				case Input.StopDue due -> {
-					LOG.warn("The running games were not all stored within the shutdown timeout; they continue from"
-							+ " their last written move");
-					stopping.finish();
-					yield new Handled(new Effects(), null);
 				}
 				case Input.OvertimeDue(Effects.Overtime overtime) -> new Handled(
 						tournaments.overtimeDue(overtime.tournamentId(), overtime.since(), now), null);
@@ -237,19 +246,17 @@ public class TournamentDirector implements SmartLifecycle {
 	}
 
 	/**
-	 * The server's stop, while the running games are interrupted and stored: once none is left, or the timeout has
-	 * passed, the director reports itself stopped. Lives in the director's subscription.
+	 * The server's stop, while the running games are interrupted and stored: once none is left the director reports
+	 * itself stopped (the shutdown timeout runs beside the inputs, see {@code stops}). Lives in the director's
+	 * subscription.
 	 */
 	private static final class Stopping {
-
-		private final Sinks.One<Boolean> started = Sinks.one();
 
 		private Runnable stopped;
 
 		void begin(Runnable whenStopped) {
 			if (stopped == null) {
 				stopped = whenStopped;
-				started.tryEmitValue(true);
 			}
 		}
 
@@ -301,8 +308,5 @@ public class TournamentDirector implements SmartLifecycle {
 		record Stop(Runnable stopped) implements Input {
 		}
 
-		/** The shutdown timeout has passed. */
-		record StopDue() implements Input {
-		}
 	}
 }

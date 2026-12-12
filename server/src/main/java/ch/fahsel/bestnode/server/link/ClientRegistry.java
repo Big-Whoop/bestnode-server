@@ -30,6 +30,9 @@ class ClientRegistry implements PlayerDirectory, SmartLifecycle {
 
 	private boolean running;
 
+	/** Set by {@link #stop()}: a client that signs in afterwards is closed with 1012 at once. */
+	private boolean stopped;
+
 	private final Map<String, Present> clients = new HashMap<>();
 
 	private final Sinks.Many<Lobby> lobbies = Sinks.many().replay().latest();
@@ -56,6 +59,11 @@ class ClientRegistry implements PlayerDirectory, SmartLifecycle {
 	 * client is back before the server noticed that it was gone (F06).
 	 */
 	synchronized void register(Connection connection) {
+		if (stopped) {
+			// A client that reconnects at once while the server stops: it is closed again and comes back later.
+			connection.closeWith(LinkRefusal.SERVICE_RESTART, "the server restarts");
+			return;
+		}
 		Present former = clients.put(connection.client(), new Present(connection, List.of(), null));
 		publish();
 		if (former != null) {
@@ -67,12 +75,14 @@ class ClientRegistry implements PlayerDirectory, SmartLifecycle {
 	@Override
 	public synchronized void start() {
 		running = true;
+		stopped = false;
 	}
 
 	/** Closes every client with 1012: the server restarts, so the clients come back by themselves. */
 	@Override
 	public synchronized void stop() {
 		running = false;
+		stopped = true;
 		if (!clients.isEmpty()) {
 			LOG.info("Closing {} client connections: the server stops", clients.size());
 		}

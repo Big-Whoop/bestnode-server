@@ -3,7 +3,13 @@
 - **Pull requests:** server (protocol 0.6, server, web UI, ADR 0021, docs) and client (reconnecting, web UI
   state), both from branch `claude/project-thread-76ttjt`
 - **Built by:** Claude (F06 thread)
-- **Reviewed by:** a second Claude agent (see the pull requests)
+- **Reviewed by:** a second Claude agent: no blockers; fixed with tests: a replacement game that did not count
+  (or was lost in a crash before its first write) started again from the original position instead of the
+  interrupted one; the shutdown timeout ran behind the input being carried out instead of beside it; a client
+  reconnecting at once to the stopping server was accepted; the client's reconnect loop nested one level per
+  attempt (now `expand`); the returned seat was listened to after its `assign` went out; the game page said
+  "continues" for a forfeited pairing. Kept as specified: the window also runs while a returned client starts
+  its engine (the spec counts "back and moving" within the window).
 
 ## Acceptance criteria
 

@@ -63,6 +63,8 @@ export function GameInterruption({ id, view }: { id: string; view: GameView }) {
   }
   const replacement = view.end?.continuedBy ?? running?.find((game) => game.header.continues === id)?.header.id ?? null;
   const resumable = tournament ? resumableOf(tournament, id) : null;
+  const pairing = tournament?.games.find((game) => game.gameId === id);
+  const continuesSoon = tournament?.status === 'running' && pairing?.status === 'interrupted' && pairing.resume?.ready === true;
   const stoppedAt = moveNumber(view.header.startFen, view.moves.length);
   return (
     <Card className="shrink-0">
@@ -92,8 +94,11 @@ export function GameInterruption({ id, view }: { id: string; view: GameView }) {
             <ResumeButton tournamentId={tournamentId} label={resumable} />
           </div>
         )}
-        {interrupted && !replacement && !resumable && tournament && tournament.status === 'running' && (
+        {interrupted && !replacement && continuesSoon && (
           <p className="text-muted-foreground">Continues as soon as both clients can play.</p>
+        )}
+        {interrupted && !replacement && pairing?.status === 'forfeit' && (
+          <p className="text-muted-foreground">Not continued: scored as a forfeit.</p>
         )}
         {error && <p className="text-xs text-red-700 dark:text-red-400">{error}</p>}
         {continues && (
