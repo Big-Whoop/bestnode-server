@@ -6,6 +6,7 @@ import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.PlayerDirectory;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -31,6 +32,9 @@ import reactor.core.publisher.Sinks;
 public class TournamentDirector implements SmartLifecycle {
 
 	private static final Logger LOG = LoggerFactory.getLogger(TournamentDirector.class);
+
+	/** How long a request may wait for the tournaments; they answer in milliseconds unless the director died. */
+	private static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(30);
 
 	private final Sinks.Many<Input> requests = Sinks.many().unicast().onBackpressureBuffer();
 
@@ -88,7 +92,8 @@ public class TournamentDirector implements SmartLifecycle {
 			Sinks.One<Effects> reply = Sinks.one();
 			submit(new Input.Request(request, reply));
 			return reply.asMono();
-		});
+		}).timeout(ANSWER_TIMEOUT, Mono.fromSupplier(() -> new Effects()
+			.fail(new Failure(503, null, "the tournaments did not answer within " + ANSWER_TIMEOUT))));
 	}
 
 	private synchronized void submit(Input input) {
@@ -150,7 +155,14 @@ public class TournamentDirector implements SmartLifecycle {
 	private Mono<Void> carryOut(Handled handled, Sinks.Many<Running> launches, Sinks.Many<Effects.Timer> timers,
 			Map<UUID, Sinks.One<GameRunner.Abort>> aborts) {
 		Effects effects = handled.effects();
-		return repository.write(effects.writes).then(Mono.fromRunnable(() -> {
+		// The state in memory has changed already and is what the games follow, so a failed write must not stop
+		// the launches, aborts and events: the tournament goes on, and the next write of the same rows repairs it.
+		Mono<Void> written = repository.write(effects.writes).onErrorResume(error -> {
+			LOG.error("Storing tournament changes failed, going on with the state in memory: {}", error.getMessage(),
+					error);
+			return Mono.empty();
+		});
+		return written.then(Mono.fromRunnable(() -> {
 			effects.events.forEach(events::publish);
 			for (Effects.Launch launch : effects.launches) {
 				Sinks.One<GameRunner.Abort> abort = Sinks.one();
@@ -164,14 +176,7 @@ public class TournamentDirector implements SmartLifecycle {
 			if (handled.reply() != null) {
 				handled.reply().tryEmitValue(effects);
 			}
-		})).onErrorResume(error -> {
-			LOG.error("Storing tournament changes failed: {}", error.getMessage(), error);
-			if (handled.reply() != null) {
-				handled.reply()
-					.tryEmitValue(new Effects().fail(new Failure(500, null, "storing failed: " + error.getMessage())));
-			}
-			return Mono.empty();
-		}).then();
+		})).then();
 	}
 
 	private static FinishedGame notPlayed(GameSetup setup, String reason) {

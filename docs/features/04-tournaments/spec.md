@@ -193,7 +193,8 @@ again and answers `end` if the engine does not have the option.
 With `ponder` true and a `bestmove` that carries a ponder move:
 
 1. After sending `bestmove`, the client writes `position ... moves ... <best> <ponder>` and
-   `go ponder wtime btime winc binc` from the clocks of the last `go` (the mover's increment added).
+   `go ponder wtime btime winc binc` from the clocks of the last `go` (the mover's time less what its move
+   took, plus its increment).
 2. On the next `go`: if its moves are the previous ones plus the ponder move, the client writes `ponderhit`
    and measures `engineTimeMs` from writing `ponderhit` to reading `bestmove`. Otherwise it writes `stop`,
    discards the `bestmove` that follows, then writes the new `position` and `go` as in F02.

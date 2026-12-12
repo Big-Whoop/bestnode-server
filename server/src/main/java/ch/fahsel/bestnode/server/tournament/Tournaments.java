@@ -61,13 +61,14 @@ final class Tournaments {
 			List<Pairing> interrupted = tournament.pairings()
 				.stream()
 				.filter(pairing -> pairing.status() == Pairing.Status.PLAYING)
-				.map(pairing -> pairing.with(Pairing.Status.PENDING, null, null, null))
+				.map(pairing -> again(tournament, pairing))
 				.toList();
 			Tournament current = tournament;
 			for (Pairing pairing : interrupted) {
 				current = current.withPairing(pairing);
-				LOG.info("Tournament {}: game {} was interrupted by a restart and is played again",
-						tournament.settings().name(), pairing.label());
+				LOG.info("Tournament {}: game {} was interrupted by a restart, {}", tournament.settings().name(),
+						pairing.label(), pairing.status() == Pairing.Status.FORFEIT ? "forfeited for a withdrawn entry"
+								: "played again");
 			}
 			if (!interrupted.isEmpty()) {
 				restart.writes.add(new Effects.SavePairings(tournament.id(), interrupted));
@@ -341,12 +342,14 @@ final class Tournaments {
 		String name = tournament.settings().name();
 		Pairing ended;
 		if (tournament.status() == TournamentStatus.CANCELLED) {
-			ended = pairing.with(Pairing.Status.ABORTED, null, game.termination().pgn(), gameId);
+			// Also a game that ended just before the cancel: a cancelled tournament counts no more games. The game
+			// is not stored, so the pairing keeps no link to it.
+			ended = pairing.with(Pairing.Status.ABORTED, null, game.termination().pgn(), null);
 		}
 		else if (!game.assigned() || !game.counted()) {
-			LOG.info("Tournament {}: game {} did not count ({}) and is played again", name, pairing.label(),
-					game.reason());
-			ended = pairing.with(Pairing.Status.PENDING, null, null, null);
+			ended = again(tournament, pairing);
+			LOG.info("Tournament {}: game {} did not count ({}), {}", name, pairing.label(), game.reason(),
+					ended.status() == Pairing.Status.FORFEIT ? "forfeited for a withdrawn entry" : "played again");
 		}
 		else {
 			ended = pairing.with(Pairing.Status.PLAYED, Outcome.of(game.result()), game.termination().pgn(), gameId);
@@ -358,7 +361,7 @@ final class Tournaments {
 		tournaments.put(tournament.id(), changed);
 		effects.writes.add(new Effects.SavePairings(tournament.id(), List.of(ended)));
 		event(effects, tournament.id(), TournamentEvent.RESULT, ended);
-		if (ended.status() == Pairing.Status.PLAYED) {
+		if (ended.status() == Pairing.Status.PLAYED || ended.status() == Pairing.Status.FORFEIT) {
 			event(effects, tournament.id(), TournamentEvent.STANDINGS, Standings.of(changed));
 		}
 		finishIfComplete(effects, tournament.id(), now);
@@ -460,6 +463,19 @@ final class Tournaments {
 		finishIfComplete(effects, id, now);
 	}
 
+	/**
+	 * A game that has to be played again: pending, or forfeited when one of its entries was withdrawn in the
+	 * meantime.
+	 */
+	private static boolean active(Tournament tournament, Pairing pairing) {
+		return tournament.entry(pairing.white()).map(Entry::active).orElse(false)
+				&& tournament.entry(pairing.black()).map(Entry::active).orElse(false);
+	}
+
+	private static Pairing again(Tournament tournament, Pairing pairing) {
+		return active(tournament, pairing) ? pairing.with(Pairing.Status.PENDING, null, null, null) : forfeit(tournament, pairing);
+	}
+
 	private static Pairing forfeit(Tournament tournament, Pairing pairing) {
 		boolean whitePresent = tournament.entry(pairing.white()).map(Entry::active).orElse(false);
 		boolean blackPresent = tournament.entry(pairing.black()).map(Entry::active).orElse(false);
@@ -508,6 +524,8 @@ final class Tournaments {
 	 * started, games in playing order. A client plays one game at a time across all tournaments.
 	 */
 	private void schedule(Effects effects, Instant now) {
+		// e.g. after a restart that forfeited the last interrupted game of a withdrawn entry
+		List.copyOf(tournaments.keySet()).forEach(id -> finishIfComplete(effects, id, now));
 		Set<String> busy = new HashSet<>();
 		for (Tournament tournament : tournaments.values()) {
 			tournament.pairings()
@@ -527,7 +545,7 @@ final class Tournaments {
 			List<Pairing> started = new ArrayList<>();
 			for (Pairing pairing : tournament.pairings()) {
 				if (pairing.status() != Pairing.Status.PENDING || busy.contains(pairing.white())
-						|| busy.contains(pairing.black())) {
+						|| busy.contains(pairing.black()) || !active(tournament, pairing)) {
 					continue;
 				}
 				Optional<Player> white = lobby.player(pairing.white());

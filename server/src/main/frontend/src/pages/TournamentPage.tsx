@@ -126,7 +126,7 @@ function StandingsTable({ view }: { view: TournamentView }) {
         <h2 className="font-semibold">Standings</h2>
       </CardHeader>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm tabular-nums">
+        <table className="w-full text-sm whitespace-nowrap tabular-nums">
           <thead className="text-muted-foreground text-xs">
             <tr className="border-b border-border">
               <th className="px-3 py-1 text-left">#</th>

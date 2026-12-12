@@ -3,7 +3,10 @@
 - **Pull requests:** server [#12](https://github.com/Big-Whoop/bestnode-server/pull/12) (protocol, server, web UI,
   docs), client: bestnode-client, branch `claude/project-thread-4n7gcx` (MultiPV, Ponder, pondering)
 - **Built by:** Claude (F04 thread)
-- **Reviewed by:** REVIEW
+- **Reviewed by:** a second Claude agent (changes needed, no blockers: a withdrawn entry's game could return to
+  pending after a game that did not count or a restart; a failed database write dropped the director's
+  launches; the ponder clock did not subtract the time the move took; the client did not refuse an assign
+  needing an option its engine lacks; the cancel wording here. All fixed in these pull requests, with tests.)
 
 ## Acceptance criteria
 
@@ -28,18 +31,57 @@
 | 17 | UI logic in Vitest: events applied, allowed actions, why a client cannot enter, crosstable and standings, ponder panel | `tournamentState.test.ts`, `tournamentForm.test.ts`, `gameState.test.ts` (ponder), 35 tests in `testFrontend` | pass |
 | 18 | `tournament` ↛ `link`, `game` ↛ `tournament`, `live` ↛ `link`; the match is gone | `ArchitectureTests` `TOURNAMENT_DOES_NOT_DEPEND_ON_LINK`, `GAME_DOES_NOT_DEPEND_ON_TOURNAMENT` (both new), `LIVE_DOES_NOT_DEPEND_ON_LINK`; `Match`, `MatchProperties` and `bestnode.match` removed | pass |
 | 19 | `./gradlew build` green in CI in both repositories, rules unchanged or added to, no test disabled | CI on both pull requests | CI |
-| 20 | By hand: DRR of three entries with MultiPV 2 and Ponder, followed in the browser to the end | See below: three clients with Stockfish 16 | BYHAND |
+| 20 | By hand: DRR of three entries with MultiPV 2 and Ponder, followed in the browser to the end | See below: three clients with Stockfish 16 | pass |
 
 ## The run by hand (20)
 
-BYHAND_TEXT
+The server jar ran against a local PostgreSQL 16 with `bestnode.link.open=true`, three client jars
+(`box-1` to `box-3`) each with Stockfish 16 (`Threads 1`, `Hash 16`). Chromium (Playwright) created the
+tournament in the form (double round robin, 30 s + 0.3 s, MultiPV 2, Ponder on), entered the three clients on
+the tournament page, started it, and followed it to the end. [tournament-by-hand.pgn](tournament-by-hand.pgn)
+is its PGN download.
+
+Observed: the clients set `MultiPV 2` and `Ponder true`; with three entries one game ran at a time and each
+round's bye was shown; the game page showed two lines for each side, the side that had just moved marked
+"pondering on …" with its ponder analysis, and the clients logged both ponderhits and misses. The page
+updated live, the standings and crosstable were right at the end (Sonneborn-Berger checked by hand:
+4.25, 4.00, 3.25), and the PGN has all six games in round order with `Event` and `Round`. No console errors.
+
+The run found four bugs, fixed before the screenshots below were taken where they show: one `info` throttle
+for all MultiPV lines (only one line arrived), players named by their engine's configured name, a bye listed
+twice per round, and moves after a `ponderhit` without analysis; the review then found the ponder clock,
+which most likely cost box-3 game 3.2.2 on time.
+
+A second, short run with all fixes (one game, `box-1` against `box-2`, same settings) ended normally (1-0,
+both with about 2.8 s left), with 111 ponderhits between the two clients: 156 of 157 moves were stored with
+analysis, 153 of them with both lines. Its finished game is the screenshot below; the others show the first
+run.
+
+| Creating | Entering | Running |
+|---|---|---|
+| ![form](screenshots/form.png) | ![entries](screenshots/registering.png) | ![running](screenshots/running.png) |
+
+| A game while the other side ponders | Finished game |
+|---|---|
+| ![ponder](screenshots/game-ponder.png) | ![finished game](screenshots/finished-game.png) |
+
+| Finished, light | Finished, dark | Phone | Tournament list |
+|---|---|---|---|
+| ![light](screenshots/finished-light.png) | ![dark](screenshots/finished-dark.png) | ![phone](screenshots/finished-phone.png) | ![list](screenshots/list.png) |
 
 ## Deviations from the spec
 
-- **An interrupted game is not stored as `aborted`.** Games are written to `game` only when they end (F02,
-  F03), so a game cut off by a restart leaves no row; its pairing returns to `pending` and is played again,
-  which is what the criterion needs. Games stopped by a cancel or a withdrawal do end, and are stored with
-  `*`/`aborted` or as lost by abandonment.
+- **Games that do not count are not stored.** Games are written to `game` only when they end with a result
+  (F02, F03). A game cut off by a restart leaves no row; its pairing returns to `pending` and is played again
+  (or is forfeited when an entry was withdrawn meanwhile). A game stopped by a cancel ends `*`/`aborted` and
+  is not stored either: its pairing is `aborted` without a link to a game. A withdrawal's game is lost by
+  abandonment and stored.
+- **Ponder clocks.** The spec said `go ponder` takes "the clocks of the last `go`"; the mover's own time now
+  also loses what its move took (spec updated), so the engine does not plan with time it no longer has.
+- **Clients need protocol 0.3.** `aborted` is a new termination, which a 0.2 client cannot read; there are no
+  0.2 clients outside development, and a 0.2 client could not report one engine for tournaments anyway.
+- **Games that do not count are replayed without a limit.** Two engines that never get ready would retry
+  every `ready-timeout`; withdrawing one of them ends it. A retry limit can come with F06.
 - **More stream events.** Besides those of the spec the tournament stream sends `settings` (edited before
   the start) and `deleted`, and every event carries the tournament's version as its id (ADR 0016).
 - **Absence in virtual time** is tested in the state machine, which takes the time as input; the director

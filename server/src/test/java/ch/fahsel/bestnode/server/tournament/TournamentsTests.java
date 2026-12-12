@@ -311,6 +311,27 @@ class TournamentsTests {
 		assertThat(view.status()).isEqualTo(TournamentStatus.CANCELLED);
 		assertThat(view.games()).extracting(Pairing::status)
 			.containsExactly(Pairing.Status.ABORTED, Pairing.Status.PENDING);
+		assertThat(view.games().getFirst().gameId()).as("the aborted game is not stored").isNull();
+	}
+
+	@Test
+	void forfeitsAGameThatDidNotCountWhenAnEntryWasWithdrawnMeanwhile() {
+		lobby(clients.connect("a", "b"));
+		UUID id = started("t", Format.ROUND_ROBIN, "a", "b");
+		GameSetup game = lastStart.launches.getFirst().setup();
+		tournaments.remove(id, "b", T0);
+
+		// the game ended before the abort arrived, without counting
+		Effects ended = tournaments.gameEnded(new FinishedGame(game, null, Termination.ABANDONED, "neither ready",
+				List.of(), T0, T0, true), T0);
+
+		assertThat(ended.launches).isEmpty();
+		TournamentView view = view(tournaments.view(id));
+		assertThat(view.games()).singleElement().satisfies(pairing -> {
+			assertThat(pairing.status()).isEqualTo(Pairing.Status.FORFEIT);
+			assertThat(pairing.outcome()).isEqualTo(pairing.white().equals("a") ? Outcome.WHITE_WINS : Outcome.BLACK_WINS);
+		});
+		assertThat(view.status()).isEqualTo(TournamentStatus.FINISHED);
 	}
 
 	@Test
@@ -333,6 +354,29 @@ class TournamentsTests {
 		Effects connected = after.lobby(new Clients().connect("a", "b").lobby(), T0);
 		assertThat(connected.launches).singleElement()
 			.satisfies(launch -> assertThat(launch.setup().round()).isEqualTo("1.1.1"));
+	}
+
+	@Test
+	void forfeitsAGameInterruptedByARestartWhenAnEntryWasWithdrawn() {
+		UUID id = UUID.randomUUID();
+		Tournament stored = new Tournament(id, BergerTests.settings(Format.ROUND_ROBIN, List.of()),
+				TournamentStatus.RUNNING, T0, T0, null,
+				List.of(new Entry("a", "a 1.0", 1, Entry.Status.ACTIVE, null, null, T0),
+						new Entry("b", "b 1.0", 2, Entry.Status.WITHDRAWN, "removed", T0, T0)),
+				List.of(new Pairing(1, 1, 1, "a", "b", Notation.START_FEN, Pairing.Status.PLAYING, null, null,
+						UUID.randomUUID())));
+		var restart = new Effects();
+
+		var after = new Tournaments(List.of(stored), PROPERTIES, Set.of(), UUID::randomUUID, restart);
+		Effects connected = after.lobby(new Clients().connect("a", "b").lobby(), T0);
+
+		assertThat(connected.launches).isEmpty();
+		TournamentView view = view(after.view(id));
+		assertThat(view.games()).singleElement().satisfies(pairing -> {
+			assertThat(pairing.status()).isEqualTo(Pairing.Status.FORFEIT);
+			assertThat(pairing.outcome()).isEqualTo(Outcome.WHITE_WINS);
+		});
+		assertThat(view.status()).isEqualTo(TournamentStatus.FINISHED);
 	}
 
 	@Test

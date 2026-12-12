@@ -19,8 +19,12 @@ public interface Player {
 	 */
 	Seat seat(UUID gameId, Color color);
 
-	/** How the engine appears in PGN and in messages to the opponent: {@code <engine> (<client>)}. */
+	/**
+	 * How the entrant appears in PGN and in messages to the opponent: {@code <client> (<engine id name>)}, the
+	 * engine's configured name when it reported no {@code id name}.
+	 */
 	default String displayName() {
-		return engine().name() + " (" + client() + ")";
+		String idName = engine().idName();
+		return client() + " (" + (idName == null || idName.isBlank() ? engine().name() : idName) + ")";
 	}
 }
