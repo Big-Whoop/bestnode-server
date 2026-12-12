@@ -40,6 +40,7 @@ Not in (later, or another feature):
 - Two-factor authentication, changing one's e-mail address or username, deleting one's account and what
   happens to its games (GDPR export and erasure): a later feature before going public (F08).
 - Ratings, engine profiles with history across clients.
+- Friend lists or groups whose members may always ask for a slot (Peter, 2026-12-12: maybe later).
 - An admin UI beyond what the configuration gives (disabling a user is a database update until then).
 
 ## Behaviour
@@ -411,7 +412,5 @@ Each with a recommendation; Peter's answers go here before the merge.
 9. ~~Keep creating tokens by hand on the account page?~~ **Yes** (Peter, 2026-12-12).
 10. ~~Several open slots per user?~~ **No**, one open slot per user; more engines through a request the owner
     accepts or declines, open requests declined at the start (Peter, 2026-12-12).
-11. **"Anonymous slots" read as open slots for any registered user.** Clients always need a token and thus an
-    account, so a guest without an account cannot play. Recommendation: keep it so; and keep spectating
-    visibility (`public | users | participants`) as its own setting rather than deriving it from
-    `openSlots`.
+11. ~~"Anonymous slots" as open slots for registered users, spectating visibility separate?~~ **Yes** (Peter,
+    2026-12-12): whoever makes a tournament publicly visible without guest players means it so.
