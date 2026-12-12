@@ -1,0 +1,312 @@
+package ch.fahsel.bestnode.server.game;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import ch.fahsel.bestnode.protocol.Assign;
+import ch.fahsel.bestnode.protocol.BestMove;
+import ch.fahsel.bestnode.protocol.Color;
+import ch.fahsel.bestnode.protocol.End;
+import ch.fahsel.bestnode.protocol.Go;
+import ch.fahsel.bestnode.protocol.Info;
+import ch.fahsel.bestnode.protocol.Notation;
+import ch.fahsel.bestnode.protocol.Ready;
+import ch.fahsel.bestnode.protocol.Result;
+import ch.fahsel.bestnode.protocol.Stop;
+import ch.fahsel.bestnode.protocol.Termination;
+import ch.fahsel.bestnode.protocol.TimeControl;
+import ch.fahsel.bestnode.server.game.Arbiter.Input;
+import ch.fahsel.bestnode.server.game.Arbiter.Step;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+class ArbiterTests {
+
+	private static final UUID GAME = UUID.fromString("00000000-0000-0000-0000-000000000002");
+
+	private final AtomicLong roundTrip = new AtomicLong();
+
+	private long now;
+
+	private Arbiter arbiter;
+
+	@Test
+	void assignsBothSeatsAndStartsTheClockWhenBothAreReady() {
+		arbiter = arbiter(Notation.START_FEN, 60_000, 1_000);
+
+		Step start = arbiter.on(new Input.Start(), now);
+
+		assertThat(start.messages()).extracting(Arbiter.Outgoing::to).containsExactly(Color.WHITE, Color.BLACK);
+		assertThat((Assign) start.messages().get(0).message()).satisfies(assign -> {
+			assertThat(assign.engine()).isEqualTo("white-engine");
+			assertThat(assign.opponent()).isEqualTo("black-engine (black-client)");
+			assertThat(assign.timeControl()).isEqualTo(new TimeControl(60_000, 1_000));
+		});
+		assertThat(seat(Color.WHITE, new Ready(GAME, Color.WHITE)).messages()).isEmpty();
+		Step go = seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+		assertThat(go.goSent()).isTrue();
+		assertThat(go.messages()).singleElement().satisfies(outgoing -> {
+			assertThat(outgoing.to()).isEqualTo(Color.WHITE);
+			assertThat(outgoing.message()).isEqualTo(new Go(GAME, Color.WHITE, List.of(), 60_000, 60_000, 1_000, 1_000));
+		});
+	}
+
+	@Test
+	void ignoresAReadyThatIsNotAwaited() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+
+		assertThat(seat(Color.WHITE, new Ready(GAME, Color.WHITE))).isEqualTo(Step.NOTHING);
+	}
+
+	@Test
+	void ignoresABestMoveOutOfTurn() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		goSent();
+
+		assertThat(seat(Color.BLACK, new BestMove(GAME, Color.BLACK, "e7e5", 0))).isEqualTo(Step.NOTHING);
+		assertThat(move(Color.WHITE, "e2e4").messages().getFirst().message()).isInstanceOf(Go.class);
+	}
+
+	@ParameterizedTest(name = "elapsed {0} ms, engine says {1} ms, round trip {2} ms: charged {3} ms")
+	@CsvSource({ "1500, 1400, 200, 1400", // honest: credit is what the engine did not use
+			"1500, 0, 200, 1300", // the client claims no engine time: at most the round trip
+			"1500, 5000, 200, 1500", // the client claims more than elapsed: no credit
+			"3000, 0, 5000, 2000", // at most max-lag-compensation
+			"1500, 1400, 0, 1500" // no round trip measured yet: no credit
+	})
+	void chargesTheMeasuredTimeLessTheLagCredit(long elapsed, long engineTime, long rtt, long charged) {
+		arbiter = started(Notation.START_FEN, 60_000, 1_000);
+		roundTrip.set(rtt);
+		goSent();
+		now += elapsed;
+
+		Step step = seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", engineTime));
+
+		long white = 60_000 - charged + 1_000;
+		assertThat(step.messages().getFirst().message())
+			.isEqualTo(new Go(GAME, Color.BLACK, List.of("e2e4"), white, 60_000, 1_000, 1_000));
+		assertThat(step.events()).singleElement()
+			.isEqualTo(new GameEvent.MoveMade(GAME, 1, Color.WHITE, "e2e4", white, 60_000, elapsed - charged));
+	}
+
+	@Test
+	void setsTheDeadlineToTheRemainingTimePlusTheCappedRoundTrip() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		roundTrip.set(300);
+
+		assertThat(goSent().deadline()).isEqualTo(new Arbiter.Deadline(0, 60_300));
+		roundTrip.set(5_000);
+		move(Color.WHITE, "e2e4");
+		assertThat(goSent().deadline().afterMs()).isEqualTo(61_000);
+	}
+
+	@Test
+	void aSideWhoseDeadlinePassesLosesOnTime() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		goSent();
+
+		Step step = arbiter.on(new Input.DeadlineReached(0), now);
+
+		assertThat(step.messages()).extracting(Arbiter.Outgoing::message)
+			.containsExactly(new Stop(GAME, Color.WHITE),
+					new End(GAME, Color.WHITE, Result.BLACK_WINS, Termination.TIME_FORFEIT, "white's flag fell"),
+					new End(GAME, Color.BLACK, Result.BLACK_WINS, Termination.TIME_FORFEIT, "white's flag fell"));
+		assertThat(step.finished().result()).isEqualTo(Result.BLACK_WINS);
+	}
+
+	@Test
+	void ignoresADeadlineOfAnEarlierMove() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		move(Color.WHITE, "e2e4");
+		goSent();
+
+		assertThat(arbiter.on(new Input.DeadlineReached(0), now)).isEqualTo(Step.NOTHING);
+	}
+
+	@Test
+	void aMoveThatTookLongerThanTheRemainingTimeLosesOnTime() {
+		arbiter = started(Notation.START_FEN, 1_000, 0);
+		goSent();
+		now += 1_001;
+
+		Step step = seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 1_001));
+
+		assertThat(step.finished().termination()).isEqualTo(Termination.TIME_FORFEIT);
+		assertThat(step.finished().result()).isEqualTo(Result.BLACK_WINS);
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource({ "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1, 1/2-1/2", // black has a lone king
+			"8/8/8/4k3/8/8/4P3/4K3 b - - 0 1, 1-0", // white has a pawn
+			"8/8/8/3nk3/8/8/4P3/4K3 w - - 0 1, 1/2-1/2", // king and knight
+			"8/8/8/3bk3/8/8/4P3/4K3 w - - 0 1, 1/2-1/2", // king and bishop
+			"8/8/8/2nnk3/8/8/4P3/4K3 w - - 0 1, 0-1" // two knights can mate with help
+	})
+	void aFallingFlagAgainstAnOpponentWhoCannotMateIsADraw(String fen, String result) {
+		arbiter = started(fen, 60_000, 0);
+		goSent();
+
+		Step step = arbiter.on(new Input.DeadlineReached(0), now);
+
+		assertThat(step.finished().result().pgn()).isEqualTo(result);
+		assertThat(step.finished().termination()).isEqualTo(Termination.TIME_FORFEIT);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "e2-e4", "Nf3", "e2e4 quit", "''" })
+	void aMoveThatIsNotUciNotationLosesByRulesInfraction(String move) {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		goSent();
+
+		Step step = seat(Color.WHITE, new BestMove(GAME, Color.WHITE, move, 0));
+
+		assertThat(step.finished().result()).isEqualTo(Result.BLACK_WINS);
+		assertThat(step.finished().termination()).isEqualTo(Termination.RULES_INFRACTION);
+	}
+
+	@Test
+	void anIllegalMoveLosesByRulesInfraction() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		move(Color.WHITE, "e2e4");
+
+		Step step = move(Color.BLACK, "e7e4");
+
+		assertThat(step.finished().result()).isEqualTo(Result.WHITE_WINS);
+		assertThat(step.finished().termination()).isEqualTo(Termination.RULES_INFRACTION);
+		assertThat(step.finished().reason()).isEqualTo("black played the illegal move e7e4");
+	}
+
+	@Test
+	void checkmateWinsForTheSideThatMated() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		move(Color.WHITE, "f2f3");
+		move(Color.BLACK, "e7e5");
+		move(Color.WHITE, "g2g4");
+
+		Step step = move(Color.BLACK, "d8h4");
+
+		assertThat(step.finished().result()).isEqualTo(Result.BLACK_WINS);
+		assertThat(step.finished().termination()).isEqualTo(Termination.NORMAL);
+		assertThat(step.finished().reason()).isEqualTo("checkmate");
+		assertThat(step.finished().moves()).extracting(PlayedMove::uci).containsExactly("f2f3", "e7e5", "g2g4", "d8h4");
+		assertThat(step.events()).hasSize(2).last().isInstanceOf(GameEvent.GameEnded.class);
+	}
+
+	@ParameterizedTest(name = "{2}")
+	@CsvSource({ "k7/8/1Q6/8/8/8/8/7K w - - 0 1, b6c7, stalemate",
+			"k7/8/8/8/8/8/1p6/K7 w - - 0 1, a1b2, insufficient material",
+			"k7/8/8/8/8/8/8/KR6 w - - 99 80, b1b2, fifty-move rule" })
+	void drawnPositionsEndTheGame(String fen, String move, String reason) {
+		arbiter = started(fen, 60_000, 0);
+
+		Step step = move(Color.WHITE, move);
+
+		assertThat(step.finished().result()).isEqualTo(Result.DRAW);
+		assertThat(step.finished().termination()).isEqualTo(Termination.NORMAL);
+		assertThat(step.finished().reason()).isEqualTo(reason);
+	}
+
+	@Test
+	void threefoldRepetitionIsADraw() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		List<String> shuffle = List.of("g1f3", "g8f6", "f3g1", "f6g8");
+		for (int i = 0; i < 7; i++) {
+			assertThat(move(i % 2 == 0 ? Color.WHITE : Color.BLACK, shuffle.get(i % 4)).finished()).isNull();
+		}
+
+		Step step = move(Color.BLACK, "f6g8");
+
+		assertThat(step.finished().result()).isEqualTo(Result.DRAW);
+		assertThat(step.finished().reason()).isEqualTo("threefold repetition");
+	}
+
+	@Test
+	void anEngineThatFailsOrALostConnectionLosesByAbandonment() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		Step failed = seat(Color.WHITE, new End(GAME, Color.WHITE, null, null, "engine exited"));
+		assertThat(failed.finished().result()).isEqualTo(Result.BLACK_WINS);
+		assertThat(failed.finished().termination()).isEqualTo(Termination.ABANDONED);
+
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		Step lost = arbiter.on(new Input.Disconnected(Color.BLACK), now);
+		assertThat(lost.finished().result()).isEqualTo(Result.WHITE_WINS);
+		assertThat(lost.messages()).extracting(Arbiter.Outgoing::to).containsExactly(Color.WHITE, Color.BLACK);
+	}
+
+	@Test
+	void aSideThatIsNotReadyInTimeLosesAndNeitherMeansTheGameDoesNotCount() {
+		arbiter = arbiter(Notation.START_FEN, 60_000, 0);
+		arbiter.on(new Input.Start(), now);
+		seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+		assertThat(arbiter.on(new Input.ReadyTimedOut(), now).finished().result()).isEqualTo(Result.BLACK_WINS);
+
+		arbiter = arbiter(Notation.START_FEN, 60_000, 0);
+		arbiter.on(new Input.Start(), now);
+		FinishedGame none = arbiter.on(new Input.ReadyTimedOut(), now).finished();
+		assertThat(none.counted()).isFalse();
+
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		assertThat(arbiter.on(new Input.ReadyTimedOut(), now)).isEqualTo(Step.NOTHING);
+	}
+
+	@Test
+	void keepsTheLatestValidInfoAndIgnoresInvalidOnes() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		var info = new Info(GAME, Color.WHITE, 0, 1, 12, 18, null, 1_000L, 10_000L, 100L, List.of("e2e4", "e7e5"));
+
+		assertThat(seat(Color.WHITE, info).events()).containsExactly(new GameEvent.InfoReceived(GAME, info));
+		assertThat(arbiter.latestInfo(Color.WHITE)).isEqualTo(info);
+		assertThat(seat(Color.WHITE, new Info(GAME, Color.WHITE, 0, 1, 12, 18, null, 1_000L, 10_000L, 100L,
+				List.of("e2e4", "quit")))).isEqualTo(Step.NOTHING);
+		assertThat(seat(Color.WHITE, new Info(GAME, Color.WHITE, 0, 1, -1, null, null, null, null, null, null)))
+			.isEqualTo(Step.NOTHING);
+		assertThat(seat(Color.WHITE, new Info(GAME, Color.WHITE, 0, 1, 12, null, null, null, null, null,
+				Collections.nCopies(Arbiter.MAX_PV + 1, "e2e4")))).isEqualTo(Step.NOTHING);
+		assertThat(arbiter.latestInfo(Color.WHITE)).isEqualTo(info);
+	}
+
+	@Test
+	void ignoresEverythingAfterTheEnd() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		arbiter.on(new Input.Disconnected(Color.WHITE), now);
+
+		assertThat(arbiter.on(new Input.Disconnected(Color.BLACK), now)).isEqualTo(Step.NOTHING);
+		assertThat(seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 0))).isEqualTo(Step.NOTHING);
+	}
+
+	private Arbiter arbiter(String fen, long initialMs, long incrementMs) {
+		var setup = new GameSetup(GAME, 1, new TestPlayer("white-client", "white-engine"),
+				new TestPlayer("black-client", "black-engine"), fen, new TimeControl(initialMs, incrementMs));
+		return new Arbiter(setup, new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30)),
+				color -> roundTrip.get(), Instant.now());
+	}
+
+	private Arbiter started(String fen, long initialMs, long incrementMs) {
+		Arbiter started = arbiter(fen, initialMs, incrementMs);
+		started.on(new Input.Start(), now);
+		started.on(new Input.FromSeat(Color.WHITE, new Ready(GAME, Color.WHITE)), now);
+		started.on(new Input.FromSeat(Color.BLACK, new Ready(GAME, Color.BLACK)), now);
+		return started;
+	}
+
+	private Step seat(Color color, ch.fahsel.bestnode.protocol.SeatMessage message) {
+		return arbiter.on(new Input.FromSeat(color, message), now);
+	}
+
+	private Step goSent() {
+		return arbiter.on(new Input.GoSent(), now);
+	}
+
+	/** Writes go, waits 10 ms and plays the move, as an engine that took all of the 10 ms. */
+	private Step move(Color color, String uci) {
+		goSent();
+		now += 10;
+		return seat(color, new BestMove(GAME, color, uci, 10));
+	}
+}

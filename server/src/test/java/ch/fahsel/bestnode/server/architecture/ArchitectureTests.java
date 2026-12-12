@@ -49,6 +49,22 @@ class ArchitectureTests {
 		.resideInAnyPackage("org.springframework.web.reactive.socket..")
 		.because("one place owns the client sessions, their authentication and their messages");
 
+	/** The rules of a game do not know how clients are connected; link implements game's interfaces. */
+	@ArchTest
+	static final ArchRule GAME_DOES_NOT_DEPEND_ON_LINK = noClasses().that()
+		.resideInAPackage("ch.fahsel.bestnode.server.game..")
+		.should()
+		.dependOnClassesThat()
+		.resideInAPackage("ch.fahsel.bestnode.server.link..")
+		.because("link hands moves to game and takes its messages through interfaces that game owns");
+
+	/** JDBC is on the classpath for Flyway only (ADR 0008). */
+	@ArchTest
+	static final ArchRule NO_JDBC = noClasses().should()
+		.dependOnClassesThat()
+		.resideInAnyPackage("java.sql..", "javax.sql..", "org.springframework.jdbc..", "org.postgresql..")
+		.because("the database is reached through R2DBC; JDBC is used by Flyway alone (ADR 0008)");
+
 	@ArchTest
 	static final ArchRule CONSTRUCTOR_INJECTION_ONLY = ConventionRules.CONSTRUCTOR_INJECTION_ONLY;
 

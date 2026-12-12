@@ -35,4 +35,4 @@ A feature that touches the client gets a pull request in each repository; the sp
 | F05 | Tournaments | Round robin and double round robin, open or closed, MultiPV and Ponder settings, capability checks, standings. |
 | F06 | Robustness | Reconnects, lost clients, time forfeits, crash handling. |
 | F07 | Operation | Container image (Jib), configuration, `docker-compose.yaml` proposal, metrics. |
-| F08 | Going public | Licences checked, fork pull requests kept off the self-hosted runners, repositories public. |
+| F08 | Going public | Licences checked, fork pull requests kept off the self-hosted runners, `protocol` on Maven Central (GitHub Packages needs a token even for public packages), repositories public. |
