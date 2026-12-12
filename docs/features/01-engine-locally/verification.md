@@ -5,7 +5,7 @@
 - **Reviewed by:** a second Claude agent that did not write the code: approve, no blocking findings; its
   should-fix findings are applied or listed under deviations
 
-Test classes are in the client, under `src/test/java/ch/fahsel/bestnode/client/`. `./gradlew build`: 87 tests,
+Test classes are in the client, under `src/test/java/ch/fahsel/bestnode/client/`. `./gradlew build`: 86 tests,
 1 skipped (the Windows-only `ReactiveProcessTests#aCancelBetweenTheExitAndItsReportEndsTheExit` from F00), no
 failures, locally and in CI on `bestnode-client-bld`.
 
