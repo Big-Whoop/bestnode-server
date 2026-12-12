@@ -137,7 +137,7 @@ export function GamePage({ id }: { id: string }) {
             </button>
           )}
           <h1 className="truncate font-semibold">
-            {header.white.client} – {header.black.client}
+            {header.white.client}/{header.white.engine} – {header.black.client}/{header.black.engine}
           </h1>
           <p className="text-muted-foreground text-xs">
             Round {header.round} · {formatTimeControl(header.timeControl.initialMs, header.timeControl.incrementMs)}

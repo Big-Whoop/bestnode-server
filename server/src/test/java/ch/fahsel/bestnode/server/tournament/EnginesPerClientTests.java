@@ -201,6 +201,9 @@ class EnginesPerClientTests {
 		assertThat(view.entries().get(2).withdrawnReason()).isEqualTo("engine not identifiable");
 		assertThat(view.games().getFirst().white()).isEqualTo("solo/sf");
 		assertThat(connected.writes).filteredOn(Effects.BindEntry.class::isInstance).hasSize(2);
+		assertThat(connected.events).anyMatch(event -> event.data() instanceof EntryView entry && entry.id().equals("solo")
+				&& entry.status().equals("removed"));
+		assertThat(connected.events).extracting(TournamentEvent::type).contains(TournamentEvent.PAIRING, TournamentEvent.STANDINGS);
 		assertThat(connected.launches).singleElement()
 			.satisfies(launch -> assertThat(launch.setup().black().engine().name()).isEqualTo("b"));
 	}

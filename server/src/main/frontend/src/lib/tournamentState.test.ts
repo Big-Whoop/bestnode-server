@@ -151,9 +151,9 @@ describe('tournament state', () => {
     const plain = { ...view, settings: { ...view.settings, ponder: false } };
     expect(whyNotEnter(client('a'), lc0, plain)).toBeNull();
     expect(whyNotEnter(client('a', { limits: { loaded: 1, busy: 1 } }), lc0, plain)).toBe(
-      'a allows 1 loaded engine, so two of its engines cannot meet',
+      'a allows only 1 loaded engine, so two of its engines cannot meet',
     );
-    expect(whyNotEnter(client('a'), lc0, view)).toBe('a allows 1 busy engine, so two of its engines cannot meet with pondering');
+    expect(whyNotEnter(client('a'), lc0, view)).toBe('a allows only 1 busy engine, so two of its engines cannot meet with pondering');
     expect(whyNotEnter(client('a', { limits: { loaded: 2, busy: 2 } }), lc0, view)).toBeNull();
     expect(limitsText({ loaded: 2, busy: 1 })).toBe('2 loaded, 1 busy');
   });

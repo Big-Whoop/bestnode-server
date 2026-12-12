@@ -119,10 +119,10 @@ export function whyNotEnter(client: ClientView, engine: EngineView, view: Tourna
   const own = view.entries.filter((entry) => entry.client === client.name && entry.status === 'active').length;
   const limits = client.limits ?? { loaded: 1, busy: 1 };
   if (own > 0 && limits.loaded < 2) {
-    return `${client.name} allows 1 loaded engine, so two of its engines cannot meet`;
+    return `${client.name} allows only 1 loaded engine, so two of its engines cannot meet`;
   }
   if (own > 0 && settings.ponder && limits.busy < 2) {
-    return `${client.name} allows 1 busy engine, so two of its engines cannot meet with pondering`;
+    return `${client.name} allows only 1 busy engine, so two of its engines cannot meet with pondering`;
   }
   return null;
 }

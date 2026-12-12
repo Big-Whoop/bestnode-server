@@ -123,8 +123,11 @@ final class Connection {
 		}
 		Set<String> names = new HashSet<>();
 		for (EngineDescription engine : engines) {
-			if (engine == null || !printable(engine.name()) || engine.name().isBlank() || engine.name().contains("/")) {
-				throw new LinkRefusal(LinkRefusal.MALFORMED, "engine names must be printable, without / and not blank");
+			if (engine == null || !printable(engine.name()) || engine.name().isBlank()) {
+				throw new LinkRefusal(LinkRefusal.MALFORMED, "engine names must be printable and not blank");
+			}
+			if (engine.name().contains("/")) {
+				throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "the engine name " + engine.name() + " contains /");
 			}
 			if (!names.add(engine.name())) {
 				throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "the engine name " + engine.name() + " is reported twice");

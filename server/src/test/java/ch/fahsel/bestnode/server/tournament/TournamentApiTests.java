@@ -75,6 +75,13 @@ class TournamentApiTests {
 				clients.add(client);
 			}
 			awaitConnected(http, 3);
+			http.get().uri("/api/clients").exchange().expectStatus().isOk().expectBody()
+				.jsonPath("$[0].name").isEqualTo("c1")
+				.jsonPath("$[0].limits.loaded").isEqualTo(2)
+				.jsonPath("$[0].limits.busy").isEqualTo(1)
+				.jsonPath("$[0].engines[1].name").isEqualTo("engine4")
+				.jsonPath("$[0].engines[1].idName").isEqualTo("engine4 1.0")
+				.jsonPath("$[1].limits.loaded").isEqualTo(1);
 
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "")).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("name");
@@ -104,6 +111,8 @@ class TournamentApiTests {
 			http.post().uri("/api/tournaments/{id}/start", id).exchange().expectStatus().isEqualTo(409);
 			http.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", "nobody", "engine", "x"))
 				.exchange().expectStatus().isEqualTo(422);
+			http.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", "c1", "engine", "komodo"))
+				.exchange().expectStatus().isEqualTo(422);
 			http.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", "c1")).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("engine");
 			for (String entrant : List.of("c1/engine1", "c2/engine2", "c3/engine3", "c1/engine4")) {
@@ -114,6 +123,8 @@ class TournamentApiTests {
 			}
 			http.delete().uri("/api/tournaments/{id}/entries/{client}/{engine}", id, "c3", "engine3").exchange()
 				.expectStatus().isOk();
+			http.delete().uri("/api/tournaments/{id}/entries/{client}/{engine}", id, "c3", "engine3").exchange()
+				.expectStatus().isNotFound();
 			http.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", "c3", "engine", "engine3"))
 				.exchange().expectStatus().isOk();
 			http.post().uri("/api/tournaments/{id}/start", id).exchange().expectStatus().isOk();

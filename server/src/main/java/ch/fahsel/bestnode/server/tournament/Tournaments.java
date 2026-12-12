@@ -315,7 +315,9 @@ final class Tournaments {
 			for (Entry each : tournament.activeEntries()) {
 				Entry entry = each;
 				List<Player> players = next.players(entry.client());
-				if (!players.isEmpty() && !players.equals(previous.players(entry.client()))) {
+				boolean reportedAgain = !players.equals(previous.players(entry.client()))
+						|| !next.limits(entry.client()).equals(previous.limits(entry.client()));
+				if (!players.isEmpty() && reportedAgain) {
 					if (entry.engine() == null) {
 						Optional<Entry> bound = bind(effects, id, entry, next);
 						if (bound.isEmpty()) {
@@ -453,7 +455,8 @@ final class Tournaments {
 	private Optional<Entry> bind(Effects effects, UUID id, Entry entry, Lobby next) {
 		List<Player> players = next.players(entry.client());
 		List<Player> candidates = players.size() == 1 ? players
-				: players.stream().filter(player -> Objects.equals(player.engine().idName(), entry.engineIdName())).toList();
+				: entry.engineIdName() == null ? List.of()
+						: players.stream().filter(player -> entry.engineIdName().equals(player.engine().idName())).toList();
 		if (candidates.size() != 1) {
 			return Optional.empty();
 		}
@@ -463,13 +466,22 @@ final class Tournaments {
 		if (tournament.entry(bound.id()).isPresent()) {
 			return Optional.empty();
 		}
-		tournaments.put(id, tournament.withEntry(former, unbound -> bound)
-			.withPairings(tournament.pairings().stream().map(pairing -> pairing.renamed(former, bound.id())).toList()));
+		Tournament changed = tournament.withEntry(former, unbound -> bound)
+			.withPairings(tournament.pairings().stream().map(pairing -> pairing.renamed(former, bound.id())).toList());
+		tournaments.put(id, changed);
 		Instant since = absentSince.remove(new EntryKey(id, former));
 		if (since != null) {
 			absentSince.put(new EntryKey(id, bound.id()), since);
 		}
 		effects.writes.add(new Effects.BindEntry(id, former, bound));
+		// Spectators replace the entry under its former name and see the pairings and standings with the new one.
+		event(effects, id, TournamentEvent.ENTRY, new EntryView(former, entry.client(), null, entry.number(),
+				entry.engineIdName(), EntryView.REMOVED, "bound to " + bound.id(), null, false, null));
+		event(effects, id, TournamentEvent.ENTRY, entryView(changed, bound));
+		if (!changed.pairings().isEmpty()) {
+			event(effects, id, TournamentEvent.PAIRING, changed.pairings());
+			event(effects, id, TournamentEvent.STANDINGS, Standings.of(changed));
+		}
 		LOG.info("Tournament {}: the entry {} from before F09 is bound to {}", tournament.settings().name(), former,
 				bound.id());
 		return Optional.of(bound);

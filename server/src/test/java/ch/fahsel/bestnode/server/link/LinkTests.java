@@ -106,7 +106,8 @@ class LinkTests {
 				new Engines(java.util.stream.IntStream.range(0, 65)
 					.mapToObj(i -> new EngineDescription("e" + i, "E", "tests", List.of()))
 					.toList()),
-				new Engines(List.of(a), new Limits(0, 1)), new Engines(List.of(a), new Limits(1, 2)));
+				new Engines(List.of(a), new Limits(0, 1)), new Engines(List.of(a), new Limits(1, 0)),
+				new Engines(List.of(a), new Limits(1, 2)));
 		for (Engines engines : refused) {
 			try (var client = TestClient.connect(uri())) {
 				client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
@@ -125,7 +126,7 @@ class LinkTests {
 			client.next(Hello.class, WAIT);
 			client.send(new Engines(List.of(new EngineDescription("a/b", "Fake", "tests", List.of()))));
 
-			assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4000);
+			assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4004);
 		}
 	}
 
