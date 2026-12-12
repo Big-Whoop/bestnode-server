@@ -15,6 +15,7 @@ import { arrows } from '@/lib/arrows';
 import { formatTimeControl } from '@/lib/clock';
 import { following, lineSlots, panelAnalysis, scoreChart, shownAnalysis, shownPly, shownPonder } from '@/lib/gameState';
 import { positions } from '@/lib/positions';
+import { entrantOf, shortNames } from '@/lib/names';
 import { navigate } from '@/lib/router';
 import type { Color } from '@/lib/types';
 import { useMediaQuery, useStoredToggle } from '@/lib/useToggle';
@@ -93,6 +94,8 @@ export function GamePage({ id }: { id: string }) {
   const top: Color = orientation === 'white' ? 'black' : 'white';
   const bottom: Color = orientation;
   const { header } = view;
+  const shortName = shortNames([entrantOf(header.white), entrantOf(header.black)]);
+  const nameOf = (color: Color) => shortName(entrantOf(header[color]));
   const status =
     view.status === 'running'
       ? 'Live'
@@ -137,7 +140,7 @@ export function GamePage({ id }: { id: string }) {
             </button>
           )}
           <h1 className="truncate font-semibold">
-            {header.white.client}/{header.white.engine} – {header.black.client}/{header.black.engine}
+            {nameOf('white')} – {nameOf('black')}
           </h1>
           <p className="text-muted-foreground text-xs">
             Round {header.round} · {formatTimeControl(header.timeControl.initialMs, header.timeControl.incrementMs)}
@@ -165,6 +168,7 @@ export function GamePage({ id }: { id: string }) {
         <CardContent>
           <AnalysisPanel
             competitor={header[color]}
+            name={nameOf(color)}
             analysis={panelAnalysis(state, color)}
             ponder={shownPonder(state, color)}
             live={follows && view.status === 'running' && view.clocks.running === color}
@@ -199,7 +203,7 @@ export function GamePage({ id }: { id: string }) {
       style={stackHeight ? ({ '--stack-h': `${stackHeight}px` } as CSSProperties) : undefined}
     >
       <div ref={boardColumn} className="board-column mx-auto flex w-full min-w-0 flex-col gap-2">
-        <ClockView color={top} competitor={header[top]} clocks={view.clocks} clocksAt={state.clocksAt}>
+        <ClockView color={top} competitor={header[top]} name={nameOf(top)} clocks={view.clocks} clocksAt={state.clocksAt}>
           {controls}
         </ClockView>
         <Board
@@ -210,7 +214,7 @@ export function GamePage({ id }: { id: string }) {
           lastMove={position.lastMove}
           arrows={shown}
         />
-        <ClockView color={bottom} competitor={header[bottom]} clocks={view.clocks} clocksAt={state.clocksAt}>
+        <ClockView color={bottom} competitor={header[bottom]} name={nameOf(bottom)} clocks={view.clocks} clocksAt={state.clocksAt}>
           {toggles}
         </ClockView>
       </div>
