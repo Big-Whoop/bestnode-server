@@ -1,11 +1,11 @@
 import { count } from '@/components/AnalysisPanel';
 import { numberedLine } from '@/lib/positions';
-import { formatCp } from '@/lib/score';
+import { formatCp, formatWdl } from '@/lib/score';
 import type { Analysis, PonderView } from '@/lib/types';
 
 /**
- * A side's engine, compact: the best line's score and moves (the whole line numbered as tooltip), depth and
- * speed. One row each, cut where it overflows. While the engine ponders, its ponder analysis.
+ * A side's engine, compact: the best line's score and moves (the whole line numbered as tooltip), win, draw
+ * and loss chances when the engine reports them, depth and speed. One row each, cut where it overflows. While the engine ponders, its ponder analysis.
  */
 export function EngineInfo({
   analysis,
@@ -25,6 +25,7 @@ export function EngineInfo({
           title: numberedLine(best.san, startFen, shown!.ply),
           strong: true,
         },
+        ...(best.score?.wdl ? [{ text: formatWdl(best.score, shown!.color) }] : []),
         { text: `depth ${best.depth ?? '–'}/${best.selDepth ?? '–'}${ponder ? ` · ponder ${ponder.san}` : ''}` },
         { text: `nps ${count(best.nps)}` },
       ]

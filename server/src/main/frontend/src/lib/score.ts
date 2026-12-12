@@ -13,6 +13,7 @@ export function whiteView(score: Score, mover: Color): Score {
     cp: score.cp == null ? score.cp : -score.cp,
     mate: score.mate == null ? score.mate : -score.mate,
     bound,
+    wdl: score.wdl ? { win: score.wdl.loss, draw: score.wdl.draw, loss: score.wdl.win } : score.wdl,
   };
 }
 
@@ -66,4 +67,13 @@ export function formatCp(score: Score | null | undefined, mover: Color): string 
   }
   const cp = view.cp ?? 0;
   return `cp ${mark}${cp > 0 ? '+' : ''}${cp}`;
+}
+
+/** `wdl 4 992 4` from White's view, or empty without chances. */
+export function formatWdl(score: Score | null | undefined, mover: Color): string {
+  if (!score?.wdl) {
+    return '';
+  }
+  const { win, draw, loss } = whiteView(score, mover).wdl!;
+  return `wdl ${win} ${draw} ${loss}`;
 }

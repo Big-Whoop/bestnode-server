@@ -35,6 +35,8 @@ class MessageJsonTests {
 				new Info(GAME, Color.WHITE, 2, null, null, null, new Score(null, 3, null), null, null, null, null),
 				new Info(GAME, Color.WHITE, 3, 2, 12, null, new Score(25, null, null), null, null, null,
 						List.of("g1f3"), true),
+				new Info(GAME, Color.WHITE, 4, 1, 42, 33, new Score(0, null, null, new Wdl(4, 992, 4)), 35_790_923L,
+						40_259_755L, 889L, List.of("g3g4")),
 				new BestMove(GAME, Color.BLACK, "e7e5", 1_234), new BestMove(GAME, Color.BLACK, "e7e5", 1_234, "g1f3"),
 				new End(GAME, Color.WHITE, null, Termination.ABORTED, "tournament cancelled"), new Stop(GAME, Color.WHITE),
 				new End(GAME, Color.WHITE, Result.DRAW, Termination.TIME_FORFEIT, "white's flag fell"),
@@ -59,6 +61,9 @@ class MessageJsonTests {
 		assertThat(json.writeValueAsString(new UciOption.Spin("Hash", 16, 1, 1024)))
 			.isEqualTo("{\"type\":\"spin\",\"name\":\"Hash\",\"default\":16,\"min\":1,\"max\":1024}");
 		assertThat(json.writeValueAsString(new Hello(Version.current(), "x", null, null))).doesNotContain("token");
+		assertThat(json.writeValueAsString(new Score(0, null, null, new Wdl(4, 992, 4))))
+			.isEqualTo("{\"cp\":0,\"wdl\":{\"win\":4,\"draw\":992,\"loss\":4}}");
+		assertThat(json.writeValueAsString(new Score(25, null, null))).isEqualTo("{\"cp\":25}");
 	}
 
 	@Test

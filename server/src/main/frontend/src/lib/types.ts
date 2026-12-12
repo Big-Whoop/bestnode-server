@@ -2,10 +2,18 @@
 
 export type Color = 'white' | 'black';
 
+/** Chances to win, draw and lose in per mille, from the view of the side to move (protocol 0.4). */
+export interface Wdl {
+  win: number;
+  draw: number;
+  loss: number;
+}
+
 export interface Score {
   cp?: number | null;
   mate?: number | null;
   bound?: 'lower' | 'upper' | null;
+  wdl?: Wdl | null;
 }
 
 export interface AnalysisLine {

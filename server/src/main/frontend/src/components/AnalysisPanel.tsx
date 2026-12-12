@@ -1,6 +1,6 @@
 import { ARROW_COLORS, kinds } from '@/lib/arrows';
 import { numberedLine } from '@/lib/positions';
-import { formatScore } from '@/lib/score';
+import { formatScore, formatWdl } from '@/lib/score';
 import type { Analysis, Competitor, PonderView } from '@/lib/types';
 
 /** `1.2k`, `3.4M`, `5.6G` or `–`. */
@@ -68,6 +68,7 @@ export function AnalysisPanel({
           <div className="min-w-0 flex-1">
             <div className="flex gap-x-3 overflow-hidden whitespace-nowrap tabular-nums">
               <span className="font-semibold">{formatScore(line.score, shown!.color) || '–'}</span>
+              {line.score?.wdl && <span className="text-muted-foreground">{formatWdl(line.score, shown!.color)}</span>}
               <span className="text-muted-foreground">
                 d {line.depth ?? '–'}/{line.selDepth ?? '–'}
               </span>

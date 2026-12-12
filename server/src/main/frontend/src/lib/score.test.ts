@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCp, formatScore, graphValue, MATE_VALUE, numeric, whiteView } from './score';
+import { formatCp, formatScore, formatWdl, graphValue, MATE_VALUE, numeric, whiteView } from './score';
 
 describe('score', () => {
   it('turns a score to White’s view', () => {
@@ -43,5 +43,12 @@ describe('score', () => {
     expect(formatCp({ mate: 3 }, 'black')).toBe('#-3');
     expect(formatCp({ cp: 30, bound: 'lower' }, 'white')).toBe('cp ≥+30');
     expect(formatCp(null, 'white')).toBe('');
+  });
+
+  it('writes win, draw and loss chances from White’s view', () => {
+    const score = { cp: 0, wdl: { win: 30, draw: 960, loss: 10 } };
+    expect(formatWdl(score, 'white')).toBe('wdl 30 960 10');
+    expect(formatWdl(score, 'black')).toBe('wdl 10 960 30');
+    expect(formatWdl({ cp: 0 }, 'white')).toBe('');
   });
 });
