@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.http.HttpStatus;
@@ -140,12 +141,19 @@ public class TournamentController {
 	public ResponseEntity<Failure> unreadable(ServerWebInputException exception) {
 		String field = null;
 		for (Throwable cause = exception; cause != null && field == null; cause = cause.getCause()) {
-			if (cause instanceof JacksonException jackson && !jackson.getPath().isEmpty()) {
-				field = jackson.getPath().getLast().getPropertyName();
+			if (cause instanceof JacksonException jackson) {
+				// the innermost named field, also for a bad element of a list such as startFens
+				field = jackson.getPath()
+					.reversed()
+					.stream()
+					.map(JacksonException.Reference::getPropertyName)
+					.filter(Objects::nonNull)
+					.findFirst()
+					.orElse(null);
 			}
 		}
 		return ResponseEntity.badRequest()
-			.body(Failure.invalid(field, field == null ? "the request cannot be read" : "not a value " + field + " takes"));
+			.body(Failure.invalid(field, field == null ? "the request cannot be read" : "an invalid value for " + field));
 	}
 
 	private Mono<ResponseEntity<Object>> answer(Function<Tournaments, Effects> request, HttpStatus success) {

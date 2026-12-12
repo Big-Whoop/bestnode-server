@@ -856,9 +856,12 @@ final class Tournaments {
 			.toList();
 		running.forEach(id -> startGames(effects, id, Pairing::resumable, usage, playing));
 		// Round by round, only the released round's games start (F11); its replacement games are always released.
-		running.forEach(id -> startGames(effects, id,
-				pairing -> pairing.status() == Pairing.Status.PENDING && tournaments.get(id).released(pairing), usage,
-				playing));
+		for (UUID id : running) {
+			Tournament tournament = tournaments.get(id);
+			int upTo = tournament.settings().roundByRound() ? tournament.releasedRound() : Integer.MAX_VALUE;
+			startGames(effects, id, pairing -> pairing.status() == Pairing.Status.PENDING && pairing.round() <= upTo,
+					usage, playing);
+		}
 	}
 
 	/** Starts the games of one tournament that {@code which} selects, as far as engines and limits allow. */

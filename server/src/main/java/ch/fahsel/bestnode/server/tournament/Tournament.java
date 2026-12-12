@@ -84,19 +84,15 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 	 * runs. In round by round mode only the games of the released round count (F11).
 	 */
 	boolean onlyAwaitingResume() {
-		List<Pairing> left = pairings.stream().filter(Tournament::open).filter(this::released).toList();
+		int upTo = settings.roundByRound() ? releasedRound() : Integer.MAX_VALUE;
+		List<Pairing> left = pairings.stream().filter(Tournament::open).filter(pairing -> pairing.round() <= upTo).toList();
 		return !left.isEmpty() && left.stream().allMatch(Pairing::awaitingResume);
 	}
 
 	/**
-	 * Whether a pairing's round may be played (F11): with available opponents every round, round by round only the
-	 * lowest round with a game still to be played.
+	 * The released round of round by round mode (F11): the lowest round with an open pairing (pending, playing or
+	 * interrupted), or 0 when every game is done.
 	 */
-	boolean released(Pairing pairing) {
-		return !settings.roundByRound() || pairing.round() <= releasedRound();
-	}
-
-	/** The lowest round with a game still to be played, or 0 when every game is done. */
 	int releasedRound() {
 		return pairings.stream().filter(Tournament::open).mapToInt(Pairing::round).min().orElse(0);
 	}

@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Tournaments survive a restart of the server: stored, loaded, and an interrupted game played again. */
 @SpringBootTest
@@ -24,6 +25,27 @@ class TournamentRepositoryTests {
 
 	@Autowired
 	TournamentRepository repository;
+
+	@Autowired
+	JsonMapper json;
+
+	@Test
+	void settingsStoredBeforeRoundModesPlayWithAvailableOpponents() {
+		// The settings column as F04 to F06 wrote it, without roundMode (F11).
+		String stored = """
+				{"name":"Old","format":"round-robin","initialMs":60000,"incrementMs":1000,"multiPv":1,"ponder":false,
+				 "access":"open","allowedClients":[],"maxEntrants":null,"absentTimeoutMs":600000,"startFens":[],
+				 "overtimeMs":0}""";
+
+		TournamentSettings old = json.readValue(stored, TournamentSettings.class);
+
+		assertThat(old.roundMode()).isNull();
+		assertThat(old.roundByRound()).isFalse();
+		TournamentSettings current = json.readValue(json.writeValueAsString(
+				old.withDefaults(new TournamentProperties(Duration.ofMinutes(10), 64))), TournamentSettings.class);
+		assertThat(current.roundMode()).isEqualTo(RoundMode.ROUND_BY_ROUND);
+		assertThat(json.writeValueAsString(current)).contains("\"roundMode\":\"round-by-round\"");
+	}
 
 	@DynamicPropertySource
 	static void database(DynamicPropertyRegistry registry) {
