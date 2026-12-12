@@ -1,6 +1,6 @@
 # F06: Interrupted games: replacement games and resuming
 
-- **Status:** draft
+- **Status:** approved when this pull request is merged
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F04 (tournaments, absence, restart replays the interrupted game), F09 (limits, greedy
   schedule across rounds, protocol 0.5) and F10 (the client starts offline and connects from its web UI).
@@ -12,9 +12,9 @@ An interruption no longer throws a game away. When the **server** stops or crash
 kept as far as it went and is continued automatically, first, as a replacement game from the current
 position. When a **client** loses its connection, its game goes on as long as the client is back in time:
 its clock keeps running, and a client that returns and moves before the window closes simply plays on. If it
-is away too long, the game is stopped at the current position and can be resumed from there in the games
-overview while the tournament runs (Peter, 2026-12-12). Clients reconnect by themselves after a connection
-they had made is lost.
+is away too long, the game is stopped at the position before the interrupted half-move and can be resumed
+from there in the games overview while the tournament runs (Peter, 2026-12-12). Clients reconnect by
+themselves after a connection they had made is lost.
 
 ## Scope
 
@@ -24,10 +24,11 @@ In:
   the running games and closes every client with 1012 (service restart); replacement games from the
   interrupted position, scheduled before any pending game.
 - Server: a client's lost connection during a game no longer loses the game at once: a window of 5 % of the
-  clock, then the game is stopped at its position; resuming it from the games overview.
-- Protocol 0.6: the seats a client still holds in `engines`, `assign` with `resume`.
-- Client: reconnecting by itself after a connection it had made is lost; keeping its seats (engine process,
-  a found `bestmove`) for a while; playing on when the server takes the seat up again.
+  absent side's remaining time, then the game is stopped; resuming it from the games overview; the
+  tournament setting `overtime` for interrupted games that are not resumed.
+- Protocol 0.6: the clocks a replacement game starts with, in `assign`.
+- Client: reconnecting by itself after a connection it had made is lost. It keeps no engine across a lost
+  connection: engines quit on the loss, as today, and start again from the position the server sends.
 - Web UI (server): status `interrupted` and the resume button; client web UI: state `reconnecting`.
 - F06's backlog row narrows to this; see "Decisions".
 
@@ -45,8 +46,12 @@ Not in:
 
 - **Interrupted part:** the moves of a game up to an interruption. It is stored like a finished game with the
   termination `aborted` and does not count; its PGN stays available.
-- **Replacement game:** a new game of the same pairing that starts from the interrupted part's final
-  position (FEN) with the clocks it had then. Its result is the pairing's result. A pairing may have several
+- **Interrupted half-move:** the half-move the side to move was thinking about when the game was
+  interrupted. Its search is lost.
+- **Replacement game:** a new game of the same pairing that starts from the position **before the
+  interrupted half-move** (FEN) with both clocks **as they were before it**, that is, as in the last `go`
+  (Peter, 2026-12-12). Both engines start fresh from that FEN. The server's outage or the client's absence
+  is charged to no one in it. Its result is the pairing's result. A pairing may have several
   interrupted parts; the PGN of each part names the part before it.
 
 ### Running games are written as they are played
@@ -65,9 +70,9 @@ clocks to continue from.
 before the web server (SmartLifecycle `stop(Runnable)`, without blocking) and:
 
 1. stops starting games and stops the absence timers;
-2. stops every running game with a new arbiter input `Interrupt`: no clock is charged for the stop; the side
-   to move keeps the time it had when its `go` was sent;
-3. stores each as an interrupted part and sets its pairing to `interrupted` with the current FEN and clocks;
+2. stops every running game with a new arbiter input `Interrupt`;
+3. stores each as an interrupted part and sets its pairing to `interrupted` with the FEN and clocks before
+   the interrupted half-move;
 4. publishes it on the game and tournament streams;
 5. lets `link` close every client with **1012** and the reason `the server restarts`.
 
@@ -88,14 +93,16 @@ When a client loses its connection during a game, the game is not lost at once (
 
 - The clocks run as always: the absent side's clock runs while it is to move; when the opponent is to move,
   the opponent plays on and its move is kept for the absent side.
-- The game waits for the absent client for at most **5 % of the time control's initial time** from the loss
-  (15 s at 5 minutes, 3 s at 1 minute), but never longer than its clock: its flag falling first is a time
+- The game waits for the absent client for at most **5 % of the absent side's remaining time** at the loss
+  (Peter, 2026-12-12): 9 s with 3 minutes left, 1.5 s with 30 s left. The window is shorter than the clock,
+  so the flag cannot fall inside it; a flag that falls later because the side used up its time is a time
   forfeit as always.
-- If the client is back in time, the game simply goes on (see "Taking up a held seat"): it makes its move,
-  or, if it was disconnected during the opponent's turn, it gets the opponent's move with the next `go`.
-- If the window passes, the game is **stopped at its current position**: stored as an interrupted part, the
-  pairing `interrupted` with the FEN and the clocks (the absent side's clock less the window). It is not
-  continued automatically: it waits for a resume.
+- If the client is back in time, the game simply goes on (see "Coming back in time"): it makes its move, or,
+  if it was disconnected during the opponent's turn, it gets the opponent's move with the next `go`.
+- If the window passes, the game is **stopped**: stored as an interrupted part, the pairing `interrupted`
+  with the FEN and clocks before the interrupted half-move. When the absent side lost the connection during
+  the opponent's turn and the opponent has moved since, the opponent's move stands and the interrupted
+  half-move is the absent side's. It is not continued automatically: it waits for a resume.
 
 ### Resuming in the games overview
 
@@ -109,9 +116,20 @@ While its tournament is `running`, an `interrupted` pairing that a client interr
 
 A resumed pairing becomes a replacement game, scheduled like one interrupted by the server.
 
-An interrupted pairing that is not resumed keeps the tournament running. If an entrant of an interrupted
-pairing is withdrawn (absence, removed, lost capability), the pairing is scored as a forfeit for the
-withdrawn side, or 0-0 when both are withdrawn (F04 forfeit rules).
+By default an interrupted pairing must be resumed while the tournament runs, that is, before its last other
+game has ended. A tournament can give interrupted games more time with the new setting `overtime` (Peter,
+2026-12-12):
+
+| Setting | Range | Default |
+|---|---|---|
+| `overtime` | 0 to 7 days | 0 |
+
+When every other pairing is done, the tournament waits `overtime` for the interrupted pairings still open.
+A pairing not resumed by then (at once with the default 0) is scored as a forfeit for the side whose client
+interrupted it; then the tournament finishes. If an entrant of an interrupted pairing is withdrawn earlier
+(absence, removed, lost capability), the pairing is scored as a forfeit for the withdrawn side, or 0-0 when
+both are withdrawn (F04 forfeit rules). Replacement games after a server interruption start by themselves
+and are not affected.
 
 ### Scheduling replacement games first
 
@@ -126,23 +144,19 @@ All optional, so a 0.5 peer ignores them:
 
 | Message | Field | Meaning |
 |---|---|---|
-| `engines` | `seats` | the seats (`gameId`, `color`) the client still holds from a lost connection |
-| `assign` | `resume` | true: take up the held seat of this `gameId` and `color` again |
 | `assign` | `whiteMs`, `blackMs` | the clocks a replacement game starts with, when they differ from `initialMs` |
 
-### Taking up a held seat
+An older client that ignores them only shows a wrong clock; `go` carries the real clocks anyway.
 
-When a client signs in again and reports held seats, the server answers each one:
+### Coming back in time
 
-- its game is still waiting for this client: `assign` with `resume: true`, then, when it is the client's
-  turn, `go` with all moves and the current clocks; the client answers `ready` at once without restarting
-  the engine. If its engine already found a `bestmove` for exactly these moves, it sends it at once; if it is
-  still searching them, it goes on searching; otherwise it searches as for any `go`. The server charges the
-  time from the original `go`, as the clock ran (lag credit as in ADR 0014 on the client's `engineTimeMs`);
-- otherwise (the window passed, or the server restarted): `end` with `aborted`, and the client quits the
-  engine.
-
-A seat the opponent's client holds while the absent one comes back needs nothing: it keeps its connection.
+The client keeps no engine across a lost connection (Peter, 2026-12-12): its engines quit when the
+connection ends, as today. When it signs in again within the window, the server assigns its seat again
+(`assign` with the same `gameId` and `color`, the game's start FEN and the clocks now); the client starts the
+engine as for a new seat and answers `ready`. When it is its turn, it gets `go` with all moves since the
+start FEN, so the engine knows the game's history. The time the absent side's clock ran stays charged: the
+server measures the half-move from the original `go` (lag credit as in ADR 0014). The opponent's seat is
+untouched; it keeps its connection and its engine.
 
 ### Client: reconnecting
 
@@ -156,11 +170,6 @@ connection is lost:
   or the user presses Disconnect; the number of attempts is not limited;
 - with the engines and limits of the settings at the moment of the attempt.
 
-While reconnecting, the client keeps its seats for `bestnode.reconnect.seat-grace` (default 2 min): the
-engine process keeps running, a search finishes and its `bestmove` and `engineTimeMs` are held; `info` lines
-are dropped. Held seats count against `loaded` and `busy`. A seat ends (engine quit) when the grace runs out,
-when the server answers it with `end`, or when the user disconnects.
-
 On the server, a client that signs in while an older connection of the same name is still open (the server
 has not noticed the loss yet) replaces it: the old connection is closed with 4005 `replaced` instead of
 refusing the new one with 4003. This is what makes a quick return within the 5 % window possible.
@@ -172,34 +181,35 @@ refusing the new one with 4003. This is what makes a quick return within the 5 %
   where it applies; a replacement game links to its interrupted parts and they to it. While a client is away
   within its window, the game page shows "white's client is reconnecting" with the window counting down.
   New game-stream event `interrupted`; the tournament stream sends `pairing` as for any status change.
-- Client: the connection state `reconnecting`, with attempt number, next attempt and the last error, a
-  Disconnect button that stops reconnecting, and held seats on the status page as "waiting for the server".
+- Client: the connection state `reconnecting`, with attempt number, next attempt and the last error, and a
+  Disconnect button that stops reconnecting.
 
 ## Acceptance criteria
 
 1. Every running game has a `running_game` row with its current FEN, clocks and moves after each move; the
    row is gone when the game ends (embedded database test).
 2. Stopping the application context during a tournament game (embedded database, fake clients) stores the
-   game as an interrupted part (`aborted`, not counted), sets the pairing `interrupted` with FEN and clocks,
-   charges no clock for the stop, closes the clients with 1012, and blocks no thread.
+   game as an interrupted part (`aborted`, not counted), sets the pairing `interrupted` with the FEN and
+   clocks before the interrupted half-move, closes the clients with 1012, and blocks no thread.
 3. After a new start on the same database, the replacement game is scheduled before every pending game and
    starts by itself when both clients are back, from the stored FEN and clocks; its result counts; its PGN
    has `SetUp`/`FEN` and names the interrupted part. A `running_game` left by a killed server is handled the
    same way.
-4. Client lost while the server runs, in virtual time: back and moving within 5 % of the initial time, the
-   game goes on with the clock having run; disconnected during the opponent's turn and back in time, it gets
-   the opponent's move; flag falling within the window is a time forfeit; window passed: the pairing is
-   `interrupted` at the current FEN and is not continued without a resume.
+4. Client lost while the server runs, in virtual time: back and moving within 5 % of its remaining time, the
+   game goes on with its clock having run and a freshly started engine; disconnected during the opponent's
+   turn and back in time, it gets the opponent's move; window passed: the pairing is `interrupted` at the
+   FEN and clocks before the interrupted half-move and is not continued without a resume.
 5. Resume: the endpoint turns an interrupted pairing into a replacement game that is played first; it is
    refused (409) for a tournament that is not running or a pairing that is not interrupted; a withdrawn
-   entrant scores the interrupted pairing as a forfeit.
+   entrant scores the interrupted pairing as a forfeit; with every other pairing done, an unresumed pairing
+   is scored as a forfeit for the interrupting side after `overtime` (at once with 0) and the tournament
+   finishes.
 6. A new sign-in of a client name that is still connected replaces the old connection (4005).
-7. Protocol 0.6: held seats in `engines` are answered with `assign` + `resume` or `end`; a held `bestmove`
-   is sent after the resumed `go` without restarting the engine; replacement games carry `startFen` and
-   the clocks; a 0.5 client still plays replacement games; codec tests cover the new fields.
+7. Protocol 0.6: replacement games carry the FEN as `startFen` and the clocks; a 0.5 client still plays
+   replacement games and a re-assigned seat; codec tests cover the new fields.
 8. Client: reconnects with the described backoff after a lost connection it had made; not after a UI
-   disconnect, a refusal or an incompatible protocol; stays offline at start; held seats end when the grace
-   runs out, on `end`, or on disconnect.
+   disconnect, a refusal or an incompatible protocol; stays offline at start; its engines quit when the
+   connection is lost.
 9. UI: `interrupted` with the Resume button, the links between parts, the reconnect countdown on the game
    page; `reconnecting` in the client UI.
 10. `./gradlew build` green in both repositories in CI, the ArchUnit rules unchanged or added to, no test
@@ -221,8 +231,13 @@ refusing the new one with 4003. This is what makes a quick return within the 5 %
 - **Positions are written as they are played**, not only by the shutdown hook, so that a crash, an
   out-of-memory kill or a stop beyond the timeout also leaves a position to continue from. The cost is one
   small write per move.
-- **5 % of the initial time** as the window for a client's return (Peter, 2026-12-12); the clock keeps
-  running meanwhile, so waiting costs only the absent side.
+- **5 % of the remaining time** as the window for a client's return (Peter, 2026-12-12); the clock keeps
+  running meanwhile, so waiting costs only the absent side, and the window shrinks as the game gets tight.
+- **The client keeps no engine across a lost connection** (Peter, 2026-12-12): engines start fresh from the
+  position the server sends, so nothing on the client survives a loss and no move found offline is ever
+  played.
+- **Unresumed interrupted pairings**: resumed within the tournament by default; the tournament's `overtime`
+  can give them more time, then they are forfeits for the interrupting side (Peter, 2026-12-12).
 - **Auto-reconnect only after a connection made by hand** keeps F10's rule that a client never connects on
   its own at start. F10's decision "a lost connection is not reconnected" is replaced by this.
 - **A new sign-in replaces a stale connection** (4005) instead of being refused (4003), because the server
@@ -237,13 +252,4 @@ refusing the new one with 4003. This is what makes a quick return within the 5 %
 
 ## Open questions
 
-1. **What "5 % der Uhr" is measured on.** Recommended: 5 % of the time control's initial time (one fixed
-   window per game, e.g. 15 s at 5+0). Alternative: 5 % of the absent side's remaining time at the loss.
-2. **Clocks of a replacement game after a server interruption.** Recommended: as they were when the side to
-   move got its `go` (the server's outage is charged to no one). After a client interruption: the absent
-   side's clock less the time it was away.
-3. **An interrupted pairing that nobody resumes.** Recommended: the tournament waits (it cannot finish with
-   a pairing open) until it is resumed, an entrant is withdrawn (then forfeit), or the tournament is
-   cancelled. Alternative: score it 0-0 after a time.
-4. **Seat grace on the client.** 2 minutes by default: long enough for a network outage within the 5 %
-   window of slow games, short enough not to keep engines running for nothing. Recommended as written.
+None; answered by Peter on 2026-12-12.
