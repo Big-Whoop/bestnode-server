@@ -101,33 +101,43 @@ Screenshot of the proposals: [`screenshots/progress-proposals.png`](screenshots/
 
 ![Progress display proposals](screenshots/progress-proposals.png)
 
-Three options were drawn for available opponents mode:
+Three options were drawn first, for available opponents mode:
 
 - **A, games count with a plain bar:** "6/28 games · 4 live" and one bar. Simple, but it hides that rounds 2
   to 5 are being played at once.
 - **B, range of rounds:** "Rounds 2–5 of 7" and the count below. Text only; hard to read with many rounds.
-- **C, one segment per round (recommended):** the label "6/28 games · 4 live" and a bar with one segment per
+- **C, one segment per round:** the label "6/28 games · 4 live" and a bar with one segment per
   round; each segment fills with its finished games (foreground colour) and its live games (red, as the
   `live` badge), the rest grey. Below the bar "R1" and the last round. It shows the overall progress and how
   far the rounds overlap at a glance.
 
-The recommendation is C, as one component (`RoundProgress`) for both modes, with the label by mode:
+Peter chose C on 2026-12-12, with the colours everyone knows instead of white and red (red means an
+error, white is a player's colour): **completed green, running blue, pending grey.** The final design:
+[`screenshots/progress-colours.png`](screenshots/progress-colours.png).
 
-- **Round by round:** "Round 2/7 · 1/4 games" (games done in the released round), the released round's
-  segment outlined. "Round x/y" stays correct here.
-- **Available opponents:** "6/28 games · 4 live".
-- **Finished:** "28/28 games"; **cancelled:** "Cancelled after 6/28 games".
+![Progress display, final colours](screenshots/progress-colours.png)
 
-Games counted are pairings without byes; done means played or forfeited, as in the tournament list. Each
-segment has a tooltip "Round 4: 0/4 done, 2 live". With more rounds than fit at 4 px each, the bar falls back to
-one plain bar with the same colours.
+One component (`RoundProgress`) for both modes:
+
+- **Label**, with each number in its colour:
+  - Available opponents: "Games: (6 / 4 / 18)", completed / running / pending over the whole tournament.
+  - Round by round: "Round 2, Games: (1 / 3 / 0)", the same counts for the released round only.
+- **Bar:** one segment per round; each fills from the left with its completed games (green), then its running
+  games (blue), the rest grey. In round by round mode the released round's segment is outlined.
+- **Legend** below the bar, as coloured text: "(completed / running / pending)".
+- Finished and cancelled tournaments show the same, with nothing running.
+
+Counted are pairings without byes. Completed means played or forfeited, as in the tournament list; running
+means playing; pending is everything else (pending, interrupted). Each segment has a tooltip "Round 4: 0 / 2 /
+2". With more rounds than fit at 4 px each, the bar falls back to one plain bar with the same colours. The
+colours are theme tokens with light and dark values that meet WCAG AA contrast as text on the card.
 
 Where it appears:
 
 - The compact tournament column on the game page (`LiveTournament`), replacing "Round x/y".
 - The tournament page's header, below the settings line.
-- The rounds list (`Rounds`): each round heading shows "done/total", plus "· n live" while games of that round
-  are being played, in both modes.
+- The rounds list (`Rounds`): each round heading shows its own "(completed / running / pending)" in the same
+  colours, in both modes.
 - The settings line names the mode ("Round by round" or "Available opponents"); the form gets a select
   "Rounds" with the hint "Round by round: a round starts when every game of the round before has ended.
   Available opponents: a game starts as soon as both engines are free."
@@ -154,11 +164,12 @@ Where it appears:
 9. Available opponents: the scheduler behaves as before F11 (the F09 scheduling tests pass unchanged).
 10. Two tournaments, one in each mode, sharing clients: an engine waiting for the next round in the one plays in
     the other.
-11. The compact column and the tournament header show the progress bar with the label by mode; with 8
-    entries, 6 games done and 4 live in rounds 2, 4 and 5 it reads "6/28 games · 4 live" in available opponents
-    mode. Checked with a frontend test of the label and segments and with screenshots in light, dark and phone
+11. The compact column and the tournament header show the progress bar, the coloured label by mode and the
+    legend; with 8 entries, 6 games done and 4 running in rounds 2, 4 and 5 it reads "Games: (6 / 4 / 18)" in
+    available opponents mode, and "Round 2, Games: (1 / 3 / 0)" in round by round mode with round 2 at 1
+    done and 3 running. Checked with a frontend test of the label and segments and with screenshots in light, dark and phone
     width in `verification.md`.
-12. The rounds list shows "done/total" and the live count per round; the settings line and the form show the
+12. The rounds list shows "(completed / running / pending)" per round in the same colours; the settings line and the form show the
     mode.
 
 ## Decisions
@@ -168,7 +179,8 @@ Where it appears:
   opponents so that nothing changes under a running tournament.
 - **The released round is derived, not stored:** it follows from the pairings, so restarts and replacement
   games need nothing new.
-- **One progress component for both modes** with a label by mode, instead of two displays.
+- **One progress component for both modes** with a label by mode, instead of two displays; completed green,
+  running blue, pending grey, with the legend as coloured text (Peter, 2026-12-12).
 - No ADR: the mode is an option of the existing scheduler (ADR 0019 stays as the rule for available opponents),
   easy to change later.
 
@@ -180,4 +192,5 @@ Where it appears:
    (recommended), or let the round wait until the game is resumed or the entry is withdrawn, with `overtime`
    only at the end of the tournament as in F06? The second never forfeits early, but one client that stays
    connected without anyone pressing resume holds the tournament up indefinitely.
-3. **Progress display:** C (segments per round) as recommended, or A or B from the screenshot?
+3. **The existing red `live` badges** (rounds list, compact column, game list): make them blue as well, so that
+   running is blue everywhere and red stays for errors (recommended), or keep them red?
