@@ -28,7 +28,8 @@ export type Route =
   | { page: 'tournaments' }
   | { page: 'newTournament' }
   | { page: 'tournament'; id: string }
-  | { page: 'editTournament'; id: string };
+  | { page: 'editTournament'; id: string }
+  | { page: 'cloneTournament'; id: string };
 
 /** The page of a path; unknown paths show the start page. */
 export function route(path: string): Route {
@@ -45,6 +46,10 @@ export function route(path: string): Route {
   const edit = /^\/tournaments\/([^/]+)\/edit\/?$/.exec(path);
   if (edit) {
     return { page: 'editTournament', id: decodeURIComponent(edit[1]) };
+  }
+  const clone = /^\/tournaments\/([^/]+)\/clone\/?$/.exec(path);
+  if (clone) {
+    return { page: 'cloneTournament', id: decodeURIComponent(clone[1]) };
   }
   const tournament = /^\/tournaments\/([^/]+)\/?$/.exec(path);
   if (tournament) {

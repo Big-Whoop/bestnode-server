@@ -24,9 +24,13 @@ function Field({ label, problem, hint, children }: { label: string; problem?: st
 }
 
 /** Creates a tournament, or changes one before its start. */
-export function TournamentFormPage({ id }: { id?: string }) {
+/**
+ * Creates a tournament, changes one (`id`), or creates one with the settings of another (`from`: a clone, whose
+ * entries are made anew).
+ */
+export function TournamentFormPage({ id, from }: { id?: string; from?: string }) {
   const [form, setForm] = useState<TournamentForm>(emptyForm);
-  const [loaded, setLoaded] = useState(id == null);
+  const [loaded, setLoaded] = useState(id == null && from == null);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,17 +38,19 @@ export function TournamentFormPage({ id }: { id?: string }) {
   const [extra, setExtra] = useState('');
 
   useEffect(() => {
-    if (id == null) {
+    const source = id ?? from;
+    if (source == null) {
       return;
     }
     tournamentsApi
-      .get(id)
+      .get(source)
       .then((view) => {
-        setForm(formOf(view.settings));
+        const loadedForm = formOf(view.settings);
+        setForm(id == null ? { ...loadedForm, name: `${loadedForm.name} (copy)` } : loadedForm);
         setLoaded(true);
       })
       .catch((error: Error) => setFailure(error.message));
-  }, [id]);
+  }, [id, from]);
 
   const set = <K extends keyof TournamentForm>(key: K, value: TournamentForm[K]) =>
     setForm((previous) => ({ ...previous, [key]: value }));
@@ -81,10 +87,10 @@ export function TournamentFormPage({ id }: { id?: string }) {
     <Card className="mx-auto max-w-2xl">
       <CardHeader>
         <div>
-          <Link href={id ? `/tournaments/${encodeURIComponent(id)}` : '/tournaments'} className="text-muted-foreground text-xs hover:underline">
+          <Link href={id ?? from ? `/tournaments/${encodeURIComponent((id ?? from)!)}` : '/tournaments'} className="text-muted-foreground text-xs hover:underline">
             ← Back
           </Link>
-          <h1 className="font-semibold">{id ? 'Change the tournament' : 'New tournament'}</h1>
+          <h1 className="font-semibold">{id ? 'Change the tournament' : from ? 'Clone the tournament' : 'New tournament'}</h1>
         </div>
       </CardHeader>
       <CardContent>

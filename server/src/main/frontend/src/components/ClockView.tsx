@@ -4,8 +4,9 @@ import type { Clocks, Color, Competitor } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 /**
- * A side's bar: its engine, the given controls between name and clock, and its clock; the running one ticks
- * every 100 ms. On a narrow screen the controls go to a row of their own.
+ * A side's bar in the colour of its pieces: its engine, the given controls between name and clock, and its
+ * clock; the running one ticks every 100 ms and its bar pulses gently. On a narrow screen the controls go to a
+ * row of their own.
  */
 export function ClockView({
   color,
@@ -31,7 +32,13 @@ export function ClockView({
   }, [running]);
   const ms = remaining(clocks, color, clocksAt, running ? now : clocksAt);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1 sm:flex-nowrap">
+    <div
+      className={cn(
+        'player-bar flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg px-2 py-1 sm:flex-nowrap',
+        color === 'white' ? 'player-bar-white' : 'player-bar-black',
+      )}
+      data-turn={running || undefined}
+    >
       <div className="min-w-0 flex-1 sm:flex-initial">
         <div className="flex items-center gap-2 font-medium">
           <span

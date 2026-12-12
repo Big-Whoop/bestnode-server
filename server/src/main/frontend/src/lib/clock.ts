@@ -9,18 +9,21 @@ export function remaining(clocks: Clocks, color: Color, receivedAt: number, now:
   return Math.max(0, ms - Math.max(0, now - receivedAt));
 }
 
-/** `1:02:03`, `4:05`, and in the last ten seconds `9.4`. */
+/** `mm:ss`, from an hour on `HH:mm:ss`, every part two digits. */
+function hms(totalSeconds: number): string {
+  const two = (value: number) => String(value).padStart(2, '0');
+  const hours = Math.floor(totalSeconds / 3600);
+  const mmss = `${two(Math.floor((totalSeconds % 3600) / 60))}:${two(totalSeconds % 60)}`;
+  return hours > 0 ? `${two(hours)}:${mmss}` : mmss;
+}
+
+/** `01:02:03`, `04:05`, and in the last ten seconds with tenths: `00:09.4`. */
 export function formatClock(ms: number): string {
   const clamped = Math.max(0, ms);
   if (clamped < 10_000) {
-    return (Math.floor(clamped / 100) / 10).toFixed(1);
+    return `00:0${(Math.floor(clamped / 100) / 10).toFixed(1)}`;
   }
-  const total = Math.floor(clamped / 1000);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const ss = String(seconds).padStart(2, '0');
-  return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${ss}` : `${minutes}:${ss}`;
+  return hms(Math.floor(clamped / 1000));
 }
 
 /** `60+1`, `0.5+0` in seconds. */
@@ -29,11 +32,7 @@ export function formatTimeControl(initialMs: number, incrementMs: number): strin
   return `${s(initialMs)}+${s(incrementMs)}`;
 }
 
-/** A running time: `m:ss`, from an hour on `h:mm:ss`. */
+/** A running time: `mm:ss`, from an hour on `HH:mm:ss`. */
 export function formatDuration(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = String(total % 60).padStart(2, '0');
-  return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
+  return hms(Math.max(0, Math.floor(ms / 1000)));
 }
