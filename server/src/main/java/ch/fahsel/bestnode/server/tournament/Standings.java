@@ -147,19 +147,20 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable) {
 		return direct;
 	}
 
-	private static CrossRow crossRow(String client, List<Entry> order, List<Scored> games) {
+	private static CrossRow crossRow(String entrant, List<Entry> order, List<Scored> games) {
 		Map<String, List<String>> results = new LinkedHashMap<>();
 		for (Entry opponent : order) {
-			if (opponent.client().equals(client)) {
+			String other = opponent.id();
+			if (other.equals(entrant)) {
 				continue;
 			}
 			List<String> against = games.stream()
-				.filter(game -> game.pairing().involves(client) && game.pairing().involves(opponent.client()))
-				.map(game -> game.symbol(client))
+				.filter(game -> game.pairing().involves(entrant) && game.pairing().involves(other))
+				.map(game -> game.symbol(entrant))
 				.toList();
-			results.put(opponent.client(), against);
+			results.put(other, against);
 		}
-		return new CrossRow(client, results);
+		return new CrossRow(entrant, results);
 	}
 
 	private record Scored(Pairing pairing, boolean forfeit) {
