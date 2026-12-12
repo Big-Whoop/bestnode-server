@@ -1,6 +1,6 @@
 # F01: Engine locally
 
-- **Status:** draft
+- **Status:** built
 - **Repositories:** client (the spec lives here, in server)
 
 ## Goal
