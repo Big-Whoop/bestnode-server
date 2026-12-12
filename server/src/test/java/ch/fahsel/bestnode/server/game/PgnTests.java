@@ -2,7 +2,9 @@ package ch.fahsel.bestnode.server.game;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.Result;
+import ch.fahsel.bestnode.protocol.Score;
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.protocol.TimeControl;
 import com.github.bhlangonijr.chesslib.game.Game;
@@ -64,17 +66,48 @@ class PgnTests {
 	}
 
 	@Test
+	void writesEachMoversEvaluationFromWhitesViewThatChesslibReadsBack() throws Exception {
+		var whiteLine = new AnalysisLine(1, 20, 30, new Score(35, null, null), 1L, 1L, 1L, List.of("f2f3"),
+				List.of("f3"));
+		var blackLine = new AnalysisLine(1, 24, 30, new Score(-120, null, null), 1L, 1L, 1L, List.of("e7e5"),
+				List.of("e5"));
+		var mateLine = new AnalysisLine(1, 3, 3, new Score(null, 1, Score.Bound.LOWER), 1L, 1L, 1L, List.of("d8h4"),
+				List.of("Qh4#"));
+		var game = game(ch.fahsel.bestnode.protocol.Notation.START_FEN, List.of("f2f3", "e7e5", "g2g4", "d8h4"),
+				java.util.Map.of(0, new Analysis(0, Color.WHITE, List.of(whiteLine)), 1,
+						new Analysis(1, Color.BLACK, List.of(blackLine)), 3,
+						new Analysis(3, Color.BLACK, List.of(mateLine))));
+
+		String pgn = Pgn.write(game, "BestNode");
+
+		assertThat(pgn).contains("1. f3 {[%eval 0.35,20] [%clk 0:00:59.0]}", "e5 {[%eval 1.20,24] [%clk 0:00:58.0]}",
+				"g4 {[%clk 0:00:57.0]}", "Qh4# {[%eval #-1,3] [%clk 0:00:56.0]}");
+		Game read = readBack(pgn);
+		assertThat(read.getHalfMoves()).extracting(Move::toString).containsExactly("f2f3", "e7e5", "g2g4", "d8h4");
+		assertThat(read.getResult().getDescription()).isEqualTo("0-1");
+	}
+
+	@Test
 	void formatsClocks() {
 		assertThat(Pgn.clock(3_723_456)).isEqualTo("1:02:03.4");
 		assertThat(Pgn.clock(-5)).isEqualTo("0:00:00.0");
 	}
 
 	private static FinishedGame game(String fen, List<String> uci) {
+		return game(fen, uci, java.util.Map.of());
+	}
+
+	private static FinishedGame game(String fen, List<String> uci, java.util.Map<Integer, Analysis> analysis) {
 		var setup = new GameSetup(UUID.randomUUID(), 3, new TestPlayer("w", "one"), new TestPlayer("b", "two"), fen,
 				new TimeControl(60_000, 1_000));
+		var board = new com.github.bhlangonijr.chesslib.Board();
+		board.loadFromFen(fen);
 		List<PlayedMove> moves = new java.util.ArrayList<>();
 		for (int i = 0; i < uci.size(); i++) {
-			moves.add(new PlayedMove(uci.get(i), 59_000 - 1_000L * i, 2_000, 0));
+			var move = new Move(uci.get(i), board.getSideToMove());
+			String san = PvLines.san(board.getFen(), move);
+			board.doMove(move);
+			moves.add(new PlayedMove(uci.get(i), san, 59_000 - 1_000L * i, 2_000, 0, analysis.get(i)));
 		}
 		return new FinishedGame(setup, Result.BLACK_WINS, Termination.NORMAL, "checkmate", moves,
 				Instant.parse("2026-12-12T10:00:00Z"), Instant.parse("2026-12-12T10:01:00Z"), true);

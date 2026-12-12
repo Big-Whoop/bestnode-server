@@ -1,16 +1,17 @@
 package ch.fahsel.bestnode.server.game;
 
+import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.Notation;
 import com.github.bhlangonijr.chesslib.Board;
 import com.github.bhlangonijr.chesslib.Side;
-import com.github.bhlangonijr.chesslib.move.Move;
-import com.github.bhlangonijr.chesslib.move.MoveConversionException;
-import com.github.bhlangonijr.chesslib.move.MoveList;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
-/** Writes a finished game as PGN, with the remaining clock after each move as {@code [%clk]}. */
+/**
+ * Writes a finished game as PGN, with the mover's evaluation as {@code [%eval]} and the remaining clock as
+ * {@code [%clk]} after each move.
+ */
 final class Pgn {
 
 	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd").withZone(ZoneOffset.UTC);
@@ -48,13 +49,13 @@ final class Pgn {
 	}
 
 	private static void movetext(StringBuilder pgn, FinishedGame game) {
-		String[] san = san(game);
 		var board = new Board();
 		board.loadFromFen(game.setup().startFen());
 		int number = board.getMoveCounter();
 		boolean white = board.getSideToMove() == Side.WHITE;
 		var line = new StringBuilder();
-		for (int i = 0; i < san.length; i++) {
+		for (int i = 0; i < game.moves().size(); i++) {
+			PlayedMove move = game.moves().get(i);
 			var token = new StringBuilder();
 			if (white) {
 				token.append(number).append(". ");
@@ -62,7 +63,12 @@ final class Pgn {
 			else if (i == 0) {
 				token.append(number).append("... ");
 			}
-			token.append(san[i]).append(" {[%clk ").append(clock(game.moves().get(i).clockAfterMs())).append("]}");
+			token.append(move.san()).append(" {");
+			String eval = eval(move.analysis());
+			if (eval != null) {
+				token.append("[%eval ").append(eval).append("] ");
+			}
+			token.append("[%clk ").append(clock(move.clockAfterMs())).append("]}");
 			append(pgn, line, token.toString());
 			if (!white) {
 				number++;
@@ -84,21 +90,27 @@ final class Pgn {
 		line.append(token);
 	}
 
-	private static String[] san(FinishedGame game) {
-		var list = new MoveList(game.setup().startFen());
-		var board = new Board();
-		board.loadFromFen(game.setup().startFen());
-		for (PlayedMove played : game.moves()) {
-			var move = new Move(played.uci(), board.getSideToMove());
-			board.doMove(move);
-			list.add(move);
+	/**
+	 * The mover's evaluation as {@code [%eval]} writes it: from White's view, in pawns or {@code #n}, with the
+	 * depth after a comma; {@code null} without a score.
+	 */
+	static String eval(Analysis analysis) {
+		if (analysis == null || analysis.best().score() == null) {
+			return null;
 		}
-		try {
-			return list.toSanArray();
+		AnalysisLine best = analysis.best();
+		int sign = analysis.color() == Color.WHITE ? 1 : -1;
+		String value;
+		if (best.score().mate() != null) {
+			value = "#" + sign * best.score().mate();
 		}
-		catch (MoveConversionException e) {
-			throw new IllegalStateException("The arbiter accepted a move chesslib cannot write as SAN", e);
+		else if (best.score().cp() != null) {
+			value = String.format(Locale.ROOT, "%.2f", sign * best.score().cp() / 100.0);
 		}
+		else {
+			return null;
+		}
+		return best.depth() == null ? value : value + "," + best.depth();
 	}
 
 	private static String result(FinishedGame game) {

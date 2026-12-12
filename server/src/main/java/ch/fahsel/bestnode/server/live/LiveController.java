@@ -1,0 +1,127 @@
+package ch.fahsel.bestnode.server.live;
+
+import ch.fahsel.bestnode.protocol.Color;
+import ch.fahsel.bestnode.server.game.GameStore;
+import ch.fahsel.bestnode.server.game.PlayedMove;
+import ch.fahsel.bestnode.server.game.StoredGame;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+/**
+ * Games for spectators: the list, one game, and one game's live events over SSE. Every game is public in
+ * F03; F05 adds sign-in and the operator's switch for guests.
+ */
+@RestController
+@RequestMapping("/api/games")
+public class LiveController {
+
+	static final int MAX_PAGE_SIZE = 100;
+
+	private final LiveGames live;
+
+	private final GameStore store;
+
+	private final LiveProperties properties;
+
+	public LiveController(LiveGames live, GameStore store, LiveProperties properties) {
+		this.live = live;
+		this.store = store;
+		this.properties = properties;
+	}
+
+	/**
+	 * Running games, all of them, then one page of the finished ones, each newest first; {@code status}
+	 * restricts the list to one of them.
+	 */
+	@GetMapping
+	public Mono<List<GameListEntry>> games(@RequestParam(required = false) String status,
+			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+		if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+			return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"page must not be negative and size between 1 and " + MAX_PAGE_SIZE));
+		}
+		boolean running = status == null || status.equals("running");
+		boolean finished = status == null || status.equals("finished");
+		if (!running && !finished) {
+			return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "status is running or finished"));
+		}
+		Flux<GameListEntry> runningGames = running
+				? Flux.defer(() -> Flux.fromIterable(live.running())).map(LiveGame::entry) : Flux.empty();
+		Flux<GameListEntry> finishedGames = finished ? store.games(page, size).map(GameListEntry::of) : Flux.empty();
+		return runningGames.concatWith(finishedGames).collectList();
+	}
+
+	/** One game, running or stored, with its moves and their analysis. */
+	@GetMapping("/{id}")
+	public Mono<ResponseEntity<GameView>> game(@PathVariable UUID id) {
+		return Mono.defer(() -> live.game(id).map(game -> Mono.just(game.view())).orElseGet(() -> stored(id)))
+			.map(ResponseEntity::ok)
+			.defaultIfEmpty(ResponseEntity.notFound().build());
+	}
+
+	/**
+	 * The game's events: a {@code snapshot}, then {@code move}, {@code clocks}, {@code pv} and
+	 * {@code gameEnded} while it runs, with a heartbeat comment. A finished game gets its snapshot and the
+	 * stream ends.
+	 */
+	@GetMapping(path = "/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+	public Mono<ResponseEntity<Flux<ServerSentEvent<Object>>>> events(@PathVariable UUID id) {
+		return Mono.defer(() -> live.game(id)
+			.map(game -> Mono.just(game.events()))
+			.orElseGet(() -> stored(id).map(view -> Flux.just(new LiveEvent(LiveEvent.SNAPSHOT, 0, view)))))
+			.map(events -> ResponseEntity.ok().contentType(MediaType.TEXT_EVENT_STREAM).body(withHeartbeat(events, properties.heartbeat())))
+			.defaultIfEmpty(ResponseEntity.notFound().build());
+	}
+
+	/** The events as SSE, with a comment every {@code heartbeat} until they end. */
+	static Flux<ServerSentEvent<Object>> withHeartbeat(Flux<LiveEvent> events, Duration heartbeat) {
+		Flux<ServerSentEvent<Object>> sse = events.map(event -> ServerSentEvent.builder(event.data())
+			.event(event.type())
+			.id(Long.toString(event.id()))
+			.build());
+		return sse.publish(shared -> Flux.merge(shared, Flux.interval(heartbeat)
+			.map(tick -> ServerSentEvent.<Object>builder().comment("heartbeat").build())
+			.takeUntilOther(shared.ignoreElements().then(Mono.just(true)))));
+	}
+
+	private Mono<GameView> stored(UUID id) {
+		return store.game(id).map(LiveController::view);
+	}
+
+	static GameView view(StoredGame game) {
+		var summary = game.summary();
+		long whiteMs = summary.header().timeControl().initialMs();
+		long blackMs = whiteMs;
+		Color mover = LiveGame.sideToMove(summary.header().startFen());
+		List<MoveView> moves = new ArrayList<>();
+		int ply = 0;
+		for (PlayedMove move : game.moves()) {
+			ply++;
+			moves.add(MoveView.of(ply, mover, move, null));
+			if (mover == Color.WHITE) {
+				whiteMs = move.clockAfterMs();
+			}
+			else {
+				blackMs = move.clockAfterMs();
+			}
+			mover = mover.opponent();
+		}
+		var clocks = new Clocks(whiteMs, blackMs, null, null);
+		var end = new GameEnd(summary.result(), summary.termination(), null, whiteMs, blackMs, summary.endedAt());
+		return new GameView(summary.header(), GameStatus.FINISHED, moves, clocks, null, end);
+	}
+}

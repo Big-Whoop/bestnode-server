@@ -2,9 +2,11 @@ package ch.fahsel.bestnode.server.game;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.protocol.Notation;
 import ch.fahsel.bestnode.protocol.Result;
+import ch.fahsel.bestnode.protocol.Score;
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.server.support.EmbeddedDatabase;
@@ -41,7 +43,33 @@ class GameStoreTests {
 
 		assertThat(store.pgn(setup.id()).block(Duration.ofSeconds(10))).contains("[White \"one (w)\"]")
 			.doesNotContain("WhiteEngine");
-		assertThat(store.games().collectList().block(Duration.ofSeconds(10))).extracting(GameSummary::id)
+		assertThat(store.games(0, 100).collectList().block(Duration.ofSeconds(10)))
+			.extracting(summary -> summary.header().id())
 			.contains(setup.id());
+	}
+
+	@Test
+	void storesTheMovesWithTheirAnalysisAndReadsThemBack() {
+		var setup = new GameSetup(UUID.randomUUID(), 2, new TestPlayer("w", "one"), new TestPlayer("b", "two"),
+				Notation.START_FEN, new TimeControl(60_000, 1_000));
+		var line = new AnalysisLine(1, 20, 31, new Score(null, -3, Score.Bound.UPPER), 1_000L, 2_000L, 300L,
+				List.of("e2e4", "e7e5"), List.of("e4", "e5"));
+		var moves = List.of(new PlayedMove("e2e4", "e4", 60_000, 1_000, 20, new Analysis(0, Color.WHITE, List.of(line))),
+				new PlayedMove("e7e5", "e5", 59_500, 1_500, 0, null));
+		var game = new FinishedGame(setup, Result.DRAW, Termination.ABANDONED, "x", moves,
+				Instant.parse("2026-12-12T10:00:00Z"), Instant.parse("2026-12-12T10:01:00Z"), true);
+
+		store.save(game).block(Duration.ofSeconds(10));
+
+		StoredGame stored = store.game(setup.id()).block(Duration.ofSeconds(10));
+		assertThat(stored.moves()).isEqualTo(moves);
+		assertThat(stored.summary().moves()).isEqualTo(2);
+		assertThat(stored.summary().header())
+			.isEqualTo(new GameHeader(setup.id(), 2, new Competitor("w", "one", "one 1.0"),
+					new Competitor("b", "two", "two 1.0"), Notation.START_FEN, new TimeControl(60_000, 1_000),
+					Instant.parse("2026-12-12T10:00:00Z")));
+		assertThat(stored.summary().result()).isEqualTo(Result.DRAW);
+		assertThat(stored.summary().termination()).isEqualTo(Termination.ABANDONED);
+		assertThat(store.game(UUID.randomUUID()).blockOptional(Duration.ofSeconds(10))).isEmpty();
 	}
 }
