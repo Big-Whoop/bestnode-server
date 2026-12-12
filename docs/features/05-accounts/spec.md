@@ -228,12 +228,20 @@ Rules:
   - `openSlots` is what makes a tournament public or private for players: with 0 only the listed engines and
     users play. Without user slots and open slots, only the owner's selected engines play (at least two).
   - The same user may be listed in several user slots, to bring several engines. An open slot takes at most
-    one engine per user (open question 10).
+    one engine per user (Peter, 2026-12-12).
+  - **Requests** (Peter, 2026-12-12): a user who sees the tournament but has no slot left for an engine, for
+    example a second engine after taking an open slot, or any engine when there is no open slot, gets **Ask**
+    instead of **Enter**. The request (user, engine) appears on the tournament page for the owner in a list
+    "Requested slots" with **Accept** and **Decline**. Accepting adds a slot for that user filled with that
+    engine (the capability check runs again, and the total stays within 64); declining removes the request.
+    The user sees their request as pending and may take it back. **At the start every request still open is
+    declined.** API: `POST /api/tournaments/{id}/requests` with `{client, engine}`, `GET` for the owner,
+    `POST .../requests/{requestId}/accept`, `.../decline`, `DELETE .../requests/{requestId}` by the user.
   - Filling a slot runs the capability check of F04 (MultiPV, Ponder) on the chosen engine. A user empties
     their own slot by withdrawing; a user slot then waits for them again, an open slot is free for anyone.
   - The owner may change the slots until the start: add, remove, change a user, change `openSlots`. Removing
     a filled slot withdraws its entry.
-  - **At the start, empty slots are dropped**: the tournament is paired with the filled slots only, and the
+  - **At the start, empty slots are dropped** and open requests declined: the tournament is paired with the filled slots only, and the
     start needs at least two. The total of slots is at most `bestnode.tournament.max-entrants` (64).
   - A user who is listed in a user slot sees the tournament under "Invitations" on the tournament list until
     they fill or decline the slot.
@@ -345,7 +353,8 @@ only the user's own clients and engines.
    buttons are hidden). Slots: the owner's engine slots are entries at once; a user slot can be filled only by
    its user, with their own engine; open slots by any confirmed user, one engine each; with no user and open
    slots only the owner's engines play; at the start empty slots are dropped and the pairings use only the
-   filled ones.
+   filled ones. A user without a slot left asks; the owner accepts (a filled slot appears) or declines, and
+   requests still open at the start are declined.
 11. The tournament form has no max. entries or open/closed field.
 12. Visibility: a `participants` tournament is missing from lists and answers `404` on its page, PGN, REST
     and SSE for a user who is not a participant, and is visible to participants; with
@@ -399,9 +408,8 @@ Each with a recommendation; Peter's answers go here before the merge.
 8. **Keep `bestnode.link.open` at all?** Recommendation: yes, for development and the end-to-end tests,
    limited to admin-owned tournaments as specified.
 9. ~~Keep creating tokens by hand on the account page?~~ **Yes** (Peter, 2026-12-12).
-10. **May a user take several open slots with different engines?** Recommendation: no, one open slot per
-    user, so that one user cannot fill a public tournament alone; the owner can list a user in several user
-    slots instead.
+10. ~~Several open slots per user?~~ **No**, one open slot per user; more engines through a request the owner
+    accepts or declines, open requests declined at the start (Peter, 2026-12-12).
 11. **"Anonymous slots" read as open slots for any registered user.** Clients always need a token and thus an
     account, so a guest without an account cannot play. Recommendation: keep it so; and keep spectating
     visibility (`public | users | participants`) as its own setting rather than deriving it from
