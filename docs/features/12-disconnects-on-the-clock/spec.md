@@ -1,0 +1,166 @@
+# F12: Disconnects on the clock
+
+- **Status:** approved when this pull request is merged
+- **Repositories:** server, client (the spec lives here, in server). The protocol does not change.
+- **Builds on:** F02 (lag compensation, ADR 0014), F04 (absence), F06 (interrupted games, reconnecting) and
+  F11 (round modes). Replaces F04's absence timeout and F06's handling of a lost client.
+
+## Goal
+
+A lost connection costs an engine nothing but its own clock (Peter, 2026-12-12): "the absence timeout only
+ticks on one's own time forfeit. If the engine manages to send a bestmove before its clock runs out on every
+move, it may disconnect as often as it likes." An entry is no longer withdrawn for being away, a game is no
+longer stopped and waiting for a resume because a client was away, and a move the engine made in time is not
+lost because the connection dropped while it was being sent. What protects the clocks against a client that
+reports less time than it used is a tolerance budget of 5 % per side and game, which F06 misread as a waiting
+window.
+
+## Scope
+
+In:
+
+- Server: the **tolerance budget** in the arbiter, extending ADR 0014.
+- Server: a game goes on while a client is away; only the flag decides.
+- Server: a game that is due starts even when an engine is away, and its clock runs.
+- Server: no absence withdrawal; the setting `absentTimeout` goes away.
+- Server: F06's resume and `overtime` go away; replacement games after a server restart stay.
+- Client: it keeps its engines and the games they play across a lost connection, and sends a `bestmove` that
+  it could not send at once after it is signed in again.
+- Web UI: the absence and resume parts go; the game page shows that a side is away.
+
+Not in:
+
+- Withdrawing an entry by hand: stays (F04).
+- Several server instances; moving a game to another client.
+
+## Behaviour
+
+### Words
+
+- **Server time** of a move: from writing `go` to reading `bestmove`, as the server measures it (F02).
+- **Engine time** of a move: `engineTimeMs`, the client's own measurement from writing `go` to the engine to
+  reading its `bestmove` (F02, protocol unchanged).
+- **Disagreement** of a move: server time − engine time − the lag credit of ADR 0014, never below 0. It is
+  what the network and a lost connection added beyond the usual round trip.
+
+### The tolerance budget
+
+Each side of a game starts with a budget of **5 % of its base time** (open question 1): 3 s at 60+1, 9 s at
+3+2. Per move:
+
+1. The lag credit of ADR 0014 applies as today.
+2. The disagreement left over is taken from the budget as far as it reaches; that part is credited to the
+   side, so its clock is charged the engine time (plus what ADR 0014 does not credit).
+3. What the budget does not cover is charged to the side as server time, as today.
+4. **If pondering is off**, the opponent's clock is credited the same amount as in step 2 (Peter,
+   2026-12-12; open question 2).
+
+Example (Peter): the engine used 1000 ms and reported it in time to its client; the connection dropped and
+the client could only send the `bestmove` 150 ms late; the server measured 1150 ms. The side is charged
+1000 ms, the budget shrinks by 150 ms, and with pondering off the opponent's clock gains 150 ms. Nobody gains
+thinking time: a client that under-reports its engine time can do so only within its 5 %.
+
+The flag falls `remaining + lag credit (ADR 0014) + budget left` after `go`, unless a `bestmove` came first,
+so a late `bestmove` within the budget is not too late. Every move records the budget it used
+(`toleranceMs`, next to `lagCreditMs`) for spectators and later analysis; the game page shows the budget left
+per side. Replacement games after a server restart start with a fresh budget.
+
+### A client that is away during a game
+
+- The game goes on. The away side's clock runs while it is to move, as always; when the opponent is to move,
+  the opponent plays on and its move waits for the away side.
+- The client signs in again (F06 reconnecting) and gets its seat back (`assign` with the same `gameId` and
+  `color`). Its engine was never stopped (see "Client"), so it sends the `bestmove` it holds, or goes on
+  searching, or gets the opponent's move with the next `go`.
+- If the flag falls first, the away side loses on time, as any side that runs out of time; a draw by
+  insufficient material against the flag stays a draw (F02).
+- F06's window (5 % of the remaining time), its stopped games, the Resume button, the endpoint
+  `POST /api/tournaments/{id}/pairings/{label}/resume` and the setting `overtime` go away.
+
+### A client that is away between games
+
+- No absence timer, no withdrawal for being away. `absentTimeout` goes away from the settings, the form and
+  `bestnode.tournament.default-absent-timeout`; stored settings that still carry it are read and ignored.
+- A game is **due** when it would start if both engines were there: round by round, when its round is
+  released and the present engine is free and within its client's limits; with available opponents, when the
+  present engine is free and within its limits and nothing else is left that it could play (open
+  question 3).
+- A due game whose engine is away **starts without it**: the present side gets `assign` and plays as usual;
+  the away side's clock runs from the moment it is to move. If the away client comes back in time, it gets
+  `assign` and `go` with the clocks as they are; otherwise it loses on time. When both engines are away, the
+  game waits; it starts once one of them is back.
+- An engine that is away does not count against its client's limits.
+
+### Server restart
+
+Unchanged from F06: running games are interrupted by the server, stored, and continued first as replacement
+games from their position when both clients are back. The server's outage is charged to no one.
+
+### Upgrade
+
+Pairings that F06 left `interrupted` waiting for a resume become replacement games at the first start after
+the upgrade: they continue from their stored position with both clocks as stored, and start like the
+replacement games of a server restart.
+
+### Client
+
+- When the connection is lost, the client keeps its engines and the games they are playing. An engine that is
+  searching goes on; the `bestmove` it gives is kept, with its engine time, until the client is signed in again,
+  and is sent then. An engine that is pondering goes on pondering (this reverses F06's "the client keeps no
+  engine across a lost connection", Peter, 2026-12-12).
+- When the server assigns the seat again after the sign-in, the client keeps the running engine instead of
+  starting a new one; a seat that is not assigned again within 30 s after the sign-in ends, and its engine
+  quits.
+- A disconnect from the web UI still quits the engines; so does stopping the client.
+
+### Web UI
+
+- Game page: "white's client is away" while it is, with that side's clock running; the tolerance budget left
+  per side next to the clocks.
+- Tournament page and form: no absence time, no overtime, no Resume button; an entry that is away shows
+  "away since 21:15" instead of an absence countdown.
+
+## Acceptance criteria
+
+1. Arbiter, virtual time: Peter's example charges 1000 ms, takes 150 ms from the budget, and credits the
+   opponent 150 ms with pondering off and nothing with pondering on.
+2. A disagreement larger than the budget left is charged beyond it; the flag falls at remaining + lag credit +
+   budget left, not earlier.
+3. A client that loses its connection while its engine searches and signs in again before its flag falls
+   gets its move accepted with the engine time it reports, within the budget; one that does not come back
+   loses on time.
+4. A client away during the opponent's turn gets the opponent's move with `go` after it is back; the game was
+   never stopped.
+5. No entry is withdrawn for being away, however long; `absentTimeout` is gone from settings, API and form;
+   old stored settings still load.
+6. Round by round: a released game whose engine is away starts, the away side's clock runs and it loses on
+   time; the next round follows.
+7. Available opponents: an away engine's game starts only when the present engine has nothing else left.
+8. A server restart still continues running games as replacement games; F06 pairings waiting for a resume
+   become replacement games after the upgrade.
+9. Client: a lost connection keeps the engine and the game; a `bestmove` produced while away is sent after the
+   sign-in with its engine time; the re-assigned seat keeps the running engine; a seat not re-assigned within
+   30 s ends; a disconnect from the UI quits the engines.
+10. `./gradlew build` green in both repositories; rules unchanged; no test disabled.
+11. By hand with Stockfish: a client cut off for a few seconds mid-search plays on and keeps its move; a client
+    stopped for good loses its games on time and the tournament finishes.
+
+## Decisions
+
+- **The clock is the only limit** for an engine that is away, during a game and between games (Peter,
+  2026-12-12).
+- **5 % tolerance budget per side and game** for disagreement between client and server time, on top of
+  ADR 0014's lag credit; ADR 0022 records it and amends ADR 0014 and ADR 0021 (F06's window).
+- Replacement games after a server restart stay, because the server's outage must cost no one.
+
+## Open questions
+
+1. **Base of the 5 %:** of the side's base time per game, a fixed budget known at the start (recommended), or
+   of the remaining time at each move, which shrinks in time trouble?
+2. **Credit to the opponent with pondering off:** in your example, white's client sends white's move 150 ms
+   late. Does black's clock gain 150 ms when pondering is off? My understanding was the other way round:
+   with pondering **on**, black's engine pondered 150 ms longer for free; with pondering off it lost nothing.
+   Which side, and in which case?
+3. **When an away engine's game is due in available opponents mode:** only when its opponent has nothing else
+   left to play (recommended, so that the present engine is not kept waiting while other games are
+   possible), or as soon as the opponent is free?
