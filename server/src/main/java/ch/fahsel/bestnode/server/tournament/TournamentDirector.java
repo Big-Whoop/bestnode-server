@@ -93,7 +93,8 @@ public class TournamentDirector implements SmartLifecycle {
 			submit(new Input.Request(request, reply));
 			return reply.asMono();
 		}).timeout(ANSWER_TIMEOUT, Mono.fromSupplier(() -> new Effects()
-			.fail(new Failure(503, null, "the tournaments did not answer within " + ANSWER_TIMEOUT))));
+			.fail(new Failure(503, null, "the tournaments did not answer within " + ANSWER_TIMEOUT
+					+ "; the request may still take effect"))));
 	}
 
 	private synchronized void submit(Input input) {

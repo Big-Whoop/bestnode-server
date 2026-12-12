@@ -6,7 +6,8 @@
 - **Reviewed by:** a second Claude agent (changes needed, no blockers: a withdrawn entry's game could return to
   pending after a game that did not count or a restart; a failed database write dropped the director's
   launches; the ponder clock did not subtract the time the move took; the client did not refuse an assign
-  needing an option its engine lacks; the cancel wording here. All fixed in these pull requests, with tests.)
+  needing an option its engine lacks; the cancel wording here. All fixed in these pull requests, with tests; a second review of the fixes approved, its two small points
+  are fixed too.)
 
 ## Acceptance criteria
 

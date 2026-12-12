@@ -1,6 +1,6 @@
 # F04: Tournaments
 
-- **Status:** draft
+- **Status:** built
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F02 (protocol, `link`, arbiter, stored games, static client tokens) and F03 (`live`, game
   SSE, analysis, web UI). F04 is built only after F02 and F03 are merged; where this spec relies on them,
