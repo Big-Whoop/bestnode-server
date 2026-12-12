@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  playedGames,
+  currentRound,
   liveGameOf,
   allowedActions,
   formatPoints,
@@ -158,11 +158,10 @@ describe('live tournament on the game page', () => {
     gameId,
   });
 
-  it('counts the games decided of all games, without byes', () => {
-    expect(playedGames([])).toEqual({ played: 0, of: 0 });
-    expect(
-      playedGames([game(1, 'played', 'a', 'b'), game(1, 'bye', 'c', ''), game(2, 'forfeit', 'b', 'c'), game(2, 'playing', 'a', 'c'), game(3, 'pending', 'c', 'a')]),
-    ).toEqual({ played: 2, of: 4 });
+  it('finds the round being played and how many there are', () => {
+    expect(currentRound([])).toBeNull();
+    expect(currentRound([game(1, 'played', 'a', 'b'), game(2, 'playing', 'b', 'c'), game(3, 'pending', 'c', 'a')])).toEqual({ round: 2, of: 3 });
+    expect(currentRound([game(1, 'played', 'a', 'b'), game(2, 'played', 'b', 'c')])).toEqual({ round: 2, of: 2 });
   });
 
   it('finds the game an entry is playing now', () => {
