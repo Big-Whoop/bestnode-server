@@ -27,3 +27,15 @@ not, and uPlot has neither Chart.js's curve tension nor its fill to the origin.
 
 - Supersedes the chart and arrow parts of ADR 0009; chessground still draws the board.
 - Chart.js (MIT) is a larger bundle than uPlot.
+
+## As built
+
+Stockfish 16 against Stockfish 16 with MultiPV 4, desktop 1600×900 and iPhone 13, light and dark:
+
+| Desktop, light | Desktop, dark |
+|---|---|
+| ![](0017/desktop-light.png) | ![](0017/desktop-dark.png) |
+
+| Stepped back from the graph | Phone, light | Phone, dark |
+|---|---|---|
+| ![](0017/stepped-back-from-graph.png) | ![](0017/phone-light.png) | ![](0017/phone-dark.png) |
