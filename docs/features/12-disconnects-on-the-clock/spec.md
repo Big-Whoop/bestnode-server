@@ -53,24 +53,26 @@ player has a quota that every move refills by a fixed gain and that each compens
 `estimate = base + 40 × increment`, Lichess's estimate of a game's length. The flag also waits for the quota
 (at most 2 s). Lichess gives the opponent nothing.
 
-The budget here is that bucket, sized by Peter's 5 %:
+The budget here is that bucket, sized by Peter's 5 % of an **average move** (Peter, 2026-12-12: a budget of
+two whole average moves at the start "does not feel right"):
 
-- **size** `5 % × (base + 40 × increment)`; the side starts with a full budget;
-- **refill** after every move of the side by `size / 40`, never above the size;
+- **gain** `5 % × average move`, where `average move = (base + 40 × increment) / 40`;
+- the budget **starts** at 3 gains, is **refilled** by one gain after every move of the side and is
+  **capped** at 7 gains, as at Lichess;
 - a move uses at most what the budget holds at its `go`.
 
 So the budget melts when a side keeps being late and grows back when it is punctual, but never stays at zero.
-A side that is late on every move gains at most the size plus `size / 40` per move: about 10 % of the
-estimated game over 40 moves, less than Lichess allows (about 16 to 25 %).
+A side that is late on every move gains at most 5 % of its moves' time, plus the start. A connection that
+drops for longer than the budget costs the side the rest on its clock, which it may well survive.
 
-| Time control | Size (start) | Refill per move | Lichess: start / max / refill |
-|---|---|---|---|
-| 1 min + 0 | 3 s | 75 ms | 1.2 s / 2.7 s / 0.39 s |
-| 60 s + 1 s | 5 s | 125 ms | 1.65 s / 3.85 s / 0.55 s |
-| 3 min + 2 s | 13 s | 325 ms | 3 s / 7 s / 1 s |
-| 5 min + 0 | 15 s | 375 ms | 3 s / 7 s / 1 s |
+| Time control | Average move | Gain | Start | Cap | Lichess: gain / start / cap |
+|---|---|---|---|---|---|
+| 1 min + 0 | 1.5 s | 75 ms | 225 ms | 525 ms | 0.39 / 1.17 / 2.73 s |
+| 60 s + 1 s | 2.5 s | 125 ms | 375 ms | 875 ms | 0.55 / 1.65 / 3.85 s |
+| 3 min + 2 s | 6.5 s | 325 ms | 975 ms | 2.275 s | 1 / 3 / 7 s |
+| 5 min + 0 | 7.5 s | 375 ms | 1.125 s | 2.625 s | 1 / 3 / 7 s |
 
-Share (5 %), moves (40) and the refill divisor (40) are configuration (`bestnode.game.tolerance.*`), so they
+Share (5 %), moves (40), start (3) and cap (7) are configuration (`bestnode.game.tolerance.*`), so they
 can be tuned after the first tournaments. The lag credit of ADR 0014 stays as it is, free and not passed on; the budget deals with the
 disagreement beyond it. Per move of a side (Peter, 2026-12-12):
 
@@ -96,7 +98,7 @@ for the wait. The flag falls `remaining + lag credit (ADR 0014) + budget left` a
 `bestmove` came first, so a late `bestmove` within the budget is not too late. Every move records what it
 paid (`toleranceMs`) and what it gave the opponent (`creditMs`), next to `lagCreditMs`, for spectators and
 later analysis; the game page shows the budget left per side. Replacement games after a server restart start
-with a full budget.
+with a budget at its start (3 gains).
 
 ### A client that is away during a game
 
@@ -188,5 +190,5 @@ replacement games of a server restart.
 
 ## Open questions
 
-1. **Size of the budget:** the refilling bucket above (Lichess's structure, sized by the 5 %), or Lichess's
-   own numbers, or another formula?
+1. **Size of the budget:** the refilling bucket above (Lichess's structure, gain 5 % of an average move), or
+   another formula?
