@@ -4,6 +4,7 @@ import { Board } from '@/components/Board';
 import { ClockView } from '@/components/ClockView';
 import { EngineInfo } from '@/components/EngineInfo';
 import { EvalGraph } from '@/components/EvalGraph';
+import { GameInterruption } from '@/components/Interruption';
 import { LiveTournament } from '@/components/LiveTournament';
 import { MoveList } from '@/components/MoveList';
 import { PanelSwitch } from '@/components/PanelSwitch';
@@ -13,7 +14,7 @@ import { Switch } from '@/components/ui/switch';
 import { useGameStream } from '@/lib/api';
 import { arrows } from '@/lib/arrows';
 import { formatTimeControl } from '@/lib/clock';
-import { following, lineSlots, panelAnalysis, scoreChart, shownAnalysis, shownPly, shownPonder } from '@/lib/gameState';
+import { endText, following, lineSlots, panelAnalysis, scoreChart, shownAnalysis, shownPly, shownPonder } from '@/lib/gameState';
 import { positions } from '@/lib/positions';
 import { entrantOf, shortNames } from '@/lib/names';
 import { navigate } from '@/lib/router';
@@ -96,12 +97,7 @@ export function GamePage({ id }: { id: string }) {
   const { header } = view;
   const shortName = shortNames([entrantOf(header.white), entrantOf(header.black)]);
   const nameOf = (color: Color) => shortName(entrantOf(header[color]));
-  const status =
-    view.status === 'running'
-      ? 'Live'
-      : view.end?.result
-        ? `${view.end.result} · ${view.end.termination}${view.end.reason ? ` (${view.end.reason})` : ''}`
-        : `Not counted · ${view.end?.termination ?? ''}`;
+  const status = view.status === 'running' ? 'Live' : endText(view.end);
 
   const controls = (
     <>
@@ -150,7 +146,7 @@ export function GamePage({ id }: { id: string }) {
           <span className={view.status === 'running' ? 'rounded bg-red-600 px-2 font-semibold text-white' : 'font-semibold'}>
             {status}
           </span>
-          {view.status === 'finished' && view.end?.result && (
+          {view.status === 'finished' && (view.end?.result || view.end?.interrupted) && (
             <a className="text-xs underline" href={`/api/games/${encodeURIComponent(id)}/pgn`}>
               PGN
             </a>
@@ -220,6 +216,7 @@ export function GamePage({ id }: { id: string }) {
       </div>
       <div className="game-middle flex min-w-0 flex-col gap-2">
         {!tournamentId && gameCard}
+        <GameInterruption id={id} view={view} />
         {info(top)}
         {middleWide ? (
           <>

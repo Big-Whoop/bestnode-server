@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  awayLeftMs,
+  endText,
   lineSlots,
   scoreChart,
   following,
@@ -132,5 +134,34 @@ describe('game state', () => {
     expect(reduce(live, { type: 'ponder', ponder: { ...ponder, analysis: analysis(2, 'black', 0) } })).toBe(live);
     const moved = reduce(pondering, { type: 'move', move: move(3, 'g1f3', false) });
     expect(shownPonder(moved, 'black')).toBeNull();
+  });
+});
+
+describe('interrupted games', () => {
+  const away = { color: 'black' as const, until: '2026-12-12T10:00:30Z' };
+
+  it('shows a side that is away until it is back or the game ends', () => {
+    const waiting = reduce(live, { type: 'away', away });
+    expect(waiting.view!.away).toEqual([away]);
+    expect(reduce(waiting, { type: 'away', away: { ...away, until: '2026-12-12T10:00:40Z' } }).view!.away).toHaveLength(1);
+    expect(reduce(waiting, { type: 'back', color: 'black' }).view!.away).toEqual([]);
+    const ended = reduce(waiting, {
+      type: 'gameEnded',
+      end: { termination: 'aborted', reason: "black's client lost its connection", endedAt: '2026-12-12T10:00:30Z', interrupted: true },
+      at: 200,
+    });
+    expect(ended.view!.away).toEqual([]);
+    expect(endText(ended.view!.end)).toBe("Interrupted (black's client lost its connection)");
+  });
+
+  it('counts down the time the game still waits, never below zero', () => {
+    expect(awayLeftMs(away, Date.parse('2026-12-12T10:00:20Z'))).toBe(10_000);
+    expect(awayLeftMs(away, Date.parse('2026-12-12T10:01:00Z'))).toBe(0);
+  });
+
+  it('words the other ends as before', () => {
+    expect(endText({ result: '1-0', termination: 'normal', reason: 'checkmate', endedAt: '' })).toBe('1-0 · normal (checkmate)');
+    expect(endText({ termination: 'aborted', endedAt: '' })).toBe('Not counted · aborted');
+    expect(endText(null)).toBe('');
   });
 });

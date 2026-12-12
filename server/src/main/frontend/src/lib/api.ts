@@ -3,6 +3,7 @@ import { initialState, reduce, type GameState } from './gameState';
 import { initialTournamentState, reduceTournament, type TournamentState } from './tournamentState';
 import type {
   Analysis,
+  AwayView,
   ClientView,
   Clocks,
   EntryView,
@@ -71,6 +72,8 @@ export function useGameStream(id: string): [GameState, (ply: number | null) => v
     on<Clocks>('clocks', (clocks) => dispatch({ type: 'clocks', clocks, at: performance.now() }));
     on<Analysis>('pv', (analysis) => dispatch({ type: 'pv', analysis }));
     on<PonderView>('ponder', (ponder) => dispatch({ type: 'ponder', ponder }));
+    on<AwayView>('away', (away) => dispatch({ type: 'away', away }));
+    on<{ color: 'white' | 'black' }>('back', (back) => dispatch({ type: 'back', color: back.color }));
     on<GameEnd>('gameEnded', (end) => {
       dispatch({ type: 'gameEnded', end, at: performance.now() });
       ended = true;
@@ -129,6 +132,11 @@ export const tournamentsApi = {
         (entry.engine ? `/${encodeURIComponent(entry.engine)}` : ''),
     ),
   clients: () => call<ClientView[]>('GET', '/api/clients'),
+  resume: (id: string, label: string) =>
+    call<TournamentView>(
+      'POST',
+      `/api/tournaments/${encodeURIComponent(id)}/pairings/${encodeURIComponent(label)}/resume`,
+    ),
 };
 
 /** Something loaded and loaded again every `intervalMs`, or once without one. */
