@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { formatClock, remaining } from '@/lib/clock';
 import type { Clocks, Color, Competitor } from '@/lib/types';
+import { detailOf, entrantOf } from '@/lib/names';
 import { cn } from '@/lib/utils';
 
 /**
@@ -11,12 +12,15 @@ import { cn } from '@/lib/utils';
 export function ClockView({
   color,
   competitor,
+  name,
   clocks,
   clocksAt,
   children,
 }: {
   color: Color;
   competitor: Competitor;
+  /** The side's short name; the whole entrant is in the tooltip. */
+  name: string;
   clocks: Clocks;
   clocksAt: number;
   children?: ReactNode;
@@ -47,9 +51,11 @@ export function ClockView({
               color === 'white' ? 'bg-white' : 'bg-neutral-900',
             )}
           />
-          <span className="truncate">{competitor.client}/{competitor.engine}</span>
+          <span className="truncate" title={entrantOf(competitor)}>
+            {name}
+          </span>
         </div>
-        {competitor.idName && <div className="text-muted-foreground truncate text-xs">{competitor.idName}</div>}
+        <div className="text-muted-foreground truncate text-xs">{detailOf(competitor.idName, competitor.client)}</div>
       </div>
       {children && (
         <div className="order-last flex w-full flex-wrap items-center gap-2 sm:order-none sm:w-auto sm:flex-1 sm:justify-center">

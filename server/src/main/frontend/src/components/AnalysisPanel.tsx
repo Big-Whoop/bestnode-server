@@ -1,3 +1,4 @@
+import { entrantOf } from '@/lib/names';
 import { ARROW_COLORS, kinds } from '@/lib/arrows';
 import { numberedLine } from '@/lib/positions';
 import { formatScore, formatWdl } from '@/lib/score';
@@ -28,6 +29,7 @@ export function count(value: number | null | undefined): string {
  */
 export function AnalysisPanel({
   competitor,
+  name,
   analysis,
   ponder,
   live,
@@ -36,6 +38,7 @@ export function AnalysisPanel({
   scroll = false,
 }: {
   competitor: Competitor;
+  name: string;
   analysis: Analysis | null;
   ponder?: PonderView | null;
   live: boolean;
@@ -49,7 +52,9 @@ export function AnalysisPanel({
   return (
     <section className="min-w-0 text-sm">
       <h3 className="mb-1 flex h-6 items-center gap-2 overflow-hidden font-medium whitespace-nowrap">
-        {competitor.client}/{competitor.engine}
+        <span className="truncate" title={entrantOf(competitor)}>
+          {name}
+        </span>
         {live && <span className="rounded bg-red-600 px-1.5 text-[10px] font-semibold text-white uppercase">live</span>}
         {ponder && (
           <span className="rounded bg-amber-500/20 px-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">

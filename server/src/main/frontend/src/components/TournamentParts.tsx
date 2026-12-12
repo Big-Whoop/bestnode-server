@@ -1,17 +1,25 @@
 import { Link } from '@/components/Link';
 import { Card, CardHeader } from '@/components/ui/card';
+import { shortNames } from '@/lib/names';
 import { gameResult, rounds } from '@/lib/tournamentState';
 import type { Pairing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-/** A game of a round, a link to it once it runs; `current` marks the game on screen. */
-export function GameRow({ game, current }: { game: Pairing; current?: string }) {
+/**
+ * A game of a round, a link to it once it runs; `current` marks the game on screen, `name` shortens the
+ * entrants (the whole names are in the tooltip).
+ */
+export function GameRow({ game, current, name = (entrant) => entrant }: { game: Pairing; current?: string; name?: (entrant: string) => string }) {
   const label = `${game.round}.${game.board}.${game.game}`;
-  const players = game.white && game.black ? `${game.white} – ${game.black}` : `${game.white ?? game.black} (bye)`;
+  const players =
+    game.white && game.black ? `${name(game.white)} – ${name(game.black)}` : `${name((game.white ?? game.black)!)} (bye)`;
+  const full = game.white && game.black ? `${game.white} – ${game.black}` : `${game.white ?? game.black}`;
   const content = (
     <>
       <span className="text-muted-foreground w-12 tabular-nums">{label}</span>
-      <span className="min-w-0 flex-1 truncate">{players}</span>
+      <span className="min-w-0 flex-1 truncate" title={full}>
+        {players}
+      </span>
       <span className={game.status === 'playing' ? 'rounded bg-red-600 px-1.5 text-xs font-semibold text-white' : 'tabular-nums'}>
         {game.status === 'playing' ? 'live' : gameResult(game)}
       </span>
@@ -34,6 +42,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
   if (view.games.length === 0) {
     return null;
   }
+  const name = shortNames(view.entries.map((entry) => entry.id));
   return (
     <Card>
       <CardHeader>
@@ -49,7 +58,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
           <div key={round} className="py-1">
             <h3 className="text-muted-foreground px-3 text-xs font-semibold">Round {round}</h3>
             {games.map((game) => (
-              <GameRow key={`${game.round}.${game.board}.${game.game}`} game={game} current={current} />
+              <GameRow key={`${game.round}.${game.board}.${game.game}`} game={game} current={current} name={name} />
             ))}
           </div>
         ))}

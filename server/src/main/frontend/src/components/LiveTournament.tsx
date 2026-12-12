@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { fetchGames, usePolled, useTournamentStream } from '@/lib/api';
 import { formatDuration, formatTimeControl } from '@/lib/clock';
+import { detailOf, partsOf, shortNames } from '@/lib/names';
 import { currentRound, formatPoints, liveGameOf } from '@/lib/tournamentState';
 import type { GameListEntry, Pairing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -32,12 +33,14 @@ function ActiveGame({
   game,
   entry,
   engines,
+  name,
   current,
   now,
 }: {
   game: Pairing;
   entry?: GameListEntry;
   engines: Record<string, string | null | undefined>;
+  name: (entrant: string) => string;
   current: string;
   now: number;
 }) {
@@ -53,9 +56,9 @@ function ActiveGame({
             color === 'white' ? 'bg-white' : 'bg-neutral-900',
           )}
         />
-        <div className="min-w-0">
-          <div className="truncate font-medium">{entrant}</div>
-          {engine && <div className="text-muted-foreground truncate text-xs">{engine}</div>}
+        <div className="min-w-0" title={entrant}>
+          <div className="truncate font-medium">{name(entrant)}</div>
+          <div className="text-muted-foreground truncate text-xs">{detailOf(engine, partsOf(entrant).client)}</div>
         </div>
       </div>
     );
@@ -87,6 +90,7 @@ function ActiveGame({
 /** Place, name and points; the players of the game on screen are marked. Switching games is the rounds' job. */
 function CompactStandings({ view, current }: { view: TournamentView; current: string }) {
   const { standings } = view.standings;
+  const name = shortNames(standings.map((standing) => standing.entrant));
   if (standings.length === 0) {
     return <p className="text-muted-foreground px-3 py-2 text-sm">No standings yet.</p>;
   }
@@ -103,7 +107,7 @@ function CompactStandings({ view, current }: { view: TournamentView; current: st
           )}
         >
           <span className="text-muted-foreground w-6 shrink-0 text-right">{standing.shared ? `${standing.place}=` : standing.place}</span>
-          <span className="min-w-0 flex-1 truncate">{standing.entrant}</span>
+          <span className="min-w-0 flex-1 truncate">{name(standing.entrant)}</span>
           <span className="shrink-0 font-semibold">{formatPoints(standing.points)}</span>
         </li>
       ))}
@@ -153,6 +157,7 @@ export function LiveTournament({
   const round = currentRound(view.games);
   const active = view.games.filter((game) => game.status === 'playing' && game.gameId);
   const engines = Object.fromEntries(view.entries.map((entry) => [entry.id, entry.engineIdName]));
+  const name = shortNames(view.entries.map((entry) => entry.id));
   return (
     <div className="flex flex-col gap-3">
       <Card>
@@ -174,6 +179,7 @@ export function LiveTournament({
           game={game}
           entry={running.find((candidate) => candidate.header.id === game.gameId)}
           engines={engines}
+          name={name}
           current={current}
           now={now}
         />

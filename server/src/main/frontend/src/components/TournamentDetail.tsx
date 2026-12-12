@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, usePolled } from '@/lib/api';
 import { formatTimeControl } from '@/lib/clock';
 import { navigate } from '@/lib/router';
+import { detailOf, partsOf, shortNames } from '@/lib/names';
 import { allowedActions, formatPoints, limitsText, whyNotEnter } from '@/lib/tournamentState';
 import type { EntryView, Standing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -75,6 +76,7 @@ function EntryStandings({
   const { crosstable } = view.standings;
   const rows = entryRows(view);
   const scored = view.standings.standings.length > 0;
+  const name = shortNames(rows.map((row) => row.entrant));
   return (
     <Card className="@container">
       <CardHeader>
@@ -120,7 +122,9 @@ function EntryStandings({
                           className={`h-2 w-2 shrink-0 rounded-full ${entry?.connected ? 'bg-green-600' : 'bg-zinc-400'}`}
                           title={entry?.connected ? 'connected' : 'not connected'}
                         />
-                        <span className={cn('font-medium', standing?.withdrawn && 'text-muted-foreground line-through')}>{entrant}</span>
+                        <span className={cn('font-medium', standing?.withdrawn && 'text-muted-foreground line-through')} title={entrant}>
+                          {name(entrant)}
+                        </span>
                         {playing && liveLinks && (
                           <Link
                             href={`/games/${encodeURIComponent(playing.gameId!)}`}
@@ -131,7 +135,7 @@ function EntryStandings({
                         )}
                       </div>
                       <div className="text-muted-foreground text-xs">
-                        {entry?.engineIdName ?? ''}
+                        {detailOf(entry?.engineIdName, entry?.client ?? partsOf(entrant).client)}
                         {entry?.absentSince && <span className="ml-2 text-amber-700 dark:text-amber-400">absent {since(entry.absentSince)}</span>}
                         {entry?.status === 'withdrawn' && (
                           <span className="ml-2 text-red-700 dark:text-red-400">withdrawn: {entry.withdrawnReason}</span>
