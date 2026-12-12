@@ -67,11 +67,15 @@ body {
 }
 
 /*
- * The game page: the board column is as wide as the board, which takes what the window leaves after the
- * header, clocks and controls above and below it (--board-chrome), and beside it at least the right column.
+ * The game page. On a wide screen: the board column (players' bars, board, graph, analysis), the moves, the
+ * switch bar and the tournament; the moves or the tournament is wide (data-wide), the other a narrow strip.
+ * The board takes the height the window leaves after the header and the two bars (--board-chrome) and the
+ * width the strips leave.
  */
 .game-layout {
-  --board-chrome: 13.5rem;
+  --board-chrome: 10.5rem;
+  --strip: 10rem;
+  --wide-min: 18rem;
 }
 
 .board-column {
@@ -81,10 +85,112 @@ body {
 
 @media (min-width: 1024px) {
   .game-layout {
-    grid-template-columns: min(calc(100dvh - var(--board-chrome)), calc(100vw - 30rem)) minmax(0, 1fr);
+    --board: min(calc(100dvh - var(--board-chrome)), calc(100vw - var(--strip) - var(--wide-min) - 1.25rem - 4.5rem));
+    grid-template-columns: var(--board) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .game-layout[data-tournament='yes'][data-wide='tournament'] {
+    grid-template-columns: var(--board) var(--strip) 1.25rem minmax(var(--wide-min), 1fr);
+  }
+
+  .game-layout[data-tournament='yes'][data-wide='moves'] {
+    grid-template-columns: var(--board) minmax(var(--wide-min), 1fr) 1.25rem 15rem;
   }
 
   .board-column {
     max-width: none;
+    grid-row: 1;
+    grid-column: 1;
   }
+
+  .game-analysis {
+    grid-row: 2;
+    grid-column: 1;
+  }
+
+  .game-moves,
+  .game-switch,
+  .game-tournament {
+    grid-row: 1 / span 2;
+  }
+
+  .game-moves,
+  .game-tournament,
+  .game-switch {
+    position: sticky;
+    top: 0.5rem;
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .game-switch {
+    height: calc(100dvh - var(--board-chrome) + 6rem);
+  }
+
+  .game-moves-list {
+    max-height: calc(100dvh - 4.5rem);
+  }
+
+  .game-tournament {
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 1023px) {
+  .game-moves-list {
+    max-height: 20rem;
+  }
+}
+
+/*
+ * The board in the theme's colours: slate blue squares, a cyan last move; black pieces get a light outline so
+ * they stand out on the dark theme's squares.
+ */
+:root {
+  --board-light: #e6edf5;
+  --board-dark: #8fa3bd;
+  --board-last-move: rgba(56, 189, 248, 0.55);
+  --board-coord-on-light: rgba(51, 65, 85, 0.85);
+  --board-coord-on-dark: rgba(255, 255, 255, 0.85);
+  --board-black-piece-outline: transparent;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --board-light: #2d3a4e;
+    --board-dark: #1c2636;
+    --board-last-move: rgba(56, 189, 248, 0.75);
+    --board-coord-on-light: rgba(203, 213, 225, 0.75);
+    --board-coord-on-dark: rgba(203, 213, 225, 0.75);
+    --board-black-piece-outline: #cbd5e1;
+  }
+}
+
+.board-host cg-board {
+  background-color: var(--board-light);
+  background-image: repeating-conic-gradient(var(--board-dark) 0 25%, var(--board-light) 0 50%);
+  background-size: 25% 25%;
+}
+
+.board-host cg-board square.last-move {
+  background-color: var(--board-last-move);
+}
+
+.board-host .orientation-white .ranks :nth-child(odd),
+.board-host .orientation-white .files :nth-child(even),
+.board-host .orientation-black .ranks :nth-child(even),
+.board-host .orientation-black .files :nth-child(odd) {
+  color: var(--board-coord-on-light);
+}
+
+.board-host .orientation-white .ranks :nth-child(even),
+.board-host .orientation-white .files :nth-child(odd),
+.board-host .orientation-black .ranks :nth-child(odd),
+.board-host .orientation-black .files :nth-child(even) {
+  color: var(--board-coord-on-dark);
+}
+
+.board-host piece.black {
+  filter: drop-shadow(1.2px 0 0 var(--board-black-piece-outline)) drop-shadow(-1.2px 0 0 var(--board-black-piece-outline))
+    drop-shadow(0 1.2px 0 var(--board-black-piece-outline)) drop-shadow(0 -1.2px 0 var(--board-black-piece-outline));
 }

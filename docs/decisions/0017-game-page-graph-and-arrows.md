@@ -30,12 +30,17 @@ not, and uPlot has neither Chart.js's curve tension nor its fill to the origin.
 
 ## As built
 
-Stockfish 16 against Stockfish 16 with MultiPV 4, desktop 1600×900 and iPhone 13, light and dark:
+Stockfish 16 in a double round robin of three clients with MultiPV 3, desktop 1600×900 and iPhone 13, light
+and dark. Following live, the tournament is wide and the moves a strip; stepped back, the other way round.
 
-| Desktop, light | Desktop, dark |
+| Live, light | Live, dark |
 |---|---|
 | ![](0017/desktop-light.png) | ![](0017/desktop-dark.png) |
 
-| Stepped back from the graph | Phone, light | Phone, dark |
-|---|---|---|
-| ![](0017/stepped-back-from-graph.png) | ![](0017/phone-light.png) | ![](0017/phone-dark.png) |
+| Stepped back, light | Stepped back, dark |
+|---|---|
+| ![](0017/stepped-back-light.png) | ![](0017/stepped-back-dark.png) |
+
+| Phone, light | Phone, dark |
+|---|---|
+| ![](0017/phone-light.png) | ![](0017/phone-dark.png) |
