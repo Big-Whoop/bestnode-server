@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.game;
 
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
@@ -9,17 +10,59 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *
  * @param maxLagCompensation the most a move's time is reduced for the network
  * @param readyTimeout from {@code assign} to {@code ready}
+ * @param tolerance the tolerance budget for moves reported late (F12)
  */
 @ConfigurationProperties("bestnode.arbiter")
 public record ArbiterProperties(@DefaultValue("1s") Duration maxLagCompensation,
-		@DefaultValue("30s") Duration readyTimeout) {
+		@DefaultValue("30s") Duration readyTimeout, @DefaultValue Tolerance tolerance) {
 
+	/** The arbiter with the default tolerance. */
+	public ArbiterProperties(Duration maxLagCompensation, Duration readyTimeout) {
+		this(maxLagCompensation, readyTimeout, Tolerance.DEFAULT);
+	}
+
+	@ConstructorBinding
 	public ArbiterProperties {
 		if (maxLagCompensation.isNegative()) {
 			throw new IllegalArgumentException("bestnode.arbiter.max-lag-compensation must not be negative");
 		}
 		if (!readyTimeout.isPositive()) {
 			throw new IllegalArgumentException("bestnode.arbiter.ready-timeout must be positive");
+		}
+	}
+
+	/**
+	 * The tolerance budget per side and game (F12): a quota like Lichess's lag quota, sized by an average move.
+	 * Every move of a side refills it by a gain of {@code percent} of an average move, where an average move is
+	 * {@code (base + moves × increment) / moves}; it starts at {@code start} gains and holds at most {@code cap}.
+	 *
+	 * @param percent the gain in percent of an average move
+	 * @param moves the moves a game is estimated to last
+	 * @param start the budget at the start, in gains
+	 * @param cap the most the budget holds, in gains
+	 */
+	public record Tolerance(@DefaultValue("5") int percent, @DefaultValue("40") int moves,
+			@DefaultValue("3") int start, @DefaultValue("7") int cap) {
+
+		/** 5 % of an average move of 40, starting at 3 and capped at 7 gains. */
+		public static final Tolerance DEFAULT = new Tolerance(5, 40, 3, 7);
+
+		public Tolerance {
+			if (percent < 0 || percent > 100) {
+				throw new IllegalArgumentException("bestnode.arbiter.tolerance.percent must be between 0 and 100");
+			}
+			if (moves < 1) {
+				throw new IllegalArgumentException("bestnode.arbiter.tolerance.moves must be at least 1");
+			}
+			if (start < 0 || cap < start) {
+				throw new IllegalArgumentException(
+						"bestnode.arbiter.tolerance.start must be at least 0 and at most tolerance.cap");
+			}
+		}
+
+		/** The gain per move for a time control. */
+		public long gainMs(long baseMs, long incrementMs) {
+			return (baseMs + moves * incrementMs) * percent / 100 / moves;
 		}
 	}
 }

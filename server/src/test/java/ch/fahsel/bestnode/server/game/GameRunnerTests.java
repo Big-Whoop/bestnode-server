@@ -53,7 +53,8 @@ class GameRunnerTests {
 			.then(() -> white.client(new BestMove(GAME, Color.WHITE, "e2e4", 1_400)))
 			.then(() -> assertThat(black.last())
 				.isEqualTo(new Go(GAME, Color.BLACK, List.of("e2e4"), 59_600, 60_000, 1_000, 1_000)))
-			.thenAwait(Duration.ofMillis(60_049))
+			// black's flag falls at 60 s + its round trip + its tolerance budget, 375 ms at 60 + 1 (F12)
+			.thenAwait(Duration.ofMillis(60_424))
 			.then(() -> assertThat(black.sent).noneMatch(End.class::isInstance))
 			.thenAwait(Duration.ofMillis(1))
 			.assertNext(game -> {
@@ -68,18 +69,41 @@ class GameRunnerTests {
 	}
 
 	@Test
-	void aLostConnectionThatIsNotBackInTimeInterruptsTheGame() {
+	void aLostConnectionCostsTheSideOnlyItsClock() {
 		StepVerifier.withVirtualTime(() -> runner.play(setup))
 			.then(this::bothReady)
 			.then(black::disconnect)
-			.thenAwait(Duration.ofMillis(2_999))
+			.then(() -> white.client(new BestMove(GAME, Color.WHITE, "e2e4", 0)))
+			.thenAwait(Duration.ofMillis(60_374))
 			.expectNoEvent(Duration.ofMillis(1))
 			.thenAwait(Duration.ofMillis(1))
 			.assertNext(game -> {
-				assertThat(game.result()).isNull();
-				assertThat(game.termination()).isEqualTo(Termination.ABORTED);
-				assertThat(game.interruption().by()).isEqualTo(Color.BLACK);
+				assertThat(game.result()).isEqualTo(Result.WHITE_WINS);
+				assertThat(game.termination()).isEqualTo(Termination.TIME_FORFEIT);
+				assertThat(game.interruption()).isNull();
 			})
+			.verifyComplete();
+	}
+
+	@Test
+	void aGameStartsWithoutAnEngineThatIsAwayAndItTakesItsSeatWhenItsClientIsBack() {
+		var again = new FakeSeat();
+		var blackAgain = new TestPlayer("b", new TestPlayer("b", "two").engine(), (game, color) -> again);
+		var withoutBlack = new GameSetup(GAME, 1, setup.white(), new AwayPlayer("b", blackAgain.engine()),
+				Notation.START_FEN, new TimeControl(60_000, 1_000));
+		StepVerifier.withVirtualTime(() -> runner.play(withoutBlack))
+			.then(() -> assertThat(white.last()).isInstanceOf(Assign.class))
+			.then(() -> white.client(new Ready(GAME, Color.WHITE)))
+			.then(() -> assertThat(white.last()).isInstanceOf(Go.class))
+			.then(() -> white.client(new BestMove(GAME, Color.WHITE, "e2e4", 0)))
+			.thenAwait(Duration.ofSeconds(5))
+			.then(() -> directory.connect(blackAgain))
+			.then(() -> assertThat(again.last()).isInstanceOf(Assign.class))
+			.then(() -> again.client(new Ready(GAME, Color.BLACK)))
+			.then(() -> assertThat(again.last())
+				.isEqualTo(new Go(GAME, Color.BLACK, List.of("e2e4"), 61_000, 55_000, 1_000, 1_000)))
+			.then(() -> again.client(new End(GAME, Color.BLACK, null, null, "engine exited")))
+			.assertNext(game -> assertThat(game.result()).isEqualTo(Result.WHITE_WINS))
 			.verifyComplete();
 	}
 

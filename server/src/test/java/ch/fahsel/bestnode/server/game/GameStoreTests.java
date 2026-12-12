@@ -55,7 +55,7 @@ class GameStoreTests {
 		var line = new AnalysisLine(1, 20, 31, new Score(null, -3, Score.Bound.UPPER), 1_000L, 2_000L, 300L,
 				List.of("e2e4", "e7e5"), List.of("e4", "e5"));
 		var moves = List.of(new PlayedMove("e2e4", "e4", 60_000, 1_000, 20, new Analysis(0, Color.WHITE, List.of(line))),
-				new PlayedMove("e7e5", "e5", 59_500, 1_500, 0, null));
+				new PlayedMove("e7e5", "e5", 59_500, 1_500, 0, null, 120, 120));
 		var game = new FinishedGame(setup, Result.DRAW, Termination.ABANDONED, "x", moves,
 				Instant.parse("2026-12-12T10:00:00Z"), Instant.parse("2026-12-12T10:01:00Z"), true);
 

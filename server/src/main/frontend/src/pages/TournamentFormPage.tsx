@@ -122,15 +122,15 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
             </select>
           </Field>
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Minutes" problem={problems.minutes}>
-              <input className={input} inputMode="decimal" value={form.minutes} onChange={(e) => set('minutes', e.target.value)} />
+            <Field label="Time (s)" problem={problems.seconds}>
+              <input className={input} inputMode="decimal" value={form.seconds} onChange={(e) => set('seconds', e.target.value)} />
             </Field>
-            <Field label="Increment (s)" problem={problems.incrementSeconds}>
+            <Field label="Increment (ms)" problem={problems.incrementMs}>
               <input
                 className={input}
-                inputMode="decimal"
-                value={form.incrementSeconds}
-                onChange={(e) => set('incrementSeconds', e.target.value)}
+                inputMode="numeric"
+                value={form.incrementMs}
+                onChange={(e) => set('incrementMs', e.target.value)}
               />
             </Field>
           </div>
@@ -143,16 +143,6 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
           </label>
           <Field label="Max. entries" problem={problems.maxEntrants} hint="Empty for no limit">
             <input className={input} type="number" min={2} max={64} value={form.maxEntrants} onChange={(e) => set('maxEntrants', e.target.value)} />
-          </Field>
-          <Field label="Absence allowed (min)" problem={problems.absentMinutes} hint="Then the entry is withdrawn">
-            <input className={input} inputMode="decimal" value={form.absentMinutes} onChange={(e) => set('absentMinutes', e.target.value)} />
-          </Field>
-          <Field
-            label="Overtime (h)"
-            problem={problems.overtimeHours}
-            hint="How long interrupted games may still be resumed after the last other game; 0 forfeits them at once"
-          >
-            <input className={input} inputMode="decimal" value={form.overtimeHours} onChange={(e) => set('overtimeHours', e.target.value)} />
           </Field>
           <fieldset className="flex flex-col gap-2 text-sm sm:col-span-2">
             <legend className="mb-1 font-medium">Entries</legend>

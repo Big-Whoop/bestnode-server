@@ -13,7 +13,6 @@ import ch.fahsel.bestnode.server.game.Interruption;
 import ch.fahsel.bestnode.server.game.PlayedMove;
 import ch.fahsel.bestnode.server.game.RunningGame;
 import ch.fahsel.bestnode.server.tournament.Fakes.Clients;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -24,7 +23,7 @@ import org.junit.jupiter.api.Test;
 /** Interrupted games (F06): replacement games, resuming, overtime and the server's stop. */
 class InterruptedGamesTests {
 
-	private static final TournamentProperties PROPERTIES = new TournamentProperties(Duration.ofMinutes(10), 64);
+	private static final TournamentProperties PROPERTIES = new TournamentProperties(64);
 
 	private static final Instant T0 = Instant.parse("2026-12-12T10:00:00Z");
 
@@ -42,7 +41,7 @@ class InterruptedGamesTests {
 	@Test
 	void aGameTheServerInterruptedIsContinuedFirstByAReplacementGame() {
 		tournaments.lobby(clients.connect("a", "b", "c").lobby(), T0);
-		UUID id = started(null, "a", "b", "c");
+		UUID id = started("a", "b", "c");
 		GameSetup first = onlyLaunch(lastStart);
 
 		Effects ended = tournaments.gameEnded(interrupted(first, null), T0);
@@ -67,7 +66,7 @@ class InterruptedGamesTests {
 	@Test
 	void aReplacementGameThatDoesNotCountStartsFromTheSamePositionAgain() {
 		tournaments.lobby(clients.connect("a", "b").lobby(), T0);
-		UUID id = started(null, "a", "b");
+		UUID id = started("a", "b");
 		GameSetup first = onlyLaunch(lastStart);
 		GameSetup replacement = onlyLaunch(tournaments.gameEnded(interrupted(first, null), T0));
 
@@ -106,78 +105,38 @@ class InterruptedGamesTests {
 	}
 
 	@Test
-	void aGameAClientInterruptedWaitsForAResume() {
-		tournaments.lobby(clients.connect("a", "b").lobby(), T0);
-		UUID id = settingsWithOvertime(Duration.ofHours(1), "a", "b");
-		GameSetup first = onlyLaunch(lastStart);
+	void aGameThatWaitedForAResumeBeforeF12IsContinuedAtTheFirstStart() {
+		UUID id = UUID.randomUUID();
+		UUID part = UUID.randomUUID();
+		var settings = BergerTests.settings(Format.ROUND_ROBIN, List.of());
+		var waiting = new Pairing.Resume(AFTER_E4, 59_000, 60_000, "b/engine", "b's client did not come back in time",
+				false);
+		Tournament stored = new Tournament(id, settings, TournamentStatus.RUNNING, T0, T0, null,
+				List.of(new Entry("a", "engine", "a 1.0", 1, Entry.Status.ACTIVE, null, null, T0),
+						new Entry("b", "engine", "b 1.0", 2, Entry.Status.ACTIVE, null, null, T0)),
+				List.of(new Pairing(1, 1, 1, "a/engine", "b/engine", Notation.START_FEN, Pairing.Status.INTERRUPTED, null,
+						null, part, waiting)));
+		var restart = new Effects();
 
-		Effects ended = tournaments.gameEnded(interrupted(first, Color.BLACK), T0);
+		var after = new Tournaments(List.of(stored), List.of(), PROPERTIES, Set.of(), UUID::randomUUID, restart, T0);
 
-		assertThat(ended.launches).isEmpty();
-		Pairing waiting = pairing(id, first.round());
-		assertThat(waiting.status()).isEqualTo(Pairing.Status.INTERRUPTED);
-		assertThat(waiting.resume().by()).isEqualTo(waiting.black());
-		assertThat(waiting.resume().ready()).isFalse();
-		assertThat(waiting.gameId()).isEqualTo(first.id());
-		assertThat(ended.overtimes).singleElement()
-			.satisfies(overtime -> assertThat(overtime.delay()).isEqualTo(Duration.ofHours(1)));
-
-		Effects resumed = tournaments.resume(id, first.round(), T0);
-
-		assertThat(resumed.failure()).isNull();
-		assertThat(onlyLaunch(resumed).startFen()).isEqualTo(AFTER_E4);
-		assertThat(tournaments.resume(id, first.round(), T0).failure().status()).isEqualTo(409);
-		assertThat(tournaments.resume(id, "9.9.9", T0).failure().status()).isEqualTo(404);
-	}
-
-	@Test
-	void withoutOvertimeTheLastGameThatWaitsForAResumeIsForfeitedForTheSideThatInterruptedIt() {
-		tournaments.lobby(clients.connect("a", "b").lobby(), T0);
-		UUID id = started(null, "a", "b");
-		GameSetup first = onlyLaunch(lastStart);
-
-		tournaments.gameEnded(interrupted(first, Color.WHITE), T0);
-
-		Pairing forfeited = pairing(id, first.round());
-		assertThat(forfeited.status()).isEqualTo(Pairing.Status.FORFEIT);
-		assertThat(forfeited.outcome()).isEqualTo(Outcome.BLACK_WINS);
-		assertThat(forfeited.gameId()).as("the interrupted part stays linked").isEqualTo(first.id());
-		assertThat(view(tournaments.view(id)).status()).isEqualTo(TournamentStatus.FINISHED);
-	}
-
-	@Test
-	void theOvertimeForfeitsWhatWasNotResumedWhenItRunsOut() {
-		tournaments.lobby(clients.connect("a", "b").lobby(), T0);
-		UUID id = settingsWithOvertime(Duration.ofMinutes(30), "a", "b");
-		GameSetup first = onlyLaunch(lastStart);
-		Effects ended = tournaments.gameEnded(interrupted(first, Color.WHITE), T0);
-		Effects.Overtime overtime = ended.overtimes.getFirst();
-
-		tournaments.overtimeDue(id, overtime.since(), T0.plus(overtime.delay()));
-
-		assertThat(pairing(id, first.round()).status()).isEqualTo(Pairing.Status.FORFEIT);
-		assertThat(view(tournaments.view(id)).status()).isEqualTo(TournamentStatus.FINISHED);
-	}
-
-	@Test
-	void aWithdrawnEntrantForfeitsItsInterruptedGame() {
-		tournaments.lobby(clients.connect("a", "b").lobby(), T0);
-		UUID id = settingsWithOvertime(Duration.ofHours(1), "a", "b");
-		GameSetup first = onlyLaunch(lastStart);
-		tournaments.gameEnded(interrupted(first, Color.WHITE), T0);
-		Pairing waiting = pairing(id, first.round());
-
-		tournaments.remove(id, waiting.black(), T0);
-
-		Pairing forfeited = pairing(id, first.round());
-		assertThat(forfeited.status()).isEqualTo(Pairing.Status.FORFEIT);
-		assertThat(forfeited.outcome()).isEqualTo(Outcome.WHITE_WINS);
+		assertThat(restart.writes).singleElement().isInstanceOfSatisfying(Effects.SavePairings.class,
+				save -> assertThat(save.pairings()).singleElement().satisfies(pairing -> {
+					assertThat(pairing.resumable()).isTrue();
+					assertThat(pairing.gameId()).isEqualTo(part);
+				}));
+		Effects connected = after.lobby(new Clients().connect("a", "b").lobby(), T0);
+		assertThat(connected.launches).singleElement().satisfies(launch -> {
+			assertThat(launch.setup().startFen()).isEqualTo(AFTER_E4);
+			assertThat(launch.setup().whiteStartMs()).isEqualTo(59_000);
+			assertThat(launch.setup().continues()).isEqualTo(part);
+		});
 	}
 
 	@Test
 	void theServerStopsTheRunningGamesAndStartsNoOther() {
 		tournaments.lobby(clients.connect("a", "b").lobby(), T0);
-		started(null, "a", "b");
+		started("a", "b");
 		GameSetup first = onlyLaunch(lastStart);
 
 		Effects stop = tournaments.shutdown();
@@ -224,19 +183,15 @@ class InterruptedGamesTests {
 
 	private Effects lastStart;
 
-	private UUID started(Long overtimeMs, String... clients) {
+	private UUID started(String... clients) {
 		UUID id = view(tournaments.create(new TournamentSettings("t", Format.ROUND_ROBIN, null, null, null, null, null,
-				null, null, null, null, overtimeMs), T0)).id();
+				null, null, null, RoundMode.AVAILABLE_OPPONENTS), T0)).id();
 		for (String client : clients) {
 			assertThat(tournaments.enter(id, client, "engine", T0).failure()).isNull();
 		}
 		lastStart = tournaments.start(id, T0);
 		assertThat(lastStart.failure()).isNull();
 		return id;
-	}
-
-	private UUID settingsWithOvertime(Duration overtime, String... clients) {
-		return started(overtime.toMillis(), clients);
 	}
 
 	private Pairing pairing(UUID id, String label) {

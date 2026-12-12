@@ -17,8 +17,9 @@ import reactor.core.publisher.Sinks;
 /**
  * Plays one game: feeds the {@link Arbiter} the clients' messages, lost connections and timers, each with
  * the time it arrived, and carries out its steps. Times come from Reactor's {@code timestamp} and timers from
- * {@code Mono.delay}, so that tests can run a game in virtual time. A side whose client went away gets its seat back
- * when the client signs in again within the window (F06); a tournament game is written as it is played
+ * {@code Mono.delay}, so that tests can run a game in virtual time. A side whose client is away gets its seat back
+ * when the client signs in again, for as long as its flag has not fallen (F12); a tournament game is written as it
+ * is played
  * ({@link GameJournal}).
  */
 @Component
@@ -65,10 +66,7 @@ public class GameRunner {
 					deadlines.asFlux()
 						.switchMap(deadline -> Mono.delay(Duration.ofMillis(deadline.afterMs()))
 							.map(tick -> new Input.DeadlineReached(deadline.ply()))),
-					aways.asFlux().flatMap(away -> Flux.merge(
-							Mono.delay(Duration.ofMillis(away.windowMs()))
-								.map(tick -> new Input.ReturnDue(away.color(), away.absence())),
-							comeBack(setup, away.color(), players, seats))),
+					aways.asFlux().flatMap(away -> comeBack(setup, away.color(), players, seats)),
 					Mono.delay(properties.readyTimeout()).map(tick -> new Input.ReadyTimedOut()),
 					abort.map(stop -> stop.interrupt() ? new Input.Interrupted(stop.reason())
 							: new Input.Aborted(stop.loser(), stop.reason())),
@@ -109,7 +107,7 @@ public class GameRunner {
 
 	/**
 	 * Waits for the client of an absent side to be connected again with the same engine, then gives the side's
-	 * seat to the new connection and listens to it. The window ends the wait by ending the game.
+	 * seat to the new connection and listens to it. The end of the game ends the wait.
 	 */
 	private Flux<Input> comeBack(GameSetup setup, Color color, Map<Color, Player> players, Map<Color, Seat> seats) {
 		Player gone = players.get(color);

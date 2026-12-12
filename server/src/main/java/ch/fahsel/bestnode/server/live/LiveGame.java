@@ -35,6 +35,10 @@ final class LiveGame {
 
 	private long blackMs;
 
+	private long whiteBudgetMs;
+
+	private long blackBudgetMs;
+
 	private Color running;
 
 	private Analysis analysis;
@@ -66,12 +70,18 @@ final class LiveGame {
 	/** Applies an event of the game and passes it on to the spectators. */
 	synchronized void apply(GameEvent event) {
 		switch (event) {
-			case GameEvent.GameStarted started -> emit(LiveEvent.CLOCKS, clocks());
+			case GameEvent.GameStarted started -> {
+				whiteBudgetMs = started.budgetMs();
+				blackBudgetMs = started.budgetMs();
+				emit(LiveEvent.CLOCKS, clocks());
+			}
 			case GameEvent.MoveMade made -> {
 				MoveView move = MoveView.of(made.ply(), made.color(), made.move(), made.fen());
 				moves.add(move.withoutFen());
 				whiteMs = made.whiteMs();
 				blackMs = made.blackMs();
+				whiteBudgetMs = made.whiteBudgetMs();
+				blackBudgetMs = made.blackBudgetMs();
 				running = made.color().opponent();
 				analysis = null;
 				ponder = null;
@@ -92,7 +102,7 @@ final class LiveGame {
 				List.copyOf(spectators).forEach(spectator -> spectator.ponder(pondering));
 			}
 			case GameEvent.SeatAway seatAway -> {
-				var view = new AwayView(seatAway.color(), Instant.now().plusMillis(seatAway.windowMs()));
+				var view = new AwayView(seatAway.color(), Instant.now());
 				away.put(seatAway.color(), view);
 				emit(LiveEvent.AWAY, view);
 			}
@@ -183,7 +193,7 @@ final class LiveGame {
 	}
 
 	private Clocks clocks() {
-		return new Clocks(whiteMs, blackMs, running, Instant.now());
+		return new Clocks(whiteMs, blackMs, running, Instant.now(), whiteBudgetMs, blackBudgetMs);
 	}
 
 	/**

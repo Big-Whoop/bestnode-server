@@ -220,7 +220,3 @@ export function endText(end: GameEnd | null | undefined): string {
   return end.interrupted ? `Interrupted${why}` : `Not counted · ${end.termination}${why}`;
 }
 
-/** The milliseconds left until the game stops waiting for an away side, never below 0. */
-export function awayLeftMs(away: AwayView, now: number): number {
-  return Math.max(0, Date.parse(away.until) - now);
-}

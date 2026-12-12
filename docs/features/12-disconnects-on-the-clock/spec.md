@@ -72,7 +72,7 @@ drops for longer than the budget costs the side the rest on its clock, which it 
 | 3 min + 2 s | 6.5 s | 325 ms | 975 ms | 2.275 s | 1 / 3 / 7 s |
 | 5 min + 0 | 7.5 s | 375 ms | 1.125 s | 2.625 s | 1 / 3 / 7 s |
 
-Share (5 %), moves (40), start (3) and cap (7) are configuration (`bestnode.game.tolerance.*`), so they
+Share (5 %), moves (40), start (3) and cap (7) are configuration (`bestnode.arbiter.tolerance.*`), so they
 can be tuned after the first tournaments. The lag credit of ADR 0014 stays as it is, free and not passed on; the budget deals with the
 disagreement beyond it. Per move of a side (Peter, 2026-12-12):
 

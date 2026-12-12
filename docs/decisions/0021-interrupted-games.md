@@ -1,6 +1,7 @@
 # 0021: Interrupted games: replacement games, the 5 % window and reconnecting
 
-- **Status:** accepted
+- **Status:** accepted; the 5 % window, the Resume, `overtime` and "keeps no engine" superseded by
+  [0022](0022-disconnects-on-the-clock.md)
 - **Date:** 2026-12-12
 - **Decided by:** Peter (spec F06, `docs/features/06-resume-games/spec.md`)
 - **Supersedes:** "a game interrupted by a restart is played again" (F04) and, in the client, F10's "a lost

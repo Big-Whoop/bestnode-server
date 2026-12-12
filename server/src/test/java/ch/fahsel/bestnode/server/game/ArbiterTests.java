@@ -30,6 +30,9 @@ class ArbiterTests {
 
 	private static final UUID GAME = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
+	/** The lag compensation of ADR 0014 alone; {@link ToleranceBudgetTests} has the budget of F12. */
+	private static final ArbiterProperties.Tolerance NO_TOLERANCE = new ArbiterProperties.Tolerance(0, 40, 0, 0);
+
 	private final AtomicLong roundTrip = new AtomicLong();
 
 	private long now;
@@ -239,7 +242,7 @@ class ArbiterTests {
 	}
 
 	@Test
-	void aLostConnectionIsWaitedForFivePercentOfTheRemainingTime() {
+	void aLostConnectionStopsNothingAndOnlyTheFlagDecides() {
 		arbiter = started(Notation.START_FEN, 60_000, 0);
 		goSent();
 		now += 10_000;
@@ -248,10 +251,12 @@ class ArbiterTests {
 
 		assertThat(lost.finished()).isNull();
 		assertThat(lost.messages()).isEmpty();
-		assertThat(lost.away()).isEqualTo(new Arbiter.Away(Color.WHITE, 1, 2_500));
-		assertThat(lost.events()).containsExactly(new GameEvent.SeatAway(GAME, Color.WHITE, 2_500));
-		Step other = arbiter.on(new Input.Disconnected(Color.BLACK), now);
-		assertThat(other.away()).isEqualTo(new Arbiter.Away(Color.BLACK, 1, 3_000));
+		assertThat(lost.away()).isEqualTo(new Arbiter.Away(Color.WHITE));
+		assertThat(lost.events()).containsExactly(new GameEvent.SeatAway(GAME, Color.WHITE));
+		now += 50_000;
+		Step flag = arbiter.on(new Input.DeadlineReached(0), now);
+		assertThat(flag.finished().result()).isEqualTo(Result.BLACK_WINS);
+		assertThat(flag.finished().termination()).isEqualTo(Termination.TIME_FORFEIT);
 	}
 
 	@Test
@@ -279,7 +284,6 @@ class ArbiterTests {
 
 		assertThat(moved.events()).first().isInstanceOfSatisfying(GameEvent.MoveMade.class,
 				made -> assertThat(made.whiteMs()).isEqualTo(56_000));
-		assertThat(arbiter.on(new Input.ReturnDue(Color.WHITE, 1), now)).isEqualTo(Step.NOTHING);
 	}
 
 	@Test
@@ -300,26 +304,6 @@ class ArbiterTests {
 		assertThat(ready.messages()).singleElement()
 			.satisfies(outgoing -> assertThat(outgoing.message())
 				.isEqualTo(new Go(GAME, Color.BLACK, List.of("e2e4"), 59_990, 58_000, 0, 0)));
-	}
-
-	@Test
-	void aSideThatIsNotBackInTimeInterruptsTheGameBeforeItsHalfMove() {
-		arbiter = started(Notation.START_FEN, 60_000, 0);
-		move(Color.WHITE, "e2e4");
-		goSent();
-		now += 1_000;
-		arbiter.on(new Input.Disconnected(Color.BLACK), now);
-		now += 2_950;
-
-		Step due = arbiter.on(new Input.ReturnDue(Color.BLACK, 1), now);
-
-		assertThat(due.finished().result()).isNull();
-		assertThat(due.finished().termination()).isEqualTo(Termination.ABORTED);
-		assertThat(due.finished().moves()).hasSize(1);
-		assertThat(due.finished().interruption()).isEqualTo(new Interruption(
-				"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1", 59_990, 60_000, Color.BLACK));
-		assertThat(due.messages()).extracting(Arbiter.Outgoing::to).containsExactly(Color.WHITE, Color.BLACK);
-		assertThat(due.events()).first().isInstanceOf(GameEvent.GameInterrupted.class);
 	}
 
 	@Test
@@ -352,14 +336,54 @@ class ArbiterTests {
 	}
 
 	@Test
-	void aClientThatLeavesBeforeTheAssignmentMeansTheGameNeverBegan() {
+	void aGameStartsWithoutASideThatIsAwayAndAssignsItWhenItIsBack() {
 		arbiter = arbiter(Notation.START_FEN, 60_000, 0);
 
-		Step step = arbiter.on(new Input.Disconnected(Color.BLACK), now);
+		Step away = arbiter.on(new Input.Disconnected(Color.BLACK), now);
+		assertThat(away.finished()).isNull();
+		assertThat(away.away()).isEqualTo(new Arbiter.Away(Color.BLACK));
+		Step start = arbiter.on(new Input.Start(), now);
 
-		assertThat(step.messages()).isEmpty();
-		assertThat(step.finished().assigned()).isFalse();
-		assertThat(arbiter.on(new Input.Start(), now)).isEqualTo(Step.NOTHING);
+		assertThat(start.messages()).extracting(Arbiter.Outgoing::to).containsExactly(Color.WHITE);
+		assertThat(start.events()).last().isEqualTo(new GameEvent.SeatAway(GAME, Color.BLACK));
+		Step go = seat(Color.WHITE, new Ready(GAME, Color.WHITE));
+		assertThat(go.goSent()).isTrue();
+		Step moved = move(Color.WHITE, "e2e4");
+		assertThat(moved.messages()).as("black is away").isEmpty();
+		assertThat(moved.deadline()).isEqualTo(new Arbiter.Deadline(1, 60_000));
+		now += 3_000;
+
+		assertThat(arbiter.on(new Input.Returned(Color.BLACK), now).messages()).singleElement()
+			.satisfies(outgoing -> assertThat(outgoing.message()).isInstanceOf(Assign.class));
+		Step back = seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+		assertThat(back.events()).containsExactly(new GameEvent.SeatBack(GAME, Color.BLACK));
+		assertThat(back.messages()).singleElement()
+			.satisfies(outgoing -> assertThat(outgoing.message())
+				.isEqualTo(new Go(GAME, Color.BLACK, List.of("e2e4"), 59_990, 57_000, 0, 0)));
+	}
+
+	@Test
+	void aSideThatGoesAwayBeforeItIsReadyDoesNotHoldUpTheStart() {
+		arbiter = arbiter(Notation.START_FEN, 60_000, 0);
+		arbiter.on(new Input.Start(), now);
+		seat(Color.WHITE, new Ready(GAME, Color.WHITE));
+
+		Step away = arbiter.on(new Input.Disconnected(Color.BLACK), now);
+
+		assertThat(away.goSent()).isTrue();
+		assertThat(away.messages()).singleElement().satisfies(outgoing -> assertThat(outgoing.to()).isEqualTo(Color.WHITE));
+	}
+
+	@Test
+	void aPresentSideThatIsNotReadyInTimeLosesWhenItsOpponentIsAway() {
+		arbiter = arbiter(Notation.START_FEN, 60_000, 0);
+		arbiter.on(new Input.Disconnected(Color.BLACK), now);
+		arbiter.on(new Input.Start(), now);
+
+		FinishedGame finished = arbiter.on(new Input.ReadyTimedOut(), now).finished();
+
+		assertThat(finished.result()).isEqualTo(Result.BLACK_WINS);
+		assertThat(finished.reason()).isEqualTo("white's engine did not get ready in time");
 	}
 
 	@Test
@@ -604,7 +628,7 @@ class ArbiterTests {
 	}
 
 	private Arbiter arbiter(GameSetup setup) {
-		return new Arbiter(setup, new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30)),
+		return new Arbiter(setup, new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30), NO_TOLERANCE),
 				color -> roundTrip.get(), Instant.now());
 	}
 

@@ -89,8 +89,10 @@ public class RunningGameStore implements GameJournal {
 		}
 		PlayedMove move = made.move();
 		var insert = database.sql("""
-				insert into running_game_move (game_id, ply, uci, san, think_ms, clock_ms, lag_credit_ms, analysis)
-				values (:gameId, :ply, :uci, :san, :thinkMs, :clockMs, :lagCreditMs, cast(:analysis as jsonb))
+				insert into running_game_move (game_id, ply, uci, san, think_ms, clock_ms, lag_credit_ms, tolerance_ms, credit_ms,
+				    analysis)
+				values (:gameId, :ply, :uci, :san, :thinkMs, :clockMs, :lagCreditMs, :toleranceMs, :creditMs,
+				    cast(:analysis as jsonb))
 				on conflict (game_id, ply) do nothing
 				""")
 			.bind("gameId", setup.id())
@@ -99,7 +101,9 @@ public class RunningGameStore implements GameJournal {
 			.bind("san", move.san())
 			.bind("thinkMs", move.chargedMs())
 			.bind("clockMs", move.clockAfterMs())
-			.bind("lagCreditMs", move.lagCreditMs());
+			.bind("lagCreditMs", move.lagCreditMs())
+			.bind("toleranceMs", move.toleranceMs())
+			.bind("creditMs", move.creditMs());
 		insert = text(insert, "analysis", move.analysis() == null ? null : json.writeValueAsString(move.analysis()));
 		Mono<Void> position = database
 			.sql("update running_game set fen = :fen, white_ms = :whiteMs, black_ms = :blackMs where id = :id")
@@ -119,7 +123,7 @@ public class RunningGameStore implements GameJournal {
 	/** Every game left behind by an earlier run, with its moves. */
 	public Flux<RunningGame> load() {
 		Mono<Map<UUID, List<PlayedMove>>> moves = database.sql("""
-				select game_id, uci, san, think_ms, clock_ms, lag_credit_ms, analysis::text as analysis
+				select game_id, uci, san, think_ms, clock_ms, lag_credit_ms, tolerance_ms, credit_ms, analysis::text as analysis
 				from running_game_move order by game_id, ply
 				""")
 			.map(row -> Map.entry(row.get("game_id", UUID.class), move(row)))
@@ -150,7 +154,8 @@ public class RunningGameStore implements GameJournal {
 		String analysis = row.get("analysis", String.class);
 		return new PlayedMove(row.get("uci", String.class), row.get("san", String.class),
 				row.get("clock_ms", Long.class), row.get("think_ms", Long.class), row.get("lag_credit_ms", Long.class),
-				analysis == null ? null : json.readValue(analysis, Analysis.class));
+				analysis == null ? null : json.readValue(analysis, Analysis.class), row.get("tolerance_ms", Long.class),
+				row.get("credit_ms", Long.class));
 	}
 
 	private static Mono<Void> logged(Mono<Void> write, UUID gameId, String what) {

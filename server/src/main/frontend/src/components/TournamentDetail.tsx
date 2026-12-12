@@ -21,8 +21,7 @@ function since(iso: string | null | undefined): string {
   if (!iso) {
     return '';
   }
-  const minutes = Math.floor((Date.now() - Date.parse(iso)) / 60_000);
-  return minutes < 1 ? 'just now' : `${minutes} min`;
+  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 export function Settings({ view }: { view: TournamentView }) {
@@ -35,8 +34,6 @@ export function Settings({ view }: { view: TournamentView }) {
     settings.ponder ? 'Ponder on' : 'Ponder off',
     settings.access === 'closed' ? `Closed (${settings.allowedClients.join(', ') || 'nobody'})` : 'Open',
     settings.maxEntrants ? `at most ${settings.maxEntrants} entries` : null,
-    `absence ${settings.absentTimeoutMs / 60_000} min`,
-    settings.overtimeMs ? `overtime ${settings.overtimeMs / 3_600_000} h` : null,
     settings.startFens.length > 0 ? `${settings.startFens.length} start positions` : null,
   ].filter(Boolean);
   return <p className="text-muted-foreground text-xs">{items.join(' · ')}</p>;
@@ -163,7 +160,7 @@ function EntryStandings({
                       </div>
                       <div className="text-muted-foreground text-xs">
                         {detailOf(entry?.engineIdName, entry?.client ?? partsOf(entrant).client)}
-                        {entry?.absentSince && <span className="ml-2 text-amber-700 dark:text-amber-400">absent {since(entry.absentSince)}</span>}
+                        {entry?.absentSince && <span className="ml-2 text-amber-700 dark:text-amber-400">away since {since(entry.absentSince)}</span>}
                         {entry?.status === 'withdrawn' && (
                           <span className="ml-2 text-red-700 dark:text-red-400">withdrawn: {entry.withdrawnReason}</span>
                         )}

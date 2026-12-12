@@ -1,6 +1,6 @@
 # 0014: Lag compensation from measured round trips
 
-- **Status:** accepted
+- **Status:** accepted, amended by [0022](0022-disconnects-on-the-clock.md) (tolerance budget)
 - **Date:** 2026-12-12
 - **Decided by:** Peter (F02 spec)
 

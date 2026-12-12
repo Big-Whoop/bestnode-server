@@ -3,9 +3,9 @@ package ch.fahsel.bestnode.server.tournament;
 import ch.fahsel.bestnode.protocol.Notation;
 import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.server.game.GameSetup;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.github.bhlangonijr.chesslib.Board;
 import com.github.bhlangonijr.chesslib.Piece;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -23,16 +23,17 @@ import java.util.Optional;
  * @param access open or closed
  * @param allowedClients the clients that may enter a closed tournament
  * @param maxEntrants the most entries, or {@code null}
- * @param absentTimeoutMs how long an entry may be absent while it has games to play, 1 min to 24 h
  * @param startFens the start positions by round, empty for the standard one
- * @param overtimeMs how long interrupted games that wait for a resume still may be resumed once every other game
- *        is done (in round by round mode: every other game of the round), 0 to 7 days (F06)
  * @param roundMode when the games of a round may start (F11); {@code null} in settings stored before F11, which
  *        play with available opponents
+ *        <p>
+ *        Settings stored before F12 also carry {@code absentTimeoutMs} and {@code overtimeMs}; they are read and
+ *        ignored, since being away costs an entry nothing but its clock.
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
-		Boolean ponder, Access access, List<String> allowedClients, Integer maxEntrants, Long absentTimeoutMs,
-		List<String> startFens, Long overtimeMs, RoundMode roundMode) {
+		Boolean ponder, Access access, List<String> allowedClients, Integer maxEntrants, List<String> startFens,
+		RoundMode roundMode) {
 
 	static final int MAX_NAME = 80;
 
@@ -42,43 +43,16 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 
 	static final long MAX_INCREMENT_MS = 60_000;
 
-	static final long MIN_ABSENT_MS = 60_000;
-
-	static final long MAX_ABSENT_MS = 24 * 3_600_000L;
-
 	static final int MAX_START_FENS = 100;
-
-	static final long MAX_OVERTIME_MS = 7 * 24 * 3_600_000L;
 
 	public TournamentSettings {
 		allowedClients = allowedClients == null ? List.of() : List.copyOf(allowedClients);
 		startFens = startFens == null ? List.of() : List.copyOf(startFens);
 	}
 
-	/** Settings without overtime, as before F06, with available opponents, as before F11. */
-	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
-			Boolean ponder, Access access, List<String> allowedClients, Integer maxEntrants, Long absentTimeoutMs,
-			List<String> startFens) {
-		this(name, format, initialMs, incrementMs, multiPv, ponder, access, allowedClients, maxEntrants, absentTimeoutMs,
-				startFens, null);
-	}
-
-	/** Settings with available opponents, as before F11. */
-	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
-			Boolean ponder, Access access, List<String> allowedClients, Integer maxEntrants, Long absentTimeoutMs,
-			List<String> startFens, Long overtimeMs) {
-		this(name, format, initialMs, incrementMs, multiPv, ponder, access, allowedClients, maxEntrants, absentTimeoutMs,
-				startFens, overtimeMs, RoundMode.AVAILABLE_OPPONENTS);
-	}
-
 	/** Whether a round starts only when the round before is done (F11); settings stored before F11 say no. */
 	boolean roundByRound() {
 		return roundMode == RoundMode.ROUND_BY_ROUND;
-	}
-
-	/** The overtime for interrupted games; 0 for settings stored before F06. */
-	Duration overtime() {
-		return Duration.ofMillis(overtimeMs == null ? 0 : overtimeMs);
 	}
 
 	/** The settings with every missing field set to its default; a name is trimmed. */
@@ -89,9 +63,8 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				multiPv == null ? 1 : multiPv, ponder != null && ponder, accessOrDefault,
 				accessOrDefault == Access.OPEN ? List.of()
 						: allowedClients.stream().map(String::strip).filter(client -> !client.isEmpty()).distinct().toList(),
-				maxEntrants, absentTimeoutMs == null ? properties.defaultAbsentTimeout().toMillis() : absentTimeoutMs,
-				startFens.stream().map(String::strip).filter(fen -> !fen.isEmpty()).toList(),
-				overtimeMs == null ? 0L : overtimeMs, roundMode == null ? RoundMode.ROUND_BY_ROUND : roundMode);
+				maxEntrants, startFens.stream().map(String::strip).filter(fen -> !fen.isEmpty()).toList(),
+				roundMode == null ? RoundMode.ROUND_BY_ROUND : roundMode);
 	}
 
 	/** The first problem of settings with defaults, if any. */
@@ -111,12 +84,6 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		}
 		if (maxEntrants != null && (maxEntrants < 2 || maxEntrants > properties.maxEntrants())) {
 			problems.add(Failure.invalid("maxEntrants", "between 2 and " + properties.maxEntrants()));
-		}
-		if (absentTimeoutMs < MIN_ABSENT_MS || absentTimeoutMs > MAX_ABSENT_MS) {
-			problems.add(Failure.invalid("absentTimeoutMs", "between 1 min and 24 h"));
-		}
-		if (overtimeMs < 0 || overtimeMs > MAX_OVERTIME_MS) {
-			problems.add(Failure.invalid("overtimeMs", "between 0 and 7 days"));
 		}
 		if (allowedClients.stream().anyMatch(client -> client.length() > 100)) {
 			problems.add(Failure.invalid("allowedClients", "names of at most 100 characters"));

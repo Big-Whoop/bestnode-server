@@ -1,55 +1,24 @@
-import { useEffect, useState } from 'react';
 import { Link } from '@/components/Link';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { fetchGames, tournamentsApi, usePolled } from '@/lib/api';
-import { formatDuration } from '@/lib/clock';
-import { awayLeftMs } from '@/lib/gameState';
 import { moveNumber } from '@/lib/positions';
-import { resumableOf } from '@/lib/tournamentState';
 import type { GameView } from '@/lib/types';
 
-/** The Resume button of an interrupted game (F06); it shows the server's answer when it refuses. */
-export function ResumeButton({ tournamentId, label, onResumed }: { tournamentId: string; label: string; onResumed?: () => void }) {
-  const [state, setState] = useState<{ busy: boolean; failure: string | null }>({ busy: false, failure: null });
-  const resume = () => {
-    setState({ busy: true, failure: null });
-    tournamentsApi
-      .resume(tournamentId, label)
-      .then(() => {
-        setState({ busy: false, failure: null });
-        onResumed?.();
-      })
-      .catch((problem: Error) => setState({ busy: false, failure: problem.message }));
-  };
-  return (
-    <span className="inline-flex items-center gap-2">
-      <Button className="h-7 px-2" disabled={state.busy} onClick={resume}>
-        Resume
-      </Button>
-      {state.failure && <span className="text-xs text-red-700 dark:text-red-400">{state.failure}</span>}
-    </span>
-  );
+/** The time of day of an instant, as hours and minutes. */
+function timeOfDay(instant: string): string {
+  return new Date(instant).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 /**
- * What a game page says about interruptions (F06): a side whose client is reconnecting, with the time the game
- * still waits for it; an interrupted game with where it stopped, the Resume button while it can be resumed, and
- * the replacement game; a replacement game with the game it continues. Nothing for any other game.
+ * What a game page says about absences and interruptions: a side whose client is away, while the game goes on and
+ * only its clock decides (F12); a game the server interrupted with where it stopped and the replacement game (F06);
+ * a replacement game with the game it continues. Nothing for any other game.
  */
 export function GameInterruption({ id, view }: { id: string; view: GameView }) {
   const away = view.status === 'running' ? (view.away ?? []) : [];
   const interrupted = view.status === 'finished' && view.end?.interrupted === true;
   const continues = view.header.continues;
   const tournamentId = view.header.tournamentId;
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (away.length === 0) {
-      return undefined;
-    }
-    const timer = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(timer);
-  }, [away.length]);
   // The replacement game: stored once it ended, else the running game that continues this one.
   const lookUp = interrupted && !view.end?.continuedBy;
   const { data: running } = usePolled(() => (lookUp ? fetchGames('running') : Promise.resolve([])), lookUp ? 10_000 : null, [lookUp]);
@@ -62,16 +31,16 @@ export function GameInterruption({ id, view }: { id: string; view: GameView }) {
     return null;
   }
   const replacement = view.end?.continuedBy ?? running?.find((game) => game.header.continues === id)?.header.id ?? null;
-  const resumable = tournament ? resumableOf(tournament, id) : null;
   const pairing = tournament?.games.find((game) => game.gameId === id);
-  const continuesSoon = tournament?.status === 'running' && pairing?.status === 'interrupted' && pairing.resume?.ready === true;
+  const continuesSoon = tournament?.status === 'running' && pairing?.status === 'interrupted';
   const stoppedAt = moveNumber(view.header.startFen, view.moves.length);
   return (
     <Card className="shrink-0">
       <CardContent className="flex flex-col gap-1 text-sm">
         {away.map((side) => (
           <p key={side.color} className="font-medium text-amber-700 dark:text-amber-400">
-            {side.color === 'white' ? 'White' : 'Black'}'s client is reconnecting · {formatDuration(awayLeftMs(side, now))} left
+            {side.color === 'white' ? 'White' : 'Black'}'s client is away since {timeOfDay(side.since)} · its clock runs
+            when it is to move
           </p>
         ))}
         {interrupted && (
@@ -87,12 +56,6 @@ export function GameInterruption({ id, view }: { id: string; view: GameView }) {
               the replacement game
             </Link>
           </p>
-        )}
-        {interrupted && !replacement && resumable && tournamentId && (
-          <div className="flex items-center gap-2">
-            <span className="text-muted-foreground">Waits for a resume.</span>
-            <ResumeButton tournamentId={tournamentId} label={resumable} />
-          </div>
         )}
         {interrupted && !replacement && continuesSoon && (
           <p className="text-muted-foreground">Continues as soon as both clients can play.</p>

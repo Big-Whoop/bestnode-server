@@ -42,9 +42,11 @@ class TournamentRepositoryTests {
 		assertThat(old.roundMode()).isNull();
 		assertThat(old.roundByRound()).isFalse();
 		TournamentSettings current = json.readValue(json.writeValueAsString(
-				old.withDefaults(new TournamentProperties(Duration.ofMinutes(10), 64))), TournamentSettings.class);
+				old.withDefaults(new TournamentProperties(64))), TournamentSettings.class);
 		assertThat(current.roundMode()).isEqualTo(RoundMode.ROUND_BY_ROUND);
-		assertThat(json.writeValueAsString(current)).contains("\"roundMode\":\"round-by-round\"");
+		assertThat(json.writeValueAsString(current)).contains("\"roundMode\":\"round-by-round\"")
+			.as("F12 reads them and writes them no more")
+			.doesNotContain("absentTimeoutMs", "overtimeMs");
 	}
 
 	@DynamicPropertySource
@@ -56,7 +58,7 @@ class TournamentRepositoryTests {
 	void loadsWhatWasStoredAndPlaysTheInterruptedGameAgain() {
 		UUID id = UUID.randomUUID();
 		TournamentSettings settings = new TournamentSettings("Restart " + id, Format.DOUBLE_ROUND_ROBIN, 30_000L, 0L, 2,
-				true, Access.CLOSED, List.of("a", "b", "c"), 4, 120_000L, List.of(Notation.START_FEN));
+				true, Access.CLOSED, List.of("a", "b", "c"), 4, List.of(Notation.START_FEN), RoundMode.AVAILABLE_OPPONENTS);
 		var a = new Entry("a", "sf", "A 1.0", 1, Entry.Status.ACTIVE, null, null, T0);
 		var b = new Entry("b", "lc0", null, 2, Entry.Status.ACTIVE, null, null, T0);
 		var c = new Entry("c", null, "C 2.0", 3, Entry.Status.WITHDRAWN, "absent", T0.plusSeconds(5), T0);
@@ -82,7 +84,7 @@ class TournamentRepositoryTests {
 					Instant.class)
 			.isEqualTo(tournament);
 		var restart = new Effects();
-		var tournaments = new Tournaments(List.of(loaded), new TournamentProperties(Duration.ofMinutes(10), 64), Set.of(),
+		var tournaments = new Tournaments(List.of(loaded), new TournamentProperties(64), Set.of(),
 				UUID::randomUUID, restart);
 		TournamentView view = (TournamentView) tournaments.view(id).reply();
 		assertThat(view.games()).extracting(Pairing::status)

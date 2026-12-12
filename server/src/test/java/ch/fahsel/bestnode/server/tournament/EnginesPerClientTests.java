@@ -10,7 +10,6 @@ import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.tournament.Fakes.Clients;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -24,7 +23,7 @@ import org.junit.jupiter.api.Test;
 /** Several engines per client within its limits (F09, ADR 0019), on the state machine. */
 class EnginesPerClientTests {
 
-	private static final TournamentProperties PROPERTIES = new TournamentProperties(Duration.ofMinutes(10), 64);
+	private static final TournamentProperties PROPERTIES = new TournamentProperties(64);
 
 	private static final Instant T0 = Instant.parse("2026-12-12T10:00:00Z");
 
@@ -248,7 +247,7 @@ class EnginesPerClientTests {
 	}
 
 	private static TournamentSettings settings(String name, boolean ponder) {
-		return new TournamentSettings(name, null, null, null, null, ponder, null, null, null, null, null);
+		return new TournamentSettings(name, null, null, null, null, ponder, null, null, null, null, RoundMode.AVAILABLE_OPPONENTS);
 	}
 
 	private static FinishedGame played(GameSetup setup) {
