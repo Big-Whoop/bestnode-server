@@ -14,9 +14,9 @@ comes with F08.
 
 ## Decision
 
-- Until Maven Central, the protocol is published to the hosted Maven repository `bestnode` on Peter's Nexus in
-  the homelab (`http://truenas.lan.fahsel.ch:8081/repository/bestnode/`), which anyone in the LAN reads without a
-  login.
+- Until Maven Central, the protocol is published to the hosted repository `maven-releases` on Peter's Nexus in
+  the homelab (`http://truenas.lan.fahsel.ch:8081`) and read through the group `maven-public`, which anyone in
+  the LAN reads without a login.
 - The `protocol` workflow publishes with the Nexus user `bestnode-ci`; its password is the repository secret
   `NEXUS_PUBLISH_PASSWORD`. A version is published once; the repository refuses it a second time.
 - The client resolves the protocol from there without credentials. `-Pbestnode.local-protocol` (mavenLocal)
@@ -29,3 +29,5 @@ comes with F08.
 - Nobody outside Peter's LAN can download the protocol until F08; they build it with
   `./gradlew :bestnode-protocol:publishToMavenLocal`.
 - Plain HTTP inside the LAN, as for Nexus's other repositories.
+- The client takes only the group `ch.fahsel.bestnode` from `maven-public`; everything else still comes from
+  Maven Central directly.

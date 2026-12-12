@@ -44,7 +44,7 @@ publishing {
         // LAN, plain HTTP. The publish workflow passes the user and password of the publishing account.
         maven {
             name = "BestNodeNexus"
-            url = uri("http://truenas.lan.fahsel.ch:8081/repository/bestnode/")
+            url = uri("http://truenas.lan.fahsel.ch:8081/repository/maven-releases/")
             isAllowInsecureProtocol = true
             credentials {
                 username = System.getenv("NEXUS_USER")

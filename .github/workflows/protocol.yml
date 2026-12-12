@@ -1,6 +1,6 @@
 name: protocol
 
-# Publishes the protocol module to Peter's Nexus (repository `bestnode`, ADR 0020) when it changes on main.
+# Publishes the protocol module to Peter's Nexus (`maven-releases`, ADR 0020) when it changes on main.
 # The module carries its own version (protocol/build.gradle.kts); a change that does not raise it fails here,
 # because the repository refuses to publish a version twice. That failure is intended.
 on:
