@@ -1,26 +1,51 @@
 package ch.fahsel.bestnode.server.game;
 
+import ch.fahsel.bestnode.protocol.Result;
+import ch.fahsel.bestnode.protocol.Termination;
+import ch.fahsel.bestnode.protocol.TimeControl;
+import io.r2dbc.spi.Readable;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.function.Function;
 import java.util.UUID;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.ReactiveTransactionManager;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import tools.jackson.databind.json.JsonMapper;
 
-/** Stores finished games in PostgreSQL over R2DBC; games in progress live only in memory. */
+/**
+ * Stores finished games with their moves and analysis in PostgreSQL over R2DBC; games in progress live only
+ * in memory.
+ */
 @Component
 public class GameStore {
 
+	private static final String SUMMARY_COLUMNS = """
+			g.id, g.round, g.white_client, g.white_engine, g.white_engine_id_name, g.black_client, g.black_engine,
+			g.black_engine_id_name, g.start_fen, g.initial_ms, g.increment_ms, g.started_at, g.ended_at, g.result,
+			g.termination, (select count(*) from game_move m where m.game_id = g.id) as moves
+			""";
+
 	private final DatabaseClient database;
+
+	private final TransactionalOperator transaction;
+
+	private final JsonMapper json;
 
 	private final SiteProperties site;
 
-	public GameStore(DatabaseClient database, SiteProperties site) {
+	public GameStore(DatabaseClient database, ReactiveTransactionManager transactions, JsonMapper json,
+			SiteProperties site) {
 		this.database = database;
+		this.transaction = TransactionalOperator.create(transactions);
+		this.json = json;
 		this.site = site;
 	}
 
-	/** Stores a game that counts, once, when it has ended. */
+	/** Stores a game that counts, once, when it has ended: the game, then its moves, in one transaction. */
 	Mono<Void> save(FinishedGame game) {
 		GameSetup setup = game.setup();
 		DatabaseClient.GenericExecuteSpec insert = database.sql("""
@@ -45,7 +70,26 @@ public class GameStore {
 			.bind("pgn", Pgn.write(game, site.siteName()));
 		insert = nullable(insert, "whiteEngineIdName", setup.white().engine().idName());
 		insert = nullable(insert, "blackEngineIdName", setup.black().engine().idName());
-		return insert.then();
+		Flux<Long> moves = Flux.range(0, game.moves().size())
+			.concatMap(index -> insertMove(setup.id(), index + 1, game.moves().get(index)));
+		return insert.then().thenMany(moves).then().as(transaction::transactional);
+	}
+
+	private Mono<Long> insertMove(UUID gameId, int ply, PlayedMove move) {
+		DatabaseClient.GenericExecuteSpec insert = database.sql("""
+				insert into game_move (game_id, ply, uci, san, think_ms, clock_ms, lag_credit_ms, analysis)
+				values (:gameId, :ply, :uci, :san, :thinkMs, :clockMs, :lagCreditMs, cast(:analysis as jsonb))
+				""")
+			.bind("gameId", gameId)
+			.bind("ply", ply)
+			.bind("uci", move.uci())
+			.bind("san", move.san())
+			.bind("thinkMs", move.chargedMs())
+			.bind("clockMs", move.clockAfterMs())
+			.bind("lagCreditMs", move.lagCreditMs());
+		insert = nullable(insert, "analysis",
+				move.analysis() == null ? null : json.writeValueAsString(move.analysis()));
+		return insert.fetch().rowsUpdated();
 	}
 
 	private static DatabaseClient.GenericExecuteSpec nullable(DatabaseClient.GenericExecuteSpec spec, String name,
@@ -53,18 +97,30 @@ public class GameStore {
 		return value == null ? spec.bindNull(name, String.class) : spec.bind(name, value);
 	}
 
-	/** The stored games, newest first. */
-	public Flux<GameSummary> games() {
-		return database.sql("""
-				select id, white_engine, white_client, black_engine, black_client, result, termination, started_at, ended_at
-				from game order by started_at desc
-				""")
-			.map(row -> new GameSummary(row.get("id", UUID.class),
-					row.get("white_engine", String.class) + " (" + row.get("white_client", String.class) + ")",
-					row.get("black_engine", String.class) + " (" + row.get("black_client", String.class) + ")",
-					row.get("result", String.class), row.get("termination", String.class),
-					row.get("started_at", Instant.class), row.get("ended_at", Instant.class)))
+	/** One page of the stored games, newest first. */
+	public Flux<GameSummary> games(int page, int size) {
+		return database.sql("select " + SUMMARY_COLUMNS
+				+ " from game g order by g.started_at desc, g.id limit :size offset :offset")
+			.bind("size", size)
+			.bind("offset", (long) page * size)
+			.map(GameStore::summary)
 			.all();
+	}
+
+	/** A stored game with its moves, or empty. */
+	public Mono<StoredGame> game(UUID id) {
+		Mono<GameSummary> summary = database.sql("select " + SUMMARY_COLUMNS + " from game g where g.id = :id")
+			.bind("id", id)
+			.map(GameStore::summary)
+			.one();
+		Flux<PlayedMove> moves = database.sql("""
+				select uci, san, think_ms, clock_ms, lag_credit_ms, analysis::text as analysis
+				from game_move where game_id = :id order by ply
+				""")
+			.bind("id", id)
+			.map(this::move)
+			.all();
+		return summary.zipWith(moves.collectList(), StoredGame::new);
 	}
 
 	/** The PGN of a stored game, or empty. */
@@ -73,5 +129,33 @@ public class GameStore {
 			.bind("id", id)
 			.map(row -> row.get("pgn", String.class))
 			.one();
+	}
+
+	private PlayedMove move(Readable row) {
+		String analysis = row.get("analysis", String.class);
+		return new PlayedMove(row.get("uci", String.class), row.get("san", String.class),
+				row.get("clock_ms", Long.class), row.get("think_ms", Long.class), row.get("lag_credit_ms", Long.class),
+				analysis == null ? null : json.readValue(analysis, Analysis.class));
+	}
+
+	private static GameSummary summary(Readable row) {
+		var header = new GameHeader(row.get("id", UUID.class), row.get("round", Integer.class),
+				new Competitor(row.get("white_client", String.class), row.get("white_engine", String.class),
+						row.get("white_engine_id_name", String.class)),
+				new Competitor(row.get("black_client", String.class), row.get("black_engine", String.class),
+						row.get("black_engine_id_name", String.class)),
+				row.get("start_fen", String.class),
+				new TimeControl(row.get("initial_ms", Long.class), row.get("increment_ms", Long.class)),
+				row.get("started_at", Instant.class));
+		return new GameSummary(header, byPgn(Result.values(), Result::pgn, row.get("result", String.class)),
+				byPgn(Termination.values(), Termination::pgn, row.get("termination", String.class)),
+				row.get("ended_at", Instant.class), row.get("moves", Long.class).intValue());
+	}
+
+	private static <T> T byPgn(T[] values, Function<T, String> pgn, String value) {
+		return Arrays.stream(values)
+			.filter(candidate -> pgn.apply(candidate).equals(value))
+			.findFirst()
+			.orElseThrow(() -> new IllegalStateException("unknown value in the database: " + value));
 	}
 }

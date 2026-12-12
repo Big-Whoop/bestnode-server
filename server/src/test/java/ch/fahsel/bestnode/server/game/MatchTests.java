@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ch.fahsel.bestnode.protocol.Assign;
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.End;
+import ch.fahsel.bestnode.server.live.GameListEntry;
 import ch.fahsel.bestnode.server.support.EmbeddedDatabase;
 import ch.fahsel.bestnode.server.support.PlayingClient;
 import ch.fahsel.bestnode.server.support.TestClient;
@@ -72,11 +73,11 @@ class MatchTests {
 			white.next(End.class, Duration.ofSeconds(60));
 		}
 
-		List<GameSummary> games = awaitGames(http, 2);
-		assertThat(games).extracting(GameSummary::white).containsExactly("beta (black-box)", "alpha (white-box)");
-		for (GameSummary game : games) {
+		List<GameListEntry> games = awaitGames(http, 2);
+		assertThat(games).extracting(MatchTests::white).containsExactly("beta (black-box)", "alpha (white-box)");
+		for (GameListEntry game : games) {
 			String pgn = http.get()
-				.uri("/api/games/{id}/pgn", game.id())
+				.uri("/api/games/{id}/pgn", game.header().id())
 				.exchange()
 				.expectStatus()
 				.isOk()
@@ -85,28 +86,32 @@ class MatchTests {
 				.expectBody(String.class)
 				.returnResult()
 				.getResponseBody();
-			assertThat(pgn).contains("[Site \"BestNode tests\"]", "[White \"" + game.white() + "\"]", "[%clk 0:00:");
+			assertThat(pgn).contains("[Site \"BestNode tests\"]", "[White \"" + white(game) + "\"]", "[%clk 0:00:");
 			Game read = readBack(pgn);
-			assertThat(read.getResult().getDescription()).isEqualTo(game.result());
+			assertThat(read.getResult().getDescription()).isEqualTo(game.end().result().pgn());
 			assertThat(read.getHalfMoves()).isNotEmpty();
 		}
 		http.get().uri("/api/games/{id}/pgn", java.util.UUID.randomUUID()).exchange().expectStatus().isNotFound();
 	}
 
-	private static List<GameSummary> awaitGames(WebTestClient http, int count) throws InterruptedException {
+	private static String white(GameListEntry game) {
+		return game.header().white().engine() + " (" + game.header().white().client() + ")";
+	}
+
+	private static List<GameListEntry> awaitGames(WebTestClient http, int count) throws InterruptedException {
 		for (int attempt = 0; attempt < 100; attempt++) {
-			List<GameSummary> games = http.get()
-				.uri("/api/games")
+			List<GameListEntry> games = http.get()
+				.uri("/api/games?status=finished&size=100")
 				.exchange()
 				.expectStatus()
 				.isOk()
-				.expectBody(new ParameterizedTypeReference<List<GameSummary>>() {
+				.expectBody(new ParameterizedTypeReference<List<GameListEntry>>() {
 				})
 				.returnResult()
 				.getResponseBody();
 			// The database is shared with other tests; only this match's games count.
-			List<GameSummary> ours = games == null ? List.of()
-					: games.stream().filter(game -> game.white().endsWith("-box)")).toList();
+			List<GameListEntry> ours = games == null ? List.of()
+					: games.stream().filter(game -> white(game).endsWith("-box)")).toList();
 			if (ours.size() == count) {
 				return ours;
 			}

@@ -24,6 +24,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.ToLongFunction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +40,15 @@ final class Arbiter {
 
 	/** The most moves an {@code info} may carry in its {@code pv}. */
 	static final int MAX_PV = 256;
+
+	/** The number of lines kept per analysis; F04 makes it a tournament setting (ADR 0012). */
+	static final int MULTI_PV = 1;
+
+	/**
+	 * The least time between two accepted outputs for the same line. Clients throttle to 100 ms; this keeps a
+	 * client that does not from costing the server a PV check per line it sends.
+	 */
+	static final long MIN_INFO_INTERVAL_MS = 50;
 
 	private final GameSetup setup;
 
@@ -57,6 +67,15 @@ final class Arbiter {
 	private final Set<Color> ready = EnumSet.noneOf(Color.class);
 
 	private final Map<Color, Info> latestInfo = new EnumMap<>(Color.class);
+
+	/** The side to move's analysis of the current position, by rank. */
+	private final Map<Integer, AnalysisLine> lines = new TreeMap<>();
+
+	/** When each line of the current analysis was last accepted. */
+	private final Map<Integer, Long> lineAcceptedAt = new TreeMap<>();
+
+	/** The newest output per line that came too soon after the last one; it still counts for the move. */
+	private final Map<Integer, Info> pendingInfo = new TreeMap<>();
 
 	private Phase phase = Phase.CREATED;
 
@@ -104,8 +123,7 @@ final class Arbiter {
 								setup.black().displayName())),
 				new Outgoing(Color.BLACK, new Assign(setup.id(), Color.BLACK, setup.black().engine().name(),
 						setup.startFen(), control, setup.white().displayName())));
-		var started = new GameEvent.GameStarted(setup.id(), setup.white().displayName(), setup.black().displayName(),
-				setup.startFen(), control);
+		var started = new GameEvent.GameStarted(setup.id(), GameHeader.of(setup, startedAt));
 		return new Step(messages, List.of(started), false, null, null);
 	}
 
@@ -113,7 +131,7 @@ final class Arbiter {
 		return switch (message) {
 			case Ready r -> ready(color);
 			case BestMove bestMove -> bestMove(color, bestMove, now);
-			case Info info -> info(color, info);
+			case Info info -> info(color, info, now);
 			case End end -> finish(Result.winner(color.opponent()), Termination.ABANDONED,
 					color.name().toLowerCase() + "'s engine failed: " + printable(end.reason()), List.of());
 			default -> ignore(color, message, "is not a message a client sends");
@@ -169,14 +187,24 @@ final class Arbiter {
 			return finish(Result.winner(color.opponent()), Termination.RULES_INFRACTION,
 					color.name().toLowerCase() + " played the illegal move " + uci, List.of());
 		}
+		String fenBefore = board.getFen();
+		// Engines often print their deepest line just before bestmove; one that was held back still counts.
+		pendingInfo.forEach((rank, pending) -> PvLines.line(fenBefore, pending)
+			.ifPresent(line -> lines.put(rank, line)));
+		pendingInfo.clear();
+		String san = PvLines.san(fenBefore, move);
 		board.doMove(move);
 		long after = remaining - charged + setup.timeControl().incrementMs();
 		remainingMs.put(color, after);
-		moves.add(new PlayedMove(uci, after, charged, credit));
+		Analysis analysis = lines.isEmpty() ? null : new Analysis(moves.size(), color, List.copyOf(lines.values()));
+		lines.clear();
+		lineAcceptedAt.clear();
+		var played = new PlayedMove(uci, san, after, charged, credit, analysis);
+		moves.add(played);
 		LOG.info("Game {} ply {}: {} {} in {} ms (credit {} ms), {} ms left", setup.id(), moves.size(),
 				color.name().toLowerCase(), uci, charged, credit, after);
-		var made = new GameEvent.MoveMade(setup.id(), moves.size(), color, uci, remainingMs.get(Color.WHITE),
-				remainingMs.get(Color.BLACK), credit);
+		var made = new GameEvent.MoveMade(setup.id(), moves.size(), color, played, board.getFen(),
+				remainingMs.get(Color.WHITE), remainingMs.get(Color.BLACK));
 		Step end = gameEnd(color, made);
 		if (end != null) {
 			return end;
@@ -204,7 +232,7 @@ final class Arbiter {
 		return null;
 	}
 
-	private Step info(Color color, Info info) {
+	private Step info(Color color, Info info, long now) {
 		if (phase == Phase.CREATED) {
 			return ignore(color, info, "came before the game started");
 		}
@@ -217,7 +245,33 @@ final class Arbiter {
 		}
 		latestInfo.put(color, info);
 		LOG.debug("Game {} {}: {}", setup.id(), color.name().toLowerCase(), info);
-		return new Step(List.of(), List.of(new GameEvent.InfoReceived(setup.id(), info)), false, null, null);
+		return analysis(color, info, now);
+	}
+
+	/**
+	 * Adds the output to the side to move's analysis of the current position. Output for another position or
+	 * from the side not to move, lines beyond {@link #MULTI_PV} and lines without a legal move are dropped.
+	 */
+	private Step analysis(Color color, Info info, long now) {
+		int rank = info.multiPv() == null ? 1 : info.multiPv();
+		if (phase != Phase.AWAITING_MOVE || color != sideToMove() || info.ply() == null || info.ply() != moves.size()
+				|| rank > MULTI_PV) {
+			return Step.NOTHING;
+		}
+		Long last = lineAcceptedAt.get(rank);
+		if (last != null && now - last < MIN_INFO_INTERVAL_MS) {
+			pendingInfo.put(rank, info);
+			return Step.NOTHING;
+		}
+		pendingInfo.remove(rank);
+		var line = PvLines.line(board.getFen(), info);
+		if (line.isEmpty()) {
+			return Step.NOTHING;
+		}
+		lines.put(rank, line.get());
+		lineAcceptedAt.put(rank, now);
+		var analysis = new Analysis(moves.size(), color, List.copyOf(lines.values()));
+		return new Step(List.of(), List.of(new GameEvent.InfoReceived(setup.id(), info, analysis)), false, null, null);
 	}
 
 	private Step readyTimedOut() {
@@ -248,6 +302,7 @@ final class Arbiter {
 		Result result = opponentCanMate ? Result.winner(color.opponent()) : Result.DRAW;
 		String reason = color.name().toLowerCase() + "'s flag fell"
 				+ (opponentCanMate ? "" : ", and " + color.opponent().name().toLowerCase() + " cannot mate");
+		remainingMs.put(color, 0L);
 		Step end = finish(result, Termination.TIME_FORFEIT, reason, List.of());
 		List<Outgoing> messages = new ArrayList<>();
 		if (thinking) {
@@ -276,7 +331,8 @@ final class Arbiter {
 				new Outgoing(Color.WHITE, new End(setup.id(), Color.WHITE, result, termination, reason)),
 				new Outgoing(Color.BLACK, new End(setup.id(), Color.BLACK, result, termination, reason)));
 		List<GameEvent> events = new ArrayList<>(before);
-		events.add(new GameEvent.GameEnded(setup.id(), result, termination, reason));
+		events.add(new GameEvent.GameEnded(setup.id(), result, termination, reason, remainingMs.get(Color.WHITE),
+				remainingMs.get(Color.BLACK)));
 		var finished = new FinishedGame(setup, result, termination, reason, moves, startedAt, Instant.now(), true);
 		return new Step(messages, events, false, null, finished);
 	}

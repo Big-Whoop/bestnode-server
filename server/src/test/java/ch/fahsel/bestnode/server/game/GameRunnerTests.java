@@ -55,7 +55,7 @@ class GameRunnerTests {
 			.assertNext(game -> {
 				assertThat(game.result()).isEqualTo(Result.WHITE_WINS);
 				assertThat(game.termination()).isEqualTo(Termination.TIME_FORFEIT);
-				assertThat(game.moves()).containsExactly(new PlayedMove("e2e4", 59_600, 1_400, 100));
+				assertThat(game.moves()).containsExactly(new PlayedMove("e2e4", "e4", 59_600, 1_400, 100, null));
 			})
 			.verifyComplete();
 		assertThat(black.sent.subList(black.sent.size() - 2, black.sent.size())).first()

@@ -93,7 +93,9 @@ class ArbiterTests {
 		assertThat(step.messages().getFirst().message())
 			.isEqualTo(new Go(GAME, Color.BLACK, List.of("e2e4"), white, 60_000, 1_000, 1_000));
 		assertThat(step.events()).singleElement()
-			.isEqualTo(new GameEvent.MoveMade(GAME, 1, Color.WHITE, "e2e4", white, 60_000, elapsed - charged));
+			.isEqualTo(new GameEvent.MoveMade(GAME, 1, Color.WHITE,
+					new PlayedMove("e2e4", "e4", white, charged, elapsed - charged, null),
+					"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1", white, 60_000));
 	}
 
 	@Test
@@ -282,7 +284,9 @@ class ArbiterTests {
 		arbiter = started(Notation.START_FEN, 60_000, 0);
 		var info = new Info(GAME, Color.WHITE, 0, 1, 12, 18, null, 1_000L, 10_000L, 100L, List.of("e2e4", "e7e5"));
 
-		assertThat(seat(Color.WHITE, info).events()).containsExactly(new GameEvent.InfoReceived(GAME, info));
+		var line = new AnalysisLine(1, 12, 18, null, 1_000L, 10_000L, 100L, List.of("e2e4", "e7e5"), List.of("e4", "e5"));
+		assertThat(seat(Color.WHITE, info).events())
+			.containsExactly(new GameEvent.InfoReceived(GAME, info, new Analysis(0, Color.WHITE, List.of(line))));
 		assertThat(arbiter.latestInfo(Color.WHITE)).isEqualTo(info);
 		assertThat(seat(Color.WHITE, new Info(GAME, Color.WHITE, 0, 1, 12, 18, null, 1_000L, 10_000L, 100L,
 				List.of("e2e4", "quit")))).isEqualTo(Step.NOTHING);
@@ -291,6 +295,72 @@ class ArbiterTests {
 		assertThat(seat(Color.WHITE, new Info(GAME, Color.WHITE, 0, 1, 12, null, null, null, null, null,
 				Collections.nCopies(Arbiter.MAX_PV + 1, "e2e4")))).isEqualTo(Step.NOTHING);
 		assertThat(arbiter.latestInfo(Color.WHITE)).isEqualTo(info);
+	}
+
+	@Test
+	void keepsOnlyTheSideToMovesAnalysisOfTheCurrentPositionAndGivesItToItsMove() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		var current = new Info(GAME, Color.WHITE, 0, 1, 10, null, null, null, null, null, List.of("e2e4", "e7e5"));
+
+		assertThat(seat(Color.WHITE, new Info(GAME, Color.WHITE, 1, 1, 10, null, null, null, null, null,
+				List.of("e2e4")))).as("another position").isEqualTo(Step.NOTHING);
+		assertThat(seat(Color.BLACK, new Info(GAME, Color.BLACK, 0, 1, 10, null, null, null, null, null,
+				List.of("e7e5")))).as("the side not to move").isEqualTo(Step.NOTHING);
+		assertThat(seat(Color.WHITE, new Info(GAME, Color.WHITE, 0, 2, 10, null, null, null, null, null,
+				List.of("d2d4")))).as("beyond MultiPV").isEqualTo(Step.NOTHING);
+		assertThat(seat(Color.WHITE, new Info(GAME, Color.WHITE, null, 1, 10, null, null, null, null, null,
+				List.of("d2d4")))).as("no position").isEqualTo(Step.NOTHING);
+		assertThat(seat(Color.WHITE, new Info(GAME, Color.WHITE, 0, 1, 10, null, null, null, null, null,
+				List.of("e7e5")))).as("no legal move").isEqualTo(Step.NOTHING);
+		assertThat(seat(Color.WHITE, current).events()).hasSize(1);
+
+		Step played = move(Color.WHITE, "e2e4");
+
+		var made = (GameEvent.MoveMade) played.events().getFirst();
+		assertThat(made.move().analysis()).isEqualTo(new Analysis(0, Color.WHITE, List.of(new AnalysisLine(1, 10, null,
+				null, null, null, null, List.of("e2e4", "e7e5"), List.of("e4", "e5")))));
+		assertThat(move(Color.BLACK, "e7e5").events().getFirst())
+			.extracting(event -> ((GameEvent.MoveMade) event).move().analysis())
+			.as("the analysis of the last position is not carried over")
+			.isNull();
+	}
+
+	@Test
+	void acceptsALineAtMostEveryMinimumInterval() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		var info = new Info(GAME, Color.WHITE, 0, 1, 10, null, null, null, null, null, List.of("e2e4"));
+
+		assertThat(seat(Color.WHITE, info).events()).hasSize(1);
+		now += Arbiter.MIN_INFO_INTERVAL_MS - 1;
+		assertThat(seat(Color.WHITE, info)).isEqualTo(Step.NOTHING);
+		now += 1;
+		assertThat(seat(Color.WHITE, info).events()).hasSize(1);
+	}
+
+	@Test
+	void givesAMoveTheNewestLineEvenWhenItCameTooSoonToBeShown() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		seat(Color.WHITE, new Info(GAME, Color.WHITE, 0, 1, 10, null, null, null, null, null, List.of("d2d4")));
+		now += 1;
+		assertThat(seat(Color.WHITE, new Info(GAME, Color.WHITE, 0, 1, 20, null, null, null, null, null,
+				List.of("e2e4", "e7e5")))).isEqualTo(Step.NOTHING);
+
+		var made = (GameEvent.MoveMade) move(Color.WHITE, "e2e4").events().getFirst();
+
+		assertThat(made.move().analysis().best().depth()).isEqualTo(20);
+		assertThat(made.move().analysis().best().san()).containsExactly("e4", "e5");
+	}
+
+	@Test
+	void reportsTheRemainingClocksAtTheEndAndZeroForAFallenFlag() {
+		arbiter = started(Notation.START_FEN, 1_000, 0);
+		goSent();
+
+		Step step = arbiter.on(new Input.DeadlineReached(0), now);
+
+		assertThat(step.events()).last()
+			.isEqualTo(new GameEvent.GameEnded(GAME, Result.BLACK_WINS, Termination.TIME_FORFEIT, "white's flag fell", 0,
+					1_000));
 	}
 
 	@Test

@@ -1,0 +1,28 @@
+package ch.fahsel.bestnode.server.live;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
+import org.springframework.web.reactive.function.server.RouterFunction;
+import org.springframework.web.reactive.function.server.RouterFunctions;
+import org.springframework.web.reactive.function.server.ServerResponse;
+
+/**
+ * The web UI's own routes: the browser handles them, so the server answers each with {@code index.html}. The
+ * start page {@code /} and the assets are served as static resources.
+ */
+@Configuration(proxyBeanMethods = false)
+class UiRoutes {
+
+	@Bean
+	RouterFunction<ServerResponse> uiRouterFunction() {
+		Resource index = new ClassPathResource("static/index.html");
+		return RouterFunctions.route()
+			.GET("/games/{id}", request -> index.exists()
+					? ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(index)
+					: ServerResponse.notFound().build())
+			.build();
+	}
+}

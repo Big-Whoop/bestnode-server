@@ -1,19 +1,17 @@
 package ch.fahsel.bestnode.server.game;
 
+import ch.fahsel.bestnode.protocol.Result;
+import ch.fahsel.bestnode.protocol.Termination;
 import java.time.Instant;
-import java.util.UUID;
 
 /**
- * A stored game without its moves, as {@code GET /api/games} lists it.
+ * A stored game without its moves.
  *
- * @param id the game
- * @param white the engine with white, {@code <engine> (<client>)}
- * @param black the engine with black
- * @param result the result as in PGN
+ * @param header what the game was
+ * @param result the result
  * @param termination how it ended
- * @param startedAt when it started
  * @param endedAt when it ended
+ * @param moves the number of moves played
  */
-public record GameSummary(UUID id, String white, String black, String result, String termination,
-		Instant startedAt, Instant endedAt) {
+public record GameSummary(GameHeader header, Result result, Termination termination, Instant endedAt, int moves) {
 }
