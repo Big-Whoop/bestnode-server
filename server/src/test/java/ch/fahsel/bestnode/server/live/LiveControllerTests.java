@@ -165,6 +165,19 @@ class LiveControllerTests {
 		http().get().uri("/api/games?page=-1").exchange().expectStatus().isBadRequest();
 	}
 
+	@Test
+	void servesTheWebUiForItsOwnRoutesAndItsAssets() {
+		String index = http().get().uri("/").exchange().expectStatus().isOk().expectBody(String.class).returnResult()
+			.getResponseBody();
+		assertThat(index).contains("<div id=\"root\"></div>");
+		http().get().uri("/games/{id}", UUID.randomUUID()).exchange().expectStatus().isOk()
+			.expectHeader().contentTypeCompatibleWith(MediaType.TEXT_HTML)
+			.expectBody(String.class).isEqualTo(index);
+		var asset = java.util.regex.Pattern.compile("src=\"(/assets/[^\"]+\\.js)\"").matcher(index);
+		assertThat(asset.find()).isTrue();
+		http().get().uri(asset.group(1)).exchange().expectStatus().isOk();
+	}
+
 	private void start(UUID id) {
 		publish(new GameEvent.GameStarted(id, GameFixtures.header(id, Instant.now())));
 	}

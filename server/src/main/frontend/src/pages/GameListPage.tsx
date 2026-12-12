@@ -1,0 +1,71 @@
+import type { MouseEvent } from 'react';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { useGames } from '@/lib/api';
+import { formatTimeControl } from '@/lib/clock';
+import { navigate } from '@/lib/router';
+import type { GameListEntry } from '@/lib/types';
+
+function open(event: MouseEvent, id: string) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+    return;
+  }
+  event.preventDefault();
+  navigate(`/games/${encodeURIComponent(id)}`);
+}
+
+function Row({ game }: { game: GameListEntry }) {
+  const { header } = game;
+  const state =
+    game.status === 'running'
+      ? `${game.toMove === 'black' ? 'Black' : 'White'} to move`
+      : `${game.end?.result ?? 'not counted'} · ${game.end?.termination ?? ''}`;
+  return (
+    <a
+      href={`/games/${encodeURIComponent(header.id)}`}
+      onClick={(event) => open(event, header.id)}
+      className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 px-3 py-2 hover:bg-muted sm:grid-cols-[1fr_auto_auto_auto]"
+    >
+      <span className="min-w-0 truncate font-medium">
+        {header.white.engine} <span className="text-muted-foreground font-normal">({header.white.client})</span> –{' '}
+        {header.black.engine} <span className="text-muted-foreground font-normal">({header.black.client})</span>
+      </span>
+      <span className="text-muted-foreground text-right tabular-nums">
+        {formatTimeControl(header.timeControl.initialMs, header.timeControl.incrementMs)}
+      </span>
+      <span className="text-muted-foreground tabular-nums sm:text-right">{game.moves} moves</span>
+      <span className="text-right">{state}</span>
+    </a>
+  );
+}
+
+function Section({ title, games, empty }: { title: string; games: GameListEntry[]; empty: string }) {
+  return (
+    <Card>
+      <CardHeader>
+        <h2 className="font-semibold">{title}</h2>
+        <span className="text-muted-foreground text-sm">{games.length}</span>
+      </CardHeader>
+      {games.length === 0 ? (
+        <CardContent className="text-muted-foreground text-sm">{empty}</CardContent>
+      ) : (
+        <div className="divide-y divide-border text-sm">
+          {games.map((game) => (
+            <Row key={game.header.id} game={game} />
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** Running games on top, then the finished ones; refreshed every 10 s. */
+export function GameListPage() {
+  const { running, finished, error } = useGames();
+  return (
+    <div className="flex flex-col gap-4">
+      {error && <p className="rounded-md bg-red-600/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
+      <Section title="Running" games={running} empty="No game is running." />
+      <Section title="Finished" games={finished} empty="No game has finished yet." />
+    </div>
+  );
+}

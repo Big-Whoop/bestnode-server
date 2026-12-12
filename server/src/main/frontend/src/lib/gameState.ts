@@ -1,0 +1,145 @@
+import { graphValue } from './score';
+import type { Analysis, Clocks, GameEnd, GameView, MoveView } from './types';
+
+/** A game page's state: the game as the server sent it, when the clocks arrived, and what is shown. */
+export interface GameState {
+  view: GameView | null;
+  /** When the current clocks arrived, by the browser's clock (ms). */
+  clocksAt: number;
+  /** The shown position, as the number of moves played; null follows the game. */
+  selected: number | null;
+  error: string | null;
+}
+
+export type GameAction =
+  | { type: 'snapshot'; view: GameView; at: number }
+  | { type: 'move'; move: MoveView }
+  | { type: 'clocks'; clocks: Clocks; at: number }
+  | { type: 'pv'; analysis: Analysis }
+  | { type: 'gameEnded'; end: GameEnd; at: number }
+  | { type: 'select'; ply: number | null }
+  | { type: 'error'; message: string };
+
+export const initialState: GameState = { view: null, clocksAt: 0, selected: null, error: null };
+
+export function reduce(state: GameState, action: GameAction): GameState {
+  switch (action.type) {
+    case 'snapshot':
+      return { ...state, view: action.view, clocksAt: action.at, error: null };
+    case 'error':
+      return { ...state, error: action.message };
+    case 'select':
+      return { ...state, selected: select(state, action.ply) };
+    default:
+      break;
+  }
+  const view = state.view;
+  if (!view) {
+    return state;
+  }
+  switch (action.type) {
+    case 'move': {
+      if (action.move.ply !== view.moves.length + 1) {
+        return state;
+      }
+      const move: MoveView = { ...action.move, fen: undefined };
+      return { ...state, view: { ...view, moves: [...view.moves, move], analysis: null } };
+    }
+    case 'clocks':
+      return { ...state, view: { ...view, clocks: action.clocks }, clocksAt: action.at };
+    case 'pv':
+      if (view.status !== 'running' || action.analysis.ply !== view.moves.length) {
+        return state;
+      }
+      return { ...state, view: { ...view, analysis: action.analysis } };
+    case 'gameEnded':
+      return {
+        ...state,
+        clocksAt: action.at,
+        view: {
+          ...view,
+          status: 'finished',
+          end: action.end,
+          analysis: null,
+          clocks: {
+            whiteMs: action.end.whiteMs ?? view.clocks.whiteMs,
+            blackMs: action.end.blackMs ?? view.clocks.blackMs,
+            running: null,
+          },
+        },
+      };
+  }
+}
+
+function select(state: GameState, ply: number | null): number | null {
+  const view = state.view;
+  if (ply == null || !view) {
+    return null;
+  }
+  const clamped = Math.max(0, Math.min(view.moves.length, ply));
+  return clamped === view.moves.length ? null : clamped;
+}
+
+/** The number of moves played before the shown position. */
+export function shownPly(state: GameState): number {
+  return state.selected ?? state.view?.moves.length ?? 0;
+}
+
+/** Whether the board follows the game. */
+export function following(state: GameState): boolean {
+  return state.selected == null;
+}
+
+/**
+ * The analysis of the shown position: live while the board follows a running game, else the analysis of the
+ * move that was played from it.
+ */
+export function shownAnalysis(state: GameState): Analysis | null {
+  const view = state.view;
+  if (!view) {
+    return null;
+  }
+  const ply = shownPly(state);
+  if (state.selected == null && view.status === 'running') {
+    return view.analysis && view.analysis.ply === ply ? view.analysis : null;
+  }
+  return view.moves[ply]?.analysis ?? null;
+}
+
+/**
+ * The analysis each engine shows in its panel: the side to move's live one, the other's of its last move; while
+ * stepping through, both as they were at the shown position.
+ */
+export function panelAnalysis(state: GameState, color: 'white' | 'black'): Analysis | null {
+  const view = state.view;
+  if (!view) {
+    return null;
+  }
+  const shown = shownAnalysis(state);
+  if (shown && shown.color === color) {
+    return shown;
+  }
+  const ply = shownPly(state);
+  for (let index = ply - 1; index >= 0; index--) {
+    const move = view.moves[index];
+    if (move.color === color) {
+      return move.analysis ?? null;
+    }
+  }
+  return null;
+}
+
+export interface EvalPoint {
+  ply: number;
+  white: number | null;
+  black: number | null;
+}
+
+/** Per move, the mover's evaluation from White's view in pawns, in the series of the engine that moved. */
+export function evalPoints(view: GameView): EvalPoint[] {
+  return view.moves.map((move) => {
+    const best = move.analysis?.lines[0];
+    const value = best ? graphValue(best.score, move.analysis!.color) : null;
+    return { ply: move.ply, white: move.color === 'white' ? value : null, black: move.color === 'black' ? value : null };
+  });
+}

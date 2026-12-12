@@ -1,0 +1,55 @@
+import type { Color, Score } from './types';
+
+/** A mate counts as more than any centipawn score; a shorter mate as more than a longer one. */
+export const MATE_VALUE = 100_000;
+
+/** The score from White's view; engines report it from the view of the side to move. */
+export function whiteView(score: Score, mover: Color): Score {
+  if (mover === 'white') {
+    return score;
+  }
+  const bound = score.bound === 'lower' ? 'upper' : score.bound === 'upper' ? 'lower' : score.bound;
+  return {
+    cp: score.cp == null ? score.cp : -score.cp,
+    mate: score.mate == null ? score.mate : -score.mate,
+    bound,
+  };
+}
+
+/** A number to compare scores: centipawns, or ±MATE_VALUE less the moves to mate. */
+export function numeric(score: Score): number {
+  if (score.mate != null) {
+    if (score.mate > 0) {
+      return MATE_VALUE - score.mate;
+    }
+    return -MATE_VALUE - score.mate;
+  }
+  return score.cp ?? 0;
+}
+
+/** `+0.35`, `-1.20`, `0.00`, `#5`, `#-3`, with `≥` or `≤` for a bound; from White's view. */
+export function formatScore(score: Score | null | undefined, mover: Color): string {
+  if (!score || (score.cp == null && score.mate == null)) {
+    return '';
+  }
+  const view = whiteView(score, mover);
+  const mark = view.bound === 'lower' ? '≥' : view.bound === 'upper' ? '≤' : '';
+  if (view.mate != null) {
+    return `${mark}#${view.mate}`;
+  }
+  const pawns = (view.cp ?? 0) / 100;
+  const text = pawns.toFixed(2);
+  return mark + (pawns > 0 ? `+${text}` : text === '-0.00' ? '0.00' : text);
+}
+
+/** The score from White's view in pawns for the graph, clipped at ±limit; a mate sits at the edge. */
+export function graphValue(score: Score | null | undefined, mover: Color, limit = 10): number | null {
+  if (!score || (score.cp == null && score.mate == null)) {
+    return null;
+  }
+  const view = whiteView(score, mover);
+  if (view.mate != null) {
+    return view.mate >= 0 ? limit : -limit;
+  }
+  return Math.max(-limit, Math.min(limit, (view.cp ?? 0) / 100));
+}
