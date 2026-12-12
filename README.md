@@ -9,7 +9,7 @@ runs next to the engines is [bestnode-client](https://github.com/Big-Whoop/bestn
 
 ## Status
 
-F02 in progress: clients connect over WebSocket and the server arbitrates a configured match. The feature plan is in [`docs/features/`](docs/features/README.md), the decisions in
+F02 built: clients connect over WebSocket and the server arbitrates a configured match. The feature plan is in [`docs/features/`](docs/features/README.md), the decisions in
 [`docs/decisions/`](docs/decisions/README.md), the architecture in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Modules
