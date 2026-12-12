@@ -65,8 +65,11 @@ check, Berger pairings, the greedy schedule across tournaments within each clien
 absence timers, withdrawals, standings. It
 returns `Effects` (writes, games to launch or abort, timers, events). `TournamentDirector`, a `Lifecycle`,
 loads the state at start, serializes requests, lobby changes, ended games and timers into it, and carries the
-effects out: it writes through `TournamentRepository` and plays games with `GameRunner`. A game interrupted by
-a restart is played again. Finished games are stored in PostgreSQL and published as
+effects out: it writes through `TournamentRepository` and plays games with `GameRunner`. A game that is
+interrupted, by a restart or by a client gone longer than 5 % of its remaining time, continues as a
+replacement game from the position before the interrupted half-move (ADR 0021); `RunningGameStore` writes the
+position after each move so that a crash loses nothing, and the shutdown hook interrupts the running games
+before the clients are closed with 1012. Finished games are stored in PostgreSQL and published as
 `GameEvent`s for the spectators of F03.
 
 ## Live data

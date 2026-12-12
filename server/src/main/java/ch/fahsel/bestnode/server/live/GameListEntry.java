@@ -17,6 +17,7 @@ public record GameListEntry(GameHeader header, GameStatus status, int moves, Col
 
 	static GameListEntry of(GameSummary summary) {
 		return new GameListEntry(summary.header(), GameStatus.FINISHED, summary.moves(), null,
-				new GameEnd(summary.result(), summary.termination(), null, null, null, summary.endedAt()));
+				new GameEnd(summary.result(), summary.termination(), summary.reason(), null, null, summary.endedAt(),
+						summary.result() == null ? Boolean.TRUE : null, summary.continuedBy()));
 	}
 }

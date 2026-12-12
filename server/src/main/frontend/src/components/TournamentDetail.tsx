@@ -31,6 +31,7 @@ export function Settings({ view }: { view: TournamentView }) {
     settings.access === 'closed' ? `Closed (${settings.allowedClients.join(', ') || 'nobody'})` : 'Open',
     settings.maxEntrants ? `at most ${settings.maxEntrants} entries` : null,
     `absence ${settings.absentTimeoutMs / 60_000} min`,
+    settings.overtimeMs ? `overtime ${settings.overtimeMs / 3_600_000} h` : null,
     settings.startFens.length > 0 ? `${settings.startFens.length} start positions` : null,
   ].filter(Boolean);
   return <p className="text-muted-foreground text-xs">{items.join(' · ')}</p>;

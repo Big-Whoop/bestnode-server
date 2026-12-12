@@ -111,8 +111,10 @@ public class LiveController {
 
 	static GameView view(StoredGame game) {
 		var summary = game.summary();
-		long whiteMs = summary.header().timeControl().initialMs();
-		long blackMs = whiteMs;
+		long whiteMs = summary.header().whiteStartMs() == null ? summary.header().timeControl().initialMs()
+				: summary.header().whiteStartMs();
+		long blackMs = summary.header().blackStartMs() == null ? summary.header().timeControl().initialMs()
+				: summary.header().blackStartMs();
 		Color mover = LiveGame.sideToMove(summary.header().startFen());
 		List<MoveView> moves = new ArrayList<>();
 		int ply = 0;
@@ -137,7 +139,9 @@ public class LiveController {
 			}
 		}
 		var clocks = new Clocks(whiteMs, blackMs, null, null);
-		var end = new GameEnd(summary.result(), summary.termination(), null, whiteMs, blackMs, summary.endedAt());
+		// A stored game without a result is an interrupted part (F06).
+		var end = new GameEnd(summary.result(), summary.termination(), summary.reason(), whiteMs, blackMs, summary.endedAt(),
+				summary.result() == null ? Boolean.TRUE : null, summary.continuedBy());
 		return new GameView(summary.header(), GameStatus.FINISHED, moves, clocks, null, null, end);
 	}
 }

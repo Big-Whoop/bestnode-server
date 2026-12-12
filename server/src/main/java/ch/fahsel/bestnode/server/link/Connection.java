@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.web.reactive.socket.CloseStatus;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
@@ -45,6 +46,8 @@ final class Connection {
 	private final Sinks.Many<SeatMessage> inbound = Sinks.many().multicast().directBestEffort();
 
 	private final Sinks.Empty<Void> closed = Sinks.empty();
+
+	private final Sinks.One<CloseStatus> closing = Sinks.one();
 
 	private final Set<SeatKey> seats = ConcurrentHashMap.newKeySet();
 
@@ -102,6 +105,16 @@ final class Connection {
 
 	Mono<Void> gone() {
 		return closed.asMono();
+	}
+
+	/** Asks for the WebSocket to be closed with this code and reason, as by {@link LinkRefusal}. */
+	void closeWith(int code, String reason) {
+		closing.tryEmitValue(new LinkRefusal(code, reason).status());
+	}
+
+	/** The close status asked for with {@link #closeWith}, once asked. */
+	Mono<CloseStatus> closeRequested() {
+		return closing.asMono();
 	}
 
 	Player player(EngineDescription engine) {

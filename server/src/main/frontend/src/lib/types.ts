@@ -58,6 +58,11 @@ export interface GameHeader {
   startFen: string;
   timeControl: TimeControl;
   startedAt: string;
+  /** White's clock at the start when it differs from the time control: a replacement game (F06). */
+  whiteStartMs?: number | null;
+  blackStartMs?: number | null;
+  /** The interrupted game this replacement game continues (F06). */
+  continues?: string | null;
 }
 
 export interface MoveView {
@@ -88,6 +93,10 @@ export interface GameEnd {
   whiteMs?: number | null;
   blackMs?: number | null;
   endedAt: string;
+  /** The game was interrupted; a replacement game continues it (F06). */
+  interrupted?: boolean | null;
+  /** The replacement game that continues this interrupted one, once it is stored. */
+  continuedBy?: string | null;
 }
 
 export type GameStatus = 'running' | 'finished';
@@ -100,6 +109,12 @@ export interface PonderView {
   analysis: Analysis;
 }
 
+/** A side whose client lost its connection: the game waits for it until `until`, then it is interrupted (F06). */
+export interface AwayView {
+  color: Color;
+  until: string;
+}
+
 export interface GameView {
   header: GameHeader;
   status: GameStatus;
@@ -108,6 +123,7 @@ export interface GameView {
   analysis?: Analysis | null;
   ponder?: PonderView | null;
   end?: GameEnd | null;
+  away?: AwayView[] | null;
 }
 
 export interface GameListEntry {
@@ -136,6 +152,8 @@ export interface TournamentSettings {
   maxEntrants?: number | null;
   absentTimeoutMs: number;
   startFens: string[];
+  /** How long after the last other game an interrupted game may still be resumed; then it is forfeited (F06). */
+  overtimeMs?: number | null;
 }
 
 export interface EntryView {
@@ -154,7 +172,19 @@ export interface EntryView {
   absentSince?: string | null;
 }
 
-export type PairingStatus = 'pending' | 'playing' | 'played' | 'forfeit' | 'bye' | 'aborted';
+export type PairingStatus = 'pending' | 'playing' | 'played' | 'forfeit' | 'bye' | 'aborted' | 'interrupted';
+
+/** Where an interrupted game stands and who interrupted it (F06). */
+export interface Resume {
+  fen: string;
+  whiteMs: number;
+  blackMs: number;
+  /** The entrant whose client was gone, null when the server stopped. */
+  by?: string | null;
+  reason?: string | null;
+  /** Resumed: the replacement game starts as soon as both clients can play it. */
+  ready: boolean;
+}
 export type Outcome = '1-0' | '0-1' | '1/2-1/2' | '0-0';
 
 export interface Pairing {
@@ -168,6 +198,7 @@ export interface Pairing {
   outcome?: Outcome | null;
   termination?: string | null;
   gameId?: string | null;
+  resume?: Resume | null;
 }
 
 export interface Standing {

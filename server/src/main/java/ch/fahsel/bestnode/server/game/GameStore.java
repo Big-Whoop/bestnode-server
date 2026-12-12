@@ -17,8 +17,8 @@ import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Stores finished games with their moves and analysis in PostgreSQL over R2DBC; games in progress live only
- * in memory.
+ * Stores finished games with their moves and analysis in PostgreSQL over R2DBC, and the interrupted parts of
+ * games (F06) without a result. Games in progress are written by {@link RunningGameStore}.
  */
 @Component
 public class GameStore {
@@ -26,7 +26,8 @@ public class GameStore {
 	private static final String SUMMARY_COLUMNS = """
 			g.id, g.tournament_id, g.event, g.round, g.white_client, g.white_engine, g.white_engine_id_name, g.black_client, g.black_engine,
 			g.black_engine_id_name, g.start_fen, g.initial_ms, g.increment_ms, g.started_at, g.ended_at, g.result,
-			g.termination, (select count(*) from game_move m where m.game_id = g.id) as moves
+			g.termination, (select count(*) from game_move m where m.game_id = g.id) as moves, g.start_white_ms,
+			g.start_black_ms, g.continues, g.reason, (select c.id from game c where c.continues = g.id limit 1) as continued_by
 			""";
 
 	private final DatabaseClient database;
@@ -46,16 +47,18 @@ public class GameStore {
 	}
 
 	/**
-	 * Stores a game that counts, once, when it has ended: the game, then its moves, in one transaction, which
-	 * joins the caller's transaction if there is one.
+	 * Stores a game that counts, or an interrupted part of one, once, when it has ended: the game, then its moves,
+	 * in one transaction, which joins the caller's transaction if there is one.
 	 */
 	public Mono<Void> save(FinishedGame game) {
 		GameSetup setup = game.setup();
 		DatabaseClient.GenericExecuteSpec insert = database.sql("""
 				insert into game (id, tournament_id, event, round, white_client, white_engine, white_engine_id_name, black_client, black_engine,
-				    black_engine_id_name, start_fen, initial_ms, increment_ms, started_at, ended_at, result, termination, pgn)
+				    black_engine_id_name, start_fen, initial_ms, increment_ms, started_at, ended_at, result, termination, pgn,
+				    continues, start_white_ms, start_black_ms, reason)
 				values (:id, :tournamentId, :event, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :blackClient, :blackEngine,
-				    :blackEngineIdName, :startFen, :initialMs, :incrementMs, :startedAt, :endedAt, :result, :termination, :pgn)
+				    :blackEngineIdName, :startFen, :initialMs, :incrementMs, :startedAt, :endedAt, :result, :termination, :pgn,
+				    :continues, :startWhiteMs, :startBlackMs, :reason)
 				""")
 			.bind("id", setup.id())
 			.bind("round", setup.round())
@@ -68,12 +71,17 @@ public class GameStore {
 			.bind("incrementMs", setup.timeControl().incrementMs())
 			.bind("startedAt", game.startedAt())
 			.bind("endedAt", game.endedAt())
-			.bind("result", game.result().pgn())
 			.bind("termination", game.termination().pgn())
 			.bind("pgn", Pgn.write(game, site.siteName()));
 		insert = setup.tournamentId() == null ? insert.bindNull("tournamentId", UUID.class)
 				: insert.bind("tournamentId", setup.tournamentId());
 		insert = nullable(insert, "event", setup.event());
+		insert = nullable(insert, "result", game.result() == null ? null : game.result().pgn());
+		insert = nullable(insert, "reason", game.reason());
+		insert = setup.continues() == null ? insert.bindNull("continues", UUID.class)
+				: insert.bind("continues", setup.continues());
+		insert = number(insert, "startWhiteMs", setup.whiteStartMs());
+		insert = number(insert, "startBlackMs", setup.blackStartMs());
 		insert = nullable(insert, "whiteEngineIdName", setup.white().engine().idName());
 		insert = nullable(insert, "blackEngineIdName", setup.black().engine().idName());
 		Flux<Long> moves = Flux.range(0, game.moves().size())
@@ -96,6 +104,11 @@ public class GameStore {
 		insert = nullable(insert, "analysis",
 				move.analysis() == null ? null : json.writeValueAsString(move.analysis()));
 		return insert.fetch().rowsUpdated();
+	}
+
+	private static DatabaseClient.GenericExecuteSpec number(DatabaseClient.GenericExecuteSpec spec, String name,
+			Long value) {
+		return value == null ? spec.bindNull(name, Long.class) : spec.bind(name, value);
 	}
 
 	private static DatabaseClient.GenericExecuteSpec nullable(DatabaseClient.GenericExecuteSpec spec, String name,
@@ -162,10 +175,13 @@ public class GameStore {
 						row.get("black_engine_id_name", String.class)),
 				row.get("start_fen", String.class),
 				new TimeControl(row.get("initial_ms", Long.class), row.get("increment_ms", Long.class)),
-				row.get("started_at", Instant.class));
-		return new GameSummary(header, byPgn(Result.values(), Result::pgn, row.get("result", String.class)),
+				row.get("started_at", Instant.class), row.get("start_white_ms", Long.class),
+				row.get("start_black_ms", Long.class), row.get("continues", UUID.class));
+		String result = row.get("result", String.class);
+		return new GameSummary(header, result == null ? null : byPgn(Result.values(), Result::pgn, result),
 				byPgn(Termination.values(), Termination::pgn, row.get("termination", String.class)),
-				row.get("ended_at", Instant.class), row.get("moves", Long.class).intValue());
+				row.get("ended_at", Instant.class), row.get("moves", Long.class).intValue(),
+				row.get("continued_by", UUID.class), row.get("reason", String.class));
 	}
 
 	private static <T> T byPgn(T[] values, Function<T, String> pgn, String value) {

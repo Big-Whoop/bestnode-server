@@ -27,6 +27,8 @@ final class Effects {
 
 	final List<Timer> timers = new ArrayList<>();
 
+	final List<Overtime> overtimes = new ArrayList<>();
+
 	final List<TournamentEvent> events = new ArrayList<>();
 
 	Effects reply(Object value) {
@@ -81,6 +83,10 @@ final class Effects {
 	record SaveGame(FinishedGame game) implements Write {
 	}
 
+	/** The rows of a game written while it was played, once it has ended (F06). */
+	record ForgetRunningGame(UUID gameId) implements Write {
+	}
+
 	/** A tournament deleted before the start, with its entries. */
 	record DeleteTournament(UUID tournamentId) implements Write {
 	}
@@ -102,5 +108,16 @@ final class Effects {
 	 * @param since when its absence began
 	 */
 	record Timer(Duration delay, UUID tournamentId, String entrant, Instant since) {
+	}
+
+	/**
+	 * The end of a tournament's overtime after {@code delay} (F06): the interrupted games that still wait for a
+	 * resume are forfeited then, if nothing else changed since.
+	 *
+	 * @param delay how long from now
+	 * @param tournamentId the tournament
+	 * @param since when the overtime began
+	 */
+	record Overtime(Duration delay, UUID tournamentId, Instant since) {
 	}
 }

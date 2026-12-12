@@ -16,12 +16,24 @@ import java.util.List;
  * @param startedAt when the game was assigned
  * @param endedAt when it ended
  * @param assigned whether the seats were assigned; a game that never began is played again
+ * @param interruption where the game stopped, when it was interrupted rather than ended (F06), else {@code null}
  */
 public record FinishedGame(GameSetup setup, Result result, Termination termination, String reason,
-		List<PlayedMove> moves, Instant startedAt, Instant endedAt, boolean assigned) {
+		List<PlayedMove> moves, Instant startedAt, Instant endedAt, boolean assigned, Interruption interruption) {
 
 	public FinishedGame {
 		moves = List.copyOf(moves);
+	}
+
+	/** A game that ended, or never began, without an interruption. */
+	public FinishedGame(GameSetup setup, Result result, Termination termination, String reason,
+			List<PlayedMove> moves, Instant startedAt, Instant endedAt, boolean assigned) {
+		this(setup, result, termination, reason, moves, startedAt, endedAt, assigned, null);
+	}
+
+	/** Whether the game was interrupted, by the server or by a client that did not come back in time. */
+	public boolean interrupted() {
+		return interruption != null;
 	}
 
 	/** Whether the game has a result and is stored. */

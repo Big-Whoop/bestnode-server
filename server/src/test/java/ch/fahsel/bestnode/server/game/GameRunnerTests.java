@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.game;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.fahsel.bestnode.protocol.Assign;
 import ch.fahsel.bestnode.protocol.BestMove;
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.End;
@@ -16,6 +17,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 /** The arbiter driven by Reactor, in virtual time. */
@@ -29,8 +31,10 @@ class GameRunnerTests {
 
 	private final GameEvents events = new GameEvents();
 
+	private final FakeDirectory directory = new FakeDirectory();
+
 	private final GameRunner runner = new GameRunner(
-			new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30)), events);
+			new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30)), events, directory, GameJournal.NONE);
 
 	private final GameSetup setup = new GameSetup(GAME, 1,
 			new TestPlayer("w", new TestPlayer("w", "one").engine(), (game, color) -> white),
@@ -64,15 +68,54 @@ class GameRunnerTests {
 	}
 
 	@Test
-	void aLostConnectionEndsTheGame() {
+	void aLostConnectionThatIsNotBackInTimeInterruptsTheGame() {
 		StepVerifier.withVirtualTime(() -> runner.play(setup))
 			.then(this::bothReady)
 			.then(black::disconnect)
+			.thenAwait(Duration.ofMillis(2_999))
+			.expectNoEvent(Duration.ofMillis(1))
+			.thenAwait(Duration.ofMillis(1))
 			.assertNext(game -> {
-				assertThat(game.result()).isEqualTo(Result.WHITE_WINS);
-				assertThat(game.termination()).isEqualTo(Termination.ABANDONED);
+				assertThat(game.result()).isNull();
+				assertThat(game.termination()).isEqualTo(Termination.ABORTED);
+				assertThat(game.interruption().by()).isEqualTo(Color.BLACK);
 			})
 			.verifyComplete();
+	}
+
+	@Test
+	void aClientBackInTimeGetsItsSeatOnTheNewConnection() {
+		var again = new FakeSeat();
+		var blackAgain = new TestPlayer("b", new TestPlayer("b", "two").engine(), (game, color) -> again);
+		StepVerifier.withVirtualTime(() -> runner.play(setup))
+			.then(this::bothReady)
+			.then(() -> white.client(new BestMove(GAME, Color.WHITE, "e2e4", 0)))
+			.then(black::disconnect)
+			.thenAwait(Duration.ofSeconds(1))
+			.then(() -> directory.connect(blackAgain))
+			.then(() -> assertThat(again.last()).isInstanceOf(Assign.class))
+			.then(() -> again.client(new Ready(GAME, Color.BLACK)))
+			.then(() -> assertThat(again.last()).isInstanceOfSatisfying(Go.class,
+					go -> assertThat(go.moves()).containsExactly("e2e4")))
+			.thenAwait(Duration.ofSeconds(10))
+			.then(() -> again.client(new End(GAME, Color.BLACK, null, null, "engine exited")))
+			.assertNext(game -> assertThat(game.result()).isEqualTo(Result.WHITE_WINS))
+			.verifyComplete();
+	}
+
+	@Test
+	void anInterruptionStopsTheGameWhereItIs() {
+		StepVerifier.withVirtualTime(() -> runner.play(setup, Mono.delay(Duration.ofSeconds(5))
+			.thenReturn(GameRunner.Abort.interruption("the server restarted"))))
+			.then(this::bothReady)
+			.then(() -> white.client(new BestMove(GAME, Color.WHITE, "e2e4", 0)))
+			.thenAwait(Duration.ofSeconds(5))
+			.assertNext(game -> {
+				assertThat(game.interruption().byServer()).isTrue();
+				assertThat(game.moves()).hasSize(1);
+			})
+			.verifyComplete();
+		assertThat(white.last()).isInstanceOf(End.class);
 	}
 
 	@Test

@@ -87,6 +87,12 @@ public class TournamentController {
 		return answer(tournaments -> tournaments.cancel(id, Instant.now()), HttpStatus.OK);
 	}
 
+	/** Resumes an interrupted game (F06): a replacement game continues it from where it stopped. */
+	@PostMapping("/tournaments/{id}/pairings/{label}/resume")
+	public Mono<ResponseEntity<Object>> resume(@PathVariable UUID id, @PathVariable String label) {
+		return answer(tournaments -> tournaments.resume(id, label, Instant.now()), HttpStatus.OK);
+	}
+
 	@PostMapping("/tournaments/{id}/entries")
 	public Mono<ResponseEntity<Object>> enter(@PathVariable UUID id, @RequestBody EntryRequest request) {
 		if (request == null || request.client() == null || request.client().isBlank()) {

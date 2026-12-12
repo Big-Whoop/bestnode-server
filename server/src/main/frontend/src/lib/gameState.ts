@@ -1,5 +1,5 @@
 import { graphValue } from './score';
-import type { Analysis, Clocks, GameEnd, GameView, MoveView, PonderView } from './types';
+import type { Analysis, AwayView, Clocks, Color, GameEnd, GameView, MoveView, PonderView } from './types';
 
 /** A game page's state: the game as the server sent it, when the clocks arrived, and what is shown. */
 export interface GameState {
@@ -18,6 +18,8 @@ export type GameAction =
   | { type: 'pv'; analysis: Analysis }
   | { type: 'ponder'; ponder: PonderView }
   | { type: 'gameEnded'; end: GameEnd; at: number }
+  | { type: 'away'; away: AwayView }
+  | { type: 'back'; color: Color }
   | { type: 'select'; ply: number | null }
   | { type: 'error'; message: string };
 
@@ -59,6 +61,16 @@ export function reduce(state: GameState, action: GameAction): GameState {
         return state;
       }
       return { ...state, view: { ...view, ponder: action.ponder } };
+    case 'away':
+      if (view.status !== 'running') {
+        return state;
+      }
+      return {
+        ...state,
+        view: { ...view, away: [...(view.away ?? []).filter((away) => away.color !== action.away.color), action.away] },
+      };
+    case 'back':
+      return { ...state, view: { ...view, away: (view.away ?? []).filter((away) => away.color !== action.color) } };
     case 'gameEnded':
       return {
         ...state,
@@ -69,6 +81,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
           end: action.end,
           analysis: null,
           ponder: null,
+          away: [],
           clocks: {
             whiteMs: action.end.whiteMs ?? view.clocks.whiteMs,
             blackMs: action.end.blackMs ?? view.clocks.blackMs,
@@ -193,4 +206,21 @@ export function shownPonder(state: GameState, color: 'white' | 'black'): PonderV
     return null;
   }
   return ponder;
+}
+
+/** How a game ended, in words: the result, "Interrupted" or "Not counted", with how and why. */
+export function endText(end: GameEnd | null | undefined): string {
+  if (!end) {
+    return '';
+  }
+  const why = end.reason ? ` (${end.reason})` : '';
+  if (end.result) {
+    return `${end.result} · ${end.termination}${why}`;
+  }
+  return end.interrupted ? `Interrupted${why}` : `Not counted · ${end.termination}${why}`;
+}
+
+/** The milliseconds left until the game stops waiting for an away side, never below 0. */
+export function awayLeftMs(away: AwayView, now: number): number {
+  return Math.max(0, Date.parse(away.until) - now);
 }
