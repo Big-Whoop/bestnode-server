@@ -45,8 +45,8 @@ public class Match implements SmartLifecycle {
 	@Override
 	public synchronized void start() {
 		if (properties.enabled() && running == null) {
-			running = play().subscribe(score -> LOG.info("Match over: {} {} - {} {}", properties.white().engine(),
-					score.white(), score.black(), properties.black().engine()),
+			running = play().subscribe(score -> LOG.info("Match over: {} ({}) {} {} ({})", properties.white().engine(),
+					properties.white().client(), score, properties.black().engine(), properties.black().client()),
 					error -> LOG.error("Match stopped: {}", error.getMessage(), error));
 		}
 	}
