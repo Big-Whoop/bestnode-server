@@ -39,7 +39,7 @@ Not in:
 - Warm engines (kept loaded between games): not planned; Peter decided that the client unloads its engines
   after every game.
 - Self-play (F01) from the UI: self-play stays a command-line mode and does not start the UI.
-- TLS for the UI, accounts or passwords for the UI (the start key is the only credential).
+- TLS for the UI, accounts or passwords for the UI (beyond loopback the start key is the only credential).
 - Reordering engines in the UI (the order of the file decides `announced`, F09); `announced` is not shown in
   the UI and stays a file setting.
 - Reconnecting automatically after a lost connection: F06.
@@ -49,8 +49,8 @@ Not in:
 ### Start
 
 `java -jar bestnode-client.jar` (or the start script) loads the settings file, starts the web UI and opens
-the default browser on the UI. It does not connect to any server. The log shows the UI's address at INFO,
-including the start key (below), so it can be opened by hand when no browser can be opened (a machine
+the default browser on the UI. It does not connect to any server. The log shows the UI's address at INFO
+(with the start key when bound beyond loopback, below), so it can be opened by hand when no browser can be opened (a machine
 without a desktop: start it with `--bestnode.ui.address=0.0.0.0` and open the logged address from another
 machine, or keep loopback and use `ssh -L 8357:localhost:8357 host`).
 
@@ -62,9 +62,9 @@ machine, or keep loopback and use `ssh -L 8357:localhost:8357 host`).
   plain HTTP, and logs one address per network interface (`http://<host name or address>:8357/?key=...`).
 - `bestnode.ui.open-browser` (default `true`): opens the default browser through `java.awt.Desktop`; where
   that is not supported, the client only logs the address.
-- If the port is taken and the client that holds it is a BestNode client of the same user (it answers
-  `GET /api/ping` with the key from the key file, below), the new start opens the browser on the running
-  client and exits with 0. Otherwise it stops with an error naming `bestnode.ui.port`.
+- If the port is taken and the client that holds it is a BestNode client with the same settings file (it
+  holds the file lock `ui.lock` next to it), the new start opens the browser on the running client and
+  exits with 0. Otherwise it stops with an error naming `bestnode.ui.port`.
 - With `bestnode.selfplay.enabled` the client runs the self-play game as since F01, without the UI.
 
 ### Protecting the UI
@@ -74,12 +74,11 @@ nothing but the user's own browser may reach it:
 
 - By default it listens on `127.0.0.1` only; other machines reach it only with `bestnode.ui.address`
   (see "Bound beyond loopback" below).
-- Each start creates a random key (32 bytes, URL-safe Base64) and writes it to `ui-key` next to the settings
-  file, readable only by the user (POSIX permissions where the file system has them). The browser is
-  opened on `http://localhost:8357/?key=<key>`; the client answers with a session cookie (`HttpOnly`,
-  `SameSite=Strict`, path `/`) and redirects to `/` without the key.
-- Every request except `GET /` with the key needs the cookie; without it the API answers 401 and the page
-  says how to open the UI (the logged address, or starting the client again).
+- **On loopback there is no key** (Peter, 2026-12-12, amending the approved spec): `http://localhost:8357`
+  opens the UI directly, also in a second browser or after the browser was closed. Whoever can open
+  connections to the machine's loopback interface, that is every program and every user on this machine,
+  can use the UI; a web page in the browser cannot, because of the `Host` and `Origin` checks below. The
+  file `ui-key` next to the settings file then holds the address without a key, for a second start.
 - Every request needs an allowed `Host` header (against DNS rebinding); every request that changes
   something needs an `Origin` whose host and port equal the `Host`; otherwise 403. On loopback the allowed
   hosts are `localhost:<port>` and `127.0.0.1:<port>`.
@@ -87,9 +86,14 @@ nothing but the user's own browser may reach it:
 
 **Bound beyond loopback.** With `bestnode.ui.address` not a loopback address:
 
-- The key and the cookie stay the only way in; every check above holds unchanged. The cookie is bound to
-  the host name the browser used, so the browser on the other machine opens the logged address with the key
-  once.
+- Each start creates a random key (32 bytes, URL-safe Base64) and writes the address with it to `ui-key`
+  next to the settings file, readable only by the user (POSIX permissions where the file system has them).
+  The browser is opened on `http://localhost:8357/?key=<key>`; the client answers with a session cookie
+  (`HttpOnly`, `SameSite=Strict`, path `/`, named with the port) and redirects to `/` without the key.
+- Every request except `GET /` with the key needs the cookie, from every address including loopback;
+  without it the API answers 401 and the page says to open the logged address. The browser on the other
+  machine opens the logged address with the key once.
+- Every check above holds unchanged.
 - The allowed hosts are, in addition to the loopback names, the machine's host name, every address of its
   network interfaces, and the names in `bestnode.ui.allowed-hosts` (for a DNS name or a name behind a port
   forwarding); each with the port. A request with another `Host` is refused with 403, which keeps a rebound
@@ -279,7 +283,7 @@ a conflict (removing the connected server, connecting while connected, a name in
   (`npm ci`, `vite build`, Vitest in `check`), bundled as static resources.
 
 The client's `CLAUDE.md` changes "It never accepts a connection" to "It accepts connections only for its web UI,
-from a browser holding the start key, on the loopback interface unless started with `bestnode.ui.address`
+on the loopback interface, or from a browser holding the start key when started with `bestnode.ui.address`
 (ADR 1003)", and "Subscribe only in a
 Lifecycle" gains "or is returned to WebFlux" as in the server. A new ArchUnit rule keeps the web
 controllers (`org.springframework.web.bind.annotation`, `ServerResponse`, `ServerWebExchange`) in `ui`.
@@ -288,15 +292,16 @@ controllers (`org.springframework.web.bind.annotation`, `ServerResponse`, `Serve
 
 1. The client starts offline: with servers in the settings file it opens no connection until connect is
    called (application test with the fake server of F02).
-2. By default the UI listens on 127.0.0.1:8357 only; the browser is opened with the key (a fake
-   `LocalMachine` records the address); with `open-browser: false` only the address is logged. With
+2. By default the UI listens on 127.0.0.1:8357 only and needs no key: the browser is opened on
+   `http://localhost:8357/` and the API answers without a cookie; with `open-browser: false` only the address
+   is logged. With
    `--bestnode.ui.address=0.0.0.0` it is reachable on a non-loopback address of the machine, the WARN line
    and one address per interface are logged, a request with the machine's address as `Host` and the cookie
    is served, a `Host` not in the allowed list gets 403 even with a valid cookie, a name in
    `bestnode.ui.allowed-hosts` is served, and the 11th wrong key within a minute gets 429.
-3. Protection (WebTestClient): without the cookie 401; with a wrong `Host` 403; a changing request with a
-   foreign or missing `Origin` 403; `GET /?key=` with a wrong key 401; with the right key a cookie and a
-   redirect. A second start while one runs opens the browser on it and exits with 0; a port taken by
+3. Protection (WebTestClient): with a wrong `Host` 403; a changing request with a foreign or missing
+   `Origin` 403; beyond loopback without the cookie 401, `GET /?key=` with a wrong key 401, with the right
+   key a cookie and a redirect. A second start while one runs opens the browser on it and exits with 0; a port taken by
    something else stops the client naming `bestnode.ui.port`.
 4. Settings file: a save writes YAML that the client reads back to the same settings on the next start;
    options equal to the defaults are not written; invalid settings are refused with 400 naming the property
@@ -324,9 +329,10 @@ controllers (`org.springframework.web.bind.annotation`, `ServerResponse`, `Serve
 
 ## Decisions
 
-- The client gets a web UI and accepts connections from a browser that holds the key of this start, by
-  default only on the loopback interface; a start parameter binds it to all interfaces for a browser on
-  another machine (Peter, 2026-12-12), with the same key and an allow list of host names; this changes the client's "never accepts a connection" (client
+- The client gets a web UI and accepts connections from a browser, by default only on the loopback interface
+  and there without a key (Peter, 2026-12-12: "Mach das Secret auf http://localhost:8357 weg"); a start
+  parameter binds it to all interfaces for a browser on another machine (Peter, 2026-12-12), and then a key
+  of this start and an allow list of host names are needed; this changes the client's "never accepts a connection" (client
   ADR 1003, written in the build pull request and accepted by approving this spec).
 - The client starts offline and connects only when the user says so, every time (Peter, 2026-12-12); a lost
   connection is not reconnected (F06 may add that as an option).
