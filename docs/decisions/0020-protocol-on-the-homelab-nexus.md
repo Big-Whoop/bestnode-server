@@ -17,8 +17,8 @@ comes with F08.
 - Until Maven Central, the protocol is published to the hosted repository `maven-releases` on Peter's Nexus in
   the homelab (`http://truenas.lan.fahsel.ch:8081`) and read through the group `maven-public`, which anyone in
   the LAN reads without a login.
-- The `protocol` workflow publishes with the Nexus user `bestnode-ci`; its password is the repository secret
-  `NEXUS_PUBLISH_PASSWORD`. A version is published once; the repository refuses it a second time.
+- The `protocol` workflow publishes with the homelab's existing agent login for Nexus, given as the repository
+  secrets `NEXUS_USER` and `NEXUS_PASSWORD`. A version is published once; the repository refuses it a second time.
 - The client resolves the protocol from there without credentials. `-Pbestnode.local-protocol` (mavenLocal)
   stays for builds outside the LAN.
 

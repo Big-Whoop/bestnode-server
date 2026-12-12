@@ -31,5 +31,6 @@ jobs:
           cache: gradle
       - run: ./gradlew :bestnode-protocol:build :bestnode-protocol:publish
         env:
-          NEXUS_USER: bestnode-ci
-          NEXUS_PASSWORD: ${{ secrets.NEXUS_PUBLISH_PASSWORD }}
+          # The homelab's existing agent login for Nexus (ADR 0020).
+          NEXUS_USER: ${{ secrets.NEXUS_USER }}
+          NEXUS_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
