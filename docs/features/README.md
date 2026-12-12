@@ -39,3 +39,4 @@ with the static client tokens of F02, and accounts then add owners and permissio
 | F06 | Robustness | Reconnects, lost clients, time forfeits, crash handling. |
 | F07 | Operation | Container image (Jib), configuration, `docker-compose.yaml` proposal, metrics. |
 | F08 | Going public | Licences checked, fork pull requests kept off the self-hosted runners, `protocol` on Maven Central (GitHub Packages needs a token even for public packages), repositories public. |
+| F10 | Client web UI | The client starts offline and is set up and connected from a local web UI on port 8357: engines with their UCI options, servers, limits, status. Built after F09. |
