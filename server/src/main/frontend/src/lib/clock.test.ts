@@ -12,11 +12,11 @@ describe('clock', () => {
   });
 
   it('shows tenths in the last ten seconds', () => {
-    expect(formatClock(3_723_456)).toBe('1:02:03');
-    expect(formatClock(65_000)).toBe('1:05');
-    expect(formatClock(10_000)).toBe('0:10');
-    expect(formatClock(9_480)).toBe('9.4');
-    expect(formatClock(-5)).toBe('0.0');
+    expect(formatClock(3_723_456)).toBe('01:02:03');
+    expect(formatClock(65_000)).toBe('01:05');
+    expect(formatClock(10_000)).toBe('00:10');
+    expect(formatClock(9_480)).toBe('00:09.4');
+    expect(formatClock(-5)).toBe('00:00.0');
   });
 
   it('writes the time control in seconds', () => {
@@ -25,8 +25,10 @@ describe('clock', () => {
   });
 
   it('formats a running time', () => {
-    expect(formatDuration(0)).toBe('0:00');
-    expect(formatDuration(65_400)).toBe('1:05');
-    expect(formatDuration(3_725_000)).toBe('1:02:05');
+    expect(formatDuration(0)).toBe('00:00');
+    expect(formatDuration(600_000)).toBe('10:00');
+    expect(formatDuration(36_000_000)).toBe('10:00:00');
+    expect(formatDuration(65_400)).toBe('01:05');
+    expect(formatDuration(3_725_000)).toBe('01:02:05');
   });
 });
