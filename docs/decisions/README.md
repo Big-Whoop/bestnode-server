@@ -13,8 +13,8 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0002](0002-stack-without-modulith.md) | Java 25, Spring Boot 4.2, WebFlux, no Spring Modulith | accepted |
 | [0003](0003-reactive-working-rules.md) | The reactive working rules from PIUS | accepted |
 | [0004](0004-server-authority-typed-uci.md) | The server is the authority; the client builds UCI from typed fields | accepted |
-| [0005](0005-websocket-protocol.md) | One outbound WebSocket per client with JSON messages | accepted, extended by 0015 |
-| [0006](0006-sse-and-arrow-throttling.md) | Spectators over SSE, with throttled engine output | accepted |
+| [0005](0005-websocket-protocol.md) | One outbound WebSocket per client with JSON messages | accepted, extended by 0015 and 0016 |
+| [0006](0006-sse-and-arrow-throttling.md) | Spectators over SSE, with throttled engine output | accepted, extended by 0016 |
 | [0007](0007-chesslib.md) | chesslib for chess rules | accepted |
 | [0008](0008-postgres-r2dbc-flyway-accounts.md) | PostgreSQL with R2DBC and Flyway; own registration | accepted |
 | [0009](0009-frontend.md) | React web UI with chessground | accepted |
@@ -24,3 +24,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0013](0013-ci-on-llmb.md) | CI on self-hosted runners in Peter's homelab | accepted |
 | [0014](0014-lag-compensation.md) | Lag compensation from measured round trips | accepted |
 | [0015](0015-seat-messages.md) | The message set of F02: seats, ready and pong | accepted |
+| [0016](0016-tournament-protocol-and-stream.md) | Tournaments in the protocol and on the stream | accepted |

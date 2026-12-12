@@ -9,7 +9,9 @@ runs next to the engines is [bestnode-client](https://github.com/Big-Whoop/bestn
 
 ## Status
 
-F02 built: clients connect over WebSocket and the server arbitrates a configured match. The feature plan is in [`docs/features/`](docs/features/README.md), the decisions in
+F04 built: clients connect over WebSocket, anyone with the web UI creates round-robin tournaments, enters
+connected clients and follows the games live. There are no accounts yet (F05): everyone who reaches the site
+can do everything, so run it only on a trusted network. The feature plan is in [`docs/features/`](docs/features/README.md), the decisions in
 [`docs/decisions/`](docs/decisions/README.md), the architecture in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Modules

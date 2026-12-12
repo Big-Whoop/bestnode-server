@@ -139,10 +139,13 @@ export function gameResult(game: Pairing): string {
   }
 }
 
-/** The games by round, in playing order. */
+/** The games by round, in playing order; a bye once per round, also in a double round robin. */
 export function rounds(games: Pairing[]): { round: number; games: Pairing[] }[] {
   const byRound = new Map<number, Pairing[]>();
   for (const game of games) {
+    if (game.status === 'bye' && game.game > 1) {
+      continue;
+    }
     byRound.set(game.round, [...(byRound.get(game.round) ?? []), game]);
   }
   return [...byRound.entries()].sort(([a], [b]) => a - b).map(([round, list]) => ({ round, games: list }));

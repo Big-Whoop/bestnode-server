@@ -46,15 +46,25 @@ Planned; each appears with the feature that needs it. They are plain packages un
 `protocol` is a plain Java module with the message records exchanged over the WebSocket as JSON:
 `hello`, `engines`, `assign`, `ready`, `go`, `info`, `bestmove`, `stop`, `end`, `ping`, `pong`. Messages
 about a game name a seat, `gameId` and `color` (ADR 0015). It carries a `ProtocolVersion`; client and server
-agree on a major version in `hello` (ADR 0005).
+agree on a major version in `hello` (ADR 0005). Since 0.3 `assign` carries the tournament's MultiPV and Ponder
+setting, `bestmove` the ponder move and `info` a ponder flag; a client reports exactly one engine (ADR 0016).
 
 ## A game
 
 `link` signs clients in, keeps their round trips and hands their messages for a seat to `game` through
 interfaces that `game` owns (`PlayerDirectory`, `Player`, `Seat`); `game` never depends on `link`. In
 `game`, the `Arbiter` is a plain state machine (position, clocks, lag compensation of ADR 0014, game end),
-and `GameRunner` feeds it the seats' messages, lost connections and timers with Reactor. Until F05 a `Match`
-from the configuration decides who plays. Finished games are stored in PostgreSQL and published as
+and `GameRunner` feeds it the seats' messages, lost connections, timers and aborts with Reactor. Every game
+is a tournament game: `tournament` decides who plays.
+
+## A tournament
+
+`Tournaments` is a plain state machine of all tournaments: entries and the capability check, Berger pairings,
+the greedy schedule of one game per client across tournaments, absence timers, withdrawals, standings. It
+returns `Effects` (writes, games to launch or abort, timers, events). `TournamentDirector`, a `Lifecycle`,
+loads the state at start, serializes requests, lobby changes, ended games and timers into it, and carries the
+effects out: it writes through `TournamentRepository` and plays games with `GameRunner`. A game interrupted by
+a restart is played again. Finished games are stored in PostgreSQL and published as
 `GameEvent`s for the spectators of F03.
 
 ## Live data
@@ -67,8 +77,8 @@ move, and of the analysis what is newest
 
 | Stream | Events |
 |---|---|
-| per game | `snapshot`, `move`, `pv`, `clocks`, `gameEnded` |
-| per tournament | `pairing`, `gameStarted`, `result`, `standings` |
+| per game | `snapshot`, `move`, `pv`, `ponder`, `clocks`, `gameEnded` |
+| per tournament | `snapshot`, `entry`, `settings`, `status`, `pairing`, `gameStarted`, `result`, `standings`, `deleted` |
 
 ## Rules that hold everywhere
 
