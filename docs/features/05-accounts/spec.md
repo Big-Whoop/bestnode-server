@@ -229,9 +229,10 @@ Rules:
     users play. Without user slots and open slots, only the owner's selected engines play (at least two).
   - The same user may be listed in several user slots, to bring several engines. An open slot takes at most
     one engine per user (Peter, 2026-12-12).
-  - **Requests** (Peter, 2026-12-12): a user who sees the tournament but has no slot left for an engine, for
-    example a second engine after taking an open slot, or any engine when there is no open slot, gets **Ask**
-    instead of **Enter**. The request (user, engine) appears on the tournament page for the owner in a list
+  - **Requests** (Peter, 2026-12-12): a user who already has a slot in the tournament (a user slot they were
+    invited to, or an open slot they took) and wants to bring another engine gets **Ask** instead of
+    **Enter**. A user without a slot can only take a free open slot; when none is free, they cannot enter or
+    ask. The request (user, engine) appears on the tournament page for the owner in a list
     "Requested slots" with **Accept** and **Decline**. Accepting adds a slot for that user filled with that
     engine (the capability check runs again, and the total stays within 64); declining removes the request.
     The user sees their request as pending and may take it back. **At the start every request still open is
@@ -353,7 +354,7 @@ only the user's own clients and engines.
    buttons are hidden). Slots: the owner's engine slots are entries at once; a user slot can be filled only by
    its user, with their own engine; open slots by any confirmed user, one engine each; with no user and open
    slots only the owner's engines play; at the start empty slots are dropped and the pairings use only the
-   filled ones. A user without a slot left asks; the owner accepts (a filled slot appears) or declines, and
+   filled ones. A user who has a slot asks for another engine (a user without one only takes free open slots); the owner accepts (a filled slot appears) or declines, and
    requests still open at the start are declined.
 11. The tournament form has no max. entries or open/closed field.
 12. Visibility: a `participants` tournament is missing from lists and answers `404` on its page, PGN, REST
