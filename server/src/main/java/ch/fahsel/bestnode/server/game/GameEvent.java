@@ -4,10 +4,9 @@ import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.Info;
 import ch.fahsel.bestnode.protocol.Result;
 import ch.fahsel.bestnode.protocol.Termination;
-import ch.fahsel.bestnode.protocol.TimeControl;
 import java.util.UUID;
 
-/** What happens in a game, published on {@link GameEvents} for the spectators of F03. */
+/** What happens in a game, published on {@link GameEvents} for the spectators (F03). */
 public sealed interface GameEvent {
 
 	/** The game. */
@@ -17,13 +16,9 @@ public sealed interface GameEvent {
 	 * Both seats were assigned.
 	 *
 	 * @param gameId the game
-	 * @param white the engine with white
-	 * @param black the engine with black
-	 * @param startFen the start position
-	 * @param timeControl the clock
+	 * @param header what the game is
 	 */
-	record GameStarted(UUID gameId, String white, String black, String startFen, TimeControl timeControl)
-			implements GameEvent {
+	record GameStarted(UUID gameId, GameHeader header) implements GameEvent {
 	}
 
 	/**
@@ -32,22 +27,24 @@ public sealed interface GameEvent {
 	 * @param gameId the game
 	 * @param ply the number of moves played, this one included
 	 * @param color the side that moved
-	 * @param move the move in UCI notation
+	 * @param move the move, with its SAN, times and the mover's analysis
+	 * @param fen the position after the move
 	 * @param whiteMs white's remaining time after the move
 	 * @param blackMs black's remaining time after the move
-	 * @param lagCreditMs the part of the measured time credited for the network
 	 */
-	record MoveMade(UUID gameId, int ply, Color color, String move, long whiteMs, long blackMs, long lagCreditMs)
+	record MoveMade(UUID gameId, int ply, Color color, PlayedMove move, String fen, long whiteMs, long blackMs)
 			implements GameEvent {
 	}
 
 	/**
-	 * An engine's search output, as the client sent it, after the server's checks.
+	 * An engine's search output, as the client sent it, after the server's checks, and the analysis of the
+	 * side to move that it changed.
 	 *
 	 * @param gameId the game
 	 * @param info the output
+	 * @param analysis the side to move's analysis of the current position, this output included
 	 */
-	record InfoReceived(UUID gameId, Info info) implements GameEvent {
+	record InfoReceived(UUID gameId, Info info, Analysis analysis) implements GameEvent {
 	}
 
 	/**
@@ -57,7 +54,10 @@ public sealed interface GameEvent {
 	 * @param result the result, or {@code null} when the game does not count
 	 * @param termination how it ended
 	 * @param reason why, in words
+	 * @param whiteMs white's remaining time at the end
+	 * @param blackMs black's remaining time at the end
 	 */
-	record GameEnded(UUID gameId, Result result, Termination termination, String reason) implements GameEvent {
+	record GameEnded(UUID gameId, Result result, Termination termination, String reason, long whiteMs, long blackMs)
+			implements GameEvent {
 	}
 }

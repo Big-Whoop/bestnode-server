@@ -28,6 +28,10 @@ bestnode:
   arbiter:
     max-lag-compensation: 1s
     ready-timeout: 30s
+  live:
+    heartbeat: 30s                 # comment on idle spectator streams, for proxies
+    subscriber-buffer: 256         # move/clocks/gameEnded events a spectator may lag behind
+    finished-retention: 1m         # a finished game stays in memory this long
   match:
     enabled: false
     # white: { client: my-laptop, engine: stockfish }

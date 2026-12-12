@@ -1,6 +1,6 @@
 # F03: Live spectating
 
-- **Status:** draft
+- **Status:** built
 - **Repositories:** server (the spec lives here). The client is unchanged unless F02 leaves out a field
   listed under "What F03 needs from F02".
 

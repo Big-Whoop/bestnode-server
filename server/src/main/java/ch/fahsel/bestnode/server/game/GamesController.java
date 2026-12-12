@@ -7,10 +7,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-/** The stored games. Public in F02; F04 adds sign-in. */
+/** The PGN of stored games. Public until accounts (F05); the lists and the live data are in {@code live}. */
 @RestController
 @RequestMapping("/api/games")
 public class GamesController {
@@ -21,11 +20,6 @@ public class GamesController {
 
 	public GamesController(GameStore store) {
 		this.store = store;
-	}
-
-	@GetMapping
-	public Flux<GameSummary> games() {
-		return store.games();
 	}
 
 	@GetMapping("/{id}/pgn")

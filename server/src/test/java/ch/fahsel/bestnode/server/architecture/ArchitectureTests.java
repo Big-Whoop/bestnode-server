@@ -58,6 +58,24 @@ class ArchitectureTests {
 		.resideInAPackage("ch.fahsel.bestnode.server.link..")
 		.because("link hands moves to game and takes its messages through interfaces that game owns");
 
+	/** Spectators are fed by the games, never by the clients' connections (F03). */
+	@ArchTest
+	static final ArchRule LIVE_DOES_NOT_DEPEND_ON_LINK = noClasses().that()
+		.resideInAPackage("ch.fahsel.bestnode.server.live..")
+		.should()
+		.dependOnClassesThat()
+		.resideInAPackage("ch.fahsel.bestnode.server.link..")
+		.because("live builds the spectators' view from the events of game, which is the only authority");
+
+	/** The rules of a game know nothing about who watches it. */
+	@ArchTest
+	static final ArchRule GAME_DOES_NOT_DEPEND_ON_LIVE = noClasses().that()
+		.resideInAPackage("ch.fahsel.bestnode.server.game..")
+		.should()
+		.dependOnClassesThat()
+		.resideInAPackage("ch.fahsel.bestnode.server.live..")
+		.because("game publishes its events; live follows them");
+
 	/** JDBC is on the classpath for Flyway only (ADR 0008). */
 	@ArchTest
 	static final ArchRule NO_JDBC = noClasses().should()

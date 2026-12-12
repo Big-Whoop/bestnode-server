@@ -1,8 +1,10 @@
+import com.github.gradle.node.npm.task.NpmTask
 import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
 plugins {
     id("bestnode.java-conventions")
     id("org.springframework.boot")
+    alias(libs.plugins.node.gradle)
 }
 
 description = "BestNode server: accounts, tournaments, game arbitration and live spectating"
@@ -38,4 +40,47 @@ dependencies {
     testImplementation(libs.embedded.postgres)
     testImplementation(platform(libs.embedded.postgres.binaries.bom))
     testRuntimeOnly("io.zonky.test.postgres:embedded-postgres-binaries-linux-amd64")
+}
+
+// The web UI (ADR 0009): built with the Node version below, tested with Vitest in `check`, and served from the
+// jar's static resources.
+val frontend = layout.projectDirectory.dir("src/main/frontend")
+val frontendSources = listOf("src", "index.html", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts")
+    .map { frontend.file(it) }
+
+node {
+    version = "24.24.0"
+    download = true
+    npmInstallCommand = "ci"
+    nodeProjectDir = frontend.asFile
+}
+
+val buildFrontend = tasks.register<NpmTask>("buildFrontend") {
+    description = "Type-checks and bundles the web UI."
+    dependsOn(tasks.npmInstall)
+    val output = layout.buildDirectory.dir("frontend")
+    args = listOf("run", "build")
+    environment = mapOf("BESTNODE_UI_OUT" to output.get().asFile.absolutePath)
+    inputs.files(frontendSources)
+    outputs.dir(output)
+}
+
+val testFrontend = tasks.register<NpmTask>("testFrontend") {
+    description = "Runs the web UI's Vitest tests."
+    dependsOn(tasks.npmInstall)
+    args = listOf("run", "test")
+    inputs.files(frontendSources)
+    val marker = layout.buildDirectory.file("frontend-tests/passed")
+    outputs.file(marker)
+    doLast { marker.get().asFile.writeText("passed\n") }
+}
+
+tasks.processResources {
+    from(buildFrontend) {
+        into("static")
+    }
+}
+
+tasks.check {
+    dependsOn(testFrontend)
 }
