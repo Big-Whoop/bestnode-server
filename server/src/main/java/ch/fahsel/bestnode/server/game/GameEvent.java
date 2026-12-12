@@ -48,6 +48,20 @@ public sealed interface GameEvent {
 	}
 
 	/**
+	 * Search output of the side that just moved, made while it ponders on its ponder move, after the server's
+	 * checks.
+	 *
+	 * @param gameId the game
+	 * @param color the pondering side
+	 * @param ponderMove the move it ponders on, in UCI notation
+	 * @param ponderSan the same move in SAN
+	 * @param analysis its analysis of the position after the ponder move
+	 */
+	record PonderReceived(UUID gameId, Color color, String ponderMove, String ponderSan, Analysis analysis)
+			implements GameEvent {
+	}
+
+	/**
 	 * The game ended.
 	 *
 	 * @param gameId the game

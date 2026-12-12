@@ -37,6 +37,8 @@ final class LiveGame {
 
 	private Analysis analysis;
 
+	private PonderView ponder;
+
 	private GameEnd end;
 
 	private long sequence;
@@ -66,6 +68,7 @@ final class LiveGame {
 				blackMs = made.blackMs();
 				running = made.color().opponent();
 				analysis = null;
+				ponder = null;
 				emit(LiveEvent.MOVE, move);
 				emit(LiveEvent.CLOCKS, clocks());
 			}
@@ -75,11 +78,19 @@ final class LiveGame {
 				var pv = new LiveEvent(LiveEvent.PV, sequence, analysis);
 				List.copyOf(spectators).forEach(spectator -> spectator.pv(pv));
 			}
+			case GameEvent.PonderReceived received -> {
+				ponder = new PonderView(received.color(), received.ponderMove(), received.ponderSan(),
+						received.analysis());
+				sequence++;
+				var pondering = new LiveEvent(LiveEvent.PONDER, sequence, ponder);
+				List.copyOf(spectators).forEach(spectator -> spectator.ponder(pondering));
+			}
 			case GameEvent.GameEnded ended -> {
 				whiteMs = ended.whiteMs();
 				blackMs = ended.blackMs();
 				running = null;
 				analysis = null;
+				ponder = null;
 				end = new GameEnd(ended.result(), ended.termination(), ended.reason(), whiteMs, blackMs, Instant.now());
 				emit(LiveEvent.GAME_ENDED, end);
 				List<Spectator> all = List.copyOf(spectators);
@@ -92,7 +103,7 @@ final class LiveGame {
 	/** The game now. */
 	synchronized GameView view() {
 		return new GameView(header, end == null ? GameStatus.RUNNING : GameStatus.FINISHED, moves, clocks(), analysis,
-				end);
+				ponder, end);
 	}
 
 	/** The game in the list of games. */
@@ -149,12 +160,15 @@ final class LiveGame {
 
 		private final Sinks.Many<LiveEvent> pv = Sinks.many().unicast().onBackpressureBuffer();
 
+		private final Sinks.Many<LiveEvent> ponder = Sinks.many().unicast().onBackpressureBuffer();
+
 		Spectator(int buffer) {
 			ordered = Sinks.many().unicast().onBackpressureBuffer(Queues.<LiveEvent>get(buffer).get());
 		}
 
 		Flux<LiveEvent> events() {
-			return Flux.merge(1, ordered.asFlux(), pv.asFlux().onBackpressureLatest());
+			return Flux.merge(1, ordered.asFlux(), pv.asFlux().onBackpressureLatest(),
+					ponder.asFlux().onBackpressureLatest());
 		}
 
 		/** Passes on an event; {@code false} when the spectator is too far behind and its stream was ended. */
@@ -170,9 +184,14 @@ final class LiveGame {
 			pv.tryEmitNext(event);
 		}
 
+		void ponder(LiveEvent event) {
+			ponder.tryEmitNext(event);
+		}
+
 		void complete() {
 			ordered.tryEmitComplete();
 			pv.tryEmitComplete();
+			ponder.tryEmitComplete();
 		}
 	}
 }

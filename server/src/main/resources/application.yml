@@ -16,7 +16,7 @@ spring:
 
 bestnode:
   site-name: BestNode
-  # clients:                       # static until F04; a configured name always needs its token
+  # clients:                       # static until F05; a configured name always needs its token
   #   - name: my-laptop
   #     token: ${MY_LAPTOP_TOKEN}  # at least 32 characters
   link:
@@ -32,13 +32,9 @@ bestnode:
     heartbeat: 30s                 # comment on idle spectator streams, for proxies
     subscriber-buffer: 256         # move/clocks/gameEnded events a spectator may lag behind
     finished-retention: 1m         # a finished game stays in memory this long
-  match:
-    enabled: false
-    # white: { client: my-laptop, engine: stockfish }
-    # black: { client: other-box, engine: stockfish }
-    games: 2
-    time: 60s
-    increment: 1s
+  tournament:
+    default-absent-timeout: 10m    # how long an entry may be away while it has games to play
+    max-entrants: 64               # upper bound for a tournament's max-entrants
 
 management:
   endpoints:

@@ -24,10 +24,10 @@ final class Pgn {
 	static String write(FinishedGame game, String site) {
 		GameSetup setup = game.setup();
 		var pgn = new StringBuilder();
-		tag(pgn, "Event", "BestNode match");
+		tag(pgn, "Event", setup.event() == null ? "BestNode match" : setup.event());
 		tag(pgn, "Site", site);
 		tag(pgn, "Date", DATE.format(game.startedAt()));
-		tag(pgn, "Round", Integer.toString(setup.round()));
+		tag(pgn, "Round", setup.round());
 		tag(pgn, "White", setup.white().displayName());
 		tag(pgn, "Black", setup.black().displayName());
 		tag(pgn, "Result", result(game));

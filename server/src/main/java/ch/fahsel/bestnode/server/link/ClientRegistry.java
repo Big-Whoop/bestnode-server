@@ -8,6 +8,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
@@ -23,8 +25,16 @@ class ClientRegistry implements PlayerDirectory {
 
 	private final Sinks.Many<Lobby> lobbies = Sinks.many().replay().latest();
 
-	ClientRegistry() {
+	private final Set<String> configured;
+
+	ClientRegistry(ClientsProperties clients) {
+		this.configured = clients.clients().stream().map(ClientsProperties.Client::name).collect(Collectors.toUnmodifiableSet());
 		publish();
+	}
+
+	@Override
+	public Set<String> configuredClients() {
+		return configured;
 	}
 
 	@Override
@@ -65,21 +75,20 @@ class ClientRegistry implements PlayerDirectory {
 	private record Present(Connection connection, List<EngineDescription> engines) {
 	}
 
-	private record Snapshot(Map<String, Present> clients) implements Lobby {
+	private record Snapshot(Map<String, Present> present) implements Lobby {
 
 		@Override
-		public boolean connected(String client) {
-			return clients.containsKey(client);
+		public Set<String> clients() {
+			return present.keySet();
 		}
 
 		@Override
-		public Optional<Player> player(String client, String engine) {
-			return Optional.ofNullable(clients.get(client))
-				.flatMap(present -> present.engines()
+		public Optional<Player> player(String client) {
+			return Optional.ofNullable(present.get(client))
+				.flatMap(found -> found.engines()
 					.stream()
-					.filter(description -> description.name().equals(engine))
 					.findFirst()
-					.map(description -> present.connection().player(description)));
+					.map(description -> found.connection().player(description)));
 		}
 	}
 }

@@ -12,10 +12,11 @@ import java.util.List;
  * @param moves the moves so far, with their analysis
  * @param clocks the clocks now
  * @param analysis the side to move's live analysis, or {@code null}
+ * @param ponder the other side's analysis while it ponders, or {@code null}
  * @param end how it ended, or {@code null} while it runs
  */
 public record GameView(GameHeader header, GameStatus status, List<MoveView> moves, Clocks clocks, Analysis analysis,
-		GameEnd end) {
+		PonderView ponder, GameEnd end) {
 
 	public GameView {
 		moves = List.copyOf(moves);

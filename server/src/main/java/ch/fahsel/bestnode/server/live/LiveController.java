@@ -50,7 +50,8 @@ public class LiveController {
 	 */
 	@GetMapping
 	public Mono<List<GameListEntry>> games(@RequestParam(required = false) String status,
-			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+			@RequestParam(required = false) UUID tournament, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
 		if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
 			return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
 					"page must not be negative and size between 1 and " + MAX_PAGE_SIZE));
@@ -60,9 +61,11 @@ public class LiveController {
 		if (!running && !finished) {
 			return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "status is running or finished"));
 		}
-		Flux<GameListEntry> runningGames = running
-				? Flux.defer(() -> Flux.fromIterable(live.running())).map(LiveGame::entry) : Flux.empty();
-		Flux<GameListEntry> finishedGames = finished ? store.games(page, size).map(GameListEntry::of) : Flux.empty();
+		Flux<GameListEntry> runningGames = running ? Flux.defer(() -> Flux.fromIterable(live.running()))
+			.map(LiveGame::entry)
+			.filter(entry -> tournament == null || tournament.equals(entry.header().tournamentId())) : Flux.empty();
+		Flux<GameListEntry> finishedGames = finished ? store.games(tournament, page, size).map(GameListEntry::of)
+				: Flux.empty();
 		return runningGames.concatWith(finishedGames).collectList();
 	}
 
@@ -135,6 +138,6 @@ public class LiveController {
 		}
 		var clocks = new Clocks(whiteMs, blackMs, null, null);
 		var end = new GameEnd(summary.result(), summary.termination(), null, whiteMs, blackMs, summary.endedAt());
-		return new GameView(summary.header(), GameStatus.FINISHED, moves, clocks, null, end);
+		return new GameView(summary.header(), GameStatus.FINISHED, moves, clocks, null, null, end);
 	}
 }

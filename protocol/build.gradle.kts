@@ -5,7 +5,7 @@ plugins {
 }
 
 // Its own version: raised with every change, because GitHub Packages refuses to publish a version twice.
-version = "0.2.0"
+version = "0.3.0"
 description = "The messages between a BestNode client and server. Plain Java, no Spring."
 
 java {

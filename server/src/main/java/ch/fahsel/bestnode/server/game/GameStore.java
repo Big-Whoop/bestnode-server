@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class GameStore {
 
 	private static final String SUMMARY_COLUMNS = """
-			g.id, g.round, g.white_client, g.white_engine, g.white_engine_id_name, g.black_client, g.black_engine,
+			g.id, g.tournament_id, g.event, g.round, g.white_client, g.white_engine, g.white_engine_id_name, g.black_client, g.black_engine,
 			g.black_engine_id_name, g.start_fen, g.initial_ms, g.increment_ms, g.started_at, g.ended_at, g.result,
 			g.termination, (select count(*) from game_move m where m.game_id = g.id) as moves
 			""";
@@ -45,13 +45,16 @@ public class GameStore {
 		this.site = site;
 	}
 
-	/** Stores a game that counts, once, when it has ended: the game, then its moves, in one transaction. */
-	Mono<Void> save(FinishedGame game) {
+	/**
+	 * Stores a game that counts, once, when it has ended: the game, then its moves, in one transaction, which
+	 * joins the caller's transaction if there is one.
+	 */
+	public Mono<Void> save(FinishedGame game) {
 		GameSetup setup = game.setup();
 		DatabaseClient.GenericExecuteSpec insert = database.sql("""
-				insert into game (id, round, white_client, white_engine, white_engine_id_name, black_client, black_engine,
+				insert into game (id, tournament_id, event, round, white_client, white_engine, white_engine_id_name, black_client, black_engine,
 				    black_engine_id_name, start_fen, initial_ms, increment_ms, started_at, ended_at, result, termination, pgn)
-				values (:id, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :blackClient, :blackEngine,
+				values (:id, :tournamentId, :event, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :blackClient, :blackEngine,
 				    :blackEngineIdName, :startFen, :initialMs, :incrementMs, :startedAt, :endedAt, :result, :termination, :pgn)
 				""")
 			.bind("id", setup.id())
@@ -68,6 +71,9 @@ public class GameStore {
 			.bind("result", game.result().pgn())
 			.bind("termination", game.termination().pgn())
 			.bind("pgn", Pgn.write(game, site.siteName()));
+		insert = setup.tournamentId() == null ? insert.bindNull("tournamentId", UUID.class)
+				: insert.bind("tournamentId", setup.tournamentId());
+		insert = nullable(insert, "event", setup.event());
 		insert = nullable(insert, "whiteEngineIdName", setup.white().engine().idName());
 		insert = nullable(insert, "blackEngineIdName", setup.black().engine().idName());
 		Flux<Long> moves = Flux.range(0, game.moves().size())
@@ -99,12 +105,21 @@ public class GameStore {
 
 	/** One page of the stored games, newest first. */
 	public Flux<GameSummary> games(int page, int size) {
-		return database.sql("select " + SUMMARY_COLUMNS
-				+ " from game g order by g.started_at desc, g.id limit :size offset :offset")
+		return games(null, page, size);
+	}
+
+	/** One page of the stored games of a tournament, or of all games without one, newest first. */
+	public Flux<GameSummary> games(UUID tournamentId, int page, int size) {
+		String where = tournamentId == null ? "" : " where g.tournament_id = :tournamentId";
+		DatabaseClient.GenericExecuteSpec select = database
+			.sql("select " + SUMMARY_COLUMNS + " from game g" + where
+					+ " order by g.started_at desc, g.id limit :size offset :offset")
 			.bind("size", size)
-			.bind("offset", (long) page * size)
-			.map(GameStore::summary)
-			.all();
+			.bind("offset", (long) page * size);
+		if (tournamentId != null) {
+			select = select.bind("tournamentId", tournamentId);
+		}
+		return select.map(GameStore::summary).all();
 	}
 
 	/** A stored game with its moves, or empty. */
@@ -139,7 +154,8 @@ public class GameStore {
 	}
 
 	private static GameSummary summary(Readable row) {
-		var header = new GameHeader(row.get("id", UUID.class), row.get("round", Integer.class),
+		var header = new GameHeader(row.get("id", UUID.class), row.get("tournament_id", UUID.class),
+				row.get("event", String.class), row.get("round", String.class),
 				new Competitor(row.get("white_client", String.class), row.get("white_engine", String.class),
 						row.get("white_engine_id_name", String.class)),
 				new Competitor(row.get("black_client", String.class), row.get("black_engine", String.class),

@@ -27,11 +27,16 @@ class MessageJsonTests {
 								new UciOption.Button("Clear Hash"), new UciOption.Text("Debug Log File", ""))))),
 				new Assign(GAME, Color.WHITE, "stockfish", Notation.START_FEN, new TimeControl(60_000, 1_000),
 						"stockfish (other-box)"),
+				new Assign(GAME, Color.BLACK, "stockfish", Notation.START_FEN, new TimeControl(60_000, 1_000),
+						"stockfish (other-box)", 3, true, "Winter cup", "2.1.2"),
 				new Ready(GAME, Color.BLACK), new Go(GAME, Color.BLACK, List.of("e2e4"), 59_000, 60_000, 1_000, 1_000),
 				new Info(GAME, Color.BLACK, 1, 1, 20, 28, new Score(-31, null, Score.Bound.LOWER), 1_000_000L,
 						900_000L, 1_100L, List.of("e7e5", "g1f3")),
 				new Info(GAME, Color.WHITE, 2, null, null, null, new Score(null, 3, null), null, null, null, null),
-				new BestMove(GAME, Color.BLACK, "e7e5", 1_234), new Stop(GAME, Color.WHITE),
+				new Info(GAME, Color.WHITE, 3, 2, 12, null, new Score(25, null, null), null, null, null,
+						List.of("g1f3"), true),
+				new BestMove(GAME, Color.BLACK, "e7e5", 1_234), new BestMove(GAME, Color.BLACK, "e7e5", 1_234, "g1f3"),
+				new End(GAME, Color.WHITE, null, Termination.ABORTED, "tournament cancelled"), new Stop(GAME, Color.WHITE),
 				new End(GAME, Color.WHITE, Result.DRAW, Termination.TIME_FORFEIT, "white's flag fell"),
 				new End(GAME, Color.BLACK, null, null, "engine exited"), new Ping(7), new Pong(7));
 	}
@@ -54,6 +59,22 @@ class MessageJsonTests {
 		assertThat(json.writeValueAsString(new UciOption.Spin("Hash", 16, 1, 1024)))
 			.isEqualTo("{\"type\":\"spin\",\"name\":\"Hash\",\"default\":16,\"min\":1,\"max\":1024}");
 		assertThat(json.writeValueAsString(new Hello(Version.current(), "x", null, null))).doesNotContain("token");
+	}
+
+	@Test
+	void readsMessagesOfAnOlderMinorVersion() {
+		Message assign = json.readValue("{\"type\":\"assign\",\"gameId\":\"" + GAME
+				+ "\",\"color\":\"white\",\"engine\":\"sf\",\"startFen\":\"" + Notation.START_FEN
+				+ "\",\"timeControl\":{\"initialMs\":1000,\"incrementMs\":0},\"opponent\":\"x\"}", Message.class);
+		Message bestMove = json.readValue(
+				"{\"type\":\"bestmove\",\"gameId\":\"" + GAME + "\",\"color\":\"white\",\"move\":\"e2e4\",\"engineTimeMs\":5}",
+				Message.class);
+
+		assertThat(assign).isInstanceOfSatisfying(Assign.class, read -> {
+			assertThat(read.lines()).isEqualTo(1);
+			assertThat(read.pondering()).isFalse();
+		});
+		assertThat(bestMove).isEqualTo(new BestMove(GAME, Color.WHITE, "e2e4", 5));
 	}
 
 	@Test
