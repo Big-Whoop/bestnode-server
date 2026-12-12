@@ -94,7 +94,9 @@ function EntryStandings({
                   <th className="px-3 py-1 text-left">#</th>
                   <th className="px-2 py-1 text-left">Entry</th>
                   <th className="px-2 py-1 text-right">Pts</th>
-                  <th className="px-2 py-1 text-right" title="Sonneborn-Berger">SB</th>
+                  <th className="hidden px-2 py-1 text-right @xl:table-cell" title="Sonneborn-Berger">
+                    SB
+                  </th>
                   <th className="px-2 py-1 text-right">Wins</th>
                   <th className="px-2 py-1 text-right">Games</th>
                   {crosstable.map((row, index) => (
@@ -102,7 +104,7 @@ function EntryStandings({
                       {index + 1}
                     </th>
                   ))}
-                  <th />
+                  <th className="hidden @xl:table-cell" />
                 </tr>
               </thead>
             )}
@@ -112,12 +114,31 @@ function EntryStandings({
                 const playing = view.games.find(
                   (game) => game.status === 'playing' && game.gameId && (game.white === entrant || game.black === entrant),
                 );
+                const buttons = (
+                  <>
+                    {entry && actions.includes('remove') && (
+                      <Button variant="ghost" onClick={() => act(() => tournamentsApi.leave(view.id, entry))}>
+                        Remove
+                      </Button>
+                    )}
+                    {entry && actions.includes('withdraw') && entry.status === 'active' && (
+                      <Button
+                        variant="ghost"
+                        onClick={() =>
+                          act(() => tournamentsApi.leave(view.id, entry), `Withdraw ${entry.id}? Its remaining games are lost.`)
+                        }
+                      >
+                        Withdraw
+                      </Button>
+                    )}
+                  </>
+                );
                 return (
                   <tr key={entrant} className={cn('border-b border-border last:border-0', playing && playing.gameId === current && 'bg-primary/10')}>
                     <td className="px-3 py-1.5 align-top whitespace-nowrap">
                       {standing ? (standing.shared ? `${standing.place}=` : standing.place) : entry?.number ?? ''}
                     </td>
-                    <td className="min-w-40 px-2 py-1.5">
+                    <td className="min-w-32 px-2 py-1.5">
                       <div className="flex items-center gap-2">
                         <span
                           className={`h-2 w-2 shrink-0 rounded-full ${entry?.connected ? 'bg-green-600' : 'bg-zinc-400'}`}
@@ -142,11 +163,12 @@ function EntryStandings({
                           <span className="ml-2 text-red-700 dark:text-red-400">withdrawn: {entry.withdrawnReason}</span>
                         )}
                       </div>
+                      <div className="-ml-3 @xl:hidden [&_button]:h-7 [&_button]:text-xs">{buttons}</div>
                     </td>
                     {scored && (
                       <>
                         <td className="px-2 py-1.5 text-right align-top font-semibold">{standing ? formatPoints(standing.points) : ''}</td>
-                        <td className="px-2 py-1.5 text-right align-top">{standing?.sonnebornBerger.toFixed(2) ?? ''}</td>
+                        <td className="hidden px-2 py-1.5 text-right align-top @xl:table-cell">{standing?.sonnebornBerger.toFixed(2) ?? ''}</td>
                         <td className="px-2 py-1.5 text-right align-top">{standing?.wins ?? ''}</td>
                         <td className="px-2 py-1.5 text-right align-top">{standing?.played ?? ''}</td>
                         {crosstable.map((opponent) => (
@@ -160,22 +182,7 @@ function EntryStandings({
                         ))}
                       </>
                     )}
-                    <td className="px-2 py-1 text-right align-top">
-                      {entry && actions.includes('remove') && (
-                        <Button variant="ghost" onClick={() => act(() => tournamentsApi.leave(view.id, entry))}>
-                          Remove
-                        </Button>
-                      )}
-                      {entry && actions.includes('withdraw') && entry.status === 'active' && (
-                        <Button
-                          variant="ghost"
-                          onClick={() =>
-                            act(() => tournamentsApi.leave(view.id, entry), `Withdraw ${entry.id}? Its remaining games are lost.`)
-                          }
-                        >
-                          Withdraw
-                        </Button>
-                      )}
+                    <td className="hidden px-2 py-1 text-right align-top @xl:table-cell">{buttons}
                     </td>
                   </tr>
                 );

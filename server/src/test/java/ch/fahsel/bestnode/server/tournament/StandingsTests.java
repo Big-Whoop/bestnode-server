@@ -102,6 +102,15 @@ class StandingsTests {
 		assertThat(a).containsExactly(Map.entry("b", List.of("1", "½")));
 	}
 
+	@Test
+	void namesTheCrosstableByEntrantWhenOneClientRunsSeveralEngines() {
+		Standings standings = Standings.of(tournament(List.of("pc/a", "pc/b"), game("pc/a", "pc/b", Outcome.WHITE_WINS)));
+
+		assertThat(standings.crosstable()).extracting(Standings.CrossRow::entrant).containsExactly("pc/a", "pc/b");
+		assertThat(standings.crosstable().getFirst().results()).containsExactly(Map.entry("pc/b", List.of("1")));
+		assertThat(standings.crosstable().getLast().results()).containsExactly(Map.entry("pc/a", List.of("0")));
+	}
+
 	private static Standings.Standing standing(Standings standings, String client) {
 		return standings.standings().stream().filter(standing -> standing.entrant().equals(client)).findFirst().orElseThrow();
 	}
@@ -116,10 +125,12 @@ class StandingsTests {
 		return new Pairing(0, 0, 1, white, black, Notation.START_FEN, status, outcome, null, null);
 	}
 
-	private static Tournament tournament(List<String> clients, Pairing... games) {
+	private static Tournament tournament(List<String> entrants, Pairing... games) {
 		List<Entry> entries = new ArrayList<>();
-		for (int i = 0; i < clients.size(); i++) {
-			entries.add(new Entry(clients.get(i), null, null, i + 1, Entry.Status.ACTIVE, null, null, T0));
+		for (int i = 0; i < entrants.size(); i++) {
+			String[] parts = entrants.get(i).split("/", 2);
+			entries.add(new Entry(parts[0], parts.length > 1 ? parts[1] : null, null, i + 1, Entry.Status.ACTIVE, null, null,
+					T0));
 		}
 		List<Pairing> numbered = new ArrayList<>();
 		for (int i = 0; i < games.length; i++) {
