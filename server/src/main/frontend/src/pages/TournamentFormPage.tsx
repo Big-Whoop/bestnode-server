@@ -122,15 +122,15 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
             </select>
           </Field>
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Minutes" problem={problems.minutes}>
-              <input className={input} inputMode="decimal" value={form.minutes} onChange={(e) => set('minutes', e.target.value)} />
+            <Field label="Time (s)" problem={problems.seconds}>
+              <input className={input} inputMode="decimal" value={form.seconds} onChange={(e) => set('seconds', e.target.value)} />
             </Field>
-            <Field label="Increment (s)" problem={problems.incrementSeconds}>
+            <Field label="Increment (ms)" problem={problems.incrementMs}>
               <input
                 className={input}
-                inputMode="decimal"
-                value={form.incrementSeconds}
-                onChange={(e) => set('incrementSeconds', e.target.value)}
+                inputMode="numeric"
+                value={form.incrementMs}
+                onChange={(e) => set('incrementMs', e.target.value)}
               />
             </Field>
           </div>

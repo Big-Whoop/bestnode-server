@@ -1,12 +1,12 @@
 import type { TournamentSettings } from './types';
 
-/** The form's fields as typed: numbers as text, times in minutes and seconds. */
+/** The form's fields as typed: numbers as text, the time in seconds and the increment in milliseconds. */
 export interface TournamentForm {
   name: string;
   format: TournamentSettings['format'];
   roundMode: NonNullable<TournamentSettings['roundMode']>;
-  minutes: string;
-  incrementSeconds: string;
+  seconds: string;
+  incrementMs: string;
   multiPv: string;
   ponder: boolean;
   access: TournamentSettings['access'];
@@ -19,8 +19,8 @@ export const emptyForm: TournamentForm = {
   name: '',
   format: 'round-robin',
   roundMode: 'round-by-round',
-  minutes: '1',
-  incrementSeconds: '1',
+  seconds: '60',
+  incrementMs: '1000',
   multiPv: '1',
   ponder: false,
   access: 'open',
@@ -34,8 +34,8 @@ export function formOf(settings: TournamentSettings): TournamentForm {
     name: settings.name,
     format: settings.format,
     roundMode: settings.roundMode ?? 'available-opponents',
-    minutes: String(settings.initialMs / 60_000),
-    incrementSeconds: String(settings.incrementMs / 1000),
+    seconds: String(settings.initialMs / 1000),
+    incrementMs: String(settings.incrementMs),
     multiPv: String(settings.multiPv),
     ponder: settings.ponder,
     access: settings.access,
@@ -55,13 +55,13 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
   if (name.length < 1 || name.length > 80) {
     problems.name = 'between 1 and 80 characters';
   }
-  const initialMs = Math.round(number(form.minutes) * 60_000);
+  const initialMs = Math.round(number(form.seconds) * 1000);
   if (!(initialMs >= 1_000 && initialMs <= 6 * 3_600_000)) {
-    problems.minutes = 'between 1 s and 6 h';
+    problems.seconds = 'between 1 and 21600 s';
   }
-  const incrementMs = Math.round(number(form.incrementSeconds) * 1000);
+  const incrementMs = Math.round(number(form.incrementMs));
   if (!(incrementMs >= 0 && incrementMs <= 60_000)) {
-    problems.incrementSeconds = 'between 0 and 60 s';
+    problems.incrementMs = 'between 0 and 60000 ms';
   }
   const multiPv = number(form.multiPv);
   if (!(Number.isInteger(multiPv) && multiPv >= 1 && multiPv <= 8)) {
@@ -103,8 +103,7 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
 /** The form field of a server field. */
 export function formField(field: string | null | undefined): string | null {
   const fields: Record<string, string> = {
-    initialMs: 'minutes',
-    incrementMs: 'incrementSeconds',
+    initialMs: 'seconds',
   };
   return field ? (fields[field] ?? field) : null;
 }

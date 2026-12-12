@@ -375,6 +375,18 @@ class ArbiterTests {
 	}
 
 	@Test
+	void aPresentSideThatIsNotReadyInTimeLosesWhenItsOpponentIsAway() {
+		arbiter = arbiter(Notation.START_FEN, 60_000, 0);
+		arbiter.on(new Input.Disconnected(Color.BLACK), now);
+		arbiter.on(new Input.Start(), now);
+
+		FinishedGame finished = arbiter.on(new Input.ReadyTimedOut(), now).finished();
+
+		assertThat(finished.result()).isEqualTo(Result.BLACK_WINS);
+		assertThat(finished.reason()).isEqualTo("white's engine did not get ready in time");
+	}
+
+	@Test
 	void anEndFromAClientIsMadePrintable() {
 		arbiter = started(Notation.START_FEN, 60_000, 0);
 

@@ -6,8 +6,8 @@ describe('tournament form', () => {
     const { settings, problems } = settingsOf({
       ...emptyForm,
       name: ' Cup ',
-      minutes: '0.5',
-      incrementSeconds: '0',
+      seconds: '30',
+      incrementMs: '0',
       multiPv: '3',
       access: 'closed',
       allowedClients: ['a'],
@@ -24,28 +24,28 @@ describe('tournament form', () => {
     });
     expect(settings).not.toHaveProperty('absentTimeoutMs');
     expect(settings!.startFens).toHaveLength(1);
-    expect(formOf(settings!).minutes).toBe('0.5');
+    expect(formOf(settings!).seconds).toBe('30');
   });
 
   it('names every field that is out of range', () => {
     const { settings, problems } = settingsOf({
       ...emptyForm,
-      minutes: '0',
-      incrementSeconds: '61',
+      seconds: '0',
+      incrementMs: '60001',
       multiPv: '9',
       maxEntrants: '1',
       startFens: 'not a fen',
     });
     expect(settings).toBeUndefined();
     expect(Object.keys(problems).sort()).toEqual(
-      ['incrementSeconds', 'maxEntrants', 'minutes', 'multiPv', 'name', 'startFens'].sort(),
+      ['incrementMs', 'maxEntrants', 'multiPv', 'name', 'seconds', 'startFens'].sort(),
     );
   });
 
   it('drops the allowed clients of an open tournament and maps server fields', () => {
     expect(settingsOf({ ...emptyForm, name: 'x', allowedClients: ['a'] }).settings!.allowedClients).toEqual([]);
-    expect(formField('initialMs')).toBe('minutes');
-    expect(formField('incrementMs')).toBe('incrementSeconds');
+    expect(formField('initialMs')).toBe('seconds');
+    expect(formField('incrementMs')).toBe('incrementMs');
     expect(formField('name')).toBe('name');
     expect(formField(null)).toBeNull();
   });

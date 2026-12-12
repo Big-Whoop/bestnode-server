@@ -19,6 +19,7 @@ import com.github.bhlangonijr.chesslib.Side;
 import com.github.bhlangonijr.chesslib.move.Move;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
@@ -164,7 +165,8 @@ final class Arbiter {
 	private Step start() {
 		phase = Phase.AWAITING_READY;
 		List<Outgoing> messages = new ArrayList<>();
-		List<GameEvent> events = new ArrayList<>(List.of(new GameEvent.GameStarted(setup.id(), GameHeader.of(setup, startedAt), budgetMs.get(Color.WHITE))));
+		List<GameEvent> events = new ArrayList<>(List.of(
+				new GameEvent.GameStarted(setup.id(), GameHeader.of(setup, startedAt), budgetMs.get(Color.WHITE))));
 		for (Color color : Color.values()) {
 			if (absent.contains(color)) {
 				events.add(new GameEvent.SeatAway(setup.id(), color));
@@ -492,10 +494,17 @@ final class Arbiter {
 		if (phase != Phase.AWAITING_READY) {
 			return Step.NOTHING;
 		}
-		if (ready.isEmpty()) {
+		// A side whose client is away is not late: its clock decides (F12). Only present sides can be late.
+		List<Color> late = Arrays.stream(Color.values())
+			.filter(color -> !ready.contains(color) && !absent.contains(color))
+			.toList();
+		if (late.size() != 1) {
 			return finish(null, Termination.ABANDONED, "neither engine got ready in time", List.of());
 		}
-		Color late = ready.contains(Color.WHITE) ? Color.BLACK : Color.WHITE;
+		return lateForReady(late.getFirst());
+	}
+
+	private Step lateForReady(Color late) {
 		return finish(Result.winner(late.opponent()), Termination.ABANDONED,
 				late.name().toLowerCase() + "'s engine did not get ready in time", List.of());
 	}
