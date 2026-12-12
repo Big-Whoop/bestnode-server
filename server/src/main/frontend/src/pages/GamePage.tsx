@@ -10,14 +10,17 @@ import { Switch } from '@/components/ui/switch';
 import { useGameStream } from '@/lib/api';
 import { arrows } from '@/lib/arrows';
 import { formatTimeControl } from '@/lib/clock';
-import { evalPoints, following, panelAnalysis, shownAnalysis, shownPly, shownPonder } from '@/lib/gameState';
+import { following, lineSlots, panelAnalysis, scoreChart, shownAnalysis, shownPly, shownPonder } from '@/lib/gameState';
 import { positions } from '@/lib/positions';
 import { Link } from '@/components/Link';
 import { navigate } from '@/lib/router';
 import type { Color } from '@/lib/types';
 import { useStoredToggle } from '@/lib/useToggle';
 
-/** One game: board with arrows, clocks, moves, each engine's analysis and the evaluation graph. */
+/**
+ * One game: board with arrows as large as the window allows, clocks, the evaluation graph, moves and, at the
+ * bottom, each engine's analysis.
+ */
 export function GamePage({ id }: { id: string }) {
   const [state, select] = useGameStream(id);
   const [orientation, setOrientation] = useState<Color>('white');
@@ -29,7 +32,7 @@ export function GamePage({ id }: { id: string }) {
     () => (view ? positions(view.header.startFen, view.moves.map((move) => move.uci)) : []),
     [view?.header.startFen, view?.moves],
   );
-  const points = useMemo(() => (view ? evalPoints(view) : []), [view?.moves]);
+  const chart = useMemo(() => (view ? scoreChart(view) : null), [view?.moves]);
   const ply = shownPly(state);
   const follows = following(state);
 
@@ -60,7 +63,8 @@ export function GamePage({ id }: { id: string }) {
   }
 
   const position = all[Math.min(ply, all.length - 1)];
-  const shapes = arrows(shownAnalysis(state), { arrows: showArrows, reply: showReply });
+  const slots = lineSlots(view);
+  const shown = arrows(shownAnalysis(state), { arrows: showArrows, reply: showReply });
   const top: Color = orientation === 'white' ? 'black' : 'white';
   const bottom: Color = orientation;
   const { header } = view;
@@ -72,8 +76,8 @@ export function GamePage({ id }: { id: string }) {
         : `Not counted · ${view.end?.termination ?? ''}`;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)]">
-      <div className="flex flex-col gap-2">
+    <div className="game-layout grid gap-4">
+      <div className="board-column mx-auto flex w-full flex-col gap-2">
         <ClockView color={top} competitor={header[top]} clocks={view.clocks} clocksAt={state.clocksAt} />
         <Board
           fen={position.fen}
@@ -81,7 +85,7 @@ export function GamePage({ id }: { id: string }) {
           turn={position.turn}
           check={position.check}
           lastMove={position.lastMove}
-          shapes={shapes}
+          arrows={shown}
         />
         <ClockView color={bottom} competitor={header[bottom]} clocks={view.clocks} clocksAt={state.clocksAt} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -139,6 +143,16 @@ export function GamePage({ id }: { id: string }) {
           )}
         </Card>
         <Card>
+          <CardContent>
+            <EvalGraph chart={chart!} shownPly={ply} onSelect={(target) => select(target)} />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="max-h-80 overflow-y-auto">
+            <MoveList moves={view.moves} startFen={header.startFen} shownPly={ply} onSelect={(target) => select(target)} />
+          </CardContent>
+        </Card>
+        <Card>
           <CardContent className="grid gap-3 sm:grid-cols-2">
             {(['white', 'black'] as const).map((color) => (
               <AnalysisPanel
@@ -148,18 +162,9 @@ export function GamePage({ id }: { id: string }) {
                 ponder={shownPonder(state, color)}
                 live={follows && view.status === 'running' && view.clocks.running === color}
                 startFen={header.startFen}
+                slots={slots}
               />
             ))}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <EvalGraph points={points} shownPly={ply} onSelect={(target) => select(target)} />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="max-h-80 overflow-y-auto">
-            <MoveList moves={view.moves} startFen={header.startFen} shownPly={ply} onSelect={(target) => select(target)} />
           </CardContent>
         </Card>
       </div>

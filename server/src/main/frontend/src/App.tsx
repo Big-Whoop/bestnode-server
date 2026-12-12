@@ -32,8 +32,8 @@ export function App() {
     </Link>
   );
   return (
-    <div className="mx-auto max-w-7xl p-3 sm:p-4">
-      <header className="mb-4 flex items-center gap-4">
+    <div className={path.startsWith('/games/') ? 'mx-auto max-w-[2400px] p-2 sm:p-3' : 'mx-auto max-w-7xl p-3 sm:p-4'}>
+      <header className="mb-3 flex items-center gap-4">
         <Link href="/" className="text-lg font-bold tracking-tight">
           BestNode
         </Link>

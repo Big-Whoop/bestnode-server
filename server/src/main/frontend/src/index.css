@@ -17,6 +17,18 @@
   --color-ring: #2563eb;
 }
 
+/* MultiPV arrows (enginetournament's PvDrawer colours) and the evaluation graph (its GameScore). */
+:root {
+  --arrow-best: #2ba808;
+  --arrow-good: #067eee;
+  --arrow-bad: #ba4141;
+  --arrow-reply: #52525b;
+  --graph-background: #b9d4ff;
+  --graph-text: #000000;
+  --graph-grid: rgba(0, 0, 0, 0.1);
+  --graph-marker: #1d4ed8;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --color-background: #09090b;
@@ -27,6 +39,14 @@
     --color-muted-foreground: #a1a1aa;
     --color-border: #3f3f46;
     --color-primary: #3b82f6;
+    --arrow-best: #3cc414;
+    --arrow-good: #2b95ff;
+    --arrow-bad: #e05252;
+    --arrow-reply: #71717a;
+    --graph-background: #5a7299;
+    --graph-text: #e4e4e7;
+    --graph-grid: rgba(255, 255, 255, 0.12);
+    --graph-marker: #fbbf24;
   }
 }
 
@@ -40,4 +60,31 @@ body {
 .board-host .cg-wrap {
   width: 100%;
   height: 100%;
+}
+
+.graph-host {
+  background: var(--graph-background);
+}
+
+/*
+ * The game page: the board column is as wide as the board, which takes what the window leaves after the
+ * header, clocks and controls above and below it (--board-chrome), and beside it at least the right column.
+ */
+.game-layout {
+  --board-chrome: 13.5rem;
+}
+
+.board-column {
+  max-width: calc(100dvh - var(--board-chrome));
+  min-width: min(100%, 18rem);
+}
+
+@media (min-width: 1024px) {
+  .game-layout {
+    grid-template-columns: min(calc(100dvh - var(--board-chrome)), calc(100vw - 30rem)) minmax(0, 1fr);
+  }
+
+  .board-column {
+    max-width: none;
+  }
 }
