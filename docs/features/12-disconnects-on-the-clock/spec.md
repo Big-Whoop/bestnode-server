@@ -46,24 +46,32 @@ Not in:
 ### The tolerance budget
 
 Each side of a game starts with a budget of **5 % of its base time** (open question 1): 3 s at 60+1, 9 s at
-3+2. Per move:
+3+2. The lag credit of ADR 0014 stays as it is, free and not passed on; the budget deals with the
+disagreement beyond it. Per move of a side (Peter, 2026-12-12):
 
-1. The lag credit of ADR 0014 applies as today.
-2. The disagreement left over is taken from the budget as far as it reaches; that part is credited to the
-   side, so its clock is charged the engine time (plus what ADR 0014 does not credit).
-3. What the budget does not cover is charged to the side as server time, as today.
-4. **If pondering is off**, the opponent's clock is credited the same amount as in step 2 (Peter,
-   2026-12-12; open question 2).
+1. **The engine's measurement is granted while the budget lasts.** The side pays its disagreement from its
+   budget, as far as the budget reaches, and its clock is charged only the rest of the server time. If the
+   budget does not cover it all, what is left of the budget is still credited, and only then is it decided
+   whether the flag had fallen.
+2. **The punctual side gets the late side's credit on its clock.** What the side paid from its budget is
+   added to the opponent's clock, less what the side itself had received from the opponent's move just
+   before: that part only takes back the earlier credit. So when both are late, the less late one keeps the
+   difference, and each pays only its own lateness from its budget. Pondering plays no part.
 
-Example (Peter): the engine used 1000 ms and reported it in time to its client; the connection dropped and
-the client could only send the `bestmove` 150 ms late; the server measured 1150 ms. The side is charged
-1000 ms, the budget shrinks by 150 ms, and with pondering off the opponent's clock gains 150 ms. Nobody gains
-thinking time: a client that under-reports its engine time can do so only within its 5 %.
+Peter's examples, which are tests (lag credit 0):
 
-The flag falls `remaining + lag credit (ADR 0014) + budget left` after `go`, unless a `bestmove` came first,
-so a late `bestmove` within the budget is not too late. Every move records the budget it used
-(`toleranceMs`, next to `lagCreditMs`) for spectators and later analysis; the game page shows the budget left
-per side. Replacement games after a server restart start with a fresh budget.
+| # | Situation | Late side | Opponent |
+|---|---|---|---|
+| 1 | Both late. White: engine 1000 ms, server 1150 ms. Black, after it: engine 1000 ms, server 1050 ms. | White pays 150 ms from its budget, is charged 1000 ms, and gets nothing on its clock. Black pays 50 ms, is charged 1000 ms. | Black gets 150 ms with white's move and gives back 50 ms with its own: net 100 ms. |
+| 2 | White has 1000 ms left; engine 850 ms, server 1050 ms. | White pays 200 ms, is charged 850 ms, its flag does not fall, 150 ms left. | Black gets 200 ms. |
+| 3 | White has 1000 ms left; engine 500 ms, server 750 ms. | White pays 250 ms, is charged 500 ms. | Black gets 250 ms. |
+
+A client that reports less engine time than it used gains nothing beyond its 5 %, and the opponent is paid
+for the wait. The flag falls `remaining + lag credit (ADR 0014) + budget left` after `go`, unless a
+`bestmove` came first, so a late `bestmove` within the budget is not too late. Every move records what it
+paid (`toleranceMs`) and what it gave the opponent (`creditMs`), next to `lagCreditMs`, for spectators and
+later analysis; the game page shows the budget left per side. Replacement games after a server restart start
+with a fresh budget.
 
 ### A client that is away during a game
 
@@ -122,10 +130,10 @@ replacement games of a server restart.
 
 ## Acceptance criteria
 
-1. Arbiter, virtual time: Peter's example charges 1000 ms, takes 150 ms from the budget, and credits the
-   opponent 150 ms with pondering off and nothing with pondering on.
-2. A disagreement larger than the budget left is charged beyond it; the flag falls at remaining + lag credit +
-   budget left, not earlier.
+1. Arbiter, virtual time: Peter's three examples give exactly the charges, budgets and credits of the table,
+   with pondering on and off alike.
+2. A disagreement larger than the budget left: the rest of the budget is credited, the remainder charged, and
+   then the flag is decided; the flag falls at remaining + lag credit + budget left, not earlier.
 3. A client that loses its connection while its engine searches and signs in again before its flag falls
    gets its move accepted with the engine time it reports, within the budget; one that does not come back
    loses on time.
@@ -150,17 +158,13 @@ replacement games of a server restart.
 - **The clock is the only limit** for an engine that is away, during a game and between games (Peter,
   2026-12-12).
 - **5 % tolerance budget per side and game** for disagreement between client and server time, on top of
-  ADR 0014's lag credit; ADR 0022 records it and amends ADR 0014 and ADR 0021 (F06's window).
+  ADR 0014's lag credit, paid by the late side and credited to the punctual one (Peter, 2026-12-12); ADR 0022 records it and amends ADR 0014 and ADR 0021 (F06's window).
 - Replacement games after a server restart stay, because the server's outage must cost no one.
 
 ## Open questions
 
 1. **Base of the 5 %:** of the side's base time per game, a fixed budget known at the start (recommended), or
    of the remaining time at each move, which shrinks in time trouble?
-2. **Credit to the opponent with pondering off:** in your example, white's client sends white's move 150 ms
-   late. Does black's clock gain 150 ms when pondering is off? My understanding was the other way round:
-   with pondering **on**, black's engine pondered 150 ms longer for free; with pondering off it lost nothing.
-   Which side, and in which case?
-3. **When an away engine's game is due in available opponents mode:** only when its opponent has nothing else
+2. **When an away engine's game is due in available opponents mode:** only when its opponent has nothing else
    left to play (recommended, so that the present engine is not kept waiting while other games are
    possible), or as soon as the opponent is free?
