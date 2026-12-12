@@ -154,8 +154,8 @@ Where it appears:
 9. Available opponents: the scheduler behaves as before F11 (the F09 scheduling tests pass unchanged).
 10. Two tournaments, one in each mode, sharing clients: an engine waiting for the next round in the one plays in
     the other.
-11. The compact column and the tournament header show the progress bar with the label by mode; with the
-    games of the uploaded example (rounds 2, 4 and 5 live) it reads "6/28 games · 4 live" in available opponents
+11. The compact column and the tournament header show the progress bar with the label by mode; with 8
+    entries, 6 games done and 4 live in rounds 2, 4 and 5 it reads "6/28 games · 4 live" in available opponents
     mode. Checked with a frontend test of the label and segments and with screenshots in light, dark and phone
     width in `verification.md`.
 12. The rounds list shows "done/total" and the live count per round; the settings line and the form show the
