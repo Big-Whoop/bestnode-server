@@ -120,13 +120,14 @@ body {
 }
 
 /*
- * The board in the theme's colours: slate blue squares, a cyan last move; black pieces get a light outline so
- * they stand out on the dark theme's squares.
+ * The board in the theme's colours: slate blue squares, a faint cyan last move (a marked dark square stays
+ * darker than an unmarked light one); black pieces get a light outline so they stand out on the dark theme's
+ * squares.
  */
 :root {
   --board-light: #e6edf5;
   --board-dark: #8fa3bd;
-  --board-last-move: rgba(56, 189, 248, 0.55);
+  --board-last-move: rgba(56, 189, 248, 0.3);
   --board-coord-on-light: rgba(51, 65, 85, 0.85);
   --board-coord-on-dark: rgba(255, 255, 255, 0.85);
   --board-black-piece-outline: transparent;
@@ -136,7 +137,7 @@ body {
   :root {
     --board-light: #2d3a4e;
     --board-dark: #1c2636;
-    --board-last-move: rgba(56, 189, 248, 0.75);
+    --board-last-move: rgba(56, 189, 248, 0.14);
     --board-coord-on-light: rgba(203, 213, 225, 0.75);
     --board-coord-on-dark: rgba(203, 213, 225, 0.75);
     --board-black-piece-outline: #cbd5e1;
@@ -206,13 +207,13 @@ body {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 0%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 45%, transparent);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-primary) 75%, transparent);
   }
 }
 
 .player-bar[data-turn] {
   border-color: var(--color-primary);
-  animation: player-turn 2.4s ease-in-out infinite;
+  animation: player-turn 1.6s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
