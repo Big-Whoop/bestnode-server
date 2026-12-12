@@ -11,7 +11,7 @@ import java.util.UUID;
  *
  * @param result the result, or {@code null} when the game does not count
  * @param termination how it ended
- * @param reason why, in words, or {@code null} for a stored game
+ * @param reason why, in words, or {@code null} for a game stored before F06
  * @param whiteMs white's remaining time at the end, or {@code null} in the game list
  * @param blackMs black's remaining time at the end, or {@code null} in the game list
  * @param endedAt when it ended

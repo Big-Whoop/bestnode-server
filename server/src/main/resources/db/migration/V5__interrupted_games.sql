@@ -43,6 +43,8 @@ alter table game alter column result drop not null;
 alter table game add column continues uuid references game (id);
 alter table game add column start_white_ms bigint;
 alter table game add column start_black_ms bigint;
+-- Why a game ended, in words ("the server restarted"), so that an interrupted part can say why after the fact.
+alter table game add column reason text;
 
 -- An interrupted pairing keeps the position and clocks to continue from, who interrupted it and whether it is to
 -- be continued (at once after a server interruption, after a resume after a client's).

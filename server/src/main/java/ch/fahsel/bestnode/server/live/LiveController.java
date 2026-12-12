@@ -140,7 +140,7 @@ public class LiveController {
 		}
 		var clocks = new Clocks(whiteMs, blackMs, null, null);
 		// A stored game without a result is an interrupted part (F06).
-		var end = new GameEnd(summary.result(), summary.termination(), null, whiteMs, blackMs, summary.endedAt(),
+		var end = new GameEnd(summary.result(), summary.termination(), summary.reason(), whiteMs, blackMs, summary.endedAt(),
 				summary.result() == null ? Boolean.TRUE : null, summary.continuedBy());
 		return new GameView(summary.header(), GameStatus.FINISHED, moves, clocks, null, null, end);
 	}

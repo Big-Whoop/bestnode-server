@@ -106,6 +106,7 @@ class InterruptedGamesStorageTests {
 		var part = games.game(gameId).block(WAIT);
 		assertThat(part.summary().result()).isNull();
 		assertThat(part.summary().termination()).isEqualTo(Termination.ABORTED);
+		assertThat(part.summary().reason()).isEqualTo("the server stopped");
 		assertThat(part.moves()).containsExactly(e4);
 		assertThat(games.pgn(gameId).block(WAIT)).contains("[Result \"*\"]", "{Interrupted: the server stopped}");
 

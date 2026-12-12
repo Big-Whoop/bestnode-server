@@ -29,3 +29,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0018](0018-wdl-in-the-protocol.md) | Win, draw and loss chances in the protocol | accepted |
 | [0019](0019-engines-per-client-limits.md) | Several engines per client, within limits the client declares | accepted |
 | [0020](0020-protocol-on-the-homelab-nexus.md) | The protocol artifact on Peter's Nexus until Maven Central | accepted |
+| [0021](0021-interrupted-games.md) | Interrupted games: replacement games, the 5 % window and reconnecting | accepted |
