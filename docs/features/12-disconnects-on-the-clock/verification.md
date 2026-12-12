@@ -23,7 +23,7 @@
 | 7 | Available opponents: away engine's game only when the present one has nothing else | `RoundModesTests#availableOpponentsStartsAnAbsentEnginesGameOnlyWhenThePresentOneHasNothingElseLeft` | pass |
 | 8 | Restart continues games; F06 pairings waiting for a resume become replacement games | `InterruptedGamesTests` (restart tests unchanged), `#aGameThatWaitedForAResumeBeforeF12IsContinuedAtTheFirstStart`; by hand: the local database from the F11 run migrated to V6 and loaded its old tournaments | pass |
 | 9 | Client keeps engine and game, sends a held `bestmove` after the sign-in, keeps the engine on re-assign, ends an unassigned seat after 30 s, UI disconnect quits engines | `ServerLinkHeldMoveApplicationTests`, `ServerLinkHangUpApplicationTests`, `GamesTests#keepsTheEngineWhenTheServerAssignsTheSeatAgainAndAnswersARepeatedGoWithTheSameMove`, `#aSeatThatIsNotAssignedAgainAfterASignInEnds`, `ConnectionsApplicationTests` (disconnect paths unchanged and green) | pass |
-| 10 | Builds green, rules unchanged, no test disabled | `./gradlew build` in both repositories | pass |
+| 10 | Builds green, rules unchanged, no test disabled | `./gradlew build` in both repositories: 230 server tests, 52 frontend tests; client green | pass |
 | 11 | By hand with Stockfish | below | pass |
 
 ## The run by hand
