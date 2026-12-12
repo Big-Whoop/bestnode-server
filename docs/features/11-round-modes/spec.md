@@ -1,0 +1,183 @@
+# F11: Round modes
+
+- **Status:** approved when this pull request is merged
+- **Repositories:** server (the spec lives here). The client and the protocol do not change.
+- **Builds on:** F04 (tournaments, Berger schedule), F09 (limits, greedy schedule across rounds, ADR 0019) and
+  F06 (interrupted games, replacement games, `overtime`).
+
+## Goal
+
+Since F09 the server starts every game whose two engines are free, whatever its round. That uses the machines
+well, but not everyone likes it: several rounds are played at the same time, and the standings never show a
+completed round. A tournament now chooses one of two **round modes** (Peter, 2026-12-12):
+
+- **Round by round:** all games of a round are played to the end before the next round is released.
+- **Available opponents:** as today, a game starts as soon as both engines are free.
+
+In available opponents mode "Round x/y" is wrong, because several rounds run at once. The progress display
+becomes a bar with one segment per round, the same in both modes, with a label that fits the mode.
+
+## Scope
+
+In:
+
+- The tournament setting `roundMode`, in the API, the form, the settings line and the stored settings.
+- The scheduler releases pending games by round in round by round mode.
+- F06's waiting interrupted games in round by round mode (see "Interrupted games").
+- The progress display in the compact tournament column of the game page and in the tournament page's header;
+  the count of each round in the rounds list.
+
+Not in:
+
+- Changing the mode of a running tournament: like every setting, it can be changed only before the start.
+- Other formats (Swiss, knockout) or reordering rounds.
+- Protocol or client changes: the clients only see the games they are assigned.
+
+## Behaviour
+
+### The setting
+
+| Setting | Values | Default |
+|---|---|---|
+| `roundMode` | `round-by-round`, `available-opponents` | `round-by-round` for a new tournament (open question 1) |
+
+`TournamentSettings` gains `roundMode` (enum `RoundMode`, JSON values as above). Settings stored before F11
+have no `roundMode`; they read as `available-opponents`, so a tournament that is running during the upgrade
+keeps its behaviour. The settings are stored as JSON (V3), so there is no migration. A clone copies the mode.
+
+### Scheduling
+
+A round is **done** when none of its pairings is open (pending, playing or interrupted; F04's
+`Tournament.open`). Byes, played and forfeited pairings are done.
+
+- **Available opponents:** unchanged (ADR 0019): replacement games first, then pending games of every round in
+  playing order, as far as engines and limits allow.
+- **Round by round:** the **released round** is the lowest round that is not done. `Tournaments.schedule`
+  starts replacement games as before (they always belong to the released round, because their round is not
+  done), and pending games only of the released round. A game that does not count and is played again (F04)
+  stays in its round, so the round waits for it. When the last open pairing of the released round ends, the
+  next round is released in the same step that records the result: the scheduler runs after every result
+  already.
+
+What holds a round back:
+
+- **Limits (F09):** games of the released round that do not fit their clients' limits wait inside the round,
+  as today; games of later rounds do not fill the gap.
+- **An absent entry:** its games of the released round cannot start; the round waits until the entry is back
+  or the absence timeout withdraws it, which forfeits its open games (F04) and so finishes the round. The
+  absence timeout (default 10 min) therefore bounds how long one missing client holds up a round.
+- **Interrupted games** (F06), see below.
+
+Several tournaments do not hold each other back: an engine that waits for the next round of tournament A may
+play in tournament B, as today.
+
+Nothing new is stored: the released round follows from the pairings, so a restart (F06) continues with the
+same round.
+
+### Interrupted games
+
+A replacement game after a server restart starts by itself, first, and belongs to the released round, so the
+round simply waits for it.
+
+A game a client interrupted waits for a resume. F06 waits `overtime` for such games once every other game of
+the **tournament** is done, then forfeits them for the interrupting side. In round by round mode the round
+cannot wait that long, because nothing else would be played in the meantime. In round by round mode the same
+rule applies per **round** (recommended, open question 2): once the only open pairings of the released round
+are interrupted ones waiting for a resume, the tournament's `overtime` runs (as a per-tournament timer, keyed
+by the round), and when it runs out they are forfeited for the interrupting side and the next round is
+released. With `overtime` 0, the default, they are forfeited as soon as the rest of the round is done, just
+as F06 does at the end of the tournament. A resume within the overtime ends the overtime; the replacement game
+then finishes the round. In available opponents mode F06 is unchanged.
+
+### API and events
+
+- `TournamentView.settings.roundMode` and `TournamentSummary.settings.roundMode`; requests may send it, an
+  unknown value is a 400 for `roundMode`.
+- No new event: the existing `GAME_STARTED` events show the next round being released.
+
+### Progress display
+
+Screenshot of the proposals: [`screenshots/progress-proposals.png`](screenshots/progress-proposals.png).
+
+![Progress display proposals](screenshots/progress-proposals.png)
+
+Three options were drawn for available opponents mode:
+
+- **A, games count with a plain bar:** "6/28 games · 4 live" and one bar. Simple, but it hides that rounds 2
+  to 5 are being played at once.
+- **B, range of rounds:** "Rounds 2–5 of 7" and the count below. Text only; hard to read with many rounds.
+- **C, one segment per round (recommended):** the label "6/28 games · 4 live" and a bar with one segment per
+  round; each segment fills with its finished games (foreground colour) and its live games (red, as the
+  `live` badge), the rest grey. Below the bar "R1" and the last round. It shows the overall progress and how
+  far the rounds overlap at a glance.
+
+The recommendation is C, as one component (`RoundProgress`) for both modes, with the label by mode:
+
+- **Round by round:** "Round 2/7 · 1/4 games" (games done in the released round), the released round's
+  segment outlined. "Round x/y" stays correct here.
+- **Available opponents:** "6/28 games · 4 live".
+- **Finished:** "28/28 games"; **cancelled:** "Cancelled after 6/28 games".
+
+Games counted are pairings without byes; done means played or forfeited, as in the tournament list. Each
+segment has a tooltip "Round 4: 0/4 done, 2 live". With more rounds than fit at 4 px each, the bar falls back to
+one plain bar with the same colours.
+
+Where it appears:
+
+- The compact tournament column on the game page (`LiveTournament`), replacing "Round x/y".
+- The tournament page's header, below the settings line.
+- The rounds list (`Rounds`): each round heading shows "done/total", plus "· n live" while games of that round
+  are being played, in both modes.
+- The settings line names the mode ("Round by round" or "Available opponents"); the form gets a select
+  "Rounds" with the hint "Round by round: a round starts when every game of the round before has ended.
+  Available opponents: a game starts as soon as both engines are free."
+
+## Acceptance criteria
+
+1. A tournament created without `roundMode` has `round-by-round`; one created with `available-opponents` keeps
+   it; an unknown value is refused with a 400 for `roundMode`; settings stored without the field read as
+   `available-opponents`.
+2. The mode can be changed before the start and not after it (409, as every setting).
+3. Round by round: with four entries on two clients that allow two games each, the two games of round 1 start;
+   when one of them ends, no game of round 2 starts; when the other ends, the games of round 2 start.
+4. Round by round: a game of the released round that does not count (F04) is played again before the next round
+   is released.
+5. Round by round: an absent entry holds its round until the absence timeout withdraws it; then its games are
+   forfeited and the next round starts.
+6. Round by round: games of the released round that do not fit their clients' limits wait; no game of a later
+   round starts in their place.
+7. Round by round with an interrupted game waiting for a resume as the last open game of the round: with
+   `overtime` 0 it is forfeited for the interrupting side at once and the next round starts; with `overtime` > 0
+   the next round starts when the overtime runs out, or after the replacement game if it is resumed in time.
+8. Round by round: after a restart in the middle of round 3 the replacement games of round 3 start first and
+   no game of round 4 starts before round 3 is done.
+9. Available opponents: the scheduler behaves as before F11 (the F09 scheduling tests pass unchanged).
+10. Two tournaments, one in each mode, sharing clients: an engine waiting for the next round in the one plays in
+    the other.
+11. The compact column and the tournament header show the progress bar with the label by mode; with the
+    games of the uploaded example (rounds 2, 4 and 5 live) it reads "6/28 games · 4 live" in available opponents
+    mode. Checked with a frontend test of the label and segments and with screenshots in light, dark and phone
+    width in `verification.md`.
+12. The rounds list shows "done/total" and the live count per round; the settings line and the form show the
+    mode.
+
+## Decisions
+
+- **Default round by round for new tournaments** (pending open question 1): it is what most people expect from
+  a round robin, and available opponents is a deliberate choice for speed. Old settings read as available
+  opponents so that nothing changes under a running tournament.
+- **The released round is derived, not stored:** it follows from the pairings, so restarts and replacement
+  games need nothing new.
+- **One progress component for both modes** with a label by mode, instead of two displays.
+- No ADR: the mode is an option of the existing scheduler (ADR 0019 stays as the rule for available opponents),
+  easy to change later.
+
+## Open questions
+
+1. **Default mode for a new tournament:** round by round (recommended) or available opponents (today's
+   behaviour)?
+2. **Unresumed interrupted games in round by round mode:** apply `overtime` per round as described
+   (recommended), or let the round wait until the game is resumed or the entry is withdrawn, with `overtime`
+   only at the end of the tournament as in F06? The second never forfeits early, but one client that stays
+   connected without anyone pressing resume holds the tournament up indefinitely.
+3. **Progress display:** C (segments per round) as recommended, or A or B from the screenshot?

@@ -43,3 +43,4 @@ numbers in merged specs stay valid.
 | F08 | Going public | Licences checked, fork pull requests kept off the self-hosted runners, `protocol` on Maven Central (until then on Peter's Nexus, readable only in his LAN, ADR 0020), repositories public. |
 | F09 | Engines per client | Several engines per client within its limits announced/loaded/busy (default unlimited/2/1), so that a machine's engines do not share its hardware. Replaces one engine per client of F04. |
 | F10 | Client web UI | The client starts offline and is set up and connected from a local web UI on port 8357: engines with their UCI options, servers, limits, status. Built after F09. |
+| F11 | Round modes | A tournament plays round by round (a round starts when the round before is done) or with available opponents (today's greedy schedule); progress shown per round. |
