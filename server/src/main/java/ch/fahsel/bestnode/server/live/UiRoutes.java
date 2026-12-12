@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
+import org.springframework.web.reactive.function.server.HandlerFunction;
 import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.RouterFunctions;
 import org.springframework.web.reactive.function.server.ServerResponse;
@@ -19,10 +20,15 @@ class UiRoutes {
 	@Bean
 	RouterFunction<ServerResponse> uiRouterFunction() {
 		Resource index = new ClassPathResource("static/index.html");
+		HandlerFunction<ServerResponse> page = request -> index.exists()
+				? ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(index)
+				: ServerResponse.notFound().build();
 		return RouterFunctions.route()
-			.GET("/games/{id}", request -> index.exists()
-					? ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(index)
-					: ServerResponse.notFound().build())
+			.GET("/games/{id}", page)
+			.GET("/tournaments", page)
+			.GET("/tournaments/new", page)
+			.GET("/tournaments/{id}", page)
+			.GET("/tournaments/{id}/edit", page)
 			.build();
 	}
 }

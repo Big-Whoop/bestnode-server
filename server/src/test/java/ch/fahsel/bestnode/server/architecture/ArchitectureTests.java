@@ -76,6 +76,24 @@ class ArchitectureTests {
 		.resideInAPackage("ch.fahsel.bestnode.server.live..")
 		.because("game publishes its events; live follows them");
 
+	/** Tournaments learn about clients and their engines through game's interfaces (F04). */
+	@ArchTest
+	static final ArchRule TOURNAMENT_DOES_NOT_DEPEND_ON_LINK = noClasses().that()
+		.resideInAPackage("ch.fahsel.bestnode.server.tournament..")
+		.should()
+		.dependOnClassesThat()
+		.resideInAPackage("ch.fahsel.bestnode.server.link..")
+		.because("the lobby of game tells tournament which clients are connected and what their engines can do");
+
+	/** A game is played as it is set up, whoever set it up (F04). */
+	@ArchTest
+	static final ArchRule GAME_DOES_NOT_DEPEND_ON_TOURNAMENT = noClasses().that()
+		.resideInAPackage("ch.fahsel.bestnode.server.game..")
+		.should()
+		.dependOnClassesThat()
+		.resideInAPackage("ch.fahsel.bestnode.server.tournament..")
+		.because("tournament gives game a setup and follows the games' ends");
+
 	/** JDBC is on the classpath for Flyway only (ADR 0008). */
 	@ArchTest
 	static final ArchRule NO_JDBC = noClasses().should()

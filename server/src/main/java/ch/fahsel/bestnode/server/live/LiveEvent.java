@@ -3,7 +3,8 @@ package ch.fahsel.bestnode.server.live;
 /**
  * One event of a game's stream, as it goes out over SSE.
  *
- * @param type the SSE event name: {@code snapshot}, {@code move}, {@code clocks}, {@code pv} or {@code gameEnded}
+ * @param type the SSE event name: {@code snapshot}, {@code move}, {@code clocks}, {@code pv}, {@code ponder} or
+ *        {@code gameEnded}
  * @param id the game's event sequence number
  * @param data the event's data, written as JSON
  */
@@ -16,6 +17,8 @@ record LiveEvent(String type, long id, Object data) {
 	static final String CLOCKS = "clocks";
 
 	static final String PV = "pv";
+
+	static final String PONDER = "ponder";
 
 	static final String GAME_ENDED = "gameEnded";
 }

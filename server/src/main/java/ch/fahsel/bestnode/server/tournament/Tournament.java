@@ -1,0 +1,79 @@
+package ch.fahsel.bestnode.server.tournament;
+
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.UnaryOperator;
+
+/**
+ * A tournament: its settings, status, entries and schedule. Immutable; every change makes a new one.
+ *
+ * @param id the tournament
+ * @param settings its settings, with defaults
+ * @param status where it is
+ * @param createdAt when it was created
+ * @param startedAt when it started, or {@code null}
+ * @param endedAt when it finished or was cancelled, or {@code null}
+ * @param entries the entries in the order they entered
+ * @param pairings the schedule in playing order, empty before the start
+ */
+public record Tournament(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
+		Instant startedAt, Instant endedAt, List<Entry> entries, List<Pairing> pairings) {
+
+	static final Comparator<Pairing> PLAYING_ORDER = Comparator.comparingInt(Pairing::round)
+		.thenComparingInt(Pairing::board)
+		.thenComparingInt(Pairing::game);
+
+	public Tournament {
+		entries = entries.stream().sorted(Comparator.comparingInt(Entry::number)).toList();
+		pairings = pairings.stream().sorted(PLAYING_ORDER).toList();
+	}
+
+	Optional<Entry> entry(String client) {
+		return entries.stream().filter(entry -> entry.client().equals(client)).findFirst();
+	}
+
+	List<Entry> activeEntries() {
+		return entries.stream().filter(Entry::active).toList();
+	}
+
+	Tournament withSettings(TournamentSettings newSettings) {
+		return new Tournament(id, newSettings, status, createdAt, startedAt, endedAt, entries, pairings);
+	}
+
+	Tournament withStatus(TournamentStatus newStatus, Instant started, Instant ended) {
+		return new Tournament(id, settings, newStatus, createdAt, started, ended, entries, pairings);
+	}
+
+	Tournament withEntries(List<Entry> newEntries) {
+		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, newEntries, pairings);
+	}
+
+	Tournament withPairings(List<Pairing> newPairings) {
+		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, newPairings);
+	}
+
+	Tournament withEntry(String client, UnaryOperator<Entry> change) {
+		return withEntries(entries.stream().map(entry -> entry.client().equals(client) ? change.apply(entry) : entry).toList());
+	}
+
+	Tournament withPairing(Pairing changed) {
+		return withPairings(pairings.stream().map(pairing -> pairing.key().equals(changed.key()) ? changed : pairing).toList());
+	}
+
+	/** Whether the client still has games to play here. */
+	boolean hasGamesFor(String client) {
+		return pairings.stream()
+			.anyMatch(pairing -> pairing.involves(client) && (pairing.status() == Pairing.Status.PENDING
+					|| pairing.status() == Pairing.Status.PLAYING));
+	}
+
+	/** Whether every game is played, forfeited or a bye. */
+	boolean complete() {
+		return pairings.stream()
+			.noneMatch(pairing -> pairing.status() == Pairing.Status.PENDING
+					|| pairing.status() == Pairing.Status.PLAYING);
+	}
+}

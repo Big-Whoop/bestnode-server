@@ -154,6 +154,29 @@ class LiveGameTests {
 		assertThat(LiveGame.sideToMove("8/8/8/8/8/8/8/K6k w - - 0 1")).isEqualTo(Color.WHITE);
 	}
 
+	@Test
+	void streamsPonderAnalysisAndForgetsItWithTheNextMove() {
+		game.apply(move(1, Color.WHITE, "e2e4", "e4"));
+		var line = new AnalysisLine(1, 10, null, null, null, null, null, List.of("g1f3"), List.of("Nf3"));
+		var ponder = new GameEvent.PonderReceived(GAME, Color.WHITE, "e7e5", "e5",
+				new Analysis(2, Color.WHITE, List.of(line)));
+
+		StepVerifier.create(game.events())
+			.assertNext(event -> assertThat(((GameView) event.data()).ponder()).isNull())
+			.then(() -> game.apply(ponder))
+			.assertNext(event -> {
+				assertThat(event.type()).isEqualTo(LiveEvent.PONDER);
+				assertThat(((PonderView) event.data()).san()).isEqualTo("e5");
+			})
+			.then(() -> assertThat(game.view().ponder().analysis().best().san()).containsExactly("Nf3"))
+			.then(() -> game.apply(move(2, Color.BLACK, "c7c5", "c5")))
+			.assertNext(event -> assertThat(event.type()).isEqualTo(LiveEvent.MOVE))
+			.assertNext(event -> assertThat(event.type()).isEqualTo(LiveEvent.CLOCKS))
+			.then(() -> assertThat(game.view().ponder()).isNull())
+			.thenCancel()
+			.verify();
+	}
+
 	static GameEvent.MoveMade move(int ply, Color color, String uci, String san) {
 		return new GameEvent.MoveMade(GAME, ply, color, new PlayedMove(uci, san, 59_000, 1_000, 0, null), "fen-" + ply,
 				color == Color.WHITE ? 59_000 : 60_000, color == Color.WHITE ? 60_000 : 59_000);

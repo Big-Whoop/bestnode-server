@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { evalPoints, following, initialState, panelAnalysis, reduce, shownAnalysis, shownPly } from './gameState';
+import {
+  evalPoints,
+  following,
+  initialState,
+  panelAnalysis,
+  reduce,
+  shownAnalysis,
+  shownPly,
+  shownPonder,
+} from './gameState';
 import type { Analysis, GameView, MoveView } from './types';
 
 function analysis(ply: number, color: 'white' | 'black', cp: number): Analysis {
@@ -23,7 +32,7 @@ function move(ply: number, uci: string, withAnalysis: boolean): MoveView {
 const view: GameView = {
   header: {
     id: 'g',
-    round: 1,
+    round: '1',
     white: { client: 'w', engine: 'one' },
     black: { client: 'b', engine: 'two' },
     startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
@@ -108,5 +117,17 @@ describe('game state', () => {
       { ply: 1, white: 0.1, black: null },
       { ply: 2, white: null, black: -0.2 },
     ]);
+  });
+
+  it('shows the ponder analysis of the side that just moved until the next move', () => {
+    const ponder = { color: 'black' as const, move: 'g1f3', san: 'Nf3', analysis: analysis(3, 'black', -20) };
+    const pondering = reduce(live, { type: 'ponder', ponder });
+    expect(shownPonder(pondering, 'black')).toEqual(ponder);
+    expect(shownPonder(pondering, 'white')).toBeNull();
+    expect(shownPonder(reduce(pondering, { type: 'select', ply: 1 }), 'black')).toBeNull();
+    // Ponder analysis of another position is ignored.
+    expect(reduce(live, { type: 'ponder', ponder: { ...ponder, analysis: analysis(2, 'black', 0) } })).toBe(live);
+    const moved = reduce(pondering, { type: 'move', move: move(3, 'g1f3', false) });
+    expect(shownPonder(moved, 'black')).toBeNull();
   });
 });

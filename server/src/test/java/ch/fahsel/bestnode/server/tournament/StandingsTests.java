@@ -1,0 +1,133 @@
+package ch.fahsel.bestnode.server.tournament;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import ch.fahsel.bestnode.protocol.Notation;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class StandingsTests {
+
+	private static final Instant T0 = Instant.parse("2026-12-12T10:00:00Z");
+
+	@Test
+	void ranksByPointsThenSonnebornBerger() {
+		// a beats b, draws c, loses to d; b beats c and d; c beats d. Points: a 1.5, b 2, c 1.5, d 1.
+		Standings standings = Standings.of(tournament(List.of("a", "b", "c", "d"), game("a", "b", Outcome.WHITE_WINS),
+				game("a", "c", Outcome.DRAW), game("d", "a", Outcome.WHITE_WINS), game("b", "c", Outcome.WHITE_WINS),
+				game("b", "d", Outcome.WHITE_WINS), game("c", "d", Outcome.WHITE_WINS)));
+
+		assertThat(standings.standings()).extracting(Standings.Standing::client).containsExactly("b", "a", "c", "d");
+		Standings.Standing a = standings.standings().get(1);
+		Standings.Standing c = standings.standings().get(2);
+		// SB a: beat b (2) + half of c (1.5/2) = 2.75; c: half of a (0.75) + beat d (1) = 1.75.
+		assertThat(a.sonnebornBerger()).isEqualTo(2.75);
+		assertThat(c.sonnebornBerger()).isEqualTo(1.75);
+		assertThat(a.place()).isEqualTo(2);
+		assertThat(a.shared()).isFalse();
+		assertThat(a.wins()).isEqualTo(1);
+		assertThat(a.played()).isEqualTo(3);
+	}
+
+	@Test
+	void breaksATieOnSonnebornBergerByTheDirectEncounterThenByWins() {
+		// Double round robin of two: a wins one game, the other is drawn... tie only if equal: a and b each win one.
+		Standings direct = Standings.of(tournament(List.of("a", "b", "c"), game("a", "b", Outcome.WHITE_WINS),
+				game("b", "c", Outcome.WHITE_WINS), game("c", "a", Outcome.WHITE_WINS)));
+		// A cycle: all 1 point, SB 1 each, direct encounter 1 each, wins 1 each: shared first place.
+		assertThat(direct.standings()).allSatisfy(standing -> {
+			assertThat(standing.place()).isEqualTo(1);
+			assertThat(standing.shared()).isTrue();
+			assertThat(standing.directEncounter()).isEqualTo(1.0);
+		});
+
+		// a and b both 1.5 with equal Sonneborn-Berger (2.0); a beat b directly. d wins with 2.
+		Standings tied = Standings.of(tournament(List.of("a", "b", "c", "d"), game("a", "b", Outcome.WHITE_WINS),
+				game("a", "c", Outcome.DRAW), game("a", "d", Outcome.BLACK_WINS), game("b", "c", Outcome.WHITE_WINS),
+				game("b", "d", Outcome.DRAW), game("c", "d", Outcome.DRAW)));
+		assertThat(tied.standings()).extracting(Standings.Standing::client).containsExactly("d", "a", "b", "c");
+		Standings.Standing first = tied.standings().get(1);
+		Standings.Standing second = tied.standings().get(2);
+		assertThat(first.points()).isEqualTo(second.points());
+		assertThat(first.sonnebornBerger()).isEqualTo(second.sonnebornBerger()).isEqualTo(2.0);
+		assertThat(first.place()).isEqualTo(2);
+		assertThat(second.place()).isEqualTo(3);
+		assertThat(second.directEncounter()).isZero();
+		assertThat(first.directEncounter()).isEqualTo(1.0);
+	}
+
+	@Test
+	void breaksATieThatTheDirectEncounterLeavesByWins() {
+		// a and b: 2.5 points, Sonneborn-Berger 4.75, drew each other; a won two games, b one.
+		Standings standings = Standings.of(tournament(List.of("a", "b", "c", "d", "e"), game("a", "b", Outcome.DRAW),
+				game("a", "c", Outcome.WHITE_WINS), game("a", "d", Outcome.WHITE_WINS), game("a", "e", Outcome.BLACK_WINS),
+				game("b", "c", Outcome.WHITE_WINS), game("b", "d", Outcome.DRAW), game("b", "e", Outcome.DRAW),
+				game("c", "d", Outcome.WHITE_WINS), game("c", "e", Outcome.WHITE_WINS), game("d", "e", Outcome.WHITE_WINS)));
+
+		assertThat(standings.standings()).extracting(Standings.Standing::client).containsExactly("a", "b", "c", "e", "d");
+		assertThat(standings.standings().get(0).sonnebornBerger()).isEqualTo(standings.standings().get(1).sonnebornBerger());
+		assertThat(standings.standings().get(0).directEncounter()).isEqualTo(0.5);
+		assertThat(standings.standings().get(1).directEncounter()).isEqualTo(0.5);
+		assertThat(standings.standings()).extracting(Standings.Standing::place).containsExactly(1, 2, 3, 4, 5);
+	}
+
+	@Test
+	void countsForfeitsForPointsAndSonnebornBergerButNotAsWinsAndByesForNothing() {
+		Standings standings = Standings.of(tournament(List.of("a", "b", "c"), game("a", "b", Outcome.WHITE_WINS, true),
+				game("c", null, null), game("b", "c", Outcome.DRAW)));
+
+		Standings.Standing a = standing(standings, "a");
+		assertThat(a.points()).isEqualTo(1);
+		assertThat(a.wins()).isZero();
+		assertThat(a.played()).isEqualTo(1);
+		assertThat(standing(standings, "c").points()).isEqualTo(0.5);
+		assertThat(standings.crosstable().stream().filter(row -> row.client().equals("a")).findFirst().orElseThrow().results())
+			.containsEntry("b", List.of("+"))
+			.containsEntry("c", List.of());
+		assertThat(standings.crosstable().stream().filter(row -> row.client().equals("b")).findFirst().orElseThrow().results())
+			.containsEntry("a", List.of("−"))
+			.containsEntry("c", List.of("½"));
+	}
+
+	@Test
+	void showsBothGamesOfADoubleRoundRobinInTheCrosstable() {
+		Standings standings = Standings.of(tournament(List.of("a", "b"), game("a", "b", Outcome.WHITE_WINS),
+				game("b", "a", Outcome.DRAW)));
+
+		Map<String, List<String>> a = standings.crosstable().getFirst().results();
+		assertThat(standings.crosstable().getFirst().client()).isEqualTo("a");
+		assertThat(a).containsExactly(Map.entry("b", List.of("1", "½")));
+	}
+
+	private static Standings.Standing standing(Standings standings, String client) {
+		return standings.standings().stream().filter(standing -> standing.client().equals(client)).findFirst().orElseThrow();
+	}
+
+	private static Pairing game(String white, String black, Outcome outcome) {
+		return game(white, black, outcome, false);
+	}
+
+	private static Pairing game(String white, String black, Outcome outcome, boolean forfeit) {
+		Pairing.Status status = black == null ? Pairing.Status.BYE
+				: forfeit ? Pairing.Status.FORFEIT : Pairing.Status.PLAYED;
+		return new Pairing(0, 0, 1, white, black, Notation.START_FEN, status, outcome, null, null);
+	}
+
+	private static Tournament tournament(List<String> clients, Pairing... games) {
+		List<Entry> entries = new ArrayList<>();
+		for (int i = 0; i < clients.size(); i++) {
+			entries.add(new Entry(clients.get(i), null, i + 1, Entry.Status.ACTIVE, null, null, T0));
+		}
+		List<Pairing> numbered = new ArrayList<>();
+		for (int i = 0; i < games.length; i++) {
+			Pairing game = games[i];
+			numbered.add(new Pairing(i + 1, 1, 1, game.white(), game.black(), game.startFen(), game.status(),
+					game.outcome(), null, null));
+		}
+		return new Tournament(java.util.UUID.randomUUID(), BergerTests.settings(Format.ROUND_ROBIN, List.of()),
+				TournamentStatus.RUNNING, T0, T0, null, entries, numbered);
+	}
+}

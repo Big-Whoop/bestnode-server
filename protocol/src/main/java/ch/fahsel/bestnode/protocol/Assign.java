@@ -11,7 +11,26 @@ import java.util.UUID;
  * @param startFen the position the game starts from
  * @param timeControl the clock
  * @param opponent the opponent's display name
+ * @param multiPv the number of lines the engine is to search, 1 to 8; {@code null} means 1 (since 0.3)
+ * @param ponder whether the engine ponders on the opponent's time; {@code null} means no (since 0.3)
+ * @param tournament the tournament's name, for logs, or {@code null} (since 0.3)
+ * @param round the game's round label such as {@code 3.2.1}, or {@code null} (since 0.3)
  */
 public record Assign(UUID gameId, Color color, String engine, String startFen, TimeControl timeControl,
-		String opponent) implements SeatMessage {
+		String opponent, Integer multiPv, Boolean ponder, String tournament, String round) implements SeatMessage {
+
+	/** An assignment without tournament settings: MultiPV 1, no pondering. */
+	public Assign(UUID gameId, Color color, String engine, String startFen, TimeControl timeControl, String opponent) {
+		this(gameId, color, engine, startFen, timeControl, opponent, null, null, null, null);
+	}
+
+	/** The number of lines to search: {@link #multiPv()}, or 1. */
+	public int lines() {
+		return multiPv == null ? 1 : multiPv;
+	}
+
+	/** Whether to ponder: {@link #ponder()}, or false. */
+	public boolean pondering() {
+		return Boolean.TRUE.equals(ponder);
+	}
 }

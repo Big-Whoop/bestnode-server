@@ -41,7 +41,7 @@ class GameStoreTests {
 
 		store.save(game).block(Duration.ofSeconds(10));
 
-		assertThat(store.pgn(setup.id()).block(Duration.ofSeconds(10))).contains("[White \"one (w)\"]")
+		assertThat(store.pgn(setup.id()).block(Duration.ofSeconds(10))).contains("[White \"w (one)\"]")
 			.doesNotContain("WhiteEngine");
 		assertThat(store.games(0, 100).collectList().block(Duration.ofSeconds(10)))
 			.extracting(summary -> summary.header().id())

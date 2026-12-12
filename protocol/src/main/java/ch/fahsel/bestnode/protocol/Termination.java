@@ -15,7 +15,11 @@ public enum Termination {
 	RULES_INFRACTION("rules infraction"),
 
 	@JsonProperty("abandoned")
-	ABANDONED("abandoned");
+	ABANDONED("abandoned"),
+
+	/** Stopped by the server without a result, such as when its tournament is cancelled (since 0.3). */
+	@JsonProperty("aborted")
+	ABORTED("aborted");
 
 	private final String pgn;
 

@@ -31,6 +31,14 @@ public class GameRunner {
 
 	/** Plays the game to its end; cancelling the subscription abandons it without a result. */
 	public Mono<FinishedGame> play(GameSetup setup) {
+		return play(setup, Mono.never());
+	}
+
+	/**
+	 * Plays the game to its end, or until {@code abort} emits: then the game ends at once, lost by abandonment
+	 * for the abort's loser, or without a result when it names none. Both clients get {@code end} either way.
+	 */
+	public Mono<FinishedGame> play(GameSetup setup, Mono<Abort> abort) {
 		return Flux.defer(() -> {
 			Map<Color, Seat> seats = Map.of(Color.WHITE, setup.white().seat(setup.id(), Color.WHITE), Color.BLACK,
 					setup.black().seat(setup.id(), Color.BLACK));
@@ -41,6 +49,7 @@ public class GameRunner {
 						.switchMap(deadline -> Mono.delay(Duration.ofMillis(deadline.afterMs()))
 							.map(tick -> new Input.DeadlineReached(deadline.ply()))),
 					Mono.delay(properties.readyTimeout()).map(tick -> new Input.ReadyTimedOut()),
+					abort.map(stop -> new Input.Aborted(stop.loser(), stop.reason())),
 					// Last, so that the seats are listened to before anything is assigned.
 					Mono.just(new Input.Start()));
 			return inputs.timestamp()
@@ -48,6 +57,15 @@ public class GameRunner {
 				.takeUntil(step -> step.finished() != null)
 				.mapNotNull(Step::finished);
 		}).next();
+	}
+
+	/**
+	 * Why the server stops a game.
+	 *
+	 * @param loser the side that loses by abandonment, or {@code null} when the game does not count
+	 * @param reason why, in words
+	 */
+	public record Abort(Color loser, String reason) {
 	}
 
 	private static Flux<Input> seatInputs(Map<Color, Seat> seats, Color color) {

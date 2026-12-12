@@ -1,0 +1,162 @@
+import type {
+  ClientView,
+  EntryView,
+  Pairing,
+  Standings,
+  StatusView,
+  TournamentSettings,
+  TournamentStatus,
+  TournamentView,
+} from './types';
+
+/** A tournament page's state: the tournament as the server sent it, and whether it still exists. */
+export interface TournamentState {
+  view: TournamentView | null;
+  deleted: boolean;
+  error: string | null;
+}
+
+export type TournamentAction =
+  | { type: 'snapshot'; view: TournamentView }
+  | { type: 'entry'; entry: EntryView; version: number }
+  | { type: 'settings'; settings: TournamentSettings; version: number }
+  | { type: 'status'; status: StatusView; version: number }
+  | { type: 'pairing'; games: Pairing[]; version: number }
+  | { type: 'gameStarted'; game: Pairing; version: number }
+  | { type: 'result'; game: Pairing; version: number }
+  | { type: 'standings'; standings: Standings; version: number }
+  | { type: 'deleted' }
+  | { type: 'error'; message: string };
+
+export const initialTournamentState: TournamentState = { view: null, deleted: false, error: null };
+
+const sameGame = (a: Pairing, b: Pairing) => a.round === b.round && a.board === b.board && a.game === b.game;
+
+export function reduceTournament(state: TournamentState, action: TournamentAction): TournamentState {
+  switch (action.type) {
+    case 'snapshot':
+      return { ...state, view: action.view, error: null };
+    case 'deleted':
+      return { ...state, deleted: true };
+    case 'error':
+      return { ...state, error: action.message };
+    default:
+      break;
+  }
+  const view = state.view;
+  if (!view || action.version <= view.version) {
+    return state;
+  }
+  const next = { ...view, version: action.version };
+  switch (action.type) {
+    case 'entry': {
+      const others = view.entries.filter((entry) => entry.client !== action.entry.client);
+      const entries =
+        action.entry.status === 'removed'
+          ? others
+          : [...others, action.entry].sort((a, b) => a.number - b.number);
+      return { ...state, view: { ...next, entries } };
+    }
+    case 'settings':
+      return { ...state, view: { ...next, settings: action.settings } };
+    case 'status':
+      return {
+        ...state,
+        view: { ...next, status: action.status.status, startedAt: action.status.startedAt, endedAt: action.status.endedAt },
+      };
+    case 'pairing':
+      return { ...state, view: { ...next, games: action.games } };
+    case 'gameStarted':
+    case 'result':
+      return {
+        ...state,
+        view: { ...next, games: view.games.map((game) => (sameGame(game, action.game) ? action.game : game)) },
+      };
+    case 'standings':
+      return { ...state, view: { ...next, standings: action.standings } };
+  }
+}
+
+export type TournamentActionName = 'enter' | 'remove' | 'withdraw' | 'edit' | 'delete' | 'start' | 'cancel';
+
+/** What the tournament's status allows. */
+export function allowedActions(status: TournamentStatus, entries: number): TournamentActionName[] {
+  switch (status) {
+    case 'registering':
+      return entries >= 2 ? ['enter', 'remove', 'edit', 'delete', 'start'] : ['enter', 'remove', 'edit', 'delete'];
+    case 'running':
+      return ['withdraw', 'cancel'];
+    default:
+      return [];
+  }
+}
+
+/** Why a client cannot enter, as the server would answer; null when it can. */
+export function whyNotEnter(client: ClientView, view: TournamentView, maxEntrantsLimit = 64): string | null {
+  const { settings } = view;
+  if (view.status !== 'registering') {
+    return 'entries are closed';
+  }
+  if (view.entries.some((entry) => entry.client === client.name)) {
+    return 'already entered';
+  }
+  if (!client.connected) {
+    return 'not connected';
+  }
+  if (!client.engine) {
+    return 'has not reported its engine yet';
+  }
+  if (settings.access === 'closed' && !settings.allowedClients.includes(client.name)) {
+    return 'not allowed in this closed tournament';
+  }
+  if (view.entries.length >= (settings.maxEntrants ?? maxEntrantsLimit)) {
+    return 'the tournament is full';
+  }
+  if (settings.multiPv >= 2 && (client.multiPvMax ?? 0) < settings.multiPv) {
+    return client.multiPvMax == null ? 'lacks MultiPV' : `lacks MultiPV ≥ ${settings.multiPv}`;
+  }
+  if (settings.ponder && !client.ponder) {
+    return 'lacks Ponder';
+  }
+  return null;
+}
+
+/** A game's result from its status: `1-0`, `+/−` for forfeits, `playing`, or empty while pending. */
+export function gameResult(game: Pairing): string {
+  switch (game.status) {
+    case 'played':
+      return game.outcome ?? '';
+    case 'forfeit':
+      return game.outcome === '1-0' ? '+/−' : game.outcome === '0-1' ? '−/+' : '−/−';
+    case 'playing':
+      return 'playing';
+    case 'bye':
+      return 'bye';
+    case 'aborted':
+      return 'aborted';
+    default:
+      return '';
+  }
+}
+
+/** The games by round, in playing order; a bye once per round, also in a double round robin. */
+export function rounds(games: Pairing[]): { round: number; games: Pairing[] }[] {
+  const byRound = new Map<number, Pairing[]>();
+  for (const game of games) {
+    if (game.status === 'bye' && game.game > 1) {
+      continue;
+    }
+    byRound.set(game.round, [...(byRound.get(game.round) ?? []), game]);
+  }
+  return [...byRound.entries()].sort(([a], [b]) => a - b).map(([round, list]) => ({ round, games: list }));
+}
+
+/** `1½`, `2`, `0` for points. */
+export function formatPoints(points: number): string {
+  const whole = Math.floor(points);
+  const half = points - whole >= 0.5;
+  if (half) {
+    return whole === 0 ? '½' : `${whole}½`;
+  }
+  return String(whole);
+}

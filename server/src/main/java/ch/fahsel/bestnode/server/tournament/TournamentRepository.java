@@ -1,0 +1,187 @@
+package ch.fahsel.bestnode.server.tournament;
+
+import ch.fahsel.bestnode.server.game.GameStore;
+import io.r2dbc.spi.Readable;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.ReactiveTransactionManager;
+import org.springframework.transaction.reactive.TransactionalOperator;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Tournaments, entries and their schedule in PostgreSQL over R2DBC. */
+@Component
+class TournamentRepository {
+
+	private final DatabaseClient database;
+
+	private final TransactionalOperator transaction;
+
+	private final JsonMapper json;
+
+	private final GameStore games;
+
+	TournamentRepository(DatabaseClient database, ReactiveTransactionManager transactions, JsonMapper json,
+			GameStore games) {
+		this.database = database;
+		this.transaction = TransactionalOperator.create(transactions);
+		this.json = json;
+		this.games = games;
+	}
+
+	/** Every tournament with its entries and schedule. */
+	Mono<List<Tournament>> load() {
+		Mono<Map<UUID, List<Entry>>> entries = database.sql("""
+				select tournament_id, client, engine_id_name, number, status, withdrawn_reason, withdrawn_at, entered_at
+				from tournament_entry
+				""").map(row -> Map.entry(row.get("tournament_id", UUID.class), entry(row))).all().collect(
+				HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
+		Mono<Map<UUID, List<Pairing>>> pairings = database.sql("""
+				select tournament_id, round, board, game, white, black, start_fen, status, outcome, termination, game_id
+				from tournament_game
+				""").map(row -> Map.entry(row.get("tournament_id", UUID.class), pairing(row))).all().collect(
+				HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
+		Flux<Row> rows = database
+			.sql("select id, settings::text as settings, status, created_at, started_at, ended_at from tournament")
+			.map(row -> new Row(row.get("id", UUID.class),
+					json.readValue(row.get("settings", String.class), TournamentSettings.class),
+					TournamentStatus.of(row.get("status", String.class)), row.get("created_at", Instant.class),
+					row.get("started_at", Instant.class), row.get("ended_at", Instant.class)))
+			.all();
+		return Mono.zip(rows.collectList(), entries, pairings)
+			.map(all -> all.getT1()
+				.stream()
+				.map(row -> new Tournament(row.id(), row.settings(), row.status(), row.createdAt(), row.startedAt(),
+						row.endedAt(), all.getT2().getOrDefault(row.id(), List.of()),
+						all.getT3().getOrDefault(row.id(), List.of())))
+				.toList());
+	}
+
+	/** Carries out the writes in order, in one transaction. */
+	Mono<Void> write(List<Effects.Write> writes) {
+		if (writes.isEmpty()) {
+			return Mono.empty();
+		}
+		return Flux.fromIterable(writes).concatMap(this::write).then().as(transaction::transactional);
+	}
+
+	/** The PGN of every played game of a tournament, in playing order. */
+	Flux<String> pgns(UUID tournamentId) {
+		return database.sql("""
+				select g.pgn from tournament_game t join game g on g.id = t.game_id
+				where t.tournament_id = :id and t.status = 'played'
+				order by t.round, t.board, t.game
+				""").bind("id", tournamentId).map(row -> row.get("pgn", String.class)).all();
+	}
+
+	private Mono<Void> write(Effects.Write write) {
+		return switch (write) {
+			case Effects.SaveTournament(Tournament tournament) -> saveTournament(tournament);
+			case Effects.SaveEntry(UUID id, Entry entry) -> saveEntry(id, entry);
+			case Effects.DeleteEntry(UUID id, String client) -> database
+				.sql("delete from tournament_entry where tournament_id = :id and client = :client")
+				.bind("id", id)
+				.bind("client", client)
+				.then();
+			case Effects.SavePairings(UUID id, List<Pairing> pairings) ->
+				Flux.fromIterable(pairings).concatMap(pairing -> savePairing(id, pairing)).then();
+			case Effects.SaveGame(var game) -> games.save(game);
+			case Effects.DeleteTournament(UUID id) ->
+				database.sql("delete from tournament where id = :id").bind("id", id).then();
+		};
+	}
+
+	private Mono<Void> saveTournament(Tournament tournament) {
+		var spec = database.sql("""
+				insert into tournament (id, name, settings, status, created_at, started_at, ended_at)
+				values (:id, :name, cast(:settings as jsonb), :status, :createdAt, :startedAt, :endedAt)
+				on conflict (id) do update set name = excluded.name, settings = excluded.settings, status = excluded.status,
+				    started_at = excluded.started_at, ended_at = excluded.ended_at
+				""")
+			.bind("id", tournament.id())
+			.bind("name", tournament.settings().name())
+			.bind("settings", json.writeValueAsString(tournament.settings()))
+			.bind("status", tournament.status().value())
+			.bind("createdAt", tournament.createdAt());
+		spec = instant(spec, "startedAt", tournament.startedAt());
+		spec = instant(spec, "endedAt", tournament.endedAt());
+		return spec.then();
+	}
+
+	private Mono<Void> saveEntry(UUID id, Entry entry) {
+		var spec = database.sql("""
+				insert into tournament_entry (tournament_id, client, engine_id_name, number, status, withdrawn_reason,
+				    withdrawn_at, entered_at)
+				values (:id, :client, :engineIdName, :number, :status, :withdrawnReason, :withdrawnAt, :enteredAt)
+				on conflict (tournament_id, client) do update set status = excluded.status,
+				    withdrawn_reason = excluded.withdrawn_reason, withdrawn_at = excluded.withdrawn_at
+				""")
+			.bind("id", id)
+			.bind("client", entry.client())
+			.bind("number", entry.number())
+			.bind("status", entry.status().value())
+			.bind("enteredAt", entry.enteredAt());
+		spec = text(spec, "engineIdName", entry.engineIdName());
+		spec = text(spec, "withdrawnReason", entry.withdrawnReason());
+		spec = instant(spec, "withdrawnAt", entry.withdrawnAt());
+		return spec.then();
+	}
+
+	private Mono<Void> savePairing(UUID id, Pairing pairing) {
+		var spec = database.sql("""
+				insert into tournament_game (tournament_id, round, board, game, white, black, start_fen, status, outcome,
+				    termination, game_id)
+				values (:id, :round, :board, :game, :white, :black, :startFen, :status, :outcome, :termination, :gameId)
+				on conflict (tournament_id, round, board, game) do update set status = excluded.status,
+				    outcome = excluded.outcome, termination = excluded.termination, game_id = excluded.game_id
+				""")
+			.bind("id", id)
+			.bind("round", pairing.round())
+			.bind("board", pairing.board())
+			.bind("game", pairing.game())
+			.bind("startFen", pairing.startFen())
+			.bind("status", pairing.status().value());
+		spec = text(spec, "white", pairing.white());
+		spec = text(spec, "black", pairing.black());
+		spec = text(spec, "outcome", pairing.outcome() == null ? null : pairing.outcome().value());
+		spec = text(spec, "termination", pairing.termination());
+		spec = pairing.gameId() == null ? spec.bindNull("gameId", UUID.class) : spec.bind("gameId", pairing.gameId());
+		return spec.then();
+	}
+
+	private static Entry entry(Readable row) {
+		return new Entry(row.get("client", String.class), row.get("engine_id_name", String.class),
+				row.get("number", Integer.class), Entry.Status.of(row.get("status", String.class)),
+				row.get("withdrawn_reason", String.class), row.get("withdrawn_at", Instant.class),
+				row.get("entered_at", Instant.class));
+	}
+
+	private static Pairing pairing(Readable row) {
+		return new Pairing(row.get("round", Integer.class), row.get("board", Integer.class),
+				row.get("game", Integer.class), row.get("white", String.class), row.get("black", String.class),
+				row.get("start_fen", String.class), Pairing.Status.of(row.get("status", String.class)),
+				Outcome.of(row.get("outcome", String.class)), row.get("termination", String.class),
+				row.get("game_id", UUID.class));
+	}
+
+	private static DatabaseClient.GenericExecuteSpec text(DatabaseClient.GenericExecuteSpec spec, String name,
+			String value) {
+		return value == null ? spec.bindNull(name, String.class) : spec.bind(name, value);
+	}
+
+	private static DatabaseClient.GenericExecuteSpec instant(DatabaseClient.GenericExecuteSpec spec, String name,
+			Instant value) {
+		return value == null ? spec.bindNull(name, Instant.class) : spec.bind(name, value);
+	}
+
+	private record Row(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
+			Instant startedAt, Instant endedAt) {
+	}
+}

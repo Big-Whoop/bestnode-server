@@ -71,12 +71,27 @@ class LinkTests {
 		client.next(Hello.class, WAIT);
 		client.send(new Engines(List.of(new EngineDescription("fake", "Fake 1.0", "tests", List.of()))));
 
-		Lobby lobby = directory.lobby().filter(l -> l.player("two", "fake").isPresent()).blockFirst(WAIT);
-		assertThat(lobby.player("two", "fake").orElseThrow().engine().idName()).isEqualTo("Fake 1.0");
-		assertThat(lobby.player("two", "other")).isEmpty();
+		Lobby lobby = directory.lobby().filter(l -> l.player("two").isPresent()).blockFirst(WAIT);
+		assertThat(lobby.player("two").orElseThrow().engine().idName()).isEqualTo("Fake 1.0");
+		assertThat(lobby.player("one")).isEmpty();
+		assertThat(lobby.clients()).contains("two");
 
 		client.close();
 		assertThat(directory.lobby().filter(l -> !l.connected("two")).blockFirst(WAIT)).isNotNull();
+	}
+
+	@Test
+	void refusesAClientReportingOtherThanOneEngine() {
+		for (List<EngineDescription> engines : List.of(List.<EngineDescription>of(),
+				List.of(new EngineDescription("a", "A", "tests", List.of()), new EngineDescription("b", "B", "tests", List.of())))) {
+			try (var client = TestClient.connect(uri())) {
+				client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
+				client.next(Hello.class, WAIT);
+				client.send(new Engines(engines));
+
+				assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4004);
+			}
+		}
 	}
 
 	@Test

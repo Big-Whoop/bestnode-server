@@ -1,9 +1,10 @@
 import type { MouseEvent } from 'react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { useGames } from '@/lib/api';
+import { tournamentsApi, useGames, usePolled } from '@/lib/api';
 import { formatTimeControl } from '@/lib/clock';
 import { navigate } from '@/lib/router';
 import type { GameListEntry } from '@/lib/types';
+import { TournamentRow } from '@/pages/TournamentListPage';
 
 function open(event: MouseEvent, id: string) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
@@ -26,8 +27,8 @@ function Row({ game }: { game: GameListEntry }) {
       className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 px-3 py-2 hover:bg-muted sm:grid-cols-[1fr_auto_auto_auto]"
     >
       <span className="min-w-0 truncate font-medium">
-        {header.white.engine} <span className="text-muted-foreground font-normal">({header.white.client})</span> –{' '}
-        {header.black.engine} <span className="text-muted-foreground font-normal">({header.black.client})</span>
+        {header.white.client} <span className="text-muted-foreground font-normal">({header.white.idName ?? header.white.engine})</span> –{' '}
+        {header.black.client} <span className="text-muted-foreground font-normal">({header.black.idName ?? header.black.engine})</span>
       </span>
       <span className="text-muted-foreground text-right tabular-nums">
         {formatTimeControl(header.timeControl.initialMs, header.timeControl.incrementMs)}
@@ -61,9 +62,24 @@ function Section({ title, games, empty }: { title: string; games: GameListEntry[
 /** Running games on top, then the finished ones; refreshed every 10 s. */
 export function GameListPage() {
   const { running, finished, error } = useGames();
+  const { data: tournaments } = usePolled(tournamentsApi.list, 10_000);
+  const runningTournaments = (tournaments ?? []).filter((tournament) => tournament.status === 'running');
   return (
     <div className="flex flex-col gap-4">
       {error && <p className="rounded-md bg-red-600/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {runningTournaments.length > 0 && (
+        <Card>
+          <CardHeader>
+            <h2 className="font-semibold">Running tournaments</h2>
+            <span className="text-muted-foreground text-sm">{runningTournaments.length}</span>
+          </CardHeader>
+          <div className="divide-y divide-border text-sm">
+            {runningTournaments.map((tournament) => (
+              <TournamentRow key={tournament.id} tournament={tournament} />
+            ))}
+          </div>
+        </Card>
+      )}
       <Section title="Running" games={running} empty="No game is running." />
       <Section title="Finished" games={finished} empty="No game has finished yet." />
     </div>

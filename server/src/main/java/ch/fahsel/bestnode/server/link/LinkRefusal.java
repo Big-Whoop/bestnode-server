@@ -14,6 +14,8 @@ final class LinkRefusal extends IllegalStateException {
 
 	static final int ALREADY_CONNECTED = 4003;
 
+	static final int ONE_ENGINE_PER_CLIENT = 4004;
+
 	private static final int MAX_REASON_BYTES = 123;
 
 	private final int code;

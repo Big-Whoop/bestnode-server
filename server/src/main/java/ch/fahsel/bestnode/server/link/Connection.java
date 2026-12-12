@@ -112,6 +112,10 @@ final class Connection {
 	}
 
 	private static List<EngineDescription> checked(List<EngineDescription> engines) {
+		if (engines.size() != 1) {
+			throw new LinkRefusal(LinkRefusal.ONE_ENGINE_PER_CLIENT,
+					"a client reports exactly one engine, not " + engines.size());
+		}
 		Set<String> names = new HashSet<>();
 		for (EngineDescription engine : engines) {
 			if (engine == null || !printable(engine.name()) || engine.name().isBlank() || !names.add(engine.name())) {

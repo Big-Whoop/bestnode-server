@@ -45,7 +45,7 @@ class ArbiterTests {
 		assertThat(start.messages()).extracting(Arbiter.Outgoing::to).containsExactly(Color.WHITE, Color.BLACK);
 		assertThat((Assign) start.messages().get(0).message()).satisfies(assign -> {
 			assertThat(assign.engine()).isEqualTo("white-engine");
-			assertThat(assign.opponent()).isEqualTo("black-engine (black-client)");
+			assertThat(assign.opponent()).isEqualTo("black-client (black-engine 1.0)");
 			assertThat(assign.timeControl()).isEqualTo(new TimeControl(60_000, 1_000));
 		});
 		assertThat(seat(Color.WHITE, new Ready(GAME, Color.WHITE)).messages()).isEmpty();
@@ -372,9 +372,130 @@ class ArbiterTests {
 		assertThat(seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 0))).isEqualTo(Step.NOTHING);
 	}
 
+	@Test
+	void assignsTheTournamentsMultiPvAndPonderSetting() {
+		arbiter = arbiter(tournamentSetup(3, true));
+
+		Step start = arbiter.on(new Input.Start(), now);
+
+		assertThat((Assign) start.messages().get(1).message()).satisfies(assign -> {
+			assertThat(assign.multiPv()).isEqualTo(3);
+			assertThat(assign.ponder()).isTrue();
+			assertThat(assign.tournament()).isEqualTo("Cup");
+			assertThat(assign.round()).isEqualTo("2.1.1");
+		});
+	}
+
+	@Test
+	void keepsUpToTheGamesMultiPvLines() {
+		arbiter = arbiter(tournamentSetup(2, false));
+		start();
+		goSent();
+
+		seat(Color.WHITE, info(Color.WHITE, 0, 1, List.of("e2e4"), null));
+		now += 100;
+		seat(Color.WHITE, info(Color.WHITE, 0, 2, List.of("d2d4"), null));
+		now += 100;
+		Step third = seat(Color.WHITE, info(Color.WHITE, 0, 3, List.of("c2c4"), null));
+
+		assertThat(third).isEqualTo(Step.NOTHING);
+		now += 10;
+		Step played = seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 10));
+		GameEvent.MoveMade made = (GameEvent.MoveMade) played.events().getFirst();
+		assertThat(made.move().analysis().lines()).extracting(AnalysisLine::rank).containsExactly(1, 2);
+	}
+
+	@Test
+	void acceptsPonderOutputOnlyForThePonderMoveOfTheSideThatJustMoved() {
+		arbiter = arbiter(tournamentSetup(1, true));
+		start();
+		goSent();
+		now += 10;
+		seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 10, "e7e5"));
+
+		// White ponders on 1... e5: the position after two moves.
+		Step pondering = seat(Color.WHITE, info(Color.WHITE, 2, 1, List.of("g1f3", "b8c6"), true));
+		assertThat(pondering.events()).singleElement().isInstanceOfSatisfying(GameEvent.PonderReceived.class, event -> {
+			assertThat(event.color()).isEqualTo(Color.WHITE);
+			assertThat(event.ponderMove()).isEqualTo("e7e5");
+			assertThat(event.ponderSan()).isEqualTo("e5");
+			assertThat(event.analysis().ply()).isEqualTo(2);
+			assertThat(event.analysis().best().san()).containsExactly("Nf3", "Nc6");
+		});
+		now += 100;
+		// Another ply, ponder output of the side to move, and an illegal ponder line are dropped.
+		assertThat(seat(Color.WHITE, info(Color.WHITE, 1, 1, List.of("g1f3"), true))).isEqualTo(Step.NOTHING);
+		assertThat(seat(Color.BLACK, info(Color.BLACK, 2, 1, List.of("g1f3"), true))).isEqualTo(Step.NOTHING);
+		assertThat(seat(Color.WHITE, info(Color.WHITE, 2, 1, List.of("e2e4"), true))).isEqualTo(Step.NOTHING);
+		// Normal output of the side not to move is still dropped.
+		assertThat(seat(Color.WHITE, info(Color.WHITE, 2, 1, List.of("g1f3"), null))).isEqualTo(Step.NOTHING);
+
+		// Black answers otherwise: the ponder move is gone.
+		move(Color.BLACK, "c7c5");
+		now += 100;
+		assertThat(seat(Color.WHITE, info(Color.WHITE, 2, 1, List.of("g1f3"), true))).isEqualTo(Step.NOTHING);
+	}
+
+	@Test
+	void ignoresAPonderMoveWhenTheGameDoesNotPonderOrTheMoveIsIllegal() {
+		arbiter = arbiter(tournamentSetup(1, false));
+		start();
+		goSent();
+		now += 10;
+		seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 10, "e7e5"));
+
+		assertThat(seat(Color.WHITE, info(Color.WHITE, 2, 1, List.of("g1f3"), true))).isEqualTo(Step.NOTHING);
+
+		arbiter = arbiter(tournamentSetup(1, true));
+		start();
+		goSent();
+		now += 10;
+		seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 10, "e2e4"));
+		assertThat(seat(Color.WHITE, info(Color.WHITE, 2, 1, List.of("g1f3"), true))).isEqualTo(Step.NOTHING);
+	}
+
+	@Test
+	void anAbortWithoutALoserEndsTheGameWithoutAResultAndWithOneItIsLostByAbandonment() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+
+		Step aborted = arbiter.on(new Input.Aborted(null, "the tournament was cancelled"), now);
+
+		assertThat(aborted.finished().counted()).isFalse();
+		assertThat(aborted.finished().termination()).isEqualTo(Termination.ABORTED);
+		assertThat(aborted.messages()).extracting(Arbiter.Outgoing::message)
+			.containsExactly(new End(GAME, Color.WHITE, null, Termination.ABORTED, "the tournament was cancelled"),
+					new End(GAME, Color.BLACK, null, Termination.ABORTED, "the tournament was cancelled"));
+
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		Step lost = arbiter.on(new Input.Aborted(Color.BLACK, "black was withdrawn"), now);
+		assertThat(lost.finished().result()).isEqualTo(Result.WHITE_WINS);
+		assertThat(lost.finished().termination()).isEqualTo(Termination.ABANDONED);
+	}
+
+	private void start() {
+		arbiter.on(new Input.Start(), now);
+		arbiter.on(new Input.FromSeat(Color.WHITE, new Ready(GAME, Color.WHITE)), now);
+		arbiter.on(new Input.FromSeat(Color.BLACK, new Ready(GAME, Color.BLACK)), now);
+	}
+
+	private static ch.fahsel.bestnode.protocol.Info info(Color color, int ply, int rank, List<String> pv,
+			Boolean ponder) {
+		return new ch.fahsel.bestnode.protocol.Info(GAME, color, ply, rank, 10, null,
+				new ch.fahsel.bestnode.protocol.Score(20, null, null), null, null, null, pv, ponder);
+	}
+
+	private static GameSetup tournamentSetup(int multiPv, boolean ponder) {
+		return new GameSetup(GAME, UUID.randomUUID(), "Cup", "2.1.1", new TestPlayer("white-client", "white-engine"),
+				new TestPlayer("black-client", "black-engine"), Notation.START_FEN, new TimeControl(60_000, 0), multiPv,
+				ponder);
+	}
+
 	private Arbiter arbiter(String fen, long initialMs, long incrementMs) {
-		var setup = new GameSetup(GAME, 1, new TestPlayer("white-client", "white-engine"),
-				new TestPlayer("black-client", "black-engine"), fen, new TimeControl(initialMs, incrementMs));
+		return arbiter(new GameSetup(GAME, 1, new TestPlayer("white-client", "white-engine"),
+				new TestPlayer("black-client", "black-engine"), fen, new TimeControl(initialMs, incrementMs)));
+	}
+
+	private Arbiter arbiter(GameSetup setup) {
 		return new Arbiter(setup, new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30)),
 				color -> roundTrip.get(), Instant.now());
 	}

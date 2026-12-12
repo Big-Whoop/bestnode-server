@@ -41,9 +41,6 @@ final class Arbiter {
 	/** The most moves an {@code info} may carry in its {@code pv}. */
 	static final int MAX_PV = 256;
 
-	/** The number of lines kept per analysis; F04 makes it a tournament setting (ADR 0012). */
-	static final int MULTI_PV = 1;
-
 	/**
 	 * The least time between two accepted outputs for the same line. Clients throttle to 100 ms; this keeps a
 	 * client that does not from costing the server a PV check per line it sends.
@@ -77,6 +74,15 @@ final class Arbiter {
 	/** The newest output per line that came too soon after the last one; it still counts for the move. */
 	private final Map<Integer, Info> pendingInfo = new TreeMap<>();
 
+	/** Per side, the ponder move of its last {@code bestmove} while it ponders on it. */
+	private final Map<Color, Pondering> pondering = new EnumMap<>(Color.class);
+
+	/** The pondering side's analysis of the position after its ponder move, by rank. */
+	private final Map<Integer, AnalysisLine> ponderLines = new TreeMap<>();
+
+	/** When each ponder line was last accepted. */
+	private final Map<Integer, Long> ponderAcceptedAt = new TreeMap<>();
+
 	private Phase phase = Phase.CREATED;
 
 	private long goSentAt;
@@ -106,6 +112,9 @@ final class Arbiter {
 			case Input.ReadyTimedOut timedOut -> readyTimedOut();
 			case Input.DeadlineReached(int ply) -> ply == moves.size() && phase == Phase.AWAITING_MOVE
 					? flagFell(sideToMove(), true) : Step.NOTHING;
+			case Input.Aborted(Color loser, String reason) -> loser == null
+					? finish(null, Termination.ABORTED, reason, List.of())
+					: finish(Result.winner(loser.opponent()), Termination.ABANDONED, reason, List.of());
 		};
 	}
 
@@ -117,14 +126,16 @@ final class Arbiter {
 	private Step start() {
 		phase = Phase.AWAITING_READY;
 		var control = setup.timeControl();
-		List<Outgoing> messages = List.of(
-				new Outgoing(Color.WHITE,
-						new Assign(setup.id(), Color.WHITE, setup.white().engine().name(), setup.startFen(), control,
-								setup.black().displayName())),
-				new Outgoing(Color.BLACK, new Assign(setup.id(), Color.BLACK, setup.black().engine().name(),
-						setup.startFen(), control, setup.white().displayName())));
+		List<Outgoing> messages = List.of(new Outgoing(Color.WHITE, assign(Color.WHITE)),
+				new Outgoing(Color.BLACK, assign(Color.BLACK)));
 		var started = new GameEvent.GameStarted(setup.id(), GameHeader.of(setup, startedAt));
 		return new Step(messages, List.of(started), false, null, null);
+	}
+
+	private Assign assign(Color color) {
+		return new Assign(setup.id(), color, setup.player(color).engine().name(), setup.startFen(),
+				setup.timeControl(), setup.player(color.opponent()).displayName(), setup.multiPv(), setup.ponder(),
+				setup.event(), setup.round());
 	}
 
 	private Step fromSeat(Color color, SeatMessage message, long now) {
@@ -194,6 +205,10 @@ final class Arbiter {
 		pendingInfo.clear();
 		String san = PvLines.san(fenBefore, move);
 		board.doMove(move);
+		pondering.clear();
+		ponderLines.clear();
+		ponderAcceptedAt.clear();
+		ponderOn(color, bestMove.ponder());
 		long after = remaining - charged + setup.timeControl().incrementMs();
 		remainingMs.put(color, after);
 		Analysis analysis = lines.isEmpty() ? null : new Analysis(moves.size(), color, List.copyOf(lines.values()));
@@ -243,19 +258,66 @@ final class Arbiter {
 		if (!valid) {
 			return ignore(color, info, "is not valid");
 		}
-		latestInfo.put(color, info);
 		LOG.debug("Game {} {}: {}", setup.id(), color.name().toLowerCase(), info);
+		if (info.pondering()) {
+			return ponderAnalysis(color, info, now);
+		}
+		latestInfo.put(color, info);
 		return analysis(color, info, now);
+	}
+
+	/** Remembers the mover's ponder move, if the game ponders and the move is legal in the new position. */
+	private void ponderOn(Color color, String ponder) {
+		if (!setup.ponder() || ponder == null || !Notation.isUciMove(ponder)) {
+			return;
+		}
+		Move move = new Move(ponder, board.getSideToMove());
+		if (!board.legalMoves().contains(move)) {
+			return;
+		}
+		String fen = board.getFen();
+		var after = new Board();
+		after.loadFromFen(fen);
+		after.doMove(move);
+		pondering.put(color, new Pondering(moves.size() + 2, ponder, PvLines.san(fen, move), after.getFen()));
+	}
+
+	/**
+	 * Adds output made while pondering to the pondering side's analysis of the position after its ponder move.
+	 * Only the side that just moved ponders, only on the ponder move it named, and only while that move has not
+	 * been answered.
+	 */
+	private Step ponderAnalysis(Color color, Info info, long now) {
+		Pondering ponder = pondering.get(color);
+		int rank = info.multiPv() == null ? 1 : info.multiPv();
+		if (phase != Phase.AWAITING_MOVE || ponder == null || color == sideToMove() || info.ply() == null
+				|| info.ply() != ponder.ply() || rank > setup.multiPv()) {
+			return Step.NOTHING;
+		}
+		Long last = ponderAcceptedAt.get(rank);
+		if (last != null && now - last < MIN_INFO_INTERVAL_MS) {
+			return Step.NOTHING;
+		}
+		var line = PvLines.line(ponder.fen(), info);
+		if (line.isEmpty()) {
+			return Step.NOTHING;
+		}
+		ponderLines.put(rank, line.get());
+		ponderAcceptedAt.put(rank, now);
+		var analysis = new Analysis(ponder.ply(), color, List.copyOf(ponderLines.values()));
+		return new Step(List.of(),
+				List.of(new GameEvent.PonderReceived(setup.id(), color, ponder.uci(), ponder.san(), analysis)), false,
+				null, null);
 	}
 
 	/**
 	 * Adds the output to the side to move's analysis of the current position. Output for another position or
-	 * from the side not to move, lines beyond {@link #MULTI_PV} and lines without a legal move are dropped.
+	 * from the side not to move, lines beyond the game's MultiPV and lines without a legal move are dropped.
 	 */
 	private Step analysis(Color color, Info info, long now) {
 		int rank = info.multiPv() == null ? 1 : info.multiPv();
 		if (phase != Phase.AWAITING_MOVE || color != sideToMove() || info.ply() == null || info.ply() != moves.size()
-				|| rank > MULTI_PV) {
+				|| rank > setup.multiPv()) {
 			return Step.NOTHING;
 		}
 		Long last = lineAcceptedAt.get(rank);
@@ -393,6 +455,21 @@ final class Arbiter {
 		/** The flag of the side to move at {@code ply} fell, unless a move came first. */
 		record DeadlineReached(int ply) implements Input {
 		}
+
+		/** The server stops the game: {@code loser} loses by abandonment, or without one the game does not count. */
+		record Aborted(Color loser, String reason) implements Input {
+		}
+	}
+
+	/**
+	 * A side's ponder move while it ponders.
+	 *
+	 * @param ply the number of moves played once the ponder move is played
+	 * @param uci the ponder move
+	 * @param san the ponder move in SAN
+	 * @param fen the position after the ponder move
+	 */
+	private record Pondering(int ply, String uci, String san, String fen) {
 	}
 
 	/** A message for the client of a seat. */
