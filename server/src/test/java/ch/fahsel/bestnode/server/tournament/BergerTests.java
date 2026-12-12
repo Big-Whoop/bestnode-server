@@ -99,8 +99,8 @@ class BergerTests {
 	}
 
 	static TournamentSettings settings(Format format, List<String> startFens) {
-		return new TournamentSettings("t", format, null, null, null, null, null, null, null, null, startFens)
-			.withDefaults(new TournamentProperties(java.time.Duration.ofMinutes(10), 64));
+		return new TournamentSettings("t", format, null, null, null, null, null, null, null, startFens, RoundMode.AVAILABLE_OPPONENTS)
+			.withDefaults(new TournamentProperties(64));
 	}
 
 	private static List<String> players(int count) {

@@ -146,7 +146,7 @@ export function gameResult(game: Pairing): string {
     case 'aborted':
       return 'aborted';
     case 'interrupted':
-      return game.resume?.ready ? 'resumed' : 'interrupted';
+      return 'interrupted';
     default:
       return '';
   }
@@ -227,20 +227,6 @@ export function progressOf(view: Pick<TournamentView, 'games' | 'settings' | 'st
 export function liveGameOf(games: Pairing[], entrant: string): string | null {
   const game = games.find((candidate) => candidate.status === 'playing' && (candidate.white === entrant || candidate.black === entrant));
   return game?.gameId ?? null;
-}
-
-/** The label of a game's pairing while it waits for a resume in a running tournament (F06), else null. */
-export function resumableOf(view: TournamentView, gameId: string): string | null {
-  const pairing = waitingForResume(view).find((game) => game.gameId === gameId);
-  return pairing ? labelOf(pairing) : null;
-}
-
-/** The pairings of a running tournament that a client interruption stopped and nobody resumed yet. */
-export function waitingForResume(view: TournamentView): Pairing[] {
-  if (view.status !== 'running') {
-    return [];
-  }
-  return view.games.filter((game) => game.status === 'interrupted' && game.resume != null && !game.resume.ready);
 }
 
 /** A pairing's label, `round.board.game`. */

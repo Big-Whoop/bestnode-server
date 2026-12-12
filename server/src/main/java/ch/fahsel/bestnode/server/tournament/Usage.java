@@ -24,8 +24,14 @@ final class Usage {
 		this.limits = limits;
 	}
 
-	/** What a game between these clients costs each: loaded and busy engines. */
+	/**
+	 * What a game between these clients costs each: loaded and busy engines. A side whose engine is away is
+	 * {@code null} and costs nothing (F12).
+	 */
 	static Map<String, Cost> cost(String white, String black, boolean ponder) {
+		if (white == null || black == null) {
+			return white == null && black == null ? Map.of() : Map.of(white == null ? black : white, new Cost(1, 1));
+		}
 		if (white.equals(black)) {
 			return Map.of(white, new Cost(2, ponder ? 2 : 1));
 		}

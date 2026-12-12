@@ -6,8 +6,9 @@ import { cn } from '@/lib/utils';
 
 /**
  * A side's bar in the colour of its pieces: its engine, the given controls between name and clock, and its
- * clock; the running one ticks every 100 ms and its bar pulses gently. On a narrow screen the controls go to a
- * row of their own.
+ * clock; the running one ticks every 100 ms and its bar pulses gently. Beside the clock, while the game runs, the
+ * side's tolerance budget for moves its client reports late (F12). On a narrow screen the controls go to a row of
+ * their own.
  */
 export function ClockView({
   color,
@@ -35,6 +36,7 @@ export function ClockView({
     return () => window.clearInterval(timer);
   }, [running]);
   const ms = remaining(clocks, color, clocksAt, running ? now : clocksAt);
+  const budget = color === 'white' ? clocks.whiteBudgetMs : clocks.blackBudgetMs;
   return (
     <div
       className={cn(
@@ -61,6 +63,15 @@ export function ClockView({
         <div className="order-last flex w-full flex-wrap items-center gap-2 sm:order-none sm:w-auto sm:flex-1 sm:justify-center">
           {children}
         </div>
+      )}
+      {budget != null && (
+        <span
+          className="text-muted-foreground font-mono text-xs tabular-nums"
+          title="Tolerance budget left: how much later than its engine's own time this side may report a move"
+          aria-label={`${color} tolerance budget`}
+        >
+          ±{(budget / 1000).toFixed(2)} s
+        </span>
       )}
       <div
         className={cn(

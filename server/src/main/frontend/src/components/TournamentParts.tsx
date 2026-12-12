@@ -1,4 +1,3 @@
-import { ResumeButton } from '@/components/Interruption';
 import { Link } from '@/components/Link';
 import { Counts } from '@/components/RoundProgress';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -9,19 +8,16 @@ import { cn } from '@/lib/utils';
 
 /**
  * A game of a round, a link to it once it runs; `current` marks the game on screen, `name` shortens the
- * entrants (the whole names are in the tooltip). An interrupted game waiting for a resume has the Resume
- * button when the row knows its tournament (F06).
+ * entrants (the whole names are in the tooltip).
  */
 export function GameRow({
   game,
   current,
   name = (entrant) => entrant,
-  tournamentId,
 }: {
   game: Pairing;
   current?: string;
   name?: (entrant: string) => string;
-  tournamentId?: string;
 }) {
   const label = labelOf(game);
   const players =
@@ -55,14 +51,6 @@ export function GameRow({
     ) : (
       <div className="flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5">{content}</div>
     );
-  if (tournamentId && game.status === 'interrupted' && game.resume && !game.resume.ready) {
-    return (
-      <div className="flex items-center gap-1 pr-2">
-        {row}
-        <ResumeButton tournamentId={tournamentId} label={label} />
-      </div>
-    );
-  }
   return <div className="flex">{row}</div>;
 }
 
@@ -91,13 +79,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
               <Counts counts={progress.rounds.find((counts) => counts.round === round) ?? { completed: 0, running: 0, pending: 0 }} />
             </h3>
             {games.map((game) => (
-              <GameRow
-                key={labelOf(game)}
-                game={game}
-                current={current}
-                name={name}
-                tournamentId={view.status === 'running' ? view.id : undefined}
-              />
+              <GameRow key={labelOf(game)} game={game} current={current} name={name} />
             ))}
           </div>
         ))}

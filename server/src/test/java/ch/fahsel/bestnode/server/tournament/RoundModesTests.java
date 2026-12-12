@@ -7,12 +7,13 @@ import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.Result;
 import ch.fahsel.bestnode.protocol.Termination;
+import ch.fahsel.bestnode.server.game.AwayPlayer;
 import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.game.Interruption;
 import ch.fahsel.bestnode.server.game.PlayedMove;
+import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.tournament.Fakes.Clients;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,7 +25,7 @@ import org.junit.jupiter.api.Test;
 /** Round by round and available opponents (F11), on the state machine. */
 class RoundModesTests {
 
-	private static final TournamentProperties PROPERTIES = new TournamentProperties(Duration.ofMinutes(10), 64);
+	private static final TournamentProperties PROPERTIES = new TournamentProperties(64);
 
 	private static final Instant T0 = Instant.parse("2026-12-12T10:00:00Z");
 
@@ -43,32 +44,32 @@ class RoundModesTests {
 
 	@Test
 	void aNewTournamentPlaysRoundByRoundAndOldSettingsWithAvailableOpponents() {
-		assertThat(settings("new", null, null).withDefaults(PROPERTIES).roundMode()).isEqualTo(RoundMode.ROUND_BY_ROUND);
-		assertThat(settings("new", RoundMode.AVAILABLE_OPPONENTS, null).withDefaults(PROPERTIES).roundMode())
+		assertThat(settings("new", null).withDefaults(PROPERTIES).roundMode()).isEqualTo(RoundMode.ROUND_BY_ROUND);
+		assertThat(settings("new", RoundMode.AVAILABLE_OPPONENTS).withDefaults(PROPERTIES).roundMode())
 			.isEqualTo(RoundMode.AVAILABLE_OPPONENTS);
 		var stored = new TournamentSettings("old", Format.ROUND_ROBIN, 60_000L, 1_000L, 1, false, Access.OPEN, List.of(),
-				null, 600_000L, List.of(), 0L, null);
+				null, List.of(), null);
 		assertThat(stored.roundByRound()).as("stored before F11").isFalse();
 	}
 
 	@Test
 	void theModeCanBeChangedOnlyBeforeTheStart() {
 		tournaments.lobby(clients.connect("a", "b").lobby(), T0);
-		UUID id = view(tournaments.create(settings("t", null, null), T0)).id();
+		UUID id = view(tournaments.create(settings("t", null), T0)).id();
 
-		assertThat(view(tournaments.update(id, settings("t", RoundMode.AVAILABLE_OPPONENTS, null), T0)).settings()
+		assertThat(view(tournaments.update(id, settings("t", RoundMode.AVAILABLE_OPPONENTS), T0)).settings()
 			.roundMode()).isEqualTo(RoundMode.AVAILABLE_OPPONENTS);
 		tournaments.enter(id, "a", "engine", T0);
 		tournaments.enter(id, "b", "engine", T0);
 		tournaments.start(id, T0);
-		assertThat(tournaments.update(id, settings("t", RoundMode.ROUND_BY_ROUND, null), T0).failure().status())
+		assertThat(tournaments.update(id, settings("t", RoundMode.ROUND_BY_ROUND), T0).failure().status())
 			.isEqualTo(409);
 	}
 
 	@Test
 	void roundByRoundStartsTheNextRoundWhenEveryGameOfTheRoundHasEnded() {
 		tournaments.lobby(clients.connect("a", "b", "c", "d").lobby(), T0);
-		UUID id = started(RoundMode.ROUND_BY_ROUND, null, "a", "b", "c", "d");
+		UUID id = started(RoundMode.ROUND_BY_ROUND, "a", "b", "c", "d");
 		assertThat(lastStart.launches).hasSize(2).allMatch(launch -> launch.setup().round().startsWith("1."));
 		GameSetup first = lastStart.launches.get(0).setup();
 		GameSetup second = lastStart.launches.get(1).setup();
@@ -84,7 +85,7 @@ class RoundModesTests {
 	@Test
 	void roundByRoundPlaysAGameThatDidNotCountAgainBeforeTheNextRound() {
 		tournaments.lobby(clients.connect("a", "b", "c", "d").lobby(), T0);
-		started(RoundMode.ROUND_BY_ROUND, null, "a", "b", "c", "d");
+		started(RoundMode.ROUND_BY_ROUND, "a", "b", "c", "d");
 		GameSetup first = lastStart.launches.get(0).setup();
 		GameSetup second = lastStart.launches.get(1).setup();
 		tournaments.gameEnded(played(first), T0);
@@ -98,34 +99,70 @@ class RoundModesTests {
 	}
 
 	@Test
-	void roundByRoundWaitsForAnAbsentEntryUntilItIsWithdrawn() {
+	void roundByRoundStartsAReleasedGameWithoutItsAbsentEngineAndGoesOn() {
 		tournaments.lobby(clients.connect("a", "b", "c", "d").lobby(), T0);
-		UUID id = started(RoundMode.ROUND_BY_ROUND, null, "a", "b", "c", "d");
-		GameSetup first = lastStart.launches.get(0).setup();
-		GameSetup second = lastStart.launches.get(1).setup();
-		tournaments.gameEnded(played(first), T0);
-		tournaments.gameEnded(played(second), T0);
-		// Round 2 runs; a leaves during it, so its game does not count and waits to be played again.
-		Effects absent = tournaments.lobby(clients.disconnect("a").lobby(), T0.plusSeconds(1));
-		Effects.Timer timer = absent.timers.getFirst();
-		Pairing ofA = view(tournaments.view(id)).games()
-			.stream()
-			.filter(pairing -> pairing.round() == 2 && pairing.involves("a/engine"))
+		UUID id = started(RoundMode.ROUND_BY_ROUND, "a", "b", "c", "d");
+		tournaments.gameEnded(played(lastStart.launches.get(0).setup()), T0);
+		Effects round2 = tournaments.gameEnded(played(lastStart.launches.get(1).setup()), T0);
+		GameSetup ofA = round2.launches.stream()
+			.map(Effects.Launch::setup)
+			.filter(setup -> isA(setup.white()) || isA(setup.black()))
 			.findFirst()
 			.orElseThrow();
-		Pairing other = view(tournaments.view(id)).games()
-			.stream()
-			.filter(pairing -> pairing.round() == 2 && !pairing.involves("a/engine"))
-			.findFirst()
+		GameSetup other = round2.launches.stream().map(Effects.Launch::setup).filter(setup -> setup != ofA).findFirst()
 			.orElseThrow();
-		tournaments.gameEnded(notCounted(setupOf(id, ofA)), T0.plusSeconds(2));
+		// a leaves during round 2; its game did not count, and starts again at once, without a (F12).
+		tournaments.lobby(clients.disconnect("a").lobby(), T0.plusSeconds(1));
+		Effects again = tournaments.gameEnded(notCounted(ofA), T0.plusSeconds(2));
 
-		assertThat(tournaments.gameEnded(played(setupOf(id, other)), T0.plusSeconds(3)).launches)
-			.as("round 2 waits for a").isEmpty();
-		Effects withdrawn = tournaments.absenceDue(id, "a/engine", timer.since(), T0.plusSeconds(601));
+		assertThat(again.launches).singleElement().satisfies(launch -> {
+			GameSetup setup = launch.setup();
+			assertThat(setup.round()).isEqualTo(ofA.round());
+			assertThat(isA(setup.white()) ? setup.white() : setup.black()).isInstanceOf(AwayPlayer.class);
+		});
+		assertThat(tournaments.gameEnded(played(other), T0.plusSeconds(3)).launches).as("round 2 is not done").isEmpty();
 
-		assertThat(withdrawn.launches).as("a's game of round 3 is forfeited, the other starts").singleElement()
-			.satisfies(launch -> assertThat(launch.setup().round()).startsWith("3."));
+		// a loses on time; round 3 starts, a's game again without it.
+		Effects round3 = tournaments.gameEnded(played(again.launches.getFirst().setup()), T0.plusSeconds(60));
+
+		assertThat(round3.launches).hasSize(2).allMatch(launch -> launch.setup().round().startsWith("3."));
+		assertThat(round3.launches).filteredOn(launch -> isA(launch.setup().white()) || isA(launch.setup().black()))
+			.singleElement();
+		assertThat(view(tournaments.view(id)).entries()).allMatch(entry -> entry.status().equals("active"));
+	}
+
+	@Test
+	void availableOpponentsStartsAnAbsentEnginesGameOnlyWhenThePresentOneHasNothingElseLeft() {
+		tournaments.lobby(clients.connect("a", "b", "c", "d").lobby(), T0);
+		UUID id = started(RoundMode.AVAILABLE_OPPONENTS, "a", "b", "c", "d");
+		tournaments.lobby(clients.disconnect("a").lobby(), T0);
+		List<GameSetup> running = new ArrayList<>(lastStart.launches.stream().map(Effects.Launch::setup).toList());
+		List<GameSetup> withoutA = new ArrayList<>();
+		// Play on until the tournament is over: every game but a's has two present engines.
+		for (int step = 0; step < 20 && !running.isEmpty(); step++) {
+			GameSetup done = running.removeFirst();
+			for (Effects.Launch launch : tournaments.gameEnded(played(done), T0.plusSeconds(step)).launches) {
+				GameSetup setup = launch.setup();
+				running.add(setup);
+				if (isA(setup.white()) || isA(setup.black())) {
+					Player present = isA(setup.white()) ? setup.black() : setup.white();
+					String entrant = present.client() + "/engine";
+					assertThat(isA(setup.white()) ? setup.white() : setup.black()).isInstanceOf(AwayPlayer.class);
+					assertThat(view(tournaments.view(id)).games())
+						.as("%s has nothing left with a present opponent", entrant)
+						.filteredOn(pairing -> pairing.involves(entrant) && !pairing.involves("a/engine"))
+						.noneMatch(pairing -> pairing.status() == Pairing.Status.PENDING);
+					withoutA.add(setup);
+				}
+			}
+		}
+
+		assertThat(withoutA).isNotEmpty();
+		assertThat(view(tournaments.view(id)).status()).isEqualTo(TournamentStatus.FINISHED);
+	}
+
+	private static boolean isA(Player player) {
+		return player.client().equals("a");
 	}
 
 	@Test
@@ -136,7 +173,7 @@ class RoundModesTests {
 			.connect("z", DEFAULTS, engines("z", 1))
 			.connect("w", DEFAULTS, engines("w", 1))
 			.lobby(), T0);
-		UUID id = view(tournaments.create(settings("t", RoundMode.ROUND_BY_ROUND, null), T0)).id();
+		UUID id = view(tournaments.create(settings("t", RoundMode.ROUND_BY_ROUND), T0)).id();
 		for (String entrant : List.of("box/e1", "x/e1", "box/e2", "y/e1", "z/e1", "w/e1")) {
 			String[] parts = entrant.split("/");
 			assertThat(tournaments.enter(id, parts[0], parts[1], T0).failure()).isNull();
@@ -156,7 +193,7 @@ class RoundModesTests {
 			.connect("z", DEFAULTS, engines("z", 1))
 			.connect("w", DEFAULTS, engines("w", 1))
 			.lobby(), T0);
-		UUID id = view(tournaments.create(settings("t", RoundMode.AVAILABLE_OPPONENTS, null), T0)).id();
+		UUID id = view(tournaments.create(settings("t", RoundMode.AVAILABLE_OPPONENTS), T0)).id();
 		for (String entrant : List.of("box/e1", "x/e1", "box/e2", "y/e1", "z/e1", "w/e1")) {
 			String[] parts = entrant.split("/");
 			tournaments.enter(id, parts[0], parts[1], T0);
@@ -169,70 +206,12 @@ class RoundModesTests {
 	}
 
 	@Test
-	void roundByRoundForfeitsAnUnresumedGameWithoutOvertimeOnceTheRestOfTheRoundIsDone() {
-		tournaments.lobby(clients.connect("a", "b", "c", "d").lobby(), T0);
-		UUID id = started(RoundMode.ROUND_BY_ROUND, null, "a", "b", "c", "d");
-		GameSetup first = lastStart.launches.get(0).setup();
-		GameSetup second = lastStart.launches.get(1).setup();
-
-		Effects interrupted = tournaments.gameEnded(interrupted(first, Color.WHITE), T0);
-		assertThat(interrupted.launches).isEmpty();
-		assertThat(pairing(id, first.round()).status()).as("the other game still runs").isEqualTo(Pairing.Status.INTERRUPTED);
-
-		Effects ended = tournaments.gameEnded(played(second), T0);
-
-		assertThat(pairing(id, first.round()).status()).isEqualTo(Pairing.Status.FORFEIT);
-		assertThat(pairing(id, first.round()).outcome()).isEqualTo(Outcome.BLACK_WINS);
-		assertThat(ended.launches).hasSize(2).allMatch(launch -> launch.setup().round().startsWith("2."));
-	}
-
-	@Test
-	void roundByRoundGivesAnUnresumedGameTheOvertimeOfTheRound() {
-		tournaments.lobby(clients.connect("a", "b", "c", "d").lobby(), T0);
-		UUID id = started(RoundMode.ROUND_BY_ROUND, Duration.ofMinutes(30).toMillis(), "a", "b", "c", "d");
-		GameSetup first = lastStart.launches.get(0).setup();
-		GameSetup second = lastStart.launches.get(1).setup();
-		tournaments.gameEnded(interrupted(first, Color.WHITE), T0);
-
-		Effects ended = tournaments.gameEnded(played(second), T0);
-
-		assertThat(ended.launches).isEmpty();
-		Effects.Overtime overtime = ended.overtimes.getFirst();
-		assertThat(overtime.delay()).isEqualTo(Duration.ofMinutes(30));
-
-		Effects due = tournaments.overtimeDue(id, overtime.since(), T0.plus(overtime.delay()));
-
-		assertThat(pairing(id, first.round()).status()).isEqualTo(Pairing.Status.FORFEIT);
-		assertThat(due.launches).hasSize(2).allMatch(launch -> launch.setup().round().startsWith("2."));
-	}
-
-	@Test
-	void roundByRoundStartsTheNextRoundAfterAGameResumedInTheOvertime() {
-		tournaments.lobby(clients.connect("a", "b", "c", "d").lobby(), T0);
-		UUID id = started(RoundMode.ROUND_BY_ROUND, Duration.ofMinutes(30).toMillis(), "a", "b", "c", "d");
-		GameSetup first = lastStart.launches.get(0).setup();
-		GameSetup second = lastStart.launches.get(1).setup();
-		tournaments.gameEnded(interrupted(first, Color.WHITE), T0);
-		Effects.Overtime overtime = tournaments.gameEnded(played(second), T0).overtimes.getFirst();
-
-		Effects resumed = tournaments.resume(id, first.round(), T0.plusSeconds(60));
-		GameSetup replacement = resumed.launches.getFirst().setup();
-
-		assertThat(resumed.launches).singleElement();
-		assertThat(replacement.startFen()).isEqualTo(AFTER_E4);
-		assertThat(tournaments.overtimeDue(id, overtime.since(), T0.plus(overtime.delay())).launches)
-			.as("the overtime ended with the resume").isEmpty();
-		assertThat(tournaments.gameEnded(played(replacement), T0.plusSeconds(120)).launches).hasSize(2)
-			.allMatch(launch -> launch.setup().round().startsWith("2."));
-	}
-
-	@Test
 	void roundByRoundContinuesAfterARestartWithTheRoundItWasIn() {
 		var entries = new ArrayList<Entry>();
 		for (String client : List.of("a", "b", "c", "d")) {
 			entries.add(new Entry(client, "engine", client + " 1.0", entries.size() + 1, Entry.Status.ACTIVE, null, null, T0));
 		}
-		TournamentSettings settings = settings("t", RoundMode.ROUND_BY_ROUND, null).withDefaults(PROPERTIES);
+		TournamentSettings settings = settings("t", RoundMode.ROUND_BY_ROUND).withDefaults(PROPERTIES);
 		List<Pairing> pairings = new ArrayList<>();
 		for (Pairing pairing : Berger.pairings(entries.stream().map(Entry::id).toList(), settings)) {
 			pairings.add(switch (pairing.round()) {
@@ -255,14 +234,14 @@ class RoundModesTests {
 	@Test
 	void anEngineWaitingForTheNextRoundPlaysInAnotherTournament() {
 		tournaments.lobby(clients.connect("a", "b", "c", "d").lobby(), T0);
-		started(RoundMode.ROUND_BY_ROUND, null, "a", "b", "c", "d");
+		started(RoundMode.ROUND_BY_ROUND, "a", "b", "c", "d");
 		Effects firstStart = lastStart;
 		GameSetup ad = firstStart.launches.stream()
 			.map(Effects.Launch::setup)
 			.filter(setup -> setup.white().client().equals("a") || setup.black().client().equals("a"))
 			.findFirst()
 			.orElseThrow();
-		UUID other = view(tournaments.create(settings("other", RoundMode.AVAILABLE_OPPONENTS, null), T0)).id();
+		UUID other = view(tournaments.create(settings("other", RoundMode.AVAILABLE_OPPONENTS), T0)).id();
 		String partner = ad.white().client().equals("a") ? ad.black().client() : ad.white().client();
 		tournaments.enter(other, "a", "engine", T0);
 		tournaments.enter(other, partner, "engine", T0);
@@ -305,8 +284,8 @@ class RoundModesTests {
 				pairing.startFen(), any.timeControl(), any.multiPv(), any.ponder());
 	}
 
-	private UUID started(RoundMode mode, Long overtimeMs, String... clients) {
-		UUID id = view(tournaments.create(settings("t", mode, overtimeMs), T0)).id();
+	private UUID started(RoundMode mode, String... clients) {
+		UUID id = view(tournaments.create(settings("t", mode), T0)).id();
 		for (String client : clients) {
 			assertThat(tournaments.enter(id, client, "engine", T0).failure()).isNull();
 		}
@@ -323,9 +302,8 @@ class RoundModesTests {
 			.orElseThrow();
 	}
 
-	private static TournamentSettings settings(String name, RoundMode mode, Long overtimeMs) {
-		return new TournamentSettings(name, Format.ROUND_ROBIN, null, null, null, null, null, null, null, null, null,
-				overtimeMs, mode);
+	private static TournamentSettings settings(String name, RoundMode mode) {
+		return new TournamentSettings(name, Format.ROUND_ROBIN, null, null, null, null, null, null, null, null, mode);
 	}
 
 	private static EngineDescription[] engines(String client, int count) {

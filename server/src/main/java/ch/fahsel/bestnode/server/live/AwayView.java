@@ -4,11 +4,11 @@ import ch.fahsel.bestnode.protocol.Color;
 import java.time.Instant;
 
 /**
- * A side whose client lost its connection, as the {@code away} event and in a snapshot (F06): the game waits for
- * it until {@code until}, then it is interrupted.
+ * A side whose client is away, as the {@code away} event and in a snapshot (F12): the game goes on, and the side's
+ * clock runs while it is to move.
  *
  * @param color the side
- * @param until when the game stops waiting
+ * @param since when the server noticed
  */
-public record AwayView(Color color, Instant until) {
+public record AwayView(Color color, Instant since) {
 }

@@ -21,9 +21,8 @@ describe('tournament form', () => {
       multiPv: 3,
       allowedClients: ['a'],
       maxEntrants: null,
-      absentTimeoutMs: 600_000,
-      overtimeMs: 0,
     });
+    expect(settings).not.toHaveProperty('absentTimeoutMs');
     expect(settings!.startFens).toHaveLength(1);
     expect(formOf(settings!).minutes).toBe('0.5');
   });
@@ -35,20 +34,18 @@ describe('tournament form', () => {
       incrementSeconds: '61',
       multiPv: '9',
       maxEntrants: '1',
-      absentMinutes: '0.5',
-      overtimeHours: '169',
       startFens: 'not a fen',
     });
     expect(settings).toBeUndefined();
     expect(Object.keys(problems).sort()).toEqual(
-      ['absentMinutes', 'incrementSeconds', 'maxEntrants', 'minutes', 'multiPv', 'name', 'overtimeHours', 'startFens'].sort(),
+      ['incrementSeconds', 'maxEntrants', 'minutes', 'multiPv', 'name', 'startFens'].sort(),
     );
   });
 
   it('drops the allowed clients of an open tournament and maps server fields', () => {
     expect(settingsOf({ ...emptyForm, name: 'x', allowedClients: ['a'] }).settings!.allowedClients).toEqual([]);
     expect(formField('initialMs')).toBe('minutes');
-    expect(formField('overtimeMs')).toBe('overtimeHours');
+    expect(formField('incrementMs')).toBe('incrementSeconds');
     expect(formField('name')).toBe('name');
     expect(formField(null)).toBeNull();
   });

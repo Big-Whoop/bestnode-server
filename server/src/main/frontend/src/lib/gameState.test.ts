@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  awayLeftMs,
   endText,
   lineSlots,
   scoreChart,
@@ -137,26 +136,27 @@ describe('game state', () => {
   });
 });
 
-describe('interrupted games', () => {
-  const away = { color: 'black' as const, until: '2026-12-12T10:00:30Z' };
+describe('away sides and interrupted games', () => {
+  const away = { color: 'black' as const, since: '2026-12-12T10:00:30Z' };
 
   it('shows a side that is away until it is back or the game ends', () => {
     const waiting = reduce(live, { type: 'away', away });
     expect(waiting.view!.away).toEqual([away]);
-    expect(reduce(waiting, { type: 'away', away: { ...away, until: '2026-12-12T10:00:40Z' } }).view!.away).toHaveLength(1);
+    expect(reduce(waiting, { type: 'away', away: { ...away, since: '2026-12-12T10:00:40Z' } }).view!.away).toHaveLength(1);
     expect(reduce(waiting, { type: 'back', color: 'black' }).view!.away).toEqual([]);
     const ended = reduce(waiting, {
       type: 'gameEnded',
-      end: { termination: 'aborted', reason: "black's client lost its connection", endedAt: '2026-12-12T10:00:30Z', interrupted: true },
+      end: { result: '1-0', termination: 'time forfeit', reason: "black's flag fell", endedAt: '2026-12-12T10:01:30Z' },
       at: 200,
     });
     expect(ended.view!.away).toEqual([]);
-    expect(endText(ended.view!.end)).toBe("Interrupted (black's client lost its connection)");
+    expect(endText(ended.view!.end)).toBe("1-0 · time forfeit (black's flag fell)");
   });
 
-  it('counts down the time the game still waits, never below zero', () => {
-    expect(awayLeftMs(away, Date.parse('2026-12-12T10:00:20Z'))).toBe(10_000);
-    expect(awayLeftMs(away, Date.parse('2026-12-12T10:01:00Z'))).toBe(0);
+  it('words a game the server interrupted', () => {
+    expect(endText({ termination: 'aborted', reason: 'the server restarted', endedAt: '', interrupted: true })).toBe(
+      'Interrupted (the server restarted)',
+    );
   });
 
   it('words the other ends as before', () => {

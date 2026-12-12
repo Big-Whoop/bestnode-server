@@ -2,6 +2,8 @@ package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.Limits;
+import ch.fahsel.bestnode.server.game.AwayPlayer;
+import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.game.GameSetup;
@@ -9,7 +11,6 @@ import ch.fahsel.bestnode.server.game.Interruption;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.RunningGame;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -48,11 +49,8 @@ final class Tournaments {
 
 	private final Map<UUID, Long> versions = new HashMap<>();
 
-	/** Since when an entry of a running tournament is absent, by tournament and entrant. */
+	/** Since when an entry of a running tournament is away, by tournament and entrant; only shown (F12). */
 	private final Map<EntryKey, Instant> absentSince = new HashMap<>();
-
-	/** Since when a tournament's overtime runs, while its only games left wait for a resume (F06). */
-	private final Map<UUID, Instant> overtimeSince = new HashMap<>();
 
 	/** Whether the server is stopping: no game starts any more, and no entry is withdrawn (F06). */
 	private boolean stopping;
@@ -85,6 +83,20 @@ final class Tournaments {
 		for (Tournament tournament : loaded) {
 			List<Pairing> interrupted = new ArrayList<>();
 			for (Pairing pairing : tournament.pairings()) {
+				if (pairing.awaitingResume()) {
+					// F06 left it waiting for a resume, which F12 no longer has: it continues like a server's.
+					Pairing changed = pairing.resume() == null ? again(tournament, pairing)
+							: active(tournament, pairing) ? pairing.interrupted(pairing.gameId(), pairing.resume().resumed())
+									: forfeit(tournament, pairing);
+					interrupted.add(changed);
+					LOG.info("Tournament {}: game {} waited for a resume and is {}", tournament.settings().name(),
+							pairing.label(), switch (changed.status()) {
+								case FORFEIT -> "forfeited for a withdrawn entry";
+								case INTERRUPTED -> "continued by a replacement game";
+								default -> "played again";
+							});
+					continue;
+				}
 				if (pairing.status() != Pairing.Status.PLAYING) {
 					continue;
 				}
@@ -295,38 +307,6 @@ final class Tournaments {
 	}
 
 	/**
-	 * Resumes an interrupted game that waits for it (F06): a replacement game continues it from where it stopped,
-	 * before any pending game. Until F05 one resume is enough.
-	 */
-	Effects resume(UUID id, String label, Instant now) {
-		var effects = new Effects();
-		Tournament tournament = tournaments.get(id);
-		if (tournament == null) {
-			return effects.fail(Failure.unknown("the tournament"));
-		}
-		if (tournament.status() != TournamentStatus.RUNNING) {
-			return effects.fail(Failure.conflict("only a game of a running tournament can be resumed"));
-		}
-		Optional<Pairing> found = tournament.pairings().stream().filter(pairing -> pairing.label().equals(label)).findFirst();
-		if (found.isEmpty()) {
-			return effects.fail(Failure.unknown("the game " + label));
-		}
-		Pairing pairing = found.get();
-		if (pairing.status() != Pairing.Status.INTERRUPTED || pairing.resume() == null) {
-			return effects.fail(Failure.conflict("the game " + label + " is not interrupted"));
-		}
-		if (!pairing.resume().ready()) {
-			Pairing resumed = pairing.interrupted(pairing.gameId(), pairing.resume().resumed());
-			tournaments.put(id, tournament.withPairing(resumed));
-			effects.writes.add(new Effects.SavePairings(id, List.of(resumed)));
-			event(effects, id, TournamentEvent.RESULT, resumed);
-			LOG.info("Tournament {}: game {} resumed", tournament.settings().name(), label);
-			schedule(effects, now);
-		}
-		return effects.reply(view(tournaments.get(id)));
-	}
-
-	/**
 	 * The server stops (F06): no game starts any more, and every running game is interrupted where it is, to be
 	 * continued by a replacement game after the next start. Replies with the number of games interrupted.
 	 */
@@ -459,8 +439,7 @@ final class Tournaments {
 			ended = interrupted(tournament, pairing, game, effects);
 			LOG.info("Tournament {}: game {} was interrupted after {} moves ({}), {}", name, pairing.label(),
 					game.moves().size(), game.reason(), ended.status() == Pairing.Status.FORFEIT
-							? "forfeited for a withdrawn entry" : ended.resumable() ? "continued by a replacement game"
-									: "waiting for a resume");
+							? "forfeited for a withdrawn entry" : "continued by a replacement game");
 		}
 		else if (!game.assigned() || !game.counted()) {
 			ended = pairing.replacing() ? again(tournament, pairing, game.setup().continues()) : again(tournament, pairing);
@@ -486,46 +465,12 @@ final class Tournaments {
 		return effects;
 	}
 
-	/** The absence timer of an entry ran out: withdraw it if it is still absent since then. */
-	Effects absenceDue(UUID id, String entrant, Instant since, Instant now) {
-		var effects = new Effects();
-		var key = new EntryKey(id, entrant);
-		Tournament tournament = tournaments.get(id);
-		if (stopping || tournament == null || tournament.status() != TournamentStatus.RUNNING
-				|| !since.equals(absentSince.get(key))) {
-			return effects;
-		}
-		Duration absent = Duration.between(since, now);
-		withdraw(effects, id, entrant, "absent for " + absent.toMinutes() + " min", now);
-		schedule(effects, now);
-		return effects;
-	}
-
-	/**
-	 * A tournament's overtime ran out (F06): the interrupted games that still wait for a resume are forfeited for
-	 * the side whose client interrupted them, if nothing changed since the overtime began.
-	 */
-	Effects overtimeDue(UUID id, Instant since, Instant now) {
-		var effects = new Effects();
-		Tournament tournament = tournaments.get(id);
-		if (stopping || tournament == null || tournament.status() != TournamentStatus.RUNNING
-				|| !since.equals(overtimeSince.get(id)) || !tournament.onlyAwaitingResume()) {
-			return effects;
-		}
-		overtimeSince.remove(id);
-		forfeitAwaitingResume(effects, id);
-		finishIfComplete(effects, id, now);
-		// round by round: the next round starts (F11)
-		schedule(effects, now);
-		return effects;
-	}
-
 	// Steps
 
 	/**
-	 * A pairing whose game was interrupted (F06): it continues from the position and clocks before the interrupted
-	 * half-move, at once after a server interruption, after a resume after a client's. A game with moves is stored
-	 * as an interrupted part. A pairing with a withdrawn entrant is forfeited instead.
+	 * A pairing whose game the server interrupted (F06): it continues at once from the position and clocks before the
+	 * interrupted half-move. A game with moves is stored as an interrupted part. A pairing with a withdrawn entrant is
+	 * forfeited instead.
 	 */
 	private static Pairing interrupted(Tournament tournament, Pairing pairing, FinishedGame game, Effects effects) {
 		Interruption at = game.interruption();
@@ -535,35 +480,9 @@ final class Tournaments {
 			part = game.setup().id();
 		}
 		effects.writes.add(new Effects.ForgetRunningGame(game.setup().id()));
-		String by = at.by() == null ? null : at.by() == Color.WHITE ? pairing.white() : pairing.black();
-		var resume = new Pairing.Resume(at.fen(), at.whiteMs(), at.blackMs(), by, game.reason(), at.byServer());
+		var resume = new Pairing.Resume(at.fen(), at.whiteMs(), at.blackMs(), null, game.reason(), true);
 		Pairing interrupted = pairing.interrupted(part, resume);
 		return active(tournament, pairing) ? interrupted : forfeit(tournament, interrupted);
-	}
-
-	/** Forfeits the interrupted games of a tournament that wait for a resume, for the side that interrupted them. */
-	private void forfeitAwaitingResume(Effects effects, UUID id) {
-		Tournament tournament = tournaments.get(id);
-		List<Pairing> forfeited = new ArrayList<>();
-		for (Pairing pairing : tournament.pairings()) {
-			if (!pairing.awaitingResume()) {
-				continue;
-			}
-			String by = pairing.resume() == null ? null : pairing.resume().by();
-			Outcome outcome = pairing.white().equals(by) ? Outcome.BLACK_WINS
-					: pairing.black().equals(by) ? Outcome.WHITE_WINS : Outcome.BOTH_LOSE;
-			forfeited.add(pairing.with(Pairing.Status.FORFEIT, outcome, null, pairing.gameId()));
-		}
-		Tournament changed = tournament;
-		for (Pairing pairing : forfeited) {
-			changed = changed.withPairing(pairing);
-		}
-		tournaments.put(id, changed);
-		effects.writes.add(new Effects.SavePairings(id, forfeited));
-		forfeited.forEach(pairing -> event(effects, id, TournamentEvent.RESULT, pairing));
-		event(effects, id, TournamentEvent.STANDINGS, Standings.of(changed));
-		LOG.info("Tournament {}: {} interrupted games were not resumed in time and are forfeited",
-				tournament.settings().name(), forfeited.size());
 	}
 
 	private Optional<String> whyNot(Tournament tournament, String client, String engine) {
@@ -678,6 +597,13 @@ final class Tournaments {
 		return entry.engine() == null ? Optional.empty() : lobby.player(entry.client(), entry.engine());
 	}
 
+	/** The entry's engine while it is away (F12); an entry from before F09 that is not bound yet has none. */
+	private static Optional<Player> awayPlayer(Entry entry) {
+		return entry.engine() == null ? Optional.empty()
+				: Optional.of(new AwayPlayer(entry.client(),
+						new EngineDescription(entry.engine(), entry.engineIdName(), null, List.of())));
+	}
+
 	private void removeEntry(Effects effects, UUID id, Entry entry, String reason) {
 		Tournament tournament = tournaments.get(id);
 		tournaments.put(id, tournament.withEntries(
@@ -761,8 +687,8 @@ final class Tournaments {
 	}
 
 	/**
-	 * Starts or ends the absence of an entry of a running tournament; an absence starts a timer. Returns
-	 * whether it changed, after publishing the entry.
+	 * Starts or ends the absence of an entry of a running tournament, which is only shown: being away costs an entry
+	 * nothing but its clock (F12). Returns whether it changed, after publishing the entry.
 	 */
 	private boolean checkPresence(Effects effects, Tournament tournament, Entry entry, Instant now) {
 		var key = new EntryKey(tournament.id(), entry.id());
@@ -770,8 +696,6 @@ final class Tournaments {
 		boolean absent = absentSince.containsKey(key);
 		if (!present && !absent && entry.active() && tournament.hasGamesFor(entry.id())) {
 			absentSince.put(key, now);
-			effects.timers.add(new Effects.Timer(Duration.ofMillis(tournament.settings().absentTimeoutMs()),
-					tournament.id(), entry.id(), now));
 			event(effects, tournament.id(), TournamentEvent.ENTRY, entryView(tournament, entry));
 			return true;
 		}
@@ -783,37 +707,15 @@ final class Tournaments {
 		return false;
 	}
 
-	/**
-	 * Finishes a running tournament once every game is done. When the only games left are interrupted ones that wait
-	 * for a resume, its overtime runs first (F06); without overtime they are forfeited at once.
-	 */
+	/** Finishes a running tournament once every game is done. */
 	private void finishIfComplete(Effects effects, UUID id, Instant now) {
 		Tournament tournament = tournaments.get(id);
-		if (tournament.status() != TournamentStatus.RUNNING) {
-			return;
-		}
-		if (!tournament.onlyAwaitingResume()) {
-			overtimeSince.remove(id);
-		}
-		else if (tournament.settings().overtime().isZero()) {
-			forfeitAwaitingResume(effects, id);
-			tournament = tournaments.get(id);
-		}
-		else if (!overtimeSince.containsKey(id)) {
-			overtimeSince.put(id, now);
-			effects.overtimes.add(new Effects.Overtime(tournament.settings().overtime(), id, now));
-			LOG.info("Tournament {}: only interrupted games are left{}; they may be resumed for {}",
-					tournament.settings().name(),
-					tournament.settings().roundByRound() ? " in round " + tournament.releasedRound() : "",
-					tournament.settings().overtime());
-		}
-		if (!tournament.complete()) {
+		if (tournament.status() != TournamentStatus.RUNNING || !tournament.complete()) {
 			return;
 		}
 		Tournament finished = tournament.withStatus(TournamentStatus.FINISHED, tournament.startedAt(), now);
 		tournaments.put(id, finished);
 		absentSince.keySet().removeIf(key -> key.tournamentId().equals(id));
-		overtimeSince.remove(id);
 		effects.writes.add(new Effects.SaveTournament(finished));
 		event(effects, id, TournamentEvent.STATUS, status(finished));
 		LOG.info("Tournament {} finished", finished.settings().name());
@@ -823,8 +725,9 @@ final class Tournaments {
 	 * Starts every game whose two engines are connected and free and whose cost fits both clients' limits
 	 * (ADR 0019): first the replacement games of interrupted games in every tournament (F06), then the pending
 	 * games, tournaments in the order they started, games in playing order; round by round only those of the
-	 * released round (F11). An engine plays one game at a time across all tournaments. Nothing starts while the
-	 * server stops.
+	 * released round (F11). Then the pending games that are due although one engine is away (F12): they start
+	 * without it, and its clock runs. An engine plays one game at a time across all tournaments. Nothing starts
+	 * while the server stops.
 	 */
 	private void schedule(Effects effects, Instant now) {
 		// e.g. after a restart that forfeited the last interrupted game of a withdrawn entry
@@ -841,11 +744,12 @@ final class Tournaments {
 				}
 				playing.add(pairing.white());
 				playing.add(pairing.black());
-				Optional<Entry> white = tournament.entry(pairing.white());
-				Optional<Entry> black = tournament.entry(pairing.black());
-				if (white.isPresent() && black.isPresent()) {
-					usage.add(white.get().client(), black.get().client(), tournament.settings().ponder());
-				}
+				// An engine that is away costs its client nothing (F12).
+				String white = tournament.entry(pairing.white()).filter(entry -> player(entry).isPresent())
+					.map(Entry::client).orElse(null);
+				String black = tournament.entry(pairing.black()).filter(entry -> player(entry).isPresent())
+					.map(Entry::client).orElse(null);
+				usage.add(white, black, tournament.settings().ponder());
 			}
 		}
 		List<UUID> running = tournaments.values()
@@ -854,18 +758,63 @@ final class Tournaments {
 			.sorted(Comparator.comparing(Tournament::startedAt))
 			.map(Tournament::id)
 			.toList();
-		running.forEach(id -> startGames(effects, id, Pairing::resumable, usage, playing));
+		running.forEach(id -> startGames(effects, id, Pairing::resumable, false, usage, playing));
 		// Round by round, only the released round's games start (F11); its replacement games are always released.
 		for (UUID id : running) {
 			Tournament tournament = tournaments.get(id);
 			int upTo = tournament.settings().roundByRound() ? tournament.releasedRound() : Integer.MAX_VALUE;
 			startGames(effects, id, pairing -> pairing.status() == Pairing.Status.PENDING && pairing.round() <= upTo,
-					usage, playing);
+					false, usage, playing);
+		}
+		for (UUID id : running) {
+			startWithoutAway(effects, id, usage, playing);
 		}
 	}
 
-	/** Starts the games of one tournament that {@code which} selects, as far as engines and limits allow. */
-	private void startGames(Effects effects, UUID id, Predicate<Pairing> which, Usage usage, Set<String> playing) {
+	/**
+	 * Starts the pending games of one tournament that are due although one engine is away (F12): round by round,
+	 * those of the released round; with available opponents, only once the present engine has nothing else left
+	 * that it could play with a present opponent. The present engine must be free and within its client's limits;
+	 * the away engine does not count against its client's. When both are away, the game waits.
+	 */
+	private void startWithoutAway(Effects effects, UUID id, Usage usage, Set<String> playing) {
+		Tournament tournament = tournaments.get(id);
+		boolean roundByRound = tournament.settings().roundByRound();
+		int upTo = roundByRound ? tournament.releasedRound() : Integer.MAX_VALUE;
+		startGames(effects, id, pairing -> {
+			if (pairing.status() != Pairing.Status.PENDING || pairing.round() > upTo) {
+				return false;
+			}
+			boolean whiteHere = here(tournament, pairing.white());
+			boolean blackHere = here(tournament, pairing.black());
+			if (whiteHere == blackHere) {
+				return false;
+			}
+			String present = whiteHere ? pairing.white() : pairing.black();
+			return roundByRound || nothingElseFor(tournament, present, pairing);
+		}, true, usage, playing);
+	}
+
+	/** Whether an entrant's engine is connected. */
+	private boolean here(Tournament tournament, String entrant) {
+		return tournament.entry(entrant).flatMap(this::player).isPresent();
+	}
+
+	/** Whether the entrant has no open game left but {@code except} whose opponent is connected (F12). */
+	private boolean nothingElseFor(Tournament tournament, String entrant, Pairing except) {
+		return tournament.pairings()
+			.stream()
+			.filter(pairing -> !pairing.key().equals(except.key()) && pairing.involves(entrant) && !pairing.bye())
+			.filter(pairing -> pairing.status() == Pairing.Status.PENDING || pairing.status() == Pairing.Status.INTERRUPTED)
+			.noneMatch(pairing -> here(tournament, pairing.white().equals(entrant) ? pairing.black() : pairing.white()));
+	}
+
+	/**
+	 * Starts the games of one tournament that {@code which} selects, as far as engines and limits allow; with
+	 * {@code withAway} also those whose engine is away, without it (F12).
+	 */
+	private void startGames(Effects effects, UUID id, Predicate<Pairing> which, boolean withAway, Usage usage,
+			Set<String> playing) {
 		Tournament tournament = tournaments.get(id);
 		TournamentSettings settings = tournament.settings();
 		List<Pairing> started = new ArrayList<>();
@@ -878,8 +827,14 @@ final class Tournaments {
 			Entry blackEntry = tournament.entry(pairing.black()).orElseThrow();
 			Optional<Player> white = player(whiteEntry);
 			Optional<Player> black = player(blackEntry);
-			if (white.isEmpty() || black.isEmpty()
-					|| !usage.fits(whiteEntry.client(), blackEntry.client(), settings.ponder())) {
+			// An engine that is away plays from the start without its client (F12) and costs its client nothing.
+			String whiteClient = white.isPresent() ? whiteEntry.client() : null;
+			String blackClient = black.isPresent() ? blackEntry.client() : null;
+			if (withAway) {
+				white = white.or(() -> awayPlayer(whiteEntry));
+				black = black.or(() -> awayPlayer(blackEntry));
+			}
+			if (white.isEmpty() || black.isEmpty() || !usage.fits(whiteClient, blackClient, settings.ponder())) {
 				continue;
 			}
 			UUID gameId = ids.get();
@@ -894,7 +849,7 @@ final class Tournaments {
 			started.add(pairing.with(Pairing.Status.PLAYING, null, null, gameId));
 			playing.add(pairing.white());
 			playing.add(pairing.black());
-			usage.add(whiteEntry.client(), blackEntry.client(), settings.ponder());
+			usage.add(whiteClient, blackClient, settings.ponder());
 		}
 		if (started.isEmpty()) {
 			return;

@@ -7,10 +7,11 @@ import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.Notation;
 import ch.fahsel.bestnode.protocol.Result;
 import ch.fahsel.bestnode.protocol.Termination;
+import ch.fahsel.bestnode.server.game.AwayPlayer;
 import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameSetup;
+import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.tournament.Fakes.Clients;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,7 +23,7 @@ import org.junit.jupiter.api.Test;
 /** The tournaments as a state machine: requests, lobbies, games and timers with explicit times. */
 class TournamentsTests {
 
-	private static final TournamentProperties PROPERTIES = new TournamentProperties(Duration.ofMinutes(10), 64);
+	private static final TournamentProperties PROPERTIES = new TournamentProperties(64);
 
 	private static final Instant T0 = Instant.parse("2026-12-12T10:00:00Z");
 
@@ -36,26 +37,23 @@ class TournamentsTests {
 	@Test
 	void validatesTheSettings() {
 		assertRefused(create(settings("x".repeat(81))), 400, "name");
-		assertRefused(create(new TournamentSettings("t", null, 500L, null, null, null, null, null, null, null, null)), 400,
+		assertRefused(create(new TournamentSettings("t", null, 500L, null, null, null, null, null, null, null, RoundMode.AVAILABLE_OPPONENTS)), 400,
 				"initialMs");
-		assertRefused(create(new TournamentSettings("t", null, null, 61_000L, null, null, null, null, null, null, null)),
+		assertRefused(create(new TournamentSettings("t", null, null, 61_000L, null, null, null, null, null, null, RoundMode.AVAILABLE_OPPONENTS)),
 				400, "incrementMs");
-		assertRefused(create(new TournamentSettings("t", null, null, null, 9, null, null, null, null, null, null)), 400,
+		assertRefused(create(new TournamentSettings("t", null, null, null, 9, null, null, null, null, null, RoundMode.AVAILABLE_OPPONENTS)), 400,
 				"multiPv");
-		assertRefused(create(new TournamentSettings("t", null, null, null, null, null, null, null, 1, null, null)), 400,
+		assertRefused(create(new TournamentSettings("t", null, null, null, null, null, null, null, 1, null, RoundMode.AVAILABLE_OPPONENTS)), 400,
 				"maxEntrants");
-		assertRefused(create(new TournamentSettings("t", null, null, null, null, null, null, null, null, 1_000L, null)),
-				400, "absentTimeoutMs");
-		assertRefused(create(new TournamentSettings("t", null, null, null, null, null, null, null, null, null,
-				List.of("8/8/8/8/8/8/8/8 w - - 0 1"))), 400, "startFens");
+		assertRefused(create(new TournamentSettings("t", null, null, null, null, null, null, null, null,
+				List.of("8/8/8/8/8/8/8/8 w - - 0 1"), RoundMode.AVAILABLE_OPPONENTS)), 400, "startFens");
 		// Mate on the board: no move to play.
-		assertRefused(create(new TournamentSettings("t", null, null, null, null, null, null, null, null, null,
-				List.of("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"))), 400, "startFens");
+		assertRefused(create(new TournamentSettings("t", null, null, null, null, null, null, null, null,
+				List.of("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"), RoundMode.AVAILABLE_OPPONENTS)), 400, "startFens");
 
 		TournamentView created = view(create(settings("Winter cup")));
 		assertThat(created.settings().format()).isEqualTo(Format.ROUND_ROBIN);
 		assertThat(created.settings().initialMs()).isEqualTo(60_000);
-		assertThat(created.settings().absentTimeoutMs()).isEqualTo(600_000);
 		assertRefused(create(settings("winter CUP")), 400, "name");
 	}
 
@@ -64,7 +62,7 @@ class TournamentsTests {
 		lobby(clients.connect("a", "b", "c").connect("weak", Fakes.engine("weak 1", 2, false)).connect("bare",
 				Fakes.engine("bare 1", 0, false)));
 		UUID id = view(create(new TournamentSettings("t", null, null, null, 3, true, Access.CLOSED,
-				List.of("a", "b", "weak", "bare", "gone"), 3, null, null)))
+				List.of("a", "b", "weak", "bare", "gone"), 3, null, RoundMode.AVAILABLE_OPPONENTS)))
 			.id();
 
 		assertRefused(tournaments.enter(id, "nobody", "engine", T0), 422, null);
@@ -95,8 +93,7 @@ class TournamentsTests {
 		tournaments.enter(id, "a", "engine", T0);
 		tournaments.enter(id, "b", "engine", T0);
 		tournaments.enter(id, "c", "engine", T0);
-		assertRefused(tournaments.update(id, new TournamentSettings("t", null, null, null, null, null, null, null, 2,
-				null, null), T0), 400, "maxEntrants");
+		assertRefused(tournaments.update(id, new TournamentSettings("t", null, null, null, null, null, null, null, 2, null, RoundMode.AVAILABLE_OPPONENTS), T0), 400, "maxEntrants");
 		assertThat(view(tournaments.update(id, settings("t2"), T0)).settings().name()).isEqualTo("t2");
 		assertRefused(tournaments.cancel(id, T0), 409, null);
 		assertThat(view(tournaments.remove(id, "c/engine", T0)).entries()).extracting(EntryView::client).containsExactly("a", "b");
@@ -121,8 +118,7 @@ class TournamentsTests {
 		tournaments.enter(id, "a", "engine", T0);
 		tournaments.enter(id, "weak", "engine", T0);
 
-		Effects changed = tournaments.update(id, new TournamentSettings("t", null, null, null, 3, null, null, null, null,
-				null, null), T0);
+		Effects changed = tournaments.update(id, new TournamentSettings("t", null, null, null, 3, null, null, null, null, null, RoundMode.AVAILABLE_OPPONENTS), T0);
 
 		assertThat(view(changed).entries()).extracting(EntryView::client).containsExactly("a");
 		assertThat(changed.events).anyMatch(event -> event.type().equals(TournamentEvent.ENTRY)
@@ -165,7 +161,7 @@ class TournamentsTests {
 	void givesTheGamesTheTournamentsSettings() {
 		lobby(clients.connect("a", "b"));
 		UUID id = view(create(new TournamentSettings("Cup", Format.DOUBLE_ROUND_ROBIN, 30_000L, 0L, 2, true, null, null,
-				null, null, null)))
+				null, null, RoundMode.AVAILABLE_OPPONENTS)))
 			.id();
 		tournaments.enter(id, "a", "engine", T0);
 		tournaments.enter(id, "b", "engine", T0);
@@ -198,45 +194,36 @@ class TournamentsTests {
 	}
 
 	@Test
-	void withdrawsAnEntryThatStaysAbsentAndForfeitsItsGames() {
+	void neverWithdrawsAnAbsentEntryAndStartsItsGamesWithoutItOnceNothingElseIsLeft() {
 		lobby(clients.connect("a", "b", "c"));
 		UUID id = started("t", Format.ROUND_ROBIN, "a", "b", "c");
 		// Three entries: a bye each round. Round 1: a-bye, b-c.
 		Effects.Launch bc = lastStart.launches.getFirst();
 		Effects absent = lobby(clients.disconnect("a"), T0.plusSeconds(1));
 
-		assertThat(absent.timers).singleElement().satisfies(timer -> {
-			assertThat(timer.entrant()).isEqualTo("a/engine");
-			assertThat(timer.delay()).isEqualTo(Duration.ofMinutes(10));
-		});
-		Effects.Timer timer = absent.timers.getFirst();
-
-		// Back in time: the timer finds the absence over and does nothing.
-		lobby(clients.connect("a"), T0.plusSeconds(60));
-		assertThat(tournaments.absenceDue(id, "a/engine", timer.since(), T0.plusSeconds(601)).events).isEmpty();
-
-		// Away again, for good this time.
-		Effects again = lobby(clients.disconnect("a"), T0.plusSeconds(120));
-		Effects.Timer second = again.timers.getFirst();
-		assertThat(tournaments.absenceDue(id, "a/engine", timer.since(), T0.plusSeconds(721)).events).isEmpty();
-		Effects withdrawn = tournaments.absenceDue(id, "a/engine", second.since(), T0.plusSeconds(720));
-
-		TournamentView view = view(tournaments.view(id));
-		assertThat(view.entries()).filteredOn(entry -> entry.client().equals("a"))
+		assertThat(absent.launches).isEmpty();
+		assertThat(view(tournaments.view(id)).entries()).filteredOn(entry -> entry.client().equals("a"))
 			.singleElement()
 			.satisfies(entry -> {
-				assertThat(entry.status()).isEqualTo("withdrawn");
-				assertThat(entry.withdrawnReason()).startsWith("absent");
+				assertThat(entry.status()).isEqualTo("active");
+				assertThat(entry.absentSince()).isEqualTo(T0.plusSeconds(1));
 			});
-		assertThat(view.games()).filteredOn(pairing -> pairing.involves("a/engine") && !pairing.bye())
-			.allMatch(pairing -> pairing.status() == Pairing.Status.FORFEIT)
-			.allMatch(pairing -> pairing.outcome() == (pairing.white().equals("a/engine") ? Outcome.BLACK_WINS : Outcome.WHITE_WINS));
-		assertThat(withdrawn.events).extracting(TournamentEvent::type).contains(TournamentEvent.STANDINGS);
 
-		// b-c is played; then nothing is left.
-		Effects last = tournaments.gameEnded(played(bc.setup(), Result.DRAW), T0.plusSeconds(800));
-		assertThat(last.launches).isEmpty();
-		assertThat(view(tournaments.view(id)).status()).isEqualTo(TournamentStatus.FINISHED);
+		// b and c have nothing left but their games against a, which start without it (F12), one at a time: an engine
+		// plays one game at a time, also while it is away.
+		Effects after = tournaments.gameEnded(played(bc.setup(), Result.DRAW), T0.plusSeconds(3_600));
+		Effects.Launch first = after.launches.getFirst();
+		Effects next = tournaments.gameEnded(new FinishedGame(first.setup(), Result.BLACK_WINS, Termination.TIME_FORFEIT,
+				"white's flag fell", List.of(), T0, T0, true), T0.plusSeconds(3_700));
+
+		assertThat(List.of(after.launches, next.launches)).allSatisfy(launches -> assertThat(launches).singleElement()
+			.satisfies(launch -> {
+				GameSetup setup = launch.setup();
+				Player away = setup.white().client().equals("a") ? setup.white() : setup.black();
+				assertThat(away).isInstanceOf(AwayPlayer.class);
+				assertThat(away.engine().name()).isEqualTo("engine");
+			}));
+		assertThat(view(tournaments.view(id)).entries()).allMatch(entry -> entry.status().equals("active"));
 	}
 
 	@Test
@@ -265,8 +252,7 @@ class TournamentsTests {
 	void withdrawsOrRemovesAnEntryWhoseEngineLostACapabilityOrChanged() {
 		lobby(clients.connect("a", "b", "c"));
 		UUID running = started("running", Format.ROUND_ROBIN, "a", "b");
-		UUID registering = view(create(new TournamentSettings("registering", null, null, null, 4, null, null, null, null,
-				null, null))).id();
+		UUID registering = view(create(new TournamentSettings("registering", null, null, null, 4, null, null, null, null, null, RoundMode.AVAILABLE_OPPONENTS))).id();
 		tournaments.enter(registering, "c", "engine", T0);
 
 		lobby(clients.connect("b", Fakes.engine("b 2.0", 500, true)), T0);
@@ -398,7 +384,7 @@ class TournamentsTests {
 	private Effects lastStart;
 
 	private UUID started(String name, Format format, String... entrants) {
-		UUID id = view(create(new TournamentSettings(name, format, null, null, null, null, null, null, null, null, null)))
+		UUID id = view(create(new TournamentSettings(name, format, null, null, null, null, null, null, null, null, RoundMode.AVAILABLE_OPPONENTS)))
 			.id();
 		for (String entrant : entrants) {
 			assertThat(tournaments.enter(id, entrant, "engine", T0).failure()).isNull();
@@ -421,7 +407,7 @@ class TournamentsTests {
 	}
 
 	private static TournamentSettings settings(String name) {
-		return new TournamentSettings(name, null, null, null, null, null, null, null, null, null, null);
+		return new TournamentSettings(name, null, null, null, null, null, null, null, null, null, RoundMode.AVAILABLE_OPPONENTS);
 	}
 
 	private static FinishedGame played(GameSetup setup, Result result) {

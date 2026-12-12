@@ -17,8 +17,13 @@ public sealed interface GameEvent {
 	 *
 	 * @param gameId the game
 	 * @param header what the game is
+	 * @param budgetMs each side's tolerance budget at the start (F12)
 	 */
-	record GameStarted(UUID gameId, GameHeader header) implements GameEvent {
+	record GameStarted(UUID gameId, GameHeader header, long budgetMs) implements GameEvent {
+
+		public GameStarted(UUID gameId, GameHeader header) {
+			this(gameId, header, 0);
+		}
 	}
 
 	/**
@@ -31,9 +36,15 @@ public sealed interface GameEvent {
 	 * @param fen the position after the move
 	 * @param whiteMs white's remaining time after the move
 	 * @param blackMs black's remaining time after the move
+	 * @param whiteBudgetMs white's tolerance budget after the move (F12)
+	 * @param blackBudgetMs black's tolerance budget after the move
 	 */
-	record MoveMade(UUID gameId, int ply, Color color, PlayedMove move, String fen, long whiteMs, long blackMs)
-			implements GameEvent {
+	record MoveMade(UUID gameId, int ply, Color color, PlayedMove move, String fen, long whiteMs, long blackMs,
+			long whiteBudgetMs, long blackBudgetMs) implements GameEvent {
+
+		public MoveMade(UUID gameId, int ply, Color color, PlayedMove move, String fen, long whiteMs, long blackMs) {
+			this(gameId, ply, color, move, fen, whiteMs, blackMs, 0, 0);
+		}
 	}
 
 	/**
@@ -76,13 +87,13 @@ public sealed interface GameEvent {
 	}
 
 	/**
-	 * A side's client lost its connection; the game waits for it (F06).
+	 * A side's client is away, lost its connection or was away at the start; the game goes on and only the side's
+	 * flag decides (F12).
 	 *
 	 * @param gameId the game
 	 * @param color the side
-	 * @param windowMs how long the game waits for it, from now
 	 */
-	record SeatAway(UUID gameId, Color color, long windowMs) implements GameEvent {
+	record SeatAway(UUID gameId, Color color) implements GameEvent {
 	}
 
 	/**
@@ -95,8 +106,7 @@ public sealed interface GameEvent {
 	}
 
 	/**
-	 * The game was interrupted, by the server or by a client that did not come back in time; {@link GameEnded}
-	 * follows. A replacement game continues from {@code interruption}.
+	 * The game was interrupted by the server; {@link GameEnded} follows. A replacement game continues from {@code interruption}.
 	 *
 	 * @param gameId the game
 	 * @param interruption where it stopped

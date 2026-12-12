@@ -30,12 +30,16 @@ bestnode:
   arbiter:
     max-lag-compensation: 1s
     ready-timeout: 30s
+    tolerance:                     # budget per side for moves the client reports late (F12, ADR 0022)
+      percent: 5                   # gain per move, in percent of an average move
+      moves: 40                    # average move = (base + moves x increment) / moves
+      start: 3                     # gains at the start
+      cap: 7                       # the most gains the budget holds
   live:
     heartbeat: 30s                 # comment on idle spectator streams, for proxies
     subscriber-buffer: 256         # move/clocks/gameEnded events a spectator may lag behind
     finished-retention: 1m         # a finished game stays in memory this long
   tournament:
-    default-absent-timeout: 10m    # how long an entry may be away while it has games to play
     max-entrants: 64               # upper bound for a tournament's max-entrants
 
   shutdown:

@@ -10,6 +10,14 @@ import java.time.Instant;
  * @param blackMs black's remaining time
  * @param running the side whose clock runs, or {@code null}
  * @param serverTime when the server sent it; for debugging, browsers count from receipt
+ * @param whiteBudgetMs white's tolerance budget left (F12), or {@code null} for a stored game
+ * @param blackBudgetMs black's tolerance budget left, or {@code null}
  */
-public record Clocks(long whiteMs, long blackMs, Color running, Instant serverTime) {
+public record Clocks(long whiteMs, long blackMs, Color running, Instant serverTime, Long whiteBudgetMs,
+		Long blackBudgetMs) {
+
+	/** Clocks without budgets, as of a stored game. */
+	public Clocks(long whiteMs, long blackMs, Color running, Instant serverTime) {
+		this(whiteMs, blackMs, running, serverTime, null, null);
+	}
 }

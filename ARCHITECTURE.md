@@ -62,11 +62,12 @@ is a tournament game: `tournament` decides who plays.
 
 `Tournaments` is a plain state machine of all tournaments: entries (an engine of a client) and the capability
 check, Berger pairings, the greedy schedule across tournaments within each client's limits (`Usage`, ADR 0019),
-held to the lowest round with games left in round by round mode (F11), absence timers, withdrawals, standings. It
-returns `Effects` (writes, games to launch or abort, timers, events). `TournamentDirector`, a `Lifecycle`,
-loads the state at start, serializes requests, lobby changes, ended games and timers into it, and carries the
-effects out: it writes through `TournamentRepository` and plays games with `GameRunner`. A game that is
-interrupted, by a restart or by a client gone longer than 5 % of its remaining time, continues as a
+held to the lowest round with games left in round by round mode (F11), due games started without an engine that
+is away (F12, `AwayPlayer`), withdrawals, standings. It returns `Effects` (writes, games to launch or abort,
+events). `TournamentDirector`, a `Lifecycle`, loads the state at start, serializes requests, lobby changes and
+ended games into it, and carries the effects out: it writes through `TournamentRepository` and plays games with
+`GameRunner`. A client that is away costs its side only its clock, with a tolerance budget for moves reported
+late (ADR 0022). A game the server interrupts by a restart continues as a
 replacement game from the position before the interrupted half-move (ADR 0021); `RunningGameStore` writes the
 position after each move so that a crash loses nothing, and the shutdown hook interrupts the running games
 before the clients are closed with 1012. Finished games are stored in PostgreSQL and published as

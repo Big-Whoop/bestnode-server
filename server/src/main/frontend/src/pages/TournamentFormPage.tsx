@@ -144,16 +144,6 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
           <Field label="Max. entries" problem={problems.maxEntrants} hint="Empty for no limit">
             <input className={input} type="number" min={2} max={64} value={form.maxEntrants} onChange={(e) => set('maxEntrants', e.target.value)} />
           </Field>
-          <Field label="Absence allowed (min)" problem={problems.absentMinutes} hint="Then the entry is withdrawn">
-            <input className={input} inputMode="decimal" value={form.absentMinutes} onChange={(e) => set('absentMinutes', e.target.value)} />
-          </Field>
-          <Field
-            label="Overtime (h)"
-            problem={problems.overtimeHours}
-            hint="How long interrupted games may still be resumed after the last other game; 0 forfeits them at once"
-          >
-            <input className={input} inputMode="decimal" value={form.overtimeHours} onChange={(e) => set('overtimeHours', e.target.value)} />
-          </Field>
           <fieldset className="flex flex-col gap-2 text-sm sm:col-span-2">
             <legend className="mb-1 font-medium">Entries</legend>
             <div className="flex gap-4">

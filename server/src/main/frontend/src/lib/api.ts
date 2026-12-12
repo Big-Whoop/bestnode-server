@@ -132,11 +132,6 @@ export const tournamentsApi = {
         (entry.engine ? `/${encodeURIComponent(entry.engine)}` : ''),
     ),
   clients: () => call<ClientView[]>('GET', '/api/clients'),
-  resume: (id: string, label: string) =>
-    call<TournamentView>(
-      'POST',
-      `/api/tournaments/${encodeURIComponent(id)}/pairings/${encodeURIComponent(label)}/resume`,
-    ),
 };
 
 /** Something loaded and loaded again every `intervalMs`, or once without one. */

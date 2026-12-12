@@ -91,8 +91,10 @@ public class GameStore {
 
 	private Mono<Long> insertMove(UUID gameId, int ply, PlayedMove move) {
 		DatabaseClient.GenericExecuteSpec insert = database.sql("""
-				insert into game_move (game_id, ply, uci, san, think_ms, clock_ms, lag_credit_ms, analysis)
-				values (:gameId, :ply, :uci, :san, :thinkMs, :clockMs, :lagCreditMs, cast(:analysis as jsonb))
+				insert into game_move (game_id, ply, uci, san, think_ms, clock_ms, lag_credit_ms, tolerance_ms, credit_ms,
+				    analysis)
+				values (:gameId, :ply, :uci, :san, :thinkMs, :clockMs, :lagCreditMs, :toleranceMs, :creditMs,
+				    cast(:analysis as jsonb))
 				""")
 			.bind("gameId", gameId)
 			.bind("ply", ply)
@@ -100,7 +102,9 @@ public class GameStore {
 			.bind("san", move.san())
 			.bind("thinkMs", move.chargedMs())
 			.bind("clockMs", move.clockAfterMs())
-			.bind("lagCreditMs", move.lagCreditMs());
+			.bind("lagCreditMs", move.lagCreditMs())
+			.bind("toleranceMs", move.toleranceMs())
+			.bind("creditMs", move.creditMs());
 		insert = nullable(insert, "analysis",
 				move.analysis() == null ? null : json.writeValueAsString(move.analysis()));
 		return insert.fetch().rowsUpdated();
@@ -142,7 +146,7 @@ public class GameStore {
 			.map(GameStore::summary)
 			.one();
 		Flux<PlayedMove> moves = database.sql("""
-				select uci, san, think_ms, clock_ms, lag_credit_ms, analysis::text as analysis
+				select uci, san, think_ms, clock_ms, lag_credit_ms, tolerance_ms, credit_ms, analysis::text as analysis
 				from game_move where game_id = :id order by ply
 				""")
 			.bind("id", id)
@@ -163,7 +167,8 @@ public class GameStore {
 		String analysis = row.get("analysis", String.class);
 		return new PlayedMove(row.get("uci", String.class), row.get("san", String.class),
 				row.get("clock_ms", Long.class), row.get("think_ms", Long.class), row.get("lag_credit_ms", Long.class),
-				analysis == null ? null : json.readValue(analysis, Analysis.class));
+				analysis == null ? null : json.readValue(analysis, Analysis.class), row.get("tolerance_ms", Long.class),
+				row.get("credit_ms", Long.class));
 	}
 
 	private static GameSummary summary(Readable row) {

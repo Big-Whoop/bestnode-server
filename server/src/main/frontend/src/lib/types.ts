@@ -75,6 +75,10 @@ export interface MoveView {
   clockMs: number;
   lagCreditMs: number;
   analysis?: Analysis | null;
+  /** What the mover paid from its tolerance budget for being reported late (F12). */
+  toleranceMs?: number | null;
+  /** What the opponent's clock gained for it (F12). */
+  creditMs?: number | null;
 }
 
 export interface Clocks {
@@ -82,6 +86,9 @@ export interface Clocks {
   blackMs: number;
   running?: Color | null;
   serverTime?: string | null;
+  /** Each side's tolerance budget left (F12); absent for a stored game. */
+  whiteBudgetMs?: number | null;
+  blackBudgetMs?: number | null;
 }
 
 export type GameResult = '1-0' | '0-1' | '1/2-1/2';
@@ -109,10 +116,10 @@ export interface PonderView {
   analysis: Analysis;
 }
 
-/** A side whose client lost its connection: the game waits for it until `until`, then it is interrupted (F06). */
+/** A side whose client is away (F12): the game goes on, its clock runs while it is to move. */
 export interface AwayView {
   color: Color;
-  until: string;
+  since: string;
 }
 
 export interface GameView {
@@ -152,10 +159,7 @@ export interface TournamentSettings {
   access: Access;
   allowedClients: string[];
   maxEntrants?: number | null;
-  absentTimeoutMs: number;
   startFens: string[];
-  /** How long after the last other game an interrupted game may still be resumed; then it is forfeited (F06). */
-  overtimeMs?: number | null;
   /** Round by round or available opponents (F11); null in settings stored before F11, which mean available opponents. */
   roundMode?: RoundMode | null;
 }
@@ -173,20 +177,21 @@ export interface EntryView {
   withdrawnReason?: string | null;
   withdrawnAt?: string | null;
   connected: boolean;
+  /** Since when the entry's engine is away while it has games to play; only shown (F12). */
   absentSince?: string | null;
 }
 
 export type PairingStatus = 'pending' | 'playing' | 'played' | 'forfeit' | 'bye' | 'aborted' | 'interrupted';
 
-/** Where an interrupted game stands and who interrupted it (F06). */
+/** Where a game the server interrupted continues (F06). */
 export interface Resume {
   fen: string;
   whiteMs: number;
   blackMs: number;
-  /** The entrant whose client was gone, null when the server stopped. */
+  /** The entrant whose client was gone before F12; null when the server stopped. */
   by?: string | null;
   reason?: string | null;
-  /** Resumed: the replacement game starts as soon as both clients can play it. */
+  /** The replacement game starts as soon as both clients can play it; always true since F12. */
   ready: boolean;
 }
 export type Outcome = '1-0' | '0-1' | '1/2-1/2' | '0-0';

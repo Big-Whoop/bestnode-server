@@ -3,8 +3,6 @@ package ch.fahsel.bestnode.server.tournament;
 import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.game.GameSetup;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -24,10 +22,6 @@ final class Effects {
 	final List<Launch> launches = new ArrayList<>();
 
 	final List<AbortGame> aborts = new ArrayList<>();
-
-	final List<Timer> timers = new ArrayList<>();
-
-	final List<Overtime> overtimes = new ArrayList<>();
 
 	final List<TournamentEvent> events = new ArrayList<>();
 
@@ -97,27 +91,5 @@ final class Effects {
 
 	/** A running game to stop. */
 	record AbortGame(UUID gameId, GameRunner.Abort abort) {
-	}
-
-	/**
-	 * A check of an entry's absence after {@code delay}.
-	 *
-	 * @param delay how long from now
-	 * @param tournamentId the tournament
-	 * @param entrant the entry ({@link Entry#id()})
-	 * @param since when its absence began
-	 */
-	record Timer(Duration delay, UUID tournamentId, String entrant, Instant since) {
-	}
-
-	/**
-	 * The end of a tournament's overtime after {@code delay} (F06): the interrupted games that still wait for a
-	 * resume are forfeited then, if nothing else changed since.
-	 *
-	 * @param delay how long from now
-	 * @param tournamentId the tournament
-	 * @param since when the overtime began
-	 */
-	record Overtime(Duration delay, UUID tournamentId, Instant since) {
 	}
 }

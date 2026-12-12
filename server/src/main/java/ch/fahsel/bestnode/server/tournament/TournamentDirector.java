@@ -26,7 +26,7 @@ import reactor.core.publisher.Sinks;
 
 /**
  * Runs the tournaments: loads them, then feeds {@link Tournaments} one input at a time (requests, lobbies,
- * finished games, absence and overtime timers) and carries out its effects: writes, events, games and timers. The
+ * finished games) and carries out its effects: writes, events and games. The
  * one place in {@code tournament} that subscribes. When the server stops, it interrupts the running games and
  * stores them before it reports itself stopped (F06), within {@code bestnode.shutdown.timeout}; it stops before
  * {@code link} closes the clients.
@@ -136,8 +136,6 @@ public class TournamentDirector implements SmartLifecycle {
 	Flux<Void> run() {
 		return Flux.defer(() -> {
 			Sinks.Many<Running> launches = Sinks.many().unicast().onBackpressureBuffer();
-			Sinks.Many<Effects.Timer> timers = Sinks.many().unicast().onBackpressureBuffer();
-			Sinks.Many<Effects.Overtime> overtimes = Sinks.many().unicast().onBackpressureBuffer();
 			Map<UUID, Sinks.One<GameRunner.Abort>> aborts = new HashMap<>();
 			var stopping = new Stopping();
 			Flux<Input> ended = launches.asFlux()
@@ -147,13 +145,6 @@ public class TournamentDirector implements SmartLifecycle {
 						return Mono.just(notPlayed(game.setup(), error.getMessage()));
 					})
 					.map(Input.GameEnded::new), Integer.MAX_VALUE);
-			Flux<Input> due = Flux.merge(
-					timers.asFlux()
-						.flatMap(timer -> Mono.delay(timer.delay()).thenReturn(new Input.AbsenceDue(timer)),
-								Integer.MAX_VALUE),
-					overtimes.asFlux()
-						.flatMap(overtime -> Mono.delay(overtime.delay()).thenReturn(new Input.OvertimeDue(overtime)),
-								Integer.MAX_VALUE));
 			// The timeout starts with the stop request, whatever input is being carried out at that moment.
 			Mono<Void> stopTimeout = stops.asMono()
 				.flatMap(report -> Mono.delay(shutdown.timeout()).doOnNext(late -> {
@@ -169,11 +160,11 @@ public class TournamentDirector implements SmartLifecycle {
 				LOG.info("{} tournaments loaded, {} games left behind by the last run", loaded.getT1().size(),
 						loaded.getT2().size());
 				Flux<Input> inputs = Flux.merge(requests.asFlux(), directory.lobby().map(Input.LobbyChanged::new),
-						ended, due);
+						ended);
 				// One input at a time, each carried out before the next is handled.
-				return carryOut(new Handled(restart, null), launches, timers, overtimes, aborts).thenMany(inputs
+				return carryOut(new Handled(restart, null), launches, aborts).thenMany(inputs
 					.concatMap(input -> Mono.defer(() -> carryOut(handle(tournaments, input, aborts, stopping), launches,
-							timers, overtimes, aborts))
+							aborts))
 						.then(Mono.fromRunnable(() -> stopping.finishIfDone(aborts)))));
 			}).then().mergeWith(stopTimeout);
 		});
@@ -188,16 +179,12 @@ public class TournamentDirector implements SmartLifecycle {
 					stopping.begin(stopped);
 					yield new Handled(tournaments.shutdown(), null);
 				}
-				case Input.OvertimeDue(Effects.Overtime overtime) -> new Handled(
-						tournaments.overtimeDue(overtime.tournamentId(), overtime.since(), now), null);
 				case Input.Request(var request, var reply) -> new Handled(request.apply(tournaments), reply);
 				case Input.LobbyChanged(Lobby lobby) -> new Handled(tournaments.lobby(lobby, now), null);
 				case Input.GameEnded(FinishedGame game) -> {
 					aborts.remove(game.setup().id());
 					yield new Handled(tournaments.gameEnded(game, now), null);
 				}
-				case Input.AbsenceDue(Effects.Timer timer) -> new Handled(
-						tournaments.absenceDue(timer.tournamentId(), timer.entrant(), timer.since(), now), null);
 			};
 		}
 		catch (RuntimeException e) {
@@ -208,8 +195,8 @@ public class TournamentDirector implements SmartLifecycle {
 		}
 	}
 
-	private Mono<Void> carryOut(Handled handled, Sinks.Many<Running> launches, Sinks.Many<Effects.Timer> timers,
-			Sinks.Many<Effects.Overtime> overtimes, Map<UUID, Sinks.One<GameRunner.Abort>> aborts) {
+	private Mono<Void> carryOut(Handled handled, Sinks.Many<Running> launches,
+			Map<UUID, Sinks.One<GameRunner.Abort>> aborts) {
 		Effects effects = handled.effects();
 		// The state in memory has changed already and is what the games follow, so a failed write must not stop
 		// the launches, aborts and events: the tournament goes on, and the next write of the same rows repairs it.
@@ -228,8 +215,6 @@ public class TournamentDirector implements SmartLifecycle {
 			for (Effects.AbortGame stop : effects.aborts) {
 				Optional.ofNullable(aborts.get(stop.gameId())).ifPresent(abort -> abort.tryEmitValue(stop.abort()));
 			}
-			effects.timers.forEach(timers::tryEmitNext);
-			effects.overtimes.forEach(overtimes::tryEmitNext);
 			if (handled.reply() != null) {
 				handled.reply().tryEmitValue(effects);
 			}
@@ -294,14 +279,6 @@ public class TournamentDirector implements SmartLifecycle {
 
 		/** A game ended or could not be played. */
 		record GameEnded(FinishedGame game) implements Input {
-		}
-
-		/** An absence timer ran out. */
-		record AbsenceDue(Effects.Timer timer) implements Input {
-		}
-
-		/** A tournament's overtime ran out (F06). */
-		record OvertimeDue(Effects.Overtime overtime) implements Input {
 		}
 
 		/** The server stops: interrupt and store the running games, then run {@code stopped} (F06). */

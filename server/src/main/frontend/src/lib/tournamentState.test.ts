@@ -8,9 +8,7 @@ import {
   gameResult,
   initialTournamentState,
   reduceTournament,
-  resumableOf,
   rounds,
-  waitingForResume,
   whyNotEnter,
   type TournamentState,
 } from './tournamentState';
@@ -31,7 +29,6 @@ const view: TournamentView = {
     access: 'closed',
     allowedClients: ['a', 'b', 'c'],
     maxEntrants: 3,
-    absentTimeoutMs: 600_000,
     startFens: [],
   },
   status: 'registering',
@@ -225,21 +222,10 @@ describe('live tournament on the game page', () => {
 });
 
 describe('interrupted pairings', () => {
-  const resume = { fen: START, whiteMs: 30_000, blackMs: 20_000, by: 'b', reason: "b's client lost its connection", ready: false };
+  const resume = { fen: START, whiteMs: 30_000, blackMs: 20_000, by: null, reason: 'the server restarted', ready: true };
   const interrupted: Pairing = { ...game(2, 1, 'interrupted'), gameId: 'part', resume };
-  const running: TournamentView = { ...view, status: 'running', games: [game(1, 1, 'played', '1-0'), interrupted] };
 
-  it('lists the games that wait for a resume while the tournament runs', () => {
-    expect(waitingForResume(running)).toEqual([interrupted]);
-    expect(resumableOf(running, 'part')).toBe('2.1.1');
-    expect(resumableOf(running, 'other')).toBeNull();
-    expect(waitingForResume({ ...running, status: 'finished' })).toEqual([]);
-  });
-
-  it('does not offer a resume twice and words both states', () => {
-    const resumed = { ...interrupted, resume: { ...resume, ready: true } };
-    expect(waitingForResume({ ...running, games: [resumed] })).toEqual([]);
+  it('words a game the server interrupted, which continues by itself', () => {
     expect(gameResult(interrupted)).toBe('interrupted');
-    expect(gameResult(resumed)).toBe('resumed');
   });
 });
