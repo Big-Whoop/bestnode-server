@@ -3,7 +3,12 @@
 - **Pull requests:** client [bestnode-client#8](https://github.com/Big-Whoop/bestnode-client/pull/8) (web UI, settings file,
   connecting by hand, ADR 1003); server: this document and the spec status
 - **Built by:** Claude (F10 thread)
-- **Reviewed by:** a second Claude agent (see the client pull request)
+- **Reviewed by:** a second Claude agent (changes needed: `node_modules` and `dist` were committed; an assign
+  could slip in between the drain check and recording it, and an assign without game or colour held the drain
+  forever; a failed settings write left the change live; an engine change could overwrite options saved at the
+  same time; two clients on one machine shared the cookie; the wrong-key map was never pruned; after-games while
+  draining became "now", and a loss while draining showed as a clean disconnect; `007` was saved as `7`. All
+  fixed, with tests where they can be shown; the second-start detection is listed under deviations.)
 
 ## Acceptance criteria
 
@@ -97,6 +102,13 @@ the close waits for every engine to quit); while waiting for the games the Disco
 is now "Leave now".
 
 ## Deviations
+
+- **A second start** finds the running client by an OS file lock on `ui.lock` next to the settings file, not by
+  `GET /api/ping` with the key from `ui-key` as the spec says: a lock cannot be fooled by a stale key file or by
+  another program on the port. It then opens the browser on the address in `ui-key` and exits with 0, as
+  specified.
+- **The UI cookie** is named `bestnode-ui-<port>`, not `bestnode-ui`, so that two clients on one machine keep
+  their own.
 
 - **Reading options while the limits are full** waits for a free loaded slot by checking every 250 ms
   (`Mono.delay`), not on a signal; it is a rare and short wait.
