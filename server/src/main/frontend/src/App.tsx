@@ -17,6 +17,8 @@ function Page({ path }: { path: string }) {
       return <TournamentFormPage />;
     case 'editTournament':
       return <TournamentFormPage key={current.id} id={current.id} />;
+    case 'cloneTournament':
+      return <TournamentFormPage key={`clone-${current.id}`} from={current.id} />;
     case 'tournament':
       return <TournamentPage key={current.id} id={current.id} />;
     default:

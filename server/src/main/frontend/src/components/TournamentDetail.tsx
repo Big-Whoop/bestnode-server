@@ -58,23 +58,25 @@ export function entryRows(view: TournamentView): { entry: EntryView | null; stan
 
 /**
  * Entries and standings in one list: place, the entry with connection, engine and absence or withdrawal,
- * points, Sonneborn-Berger, wins, games and the crosstable, and the entry's actions.
+ * points, Sonneborn-Berger, wins, games and (where the list is wide enough) the crosstable, and the entry's actions.
  */
 function EntryStandings({
   view,
   act,
   current,
+  liveLinks,
 }: {
   view: TournamentView;
   act: (run: () => Promise<unknown>, confirm?: string) => void;
   current?: string;
+  liveLinks: boolean;
 }) {
   const actions = allowedActions(view.status, view.entries.length);
   const { crosstable } = view.standings;
   const rows = entryRows(view);
   const scored = view.standings.standings.length > 0;
   return (
-    <Card>
+    <Card className="@container">
       <CardHeader>
         <h2 className="font-semibold">{scored ? 'Standings' : 'Entries'}</h2>
         <span className="text-muted-foreground text-sm">{view.entries.filter((entry) => entry.status === 'active').length} entries</span>
@@ -93,7 +95,7 @@ function EntryStandings({
                   <th className="px-2 py-1 text-right">Wins</th>
                   <th className="px-2 py-1 text-right">Games</th>
                   {crosstable.map((row, index) => (
-                    <th key={row.client} className="px-2 py-1 text-center" title={row.client}>
+                    <th key={row.client} className="hidden px-2 py-1 text-center @3xl:table-cell" title={row.client}>
                       {index + 1}
                     </th>
                   ))}
@@ -119,7 +121,7 @@ function EntryStandings({
                           title={entry?.connected ? 'connected' : 'not connected'}
                         />
                         <span className={cn('font-medium', standing?.withdrawn && 'text-muted-foreground line-through')}>{client}</span>
-                        {playing && (
+                        {playing && liveLinks && (
                           <Link
                             href={`/games/${encodeURIComponent(playing.gameId!)}`}
                             className="rounded bg-red-600 px-1.5 text-[10px] font-semibold text-white uppercase"
@@ -143,7 +145,7 @@ function EntryStandings({
                         <td className="px-2 py-1.5 text-right align-top">{standing?.wins ?? ''}</td>
                         <td className="px-2 py-1.5 text-right align-top">{standing?.played ?? ''}</td>
                         {crosstable.map((opponent) => (
-                          <td key={opponent.client} className="px-2 py-1.5 text-center align-top whitespace-nowrap">
+                          <td key={opponent.client} className="hidden px-2 py-1.5 text-center align-top whitespace-nowrap @3xl:table-cell">
                             {opponent.client === client ? (
                               <span className="text-muted-foreground">×</span>
                             ) : (
@@ -218,7 +220,8 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
 /**
  * A tournament's detail view: name, settings, status and actions; entries and standings in one list; entering
  * a client while it registers; the rounds. The tournament page shows it, and the game page in its wide
- * tournament column (`single`: one column, `current` marks the game on screen).
+ * tournament column (`single`: one column, rounds first and the only way to another game, `current` marks the
+ * game on screen).
  */
 export function TournamentDetail({
   view,
@@ -261,6 +264,9 @@ export function TournamentDetail({
                 Edit
               </Button>
             )}
+            <Button variant="outline" title="A new tournament with these settings; entries are made anew" onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/clone`)}>
+              Clone
+            </Button>
             {actions.includes('delete') && (
               <Button
                 variant="outline"
@@ -292,9 +298,10 @@ export function TournamentDetail({
           <CardContent className="text-muted-foreground text-sm">The tournament can start with two entries.</CardContent>
         )}
       </Card>
-      <EntryStandings view={view} act={act} current={current} />
+      {single && <Rounds view={view} current={current} single />}
+      <EntryStandings view={view} act={act} current={current} liveLinks={!single} />
       {actions.includes('enter') && <Enter view={view} act={act} />}
-      <Rounds view={view} current={current} single={single} />
+      {!single && <Rounds view={view} current={current} />}
     </div>
   );
 }

@@ -4,7 +4,6 @@ import { FORMATS, TournamentDetail } from '@/components/TournamentDetail';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { fetchGames, usePolled, useTournamentStream } from '@/lib/api';
-import { navigate } from '@/lib/router';
 import { formatDuration, formatTimeControl } from '@/lib/clock';
 import { currentRound, formatPoints, liveGameOf } from '@/lib/tournamentState';
 import type { GameListEntry, Pairing, TournamentView } from '@/lib/types';
@@ -85,7 +84,7 @@ function ActiveGame({
   );
 }
 
-/** Place, name and points; an entry that is playing links to its game. */
+/** Place, name and points; the players of the game on screen are marked. Switching games is the rounds' job. */
 function CompactStandings({ view, current }: { view: TournamentView; current: string }) {
   const { standings } = view.standings;
   if (standings.length === 0) {
@@ -93,39 +92,30 @@ function CompactStandings({ view, current }: { view: TournamentView; current: st
   }
   return (
     <ol className="py-1 text-sm tabular-nums">
-      {standings.map((standing) => {
-        const game = liveGameOf(view.games, standing.client);
-        return (
-          <li key={standing.client}>
-            <button
-              type="button"
-              disabled={!game}
-              title={game ? `${standing.client}: to its game` : standing.client}
-              onClick={() => game && navigate(`/games/${encodeURIComponent(game)}`)}
-              className={cn(
-                'flex w-full items-baseline gap-2 px-3 py-0.5 text-left enabled:hover:bg-muted',
-                game === current && 'bg-primary/15 font-semibold',
-                standing.withdrawn && 'text-muted-foreground line-through',
-              )}
-            >
-              <span className="text-muted-foreground w-6 shrink-0 text-right">
-                {standing.shared ? `${standing.place}=` : standing.place}
-              </span>
-              <span className="min-w-0 flex-1 truncate">{standing.client}</span>
-              {game && <span className="h-1.5 w-1.5 shrink-0 self-center rounded-full bg-red-600" aria-label="playing" />}
-              <span className="shrink-0 font-semibold">{formatPoints(standing.points)}</span>
-            </button>
-          </li>
-        );
-      })}
+      {standings.map((standing) => (
+        <li
+          key={standing.client}
+          title={standing.client}
+          className={cn(
+            'flex items-baseline gap-2 px-3 py-0.5',
+            liveGameOf(view.games, standing.client) === current && 'bg-primary/15 font-semibold',
+            standing.withdrawn && 'text-muted-foreground line-through',
+          )}
+        >
+          <span className="text-muted-foreground w-6 shrink-0 text-right">{standing.shared ? `${standing.place}=` : standing.place}</span>
+          <span className="min-w-0 flex-1 truncate">{standing.client}</span>
+          <span className="shrink-0 font-semibold">{formatPoints(standing.points)}</span>
+        </li>
+      ))}
     </ol>
   );
 }
 
 /**
  * The game's tournament, live, in one column. Wide: the tournament's detail view. Compact: name, format, time
- * control, MultiPV and Ponder; the standings by place, name and points; the round being played with a button
- * for the detail view; and a box per game being played, with its running time and both players.
+ * control, MultiPV and Ponder; the round being played with a button for the detail view; a box per game being
+ * played, with its running time and both players (the way to another game); and the standings by place, name
+ * and points.
  */
 export function LiveTournament({
   id,
@@ -171,9 +161,6 @@ export function LiveTournament({
         </CardContent>
       </Card>
       <Card>
-        <CompactStandings view={view} current={current} />
-      </Card>
-      <Card>
         <CardContent className="flex items-center justify-between gap-2 text-sm">
           <span className="tabular-nums">{round ? `Round ${round.round}/${round.of}` : 'No rounds yet'}</span>
           <Button variant="outline" className="h-7 px-2" onClick={onDetails}>
@@ -191,6 +178,9 @@ export function LiveTournament({
           now={now}
         />
       ))}
+      <Card>
+        <CompactStandings view={view} current={current} />
+      </Card>
     </div>
   );
 }

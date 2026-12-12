@@ -16,6 +16,7 @@ describe('router', () => {
     expect(route('/tournaments/new')).toEqual({ page: 'newTournament' });
     expect(route('/tournaments/t1')).toEqual({ page: 'tournament', id: 't1' });
     expect(route('/tournaments/t1/edit')).toEqual({ page: 'editTournament', id: 't1' });
+    expect(route('/tournaments/t1/clone')).toEqual({ page: 'cloneTournament', id: 't1' });
     expect(route('/elsewhere')).toEqual({ page: 'games' });
   });
 });

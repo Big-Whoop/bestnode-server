@@ -171,3 +171,53 @@ body {
   filter: drop-shadow(1.2px 0 0 var(--board-black-piece-outline)) drop-shadow(-1.2px 0 0 var(--board-black-piece-outline))
     drop-shadow(0 1.2px 0 var(--board-black-piece-outline)) drop-shadow(0 -1.2px 0 var(--board-black-piece-outline));
 }
+
+/*
+ * A side's bar (engine, controls, clock) in the colour of its pieces in either theme; the theme tokens are
+ * set anew inside it so the controls in it read on its background. The side to move pulses gently.
+ */
+.player-bar {
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  border: 1px solid var(--color-border);
+}
+
+.player-bar-white {
+  --color-background: #f8fafc;
+  --color-foreground: #0f172a;
+  --color-card: #f8fafc;
+  --color-muted: #e2e8f0;
+  --color-muted-foreground: #475569;
+  --color-border: #cbd5e1;
+}
+
+.player-bar-black {
+  --color-background: #0b0f17;
+  --color-foreground: #f1f5f9;
+  --color-card: #0b0f17;
+  --color-muted: #1e293b;
+  --color-muted-foreground: #94a3b8;
+  --color-border: #475569;
+}
+
+@keyframes player-turn {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 0%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 45%, transparent);
+  }
+}
+
+.player-bar[data-turn] {
+  border-color: var(--color-primary);
+  animation: player-turn 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-bar[data-turn] {
+    animation: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 45%, transparent);
+  }
+}
