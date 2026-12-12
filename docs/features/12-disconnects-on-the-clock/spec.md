@@ -45,7 +45,7 @@ Not in:
 
 ### The tolerance budget
 
-**How large the budget is** (proposed, open question 1). A fixed 5 % of the base time is too generous at the
+**How large the budget is** (decided by Peter, 2026-12-12). A fixed 5 % of the base time is too generous at the
 end of a game, 5 % of the remaining time too harsh, and the increment matters too (Peter, 2026-12-12).
 Lichess solves the same problem for human players with a refilling quota (scalachess `LagTracker`): each
 player has a quota that every move refills by a fixed gain and that each compensation empties; it starts at
@@ -190,5 +190,4 @@ replacement games of a server restart.
 
 ## Open questions
 
-1. **Size of the budget:** the refilling bucket above (Lichess's structure, gain 5 % of an average move), or
-   another formula?
+None.
