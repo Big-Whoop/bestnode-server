@@ -61,7 +61,7 @@ The budget here is that bucket, sized by Peter's 5 %:
 
 So the budget melts when a side keeps being late and grows back when it is punctual, but never stays at zero.
 A side that is late on every move gains at most the size plus `size / 40` per move: about 10 % of the
-estimated game over 40 moves, half of what Lichess allows.
+estimated game over 40 moves, less than Lichess allows (about 16 to 25 %).
 
 | Time control | Size (start) | Refill per move | Lichess: start / max / refill |
 |---|---|---|---|
