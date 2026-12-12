@@ -4,6 +4,7 @@ import {
   liveGameOf,
   allowedActions,
   formatPoints,
+  limitsText,
   gameResult,
   initialTournamentState,
   reduceTournament,
@@ -11,7 +12,7 @@ import {
   whyNotEnter,
   type TournamentState,
 } from './tournamentState';
-import type { ClientView, Pairing, TournamentView } from './types';
+import type { ClientView, EngineView, Pairing, TournamentView } from './types';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -33,7 +34,7 @@ const view: TournamentView = {
   },
   status: 'registering',
   createdAt: '2026-12-12T10:00:00Z',
-  entries: [{ client: 'a', number: 1, status: 'active', connected: true }],
+  entries: [{ id: 'a/sf', client: 'a', engine: 'sf', number: 1, status: 'active', connected: true }],
   games: [],
   standings: { standings: [], crosstable: [] },
 };
@@ -49,14 +50,20 @@ const game = (round: number, board: number, status: Pairing['status'], outcome?:
   outcome,
 });
 
+const engine = (changes: Partial<EngineView> = {}): EngineView => ({
+  name: 'sf',
+  idName: 'Stockfish',
+  multiPvMax: 500,
+  ponder: true,
+  ...changes,
+});
+
 const client = (name: string, changes: Partial<ClientView> = {}): ClientView => ({
   name,
   signIn: 'token',
   connected: true,
-  engine: 'sf',
-  engineIdName: 'Stockfish',
-  multiPvMax: 500,
-  ponder: true,
+  limits: { loaded: 2, busy: 1 },
+  engines: [engine()],
   ...changes,
 });
 
@@ -67,16 +74,16 @@ describe('tournament state', () => {
     let state = reduceTournament(loaded, {
       type: 'entry',
       version: 4,
-      entry: { client: 'b', number: 2, status: 'active', connected: true },
+      entry: { id: 'b/sf', client: 'b', engine: 'sf', number: 2, status: 'active', connected: true },
     });
-    expect(state.view!.entries.map((entry) => entry.client)).toEqual(['a', 'b']);
+    expect(state.view!.entries.map((entry) => entry.id)).toEqual(['a/sf', 'b/sf']);
 
     state = reduceTournament(state, {
       type: 'entry',
       version: 5,
-      entry: { client: 'a', number: 1, status: 'removed', withdrawnReason: 'engine changed', connected: true },
+      entry: { id: 'a/sf', client: 'a', engine: 'sf', number: 1, status: 'removed', withdrawnReason: 'engine changed', connected: true },
     });
-    expect(state.view!.entries.map((entry) => entry.client)).toEqual(['b']);
+    expect(state.view!.entries.map((entry) => entry.id)).toEqual(['b/sf']);
 
     state = reduceTournament(state, { type: 'settings', version: 6, settings: { ...view.settings, name: 'Cup 2' } });
     expect(state.view!.settings.name).toBe('Cup 2');
@@ -94,13 +101,13 @@ describe('tournament state', () => {
       version: 11,
       standings: {
         standings: [
-          { place: 1, shared: false, client: 'a', points: 1, sonnebornBerger: 0, wins: 1, played: 1, withdrawn: false },
+          { place: 1, shared: false, entrant: 'a/sf', points: 1, sonnebornBerger: 0, wins: 1, played: 1, withdrawn: false },
         ],
         crosstable: [],
       },
     });
     expect(state.view!.games[1].outcome).toBe('1-0');
-    expect(state.view!.standings.standings[0].client).toBe('a');
+    expect(state.view!.standings.standings[0].entrant).toBe('a/sf');
     expect(state.view!.version).toBe(11);
   });
 
@@ -118,18 +125,37 @@ describe('tournament state', () => {
     expect(allowedActions('cancelled', 4)).toEqual([]);
   });
 
-  it('says why a client cannot enter', () => {
-    expect(whyNotEnter(client('b'), view)).toBeNull();
-    expect(whyNotEnter(client('a'), view)).toBe('already entered');
-    expect(whyNotEnter(client('b', { connected: false }), view)).toBe('not connected');
-    expect(whyNotEnter(client('b', { engine: null }), view)).toBe('has not reported its engine yet');
-    expect(whyNotEnter(client('x'), view)).toBe('not allowed in this closed tournament');
-    expect(whyNotEnter(client('b', { multiPvMax: 2 }), view)).toBe('lacks MultiPV ≥ 3');
-    expect(whyNotEnter(client('b', { multiPvMax: null }), view)).toBe('lacks MultiPV');
-    expect(whyNotEnter(client('b', { ponder: false }), view)).toBe('lacks Ponder');
-    const full = { ...view, entries: [...view.entries, { client: 'c', number: 2, status: 'active' as const, connected: true }, { client: 'd', number: 3, status: 'active' as const, connected: true }] };
-    expect(whyNotEnter(client('b'), full)).toBe('the tournament is full');
-    expect(whyNotEnter(client('b'), { ...view, status: 'running' })).toBe('entries are closed');
+  it('says why an engine of a client cannot enter', () => {
+    const sf = engine();
+    expect(whyNotEnter(client('b'), sf, view)).toBeNull();
+    expect(whyNotEnter(client('a'), sf, view)).toBe('already entered');
+    expect(whyNotEnter(client('b', { connected: false }), sf, view)).toBe('not connected');
+    expect(whyNotEnter(client('x'), sf, view)).toBe('not allowed in this closed tournament');
+    expect(whyNotEnter(client('b'), engine({ multiPvMax: 2 }), view)).toBe('lacks MultiPV ≥ 3');
+    expect(whyNotEnter(client('b'), engine({ multiPvMax: null }), view)).toBe('lacks MultiPV');
+    expect(whyNotEnter(client('b'), engine({ ponder: false }), view)).toBe('lacks Ponder');
+    const full = {
+      ...view,
+      entries: [
+        ...view.entries,
+        { id: 'c/sf', client: 'c', engine: 'sf', number: 2, status: 'active' as const, connected: true },
+        { id: 'd/sf', client: 'd', engine: 'sf', number: 3, status: 'active' as const, connected: true },
+      ],
+    };
+    expect(whyNotEnter(client('b'), sf, full)).toBe('the tournament is full');
+    expect(whyNotEnter(client('b'), sf, { ...view, status: 'running' })).toBe('entries are closed');
+  });
+
+  it('lets a second engine of a client enter only when its limits let them meet', () => {
+    const lc0 = engine({ name: 'lc0', idName: 'Lc0' });
+    const plain = { ...view, settings: { ...view.settings, ponder: false } };
+    expect(whyNotEnter(client('a'), lc0, plain)).toBeNull();
+    expect(whyNotEnter(client('a', { limits: { loaded: 1, busy: 1 } }), lc0, plain)).toBe(
+      'a allows 1 loaded engine, so two of its engines cannot meet',
+    );
+    expect(whyNotEnter(client('a'), lc0, view)).toBe('a allows 1 busy engine, so two of its engines cannot meet with pondering');
+    expect(whyNotEnter(client('a', { limits: { loaded: 2, busy: 2 } }), lc0, view)).toBeNull();
+    expect(limitsText({ loaded: 2, busy: 1 })).toBe('2 loaded, 1 busy');
   });
 
   it('shows results, rounds and points', () => {

@@ -47,7 +47,8 @@ Planned; each appears with the feature that needs it. They are plain packages un
 `hello`, `engines`, `assign`, `ready`, `go`, `info`, `bestmove`, `stop`, `end`, `ping`, `pong`. Messages
 about a game name a seat, `gameId` and `color` (ADR 0015). It carries a `ProtocolVersion`; client and server
 agree on a major version in `hello` (ADR 0005). Since 0.3 `assign` carries the tournament's MultiPV and Ponder
-setting, `bestmove` the ponder move and `info` a ponder flag; a client reports exactly one engine (ADR 0016).
+setting, `bestmove` the ponder move and `info` a ponder flag (ADR 0016). Since 0.5 a client reports several engines
+with its limits, how many may be loaded and busy at once (ADR 0019).
 
 ## A game
 
@@ -59,8 +60,9 @@ is a tournament game: `tournament` decides who plays.
 
 ## A tournament
 
-`Tournaments` is a plain state machine of all tournaments: entries and the capability check, Berger pairings,
-the greedy schedule of one game per client across tournaments, absence timers, withdrawals, standings. It
+`Tournaments` is a plain state machine of all tournaments: entries (an engine of a client) and the capability
+check, Berger pairings, the greedy schedule across tournaments within each client's limits (`Usage`, ADR 0019),
+absence timers, withdrawals, standings. It
 returns `Effects` (writes, games to launch or abort, timers, events). `TournamentDirector`, a `Lifecycle`,
 loads the state at start, serializes requests, lobby changes, ended games and timers into it, and carries the
 effects out: it writes through `TournamentRepository` and plays games with `GameRunner`. A game interrupted by

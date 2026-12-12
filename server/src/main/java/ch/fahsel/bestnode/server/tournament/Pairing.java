@@ -9,8 +9,8 @@ import java.util.UUID;
  * @param round the round, from 1
  * @param board the board in the round, from 1
  * @param game the game of the pairing: 1, or 2 in a double round robin
- * @param white the client with white, or {@code null} for the bye
- * @param black the client with black, or {@code null} for the bye
+ * @param white the entrant ({@link Entry#id()}) with white, or {@code null} for the bye
+ * @param black the entrant with black, or {@code null} for the bye
  * @param startFen the start position
  * @param status where the game is
  * @param outcome the score once played or forfeited, else {@code null}
@@ -25,8 +25,14 @@ public record Pairing(int round, int board, int game, String white, String black
 		return round + "." + board + "." + game;
 	}
 
-	boolean involves(String client) {
-		return client.equals(white) || client.equals(black);
+	boolean involves(String entrant) {
+		return entrant.equals(white) || entrant.equals(black);
+	}
+
+	/** The same pairing with an entrant renamed, when an entry from before F09 is bound to its engine. */
+	Pairing renamed(String from, String to) {
+		return new Pairing(round, board, game, from.equals(white) ? to : white, from.equals(black) ? to : black,
+				startFen, status, outcome, termination, gameId);
 	}
 
 	boolean bye() {

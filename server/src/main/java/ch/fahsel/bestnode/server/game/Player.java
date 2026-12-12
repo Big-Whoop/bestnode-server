@@ -20,11 +20,12 @@ public interface Player {
 	Seat seat(UUID gameId, Color color);
 
 	/**
-	 * How the entrant appears in PGN and in messages to the opponent: {@code <client> (<engine id name>)}, the
-	 * engine's configured name when it reported no {@code id name}.
+	 * How the entrant appears in PGN and in messages to the opponent: {@code <client>/<engine> (<id name>)}, without
+	 * the parentheses when the engine reported no {@code id name} (ADR 0019).
 	 */
 	default String displayName() {
 		String idName = engine().idName();
-		return client() + " (" + (idName == null || idName.isBlank() ? engine().name() : idName) + ")";
+		String entrant = client() + "/" + engine().name();
+		return idName == null || idName.isBlank() ? entrant : entrant + " (" + idName + ")";
 	}
 }

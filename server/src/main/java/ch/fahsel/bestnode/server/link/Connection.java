@@ -6,6 +6,7 @@ import ch.fahsel.bestnode.protocol.End;
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.protocol.Engines;
 import ch.fahsel.bestnode.protocol.Info;
+import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.Message;
 import ch.fahsel.bestnode.protocol.Pong;
 import ch.fahsel.bestnode.protocol.Ready;
@@ -47,11 +48,15 @@ final class Connection {
 
 	private final Set<SeatKey> seats = ConcurrentHashMap.newKeySet();
 
-	Connection(String client, Sinks.Many<Message> outbound, RoundTrips roundTrips, ClientRegistry registry) {
+	private final int maxEngines;
+
+	Connection(String client, Sinks.Many<Message> outbound, RoundTrips roundTrips, ClientRegistry registry,
+			int maxEngines) {
 		this.client = client;
 		this.outbound = outbound;
 		this.roundTrips = roundTrips;
 		this.registry = registry;
+		this.maxEngines = maxEngines;
 	}
 
 	String client() {
@@ -73,7 +78,7 @@ final class Connection {
 	/** Handles a message from the client that arrived at {@code at}; called on the session's thread only. */
 	void receive(Message message, long at) {
 		switch (message) {
-			case Engines engines -> registry.engines(this, checked(engines.engines()));
+			case Engines engines -> registry.engines(this, checked(engines.engines()), checked(engines.limitsOrDefault()));
 			case Pong pong -> {
 				if (!roundTrips.answered(pong.nonce(), at)) {
 					LOG.debug("Client {} answered an unknown ping {}", client, pong.nonce());
@@ -111,15 +116,18 @@ final class Connection {
 		inbound.tryEmitNext(message);
 	}
 
-	private static List<EngineDescription> checked(List<EngineDescription> engines) {
-		if (engines.size() != 1) {
-			throw new LinkRefusal(LinkRefusal.ONE_ENGINE_PER_CLIENT,
-					"a client reports exactly one engine, not " + engines.size());
+	private List<EngineDescription> checked(List<EngineDescription> engines) {
+		if (engines.isEmpty() || engines.size() > maxEngines) {
+			throw new LinkRefusal(LinkRefusal.INVALID_ENGINES,
+					"a client reports 1 to " + maxEngines + " engines, not " + engines.size());
 		}
 		Set<String> names = new HashSet<>();
 		for (EngineDescription engine : engines) {
-			if (engine == null || !printable(engine.name()) || engine.name().isBlank() || !names.add(engine.name())) {
-				throw new LinkRefusal(LinkRefusal.MALFORMED, "engine names must be unique, printable and not blank");
+			if (engine == null || !printable(engine.name()) || engine.name().isBlank() || engine.name().contains("/")) {
+				throw new LinkRefusal(LinkRefusal.MALFORMED, "engine names must be printable, without / and not blank");
+			}
+			if (!names.add(engine.name())) {
+				throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "the engine name " + engine.name() + " is reported twice");
 			}
 			if (engine.idName() != null && !printable(engine.idName())
 					|| engine.idAuthor() != null && !printable(engine.idAuthor())) {
@@ -127,6 +135,14 @@ final class Connection {
 			}
 		}
 		return engines;
+	}
+
+	private static Limits checked(Limits limits) {
+		if (!limits.valid()) {
+			throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "limits out of range: loaded " + limits.loaded() + ", busy "
+					+ limits.busy() + " (both at least 1, busy at most loaded)");
+		}
+		return limits;
 	}
 
 	/** At most 100 characters without control characters: names go into logs and PGN. */

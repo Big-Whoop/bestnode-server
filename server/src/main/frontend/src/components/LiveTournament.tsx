@@ -44,8 +44,8 @@ function ActiveGame({
 }) {
   const started = entry ? Date.parse(entry.header.startedAt) : null;
   const side = (color: 'white' | 'black') => {
-    const client = game[color] ?? '';
-    const engine = entry?.header[color].idName ?? engines[client] ?? null;
+    const entrant = game[color] ?? '';
+    const engine = entry?.header[color].idName ?? engines[entrant] ?? null;
     return (
       <div className="flex items-start gap-2">
         <span
@@ -55,7 +55,7 @@ function ActiveGame({
           )}
         />
         <div className="min-w-0">
-          <div className="truncate font-medium">{client}</div>
+          <div className="truncate font-medium">{entrant}</div>
           {engine && <div className="text-muted-foreground truncate text-xs">{engine}</div>}
         </div>
       </div>
@@ -94,13 +94,13 @@ function CompactStandings({ view, current }: { view: TournamentView; current: st
   return (
     <ol className="py-1 text-sm tabular-nums">
       {standings.map((standing) => {
-        const game = liveGameOf(view.games, standing.client);
+        const game = liveGameOf(view.games, standing.entrant);
         return (
-          <li key={standing.client}>
+          <li key={standing.entrant}>
             <button
               type="button"
               disabled={!game}
-              title={game ? `${standing.client}: to its game` : standing.client}
+              title={game ? `${standing.entrant}: to its game` : standing.entrant}
               onClick={() => game && navigate(`/games/${encodeURIComponent(game)}`)}
               className={cn(
                 'flex w-full items-baseline gap-2 px-3 py-0.5 text-left enabled:hover:bg-muted',
@@ -111,7 +111,7 @@ function CompactStandings({ view, current }: { view: TournamentView; current: st
               <span className="text-muted-foreground w-6 shrink-0 text-right">
                 {standing.shared ? `${standing.place}=` : standing.place}
               </span>
-              <span className="min-w-0 flex-1 truncate">{standing.client}</span>
+              <span className="min-w-0 flex-1 truncate">{standing.entrant}</span>
               {game && <span className="h-1.5 w-1.5 shrink-0 self-center rounded-full bg-red-600" aria-label="playing" />}
               <span className="shrink-0 font-semibold">{formatPoints(standing.points)}</span>
             </button>
@@ -162,7 +162,7 @@ export function LiveTournament({
   }
   const round = currentRound(view.games);
   const active = view.games.filter((game) => game.status === 'playing' && game.gameId);
-  const engines = Object.fromEntries(view.entries.map((entry) => [entry.client, entry.engineIdName]));
+  const engines = Object.fromEntries(view.entries.map((entry) => [entry.id, entry.engineIdName]));
   return (
     <div className="flex flex-col gap-3">
       <Card>

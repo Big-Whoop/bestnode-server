@@ -1,6 +1,6 @@
 # F09: Several engines per client, with limits
 
-- **Status:** draft
+- **Status:** approved
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F04 (tournaments, scheduling, capability check, protocol 0.3) and the WDL change (protocol
   0.4, ADR 0018). Built before F05 (accounts), decided by Peter on 2026-12-12.

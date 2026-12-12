@@ -139,7 +139,11 @@ export interface TournamentSettings {
 }
 
 export interface EntryView {
+  /** The entrant, `<client>/<engine>`, which pairings and standings name. */
+  id: string;
   client: string;
+  /** The engine's name in the client's configuration; null for an entry from before F09 not bound yet. */
+  engine?: string | null;
   number: number;
   engineIdName?: string | null;
   /** `active`, `withdrawn`, or `removed` in the event of an entry that is gone. */
@@ -169,7 +173,8 @@ export interface Pairing {
 export interface Standing {
   place: number;
   shared: boolean;
-  client: string;
+  /** The entrant, `<client>/<engine>`. */
+  entrant: string;
   points: number;
   sonnebornBerger: number;
   directEncounter?: number | null;
@@ -179,7 +184,7 @@ export interface Standing {
 }
 
 export interface CrossRow {
-  client: string;
+  entrant: string;
   results: Record<string, string[]>;
 }
 
@@ -219,14 +224,27 @@ export interface StatusView {
   endedAt?: string | null;
 }
 
+/** How many engines a client lets be loaded and busy at once. */
+export interface Limits {
+  loaded: number;
+  busy: number;
+}
+
+/** An engine a connected client announces. */
+export interface EngineView {
+  name: string;
+  idName?: string | null;
+  multiPvMax?: number | null;
+  ponder: boolean;
+}
+
 export interface ClientView {
   name: string;
   signIn: 'token' | 'name';
   connected: boolean;
-  engine?: string | null;
-  engineIdName?: string | null;
-  multiPvMax?: number | null;
-  ponder: boolean;
+  /** Null before the client reported its engines. */
+  limits?: Limits | null;
+  engines: EngineView[];
 }
 
 /** Why a request was refused. */

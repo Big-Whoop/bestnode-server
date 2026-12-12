@@ -3,9 +3,11 @@ package ch.fahsel.bestnode.server.support;
 import ch.fahsel.bestnode.protocol.Assign;
 import ch.fahsel.bestnode.protocol.BestMove;
 import ch.fahsel.bestnode.protocol.EngineDescription;
+import ch.fahsel.bestnode.protocol.End;
 import ch.fahsel.bestnode.protocol.Engines;
 import ch.fahsel.bestnode.protocol.Go;
 import ch.fahsel.bestnode.protocol.Hello;
+import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.Message;
 import ch.fahsel.bestnode.protocol.Ping;
 import ch.fahsel.bestnode.protocol.Pong;
@@ -14,29 +16,58 @@ import ch.fahsel.bestnode.protocol.UciOption;
 import ch.fahsel.bestnode.protocol.Version;
 import com.github.bhlangonijr.chesslib.Board;
 import com.github.bhlangonijr.chesslib.move.Move;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import reactor.core.publisher.Flux;
 
 /**
- * The answers of a well-behaved client with one engine that plays random legal moves: engines after the
- * server's hello, pong, ready, bestmove.
+ * The answers of a well-behaved client whose engines play random legal moves: engines after the server's hello,
+ * pong, ready, bestmove. It counts the games it plays at the same time.
  */
 public final class PlayingClient implements Function<Message, Flux<Message>> {
 
-	private final String engine;
+	private final List<String> engines;
+
+	private final Limits limits;
 
 	private final Random random;
 
 	private final Map<UUID, String> startFens = new ConcurrentHashMap<>();
 
+	private final Set<UUID> games = new HashSet<>();
+
+	private int mostGames;
+
+	/** A client with one engine, without limits, as before F09. */
 	public PlayingClient(String engine, long seed) {
-		this.engine = engine;
+		this(List.of(engine), null, seed);
+	}
+
+	/** A client with several engines and its limits. */
+	public PlayingClient(List<String> engines, Limits limits, long seed) {
+		this.engines = List.copyOf(engines);
+		this.limits = limits;
 		this.random = new Random(seed);
+	}
+
+	/** The most games this client held at the same time. */
+	public synchronized int mostGamesAtOnce() {
+		return mostGames;
+	}
+
+	private synchronized void assigned(UUID gameId) {
+		games.add(gameId);
+		mostGames = Math.max(mostGames, games.size());
+	}
+
+	private synchronized void ended(UUID gameId) {
+		games.remove(gameId);
 	}
 
 	public static Hello hello(String token) {
@@ -46,14 +77,21 @@ public final class PlayingClient implements Function<Message, Flux<Message>> {
 	@Override
 	public Flux<Message> apply(Message message) {
 		return switch (message) {
-			case Hello hello -> Flux.just(new Engines(List.of(new EngineDescription(engine, engine + " 1.0", "tests",
-					List.of(new UciOption.Spin("Hash", 16, 1, 1024))))));
+			case Hello hello -> Flux.just(new Engines(engines.stream()
+				.map(engine -> new EngineDescription(engine, engine + " 1.0", "tests",
+						List.of(new UciOption.Spin("Hash", 16, 1, 1024))))
+				.toList(), limits));
 			case Ping ping -> Flux.just(new Pong(ping.nonce()));
 			case Assign assign -> {
 				startFens.put(assign.gameId(), assign.startFen());
+				assigned(assign.gameId());
 				yield Flux.just(new Ready(assign.gameId(), assign.color()));
 			}
 			case Go go -> Flux.just(new BestMove(go.gameId(), go.color(), move(go), 1));
+			case End end -> {
+				ended(end.gameId());
+				yield Flux.empty();
+			}
 			default -> Flux.empty();
 		};
 	}

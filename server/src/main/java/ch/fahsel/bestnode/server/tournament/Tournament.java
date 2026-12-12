@@ -31,8 +31,14 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 		pairings = pairings.stream().sorted(PLAYING_ORDER).toList();
 	}
 
-	Optional<Entry> entry(String client) {
-		return entries.stream().filter(entry -> entry.client().equals(client)).findFirst();
+	/** The entry of an entrant ({@link Entry#id()}). */
+	Optional<Entry> entry(String entrant) {
+		return entries.stream().filter(entry -> entry.id().equals(entrant)).findFirst();
+	}
+
+	/** The active entries of one client. */
+	List<Entry> activeEntriesOf(String client) {
+		return entries.stream().filter(entry -> entry.active() && entry.client().equals(client)).toList();
 	}
 
 	List<Entry> activeEntries() {
@@ -55,18 +61,18 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, newPairings);
 	}
 
-	Tournament withEntry(String client, UnaryOperator<Entry> change) {
-		return withEntries(entries.stream().map(entry -> entry.client().equals(client) ? change.apply(entry) : entry).toList());
+	Tournament withEntry(String entrant, UnaryOperator<Entry> change) {
+		return withEntries(entries.stream().map(entry -> entry.id().equals(entrant) ? change.apply(entry) : entry).toList());
 	}
 
 	Tournament withPairing(Pairing changed) {
 		return withPairings(pairings.stream().map(pairing -> pairing.key().equals(changed.key()) ? changed : pairing).toList());
 	}
 
-	/** Whether the client still has games to play here. */
-	boolean hasGamesFor(String client) {
+	/** Whether the entrant still has games to play here. */
+	boolean hasGamesFor(String entrant) {
 		return pairings.stream()
-			.anyMatch(pairing -> pairing.involves(client) && (pairing.status() == Pairing.Status.PENDING
+			.anyMatch(pairing -> pairing.involves(entrant) && (pairing.status() == Pairing.Status.PENDING
 					|| pairing.status() == Pairing.Status.PLAYING));
 	}
 

@@ -30,7 +30,7 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable) {
 	 *
 	 * @param place from 1; shared places have the same number
 	 * @param shared whether another entry has the same place
-	 * @param client the entry
+	 * @param entrant the entry ({@link Entry#id()})
 	 * @param points its points
 	 * @param sonnebornBerger its Sonneborn-Berger score
 	 * @param directEncounter its points against the entries tied with it, if they all met equally often, else
@@ -39,18 +39,18 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable) {
 	 * @param played games played or forfeited
 	 * @param withdrawn whether the entry was withdrawn
 	 */
-	public record Standing(int place, boolean shared, String client, double points, double sonnebornBerger,
+	public record Standing(int place, boolean shared, String entrant, double points, double sonnebornBerger,
 			Double directEncounter, int wins, int played, boolean withdrawn) {
 	}
 
 	/**
 	 * One row of the crosstable.
 	 *
-	 * @param client the entry
+	 * @param entrant the entry ({@link Entry#id()})
 	 * @param results per opponent its results in game order: {@code 1}, {@code ½}, {@code 0}, or {@code +} and
 	 *        {@code −} for forfeits
 	 */
-	public record CrossRow(String client, Map<String, List<String>> results) {
+	public record CrossRow(String entrant, Map<String, List<String>> results) {
 	}
 
 	static Standings of(Tournament tournament) {
@@ -65,9 +65,9 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable) {
 		Map<String, Integer> wins = new HashMap<>();
 		Map<String, Integer> played = new HashMap<>();
 		for (Entry entry : tournament.entries()) {
-			halves.put(entry.client(), 0);
-			wins.put(entry.client(), 0);
-			played.put(entry.client(), 0);
+			halves.put(entry.id(), 0);
+			wins.put(entry.id(), 0);
+			played.put(entry.id(), 0);
 		}
 		for (Scored game : games) {
 			for (String client : List.of(game.pairing().white(), game.pairing().black())) {
@@ -82,18 +82,18 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable) {
 		for (Entry entry : tournament.entries()) {
 			int sum = 0;
 			for (Scored game : games) {
-				if (game.pairing().involves(entry.client())) {
-					sum += halves.getOrDefault(game.opponent(entry.client()), 0) * game.halves(entry.client());
+				if (game.pairing().involves(entry.id())) {
+					sum += halves.getOrDefault(game.opponent(entry.id()), 0) * game.halves(entry.id());
 				}
 			}
-			sbQuarters.put(entry.client(), sum);
+			sbQuarters.put(entry.id(), sum);
 		}
 		Map<String, Integer> direct = directEncounter(tournament, games, halves, sbQuarters);
 		Comparator<Entry> order = Comparator
-			.comparing((Entry entry) -> halves.get(entry.client()), Comparator.reverseOrder())
-			.thenComparing(entry -> sbQuarters.get(entry.client()), Comparator.reverseOrder())
-			.thenComparing(entry -> direct.getOrDefault(entry.client(), 0), Comparator.reverseOrder())
-			.thenComparing(entry -> wins.get(entry.client()), Comparator.reverseOrder());
+			.comparing((Entry entry) -> halves.get(entry.id()), Comparator.reverseOrder())
+			.thenComparing(entry -> sbQuarters.get(entry.id()), Comparator.reverseOrder())
+			.thenComparing(entry -> direct.getOrDefault(entry.id(), 0), Comparator.reverseOrder())
+			.thenComparing(entry -> wins.get(entry.id()), Comparator.reverseOrder());
 		List<Entry> sorted = tournament.entries().stream().sorted(order.thenComparingInt(Entry::number)).toList();
 		List<Standing> standings = new ArrayList<>();
 		for (int i = 0; i < sorted.size(); i++) {
@@ -104,12 +104,12 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable) {
 			}
 			boolean shared = (i > 0 && order.compare(sorted.get(i - 1), entry) == 0)
 					|| (i + 1 < sorted.size() && order.compare(sorted.get(i + 1), entry) == 0);
-			String client = entry.client();
+			String client = entry.id();
 			Integer de = direct.get(client);
 			standings.add(new Standing(place, shared, client, halves.get(client) / 2.0, sbQuarters.get(client) / 4.0,
 					de == null ? null : de / 2.0, wins.get(client), played.get(client), !entry.active()));
 		}
-		List<CrossRow> crosstable = sorted.stream().map(entry -> crossRow(entry.client(), sorted, games)).toList();
+		List<CrossRow> crosstable = sorted.stream().map(entry -> crossRow(entry.id(), sorted, games)).toList();
 		return new Standings(standings, crosstable);
 	}
 
@@ -118,7 +118,7 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable) {
 			Map<String, Integer> halves, Map<String, Integer> sbQuarters) {
 		Map<List<Integer>, Set<String>> groups = tournament.entries()
 			.stream()
-			.map(Entry::client)
+			.map(Entry::id)
 			.collect(Collectors.groupingBy(client -> List.of(halves.get(client), sbQuarters.get(client)),
 					Collectors.toSet()));
 		Map<String, Integer> direct = new HashMap<>();

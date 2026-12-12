@@ -149,7 +149,8 @@ class ClientSocketHandler implements WebSocketHandler {
 					+ ProtocolVersion.MAJOR);
 		}
 		String client = identify(hello);
-		var connection = new Connection(client, outbound, new RoundTrips(properties.rttSamples()), registry);
+		var connection = new Connection(client, outbound, new RoundTrips(properties.rttSamples()), registry,
+				properties.maxEnginesPerClient());
 		if (!registry.register(connection)) {
 			throw new LinkRefusal(LinkRefusal.ALREADY_CONNECTED, "client " + client + " is already connected");
 		}
