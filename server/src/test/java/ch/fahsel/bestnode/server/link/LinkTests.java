@@ -7,6 +7,7 @@ import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.protocol.Engines;
 import ch.fahsel.bestnode.protocol.Hello;
+import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.Ping;
 import ch.fahsel.bestnode.protocol.Pong;
 import ch.fahsel.bestnode.protocol.ProtocolVersion;
@@ -71,9 +72,11 @@ class LinkTests {
 		client.next(Hello.class, WAIT);
 		client.send(new Engines(List.of(new EngineDescription("fake", "Fake 1.0", "tests", List.of()))));
 
-		Lobby lobby = directory.lobby().filter(l -> l.player("two").isPresent()).blockFirst(WAIT);
-		assertThat(lobby.player("two").orElseThrow().engine().idName()).isEqualTo("Fake 1.0");
-		assertThat(lobby.player("one")).isEmpty();
+		Lobby lobby = directory.lobby().filter(l -> l.reported("two")).blockFirst(WAIT);
+		assertThat(lobby.player("two", "fake").orElseThrow().engine().idName()).isEqualTo("Fake 1.0");
+		assertThat(lobby.player("two", "fake").orElseThrow().displayName()).isEqualTo("two/fake (Fake 1.0)");
+		assertThat(lobby.limits("two")).as("a client without limits plays one game at a time").contains(new Limits(1, 1));
+		assertThat(lobby.players("one")).isEmpty();
 		assertThat(lobby.clients()).contains("two");
 
 		client.close();
@@ -81,16 +84,49 @@ class LinkTests {
 	}
 
 	@Test
-	void refusesAClientReportingOtherThanOneEngine() {
-		for (List<EngineDescription> engines : List.of(List.<EngineDescription>of(),
-				List.of(new EngineDescription("a", "A", "tests", List.of()), new EngineDescription("b", "B", "tests", List.of())))) {
+	void showsSeveralEnginesOfAClientWithItsLimits() {
+		var client = TestClient.connect(uri());
+		client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
+		client.next(Hello.class, WAIT);
+		client.send(new Engines(List.of(new EngineDescription("sf", "Stockfish 17", "tests", List.of()),
+				new EngineDescription("lc0", "Lc0 0.32", "tests", List.of())), new Limits(2, 1)));
+
+		Lobby lobby = directory.lobby().filter(l -> l.reported("two")).blockFirst(WAIT);
+		assertThat(lobby.players("two")).extracting(player -> player.engine().name()).containsExactly("sf", "lc0");
+		assertThat(lobby.limits("two")).contains(new Limits(2, 1));
+
+		client.close();
+		assertThat(directory.lobby().filter(l -> !l.connected("two")).blockFirst(WAIT)).isNotNull();
+	}
+
+	@Test
+	void refusesInvalidEnginesOrLimits() {
+		var a = new EngineDescription("a", "A", "tests", List.of());
+		var refused = List.of(new Engines(List.of()), new Engines(List.of(a, a)),
+				new Engines(java.util.stream.IntStream.range(0, 65)
+					.mapToObj(i -> new EngineDescription("e" + i, "E", "tests", List.of()))
+					.toList()),
+				new Engines(List.of(a), new Limits(0, 1)), new Engines(List.of(a), new Limits(1, 0)),
+				new Engines(List.of(a), new Limits(1, 2)));
+		for (Engines engines : refused) {
 			try (var client = TestClient.connect(uri())) {
 				client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
 				client.next(Hello.class, WAIT);
-				client.send(new Engines(engines));
+				client.send(engines);
 
-				assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4004);
+				assertThat(client.closeStatus(WAIT).getCode()).as(engines.toString()).isEqualTo(4004);
 			}
+		}
+	}
+
+	@Test
+	void refusesEngineNamesWithASlash() {
+		try (var client = TestClient.connect(uri())) {
+			client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
+			client.next(Hello.class, WAIT);
+			client.send(new Engines(List.of(new EngineDescription("a/b", "Fake", "tests", List.of()))));
+
+			assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4004);
 		}
 	}
 

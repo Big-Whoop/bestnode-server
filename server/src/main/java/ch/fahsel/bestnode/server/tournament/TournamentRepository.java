@@ -39,7 +39,7 @@ class TournamentRepository {
 	/** Every tournament with its entries and schedule. */
 	Mono<List<Tournament>> load() {
 		Mono<Map<UUID, List<Entry>>> entries = database.sql("""
-				select tournament_id, client, engine_id_name, number, status, withdrawn_reason, withdrawn_at, entered_at
+				select tournament_id, client, engine, engine_id_name, number, status, withdrawn_reason, withdrawn_at, entered_at
 				from tournament_entry
 				""").map(row -> Map.entry(row.get("tournament_id", UUID.class), entry(row))).all().collect(
 				HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
@@ -85,11 +85,12 @@ class TournamentRepository {
 		return switch (write) {
 			case Effects.SaveTournament(Tournament tournament) -> saveTournament(tournament);
 			case Effects.SaveEntry(UUID id, Entry entry) -> saveEntry(id, entry);
-			case Effects.DeleteEntry(UUID id, String client) -> database
-				.sql("delete from tournament_entry where tournament_id = :id and client = :client")
+			case Effects.DeleteEntry(UUID id, String entrant) -> database
+				.sql("delete from tournament_entry where tournament_id = :id and entrant = :entrant")
 				.bind("id", id)
-				.bind("client", client)
+				.bind("entrant", entrant)
 				.then();
+			case Effects.BindEntry(UUID id, String former, Entry entry) -> bindEntry(id, former, entry);
 			case Effects.SavePairings(UUID id, List<Pairing> pairings) ->
 				Flux.fromIterable(pairings).concatMap(pairing -> savePairing(id, pairing)).then();
 			case Effects.SaveGame(var game) -> games.save(game);
@@ -117,21 +118,47 @@ class TournamentRepository {
 
 	private Mono<Void> saveEntry(UUID id, Entry entry) {
 		var spec = database.sql("""
-				insert into tournament_entry (tournament_id, client, engine_id_name, number, status, withdrawn_reason,
-				    withdrawn_at, entered_at)
-				values (:id, :client, :engineIdName, :number, :status, :withdrawnReason, :withdrawnAt, :enteredAt)
-				on conflict (tournament_id, client) do update set status = excluded.status,
+				insert into tournament_entry (tournament_id, entrant, client, engine, engine_id_name, number, status,
+				    withdrawn_reason, withdrawn_at, entered_at)
+				values (:id, :entrant, :client, :engine, :engineIdName, :number, :status, :withdrawnReason, :withdrawnAt,
+				    :enteredAt)
+				on conflict (tournament_id, entrant) do update set status = excluded.status,
 				    withdrawn_reason = excluded.withdrawn_reason, withdrawn_at = excluded.withdrawn_at
 				""")
 			.bind("id", id)
+			.bind("entrant", entry.id())
 			.bind("client", entry.client())
 			.bind("number", entry.number())
 			.bind("status", entry.status().value())
 			.bind("enteredAt", entry.enteredAt());
+		spec = text(spec, "engine", entry.engine());
 		spec = text(spec, "engineIdName", entry.engineIdName());
 		spec = text(spec, "withdrawnReason", entry.withdrawnReason());
 		spec = instant(spec, "withdrawnAt", entry.withdrawnAt());
 		return spec.then();
+	}
+
+	private Mono<Void> bindEntry(UUID id, String former, Entry entry) {
+		Mono<Void> bound = database
+			.sql("update tournament_entry set engine = :engine, entrant = :entrant where tournament_id = :id and entrant = :former")
+			.bind("engine", entry.engine())
+			.bind("entrant", entry.id())
+			.bind("id", id)
+			.bind("former", former)
+			.then();
+		Mono<Void> white = database
+			.sql("update tournament_game set white = :entrant where tournament_id = :id and white = :former")
+			.bind("entrant", entry.id())
+			.bind("id", id)
+			.bind("former", former)
+			.then();
+		Mono<Void> black = database
+			.sql("update tournament_game set black = :entrant where tournament_id = :id and black = :former")
+			.bind("entrant", entry.id())
+			.bind("id", id)
+			.bind("former", former)
+			.then();
+		return bound.then(white).then(black);
 	}
 
 	private Mono<Void> savePairing(UUID id, Pairing pairing) {
@@ -157,7 +184,8 @@ class TournamentRepository {
 	}
 
 	private static Entry entry(Readable row) {
-		return new Entry(row.get("client", String.class), row.get("engine_id_name", String.class),
+		return new Entry(row.get("client", String.class), row.get("engine", String.class),
+				row.get("engine_id_name", String.class),
 				row.get("number", Integer.class), Entry.Status.of(row.get("status", String.class)),
 				row.get("withdrawn_reason", String.class), row.get("withdrawn_at", Instant.class),
 				row.get("entered_at", Instant.class));

@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.EngineDescription;
+import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.UciOption;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.Player;
@@ -22,6 +23,11 @@ final class Fakes {
 
 	/** An engine with MultiPV up to {@code multiPvMax} (none if 0) and, if {@code ponder}, the Ponder option. */
 	static EngineDescription engine(String idName, int multiPvMax, boolean ponder) {
+		return engine("engine", idName, multiPvMax, ponder);
+	}
+
+	/** An engine named {@code name} in its client's configuration. */
+	static EngineDescription engine(String name, String idName, int multiPvMax, boolean ponder) {
 		List<UciOption> options = new ArrayList<>();
 		options.add(new UciOption.Spin("Hash", 16, 1, 1024));
 		if (multiPvMax > 0) {
@@ -30,7 +36,7 @@ final class Fakes {
 		if (ponder) {
 			options.add(new UciOption.Check("Ponder", false));
 		}
-		return new EngineDescription("engine", idName, "tests", options);
+		return new EngineDescription(name, idName, "tests", options);
 	}
 
 	/** A connected client with an engine; {@code connection} tells two connections of one client apart. */
@@ -45,12 +51,23 @@ final class Fakes {
 	/** A lobby built up in steps. */
 	static final class Clients {
 
-		private final Map<String, Player> players = new HashMap<>();
+		private final Map<String, Present> present = new HashMap<>();
 
 		private int connections;
 
+		/** A client with one engine, as before F09: one game at a time. */
 		Clients connect(String client, EngineDescription engine) {
-			players.put(client, new FakePlayer(client, engine, ++connections));
+			return connect(client, Limits.ONE_GAME, engine);
+		}
+
+		/** A client with several engines and its limits, on a new connection. */
+		Clients connect(String client, Limits limits, EngineDescription... engines) {
+			int connection = ++connections;
+			List<Player> players = new ArrayList<>();
+			for (EngineDescription engine : engines) {
+				players.add(new FakePlayer(client, engine, connection));
+			}
+			present.put(client, new Present(List.copyOf(players), limits));
 			return this;
 		}
 
@@ -62,12 +79,12 @@ final class Fakes {
 		}
 
 		Clients disconnect(String client) {
-			players.remove(client);
+			present.remove(client);
 			return this;
 		}
 
 		Lobby lobby() {
-			Map<String, Player> copy = Map.copyOf(players);
+			Map<String, Present> copy = Map.copyOf(present);
 			return new Lobby() {
 				@Override
 				public Set<String> clients() {
@@ -75,10 +92,19 @@ final class Fakes {
 				}
 
 				@Override
-				public Optional<Player> player(String client) {
-					return Optional.ofNullable(copy.get(client));
+				public List<Player> players(String client) {
+					Present found = copy.get(client);
+					return found == null ? List.of() : found.players();
+				}
+
+				@Override
+				public Optional<Limits> limits(String client) {
+					return Optional.ofNullable(copy.get(client)).map(Present::limits);
 				}
 			};
+		}
+
+		private record Present(List<Player> players, Limits limits) {
 		}
 	}
 }

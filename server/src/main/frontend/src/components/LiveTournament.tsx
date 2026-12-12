@@ -43,8 +43,8 @@ function ActiveGame({
 }) {
   const started = entry ? Date.parse(entry.header.startedAt) : null;
   const side = (color: 'white' | 'black') => {
-    const client = game[color] ?? '';
-    const engine = entry?.header[color].idName ?? engines[client] ?? null;
+    const entrant = game[color] ?? '';
+    const engine = entry?.header[color].idName ?? engines[entrant] ?? null;
     return (
       <div className="flex items-start gap-2">
         <span
@@ -54,7 +54,7 @@ function ActiveGame({
           )}
         />
         <div className="min-w-0">
-          <div className="truncate font-medium">{client}</div>
+          <div className="truncate font-medium">{entrant}</div>
           {engine && <div className="text-muted-foreground truncate text-xs">{engine}</div>}
         </div>
       </div>
@@ -94,16 +94,16 @@ function CompactStandings({ view, current }: { view: TournamentView; current: st
     <ol className="py-1 text-sm tabular-nums">
       {standings.map((standing) => (
         <li
-          key={standing.client}
-          title={standing.client}
+          key={standing.entrant}
+          title={standing.entrant}
           className={cn(
             'flex items-baseline gap-2 px-3 py-0.5',
-            liveGameOf(view.games, standing.client) === current && 'bg-primary/15 font-semibold',
+            liveGameOf(view.games, standing.entrant) === current && 'bg-primary/15 font-semibold',
             standing.withdrawn && 'text-muted-foreground line-through',
           )}
         >
           <span className="text-muted-foreground w-6 shrink-0 text-right">{standing.shared ? `${standing.place}=` : standing.place}</span>
-          <span className="min-w-0 flex-1 truncate">{standing.client}</span>
+          <span className="min-w-0 flex-1 truncate">{standing.entrant}</span>
           <span className="shrink-0 font-semibold">{formatPoints(standing.points)}</span>
         </li>
       ))}
@@ -152,7 +152,7 @@ export function LiveTournament({
   }
   const round = currentRound(view.games);
   const active = view.games.filter((game) => game.status === 'playing' && game.gameId);
-  const engines = Object.fromEntries(view.entries.map((entry) => [entry.client, entry.engineIdName]));
+  const engines = Object.fromEntries(view.entries.map((entry) => [entry.id, entry.engineIdName]));
   return (
     <div className="flex flex-col gap-3">
       <Card>

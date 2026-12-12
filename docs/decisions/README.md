@@ -27,4 +27,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0016](0016-tournament-protocol-and-stream.md) | Tournaments in the protocol and on the stream | accepted, one engine per client superseded by 0019 |
 | [0017](0017-game-page-graph-and-arrows.md) | The game page's graph and arrows as in enginetournament | accepted |
 | [0018](0018-wdl-in-the-protocol.md) | Win, draw and loss chances in the protocol | accepted |
-| [0019](0019-engines-per-client-limits.md) | Several engines per client, within limits the client declares | proposed |
+| [0019](0019-engines-per-client-limits.md) | Several engines per client, within limits the client declares | accepted |

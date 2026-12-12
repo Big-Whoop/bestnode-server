@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, usePolled } from '@/lib/api';
 import { formatTimeControl } from '@/lib/clock';
 import { navigate } from '@/lib/router';
-import { allowedActions, formatPoints, whyNotEnter } from '@/lib/tournamentState';
+import { allowedActions, formatPoints, limitsText, whyNotEnter } from '@/lib/tournamentState';
 import type { EntryView, Standing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -36,21 +36,21 @@ export function Settings({ view }: { view: TournamentView }) {
 }
 
 
-/** Entries in standings order once there are standings, in entry order before. */
-export function entryRows(view: TournamentView): { entry: EntryView | null; standing: Standing | null; client: string }[] {
-  type Row = { entry: EntryView | null; standing: Standing | null; client: string };
+/** Entries in standings order once there are standings, in entry order before; `entrant` is `<client>/<engine>`. */
+export function entryRows(view: TournamentView): { entry: EntryView | null; standing: Standing | null; entrant: string }[] {
+  type Row = { entry: EntryView | null; standing: Standing | null; entrant: string };
   const { standings } = view.standings;
   if (standings.length === 0) {
-    return view.entries.map((entry) => ({ entry, standing: null, client: entry.client }));
+    return view.entries.map((entry) => ({ entry, standing: null, entrant: entry.id }));
   }
   const rows: Row[] = standings.map((standing) => ({
-    entry: view.entries.find((entry) => entry.client === standing.client) ?? null,
+    entry: view.entries.find((entry) => entry.id === standing.entrant) ?? null,
     standing,
-    client: standing.client,
+    entrant: standing.entrant,
   }));
   for (const entry of view.entries) {
-    if (!standings.some((standing) => standing.client === entry.client)) {
-      rows.push({ entry, standing: null, client: entry.client });
+    if (!standings.some((standing) => standing.entrant === entry.id)) {
+      rows.push({ entry, standing: null, entrant: entry.id });
     }
   }
   return rows;
@@ -95,7 +95,7 @@ function EntryStandings({
                   <th className="px-2 py-1 text-right">Wins</th>
                   <th className="px-2 py-1 text-right">Games</th>
                   {crosstable.map((row, index) => (
-                    <th key={row.client} className="hidden px-2 py-1 text-center @3xl:table-cell" title={row.client}>
+                    <th key={row.entrant} className="hidden px-2 py-1 text-center @3xl:table-cell" title={row.entrant}>
                       {index + 1}
                     </th>
                   ))}
@@ -104,13 +104,13 @@ function EntryStandings({
               </thead>
             )}
             <tbody>
-              {rows.map(({ entry, standing, client }) => {
-                const cross = crosstable.find((candidate) => candidate.client === client);
+              {rows.map(({ entry, standing, entrant }) => {
+                const cross = crosstable.find((candidate) => candidate.entrant === entrant);
                 const playing = view.games.find(
-                  (game) => game.status === 'playing' && game.gameId && (game.white === client || game.black === client),
+                  (game) => game.status === 'playing' && game.gameId && (game.white === entrant || game.black === entrant),
                 );
                 return (
-                  <tr key={client} className={cn('border-b border-border last:border-0', playing && playing.gameId === current && 'bg-primary/10')}>
+                  <tr key={entrant} className={cn('border-b border-border last:border-0', playing && playing.gameId === current && 'bg-primary/10')}>
                     <td className="px-3 py-1.5 align-top whitespace-nowrap">
                       {standing ? (standing.shared ? `${standing.place}=` : standing.place) : entry?.number ?? ''}
                     </td>
@@ -120,7 +120,7 @@ function EntryStandings({
                           className={`h-2 w-2 shrink-0 rounded-full ${entry?.connected ? 'bg-green-600' : 'bg-zinc-400'}`}
                           title={entry?.connected ? 'connected' : 'not connected'}
                         />
-                        <span className={cn('font-medium', standing?.withdrawn && 'text-muted-foreground line-through')}>{client}</span>
+                        <span className={cn('font-medium', standing?.withdrawn && 'text-muted-foreground line-through')}>{entrant}</span>
                         {playing && liveLinks && (
                           <Link
                             href={`/games/${encodeURIComponent(playing.gameId!)}`}
@@ -145,11 +145,11 @@ function EntryStandings({
                         <td className="px-2 py-1.5 text-right align-top">{standing?.wins ?? ''}</td>
                         <td className="px-2 py-1.5 text-right align-top">{standing?.played ?? ''}</td>
                         {crosstable.map((opponent) => (
-                          <td key={opponent.client} className="hidden px-2 py-1.5 text-center align-top whitespace-nowrap @3xl:table-cell">
-                            {opponent.client === client ? (
+                          <td key={opponent.entrant} className="hidden px-2 py-1.5 text-center align-top whitespace-nowrap @3xl:table-cell">
+                            {opponent.entrant === entrant ? (
                               <span className="text-muted-foreground">×</span>
                             ) : (
-                              (cross?.results[opponent.client] ?? []).join(' ')
+                              (cross?.results[opponent.entrant] ?? []).join(' ')
                             )}
                           </td>
                         ))}
@@ -157,7 +157,7 @@ function EntryStandings({
                     )}
                     <td className="px-2 py-1 text-right align-top">
                       {entry && actions.includes('remove') && (
-                        <Button variant="ghost" onClick={() => act(() => tournamentsApi.leave(view.id, entry.client))}>
+                        <Button variant="ghost" onClick={() => act(() => tournamentsApi.leave(view.id, entry))}>
                           Remove
                         </Button>
                       )}
@@ -165,7 +165,7 @@ function EntryStandings({
                         <Button
                           variant="ghost"
                           onClick={() =>
-                            act(() => tournamentsApi.leave(view.id, entry.client), `Withdraw ${entry.client}? Its remaining games are lost.`)
+                            act(() => tournamentsApi.leave(view.id, entry), `Withdraw ${entry.id}? Its remaining games are lost.`)
                           }
                         >
                           Withdraw
@@ -185,33 +185,48 @@ function EntryStandings({
 
 function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<unknown>) => void }) {
   const { data: clients } = usePolled(tournamentsApi.clients, 5_000, [view.id]);
-  const candidates = (clients ?? []).filter((client) => !view.entries.some((entry) => entry.client === client.name));
+  const candidates = (clients ?? [])
+    .map((client) => ({
+      client,
+      engines: client.engines.filter((engine) => !view.entries.some((entry) => entry.id === `${client.name}/${engine.name}`)),
+    }))
+    .filter(({ client, engines }) => engines.length > 0 || client.engines.length === 0);
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-semibold">Enter a client</h2>
+        <h2 className="font-semibold">Enter an engine</h2>
       </CardHeader>
       {candidates.length === 0 && (
-        <CardContent className="text-muted-foreground text-sm">No other client is known. Start a client to enter it.</CardContent>
+        <CardContent className="text-muted-foreground text-sm">No other engine is known. Start a client to enter its engines.</CardContent>
       )}
       <div className="divide-y divide-border text-sm">
-        {candidates.map((client) => {
-          const reason = whyNotEnter(client, view);
-          return (
-            <div key={client.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+        {candidates.map(({ client, engines }) => (
+          <div key={client.name} className="px-3 py-2">
+            <div className="flex flex-wrap items-baseline gap-x-3">
               <span className="font-medium">{client.name}</span>
-              <span className="text-muted-foreground">{client.engineIdName ?? ''}</span>
-              <span className="flex-1" />
-              {reason ? (
-                <span className="text-muted-foreground text-xs">{reason}</span>
-              ) : (
-                <Button variant="outline" onClick={() => act(() => tournamentsApi.enter(view.id, client.name))}>
-                  Enter
-                </Button>
-              )}
+              <span className="text-muted-foreground text-xs">
+                {!client.connected ? 'not connected' : client.engines.length === 0 ? 'has not reported its engines yet' : limitsText(client.limits)}
+              </span>
             </div>
-          );
-        })}
+            {engines.map((engine) => {
+              const reason = whyNotEnter(client, engine, view);
+              return (
+                <div key={engine.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-4">
+                  <span>{engine.name}</span>
+                  <span className="text-muted-foreground">{engine.idName ?? ''}</span>
+                  <span className="flex-1" />
+                  {reason ? (
+                    <span className="text-muted-foreground text-xs">{reason}</span>
+                  ) : (
+                    <Button variant="outline" onClick={() => act(() => tournamentsApi.enter(view.id, client.name, engine.name))}>
+                      Enter
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
       </div>
     </Card>
   );

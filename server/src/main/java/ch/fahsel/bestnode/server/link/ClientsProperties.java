@@ -29,6 +29,9 @@ public record ClientsProperties(List<Client> clients) {
 			if (client.name() == null || client.name().isBlank()) {
 				throw new IllegalArgumentException(property + ".name must not be blank");
 			}
+			if (client.name().contains("/")) {
+				throw new IllegalArgumentException(property + ".name '" + client.name() + "' must not contain /");
+			}
 			if (!names.add(client.name())) {
 				throw new IllegalArgumentException(property + ".name '" + client.name() + "' is not unique");
 			}

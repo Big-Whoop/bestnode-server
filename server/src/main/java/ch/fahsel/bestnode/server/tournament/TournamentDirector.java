@@ -142,7 +142,7 @@ public class TournamentDirector implements SmartLifecycle {
 					yield new Handled(tournaments.gameEnded(game, now), null);
 				}
 				case Input.AbsenceDue(Effects.Timer timer) -> new Handled(
-						tournaments.absenceDue(timer.tournamentId(), timer.client(), timer.since(), now), null);
+						tournaments.absenceDue(timer.tournamentId(), timer.entrant(), timer.since(), now), null);
 			};
 		}
 		catch (RuntimeException e) {

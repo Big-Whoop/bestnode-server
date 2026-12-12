@@ -69,7 +69,7 @@ public class TournamentController {
 
 	@PutMapping("/tournaments/{id}")
 	public Mono<ResponseEntity<Object>> update(@PathVariable UUID id, @RequestBody TournamentSettings settings) {
-		return answer(tournaments -> tournaments.update(id, settings), HttpStatus.OK);
+		return answer(tournaments -> tournaments.update(id, settings, Instant.now()), HttpStatus.OK);
 	}
 
 	@DeleteMapping("/tournaments/{id}")
@@ -92,12 +92,23 @@ public class TournamentController {
 		if (request == null || request.client() == null || request.client().isBlank()) {
 			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("client", "the client's name is needed")));
 		}
-		return answer(tournaments -> tournaments.enter(id, request.client(), Instant.now()), HttpStatus.OK);
+		if (request.engine() == null || request.engine().isBlank()) {
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("engine", "the engine's name is needed")));
+		}
+		return answer(tournaments -> tournaments.enter(id, request.client(), request.engine(), Instant.now()),
+				HttpStatus.OK);
 	}
 
+	@DeleteMapping("/tournaments/{id}/entries/{client}/{engine}")
+	public Mono<ResponseEntity<Object>> remove(@PathVariable UUID id, @PathVariable String client,
+			@PathVariable String engine) {
+		return answer(tournaments -> tournaments.remove(id, Entry.id(client, engine), Instant.now()), HttpStatus.OK);
+	}
+
+	/** An entry from before F09 that is not bound to an engine yet, by its client alone. */
 	@DeleteMapping("/tournaments/{id}/entries/{client}")
-	public Mono<ResponseEntity<Object>> remove(@PathVariable UUID id, @PathVariable String client) {
-		return answer(tournaments -> tournaments.remove(id, client, Instant.now()), HttpStatus.OK);
+	public Mono<ResponseEntity<Object>> removeUnbound(@PathVariable UUID id, @PathVariable String client) {
+		return answer(tournaments -> tournaments.remove(id, Entry.id(client, null), Instant.now()), HttpStatus.OK);
 	}
 
 	@GetMapping("/tournaments/{id}/pgn")
@@ -126,10 +137,11 @@ public class TournamentController {
 	}
 
 	/**
-	 * A client to enter.
+	 * An engine of a client to enter.
 	 *
-	 * @param client its name
+	 * @param client the client's name
+	 * @param engine the engine's name in the client's configuration
 	 */
-	public record EntryRequest(String client) {
+	public record EntryRequest(String client, String engine) {
 	}
 }
