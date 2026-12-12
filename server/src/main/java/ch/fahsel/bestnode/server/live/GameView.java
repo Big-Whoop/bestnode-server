@@ -14,11 +14,19 @@ import java.util.List;
  * @param analysis the side to move's live analysis, or {@code null}
  * @param ponder the other side's analysis while it ponders, or {@code null}
  * @param end how it ended, or {@code null} while it runs
+ * @param away the sides whose client lost its connection, while the game waits for them (F06)
  */
 public record GameView(GameHeader header, GameStatus status, List<MoveView> moves, Clocks clocks, Analysis analysis,
-		PonderView ponder, GameEnd end) {
+		PonderView ponder, GameEnd end, List<AwayView> away) {
 
 	public GameView {
 		moves = List.copyOf(moves);
+		away = away == null ? List.of() : List.copyOf(away);
+	}
+
+	/** A game with no side away. */
+	public GameView(GameHeader header, GameStatus status, List<MoveView> moves, Clocks clocks, Analysis analysis,
+			PonderView ponder, GameEnd end) {
+		this(header, status, moves, clocks, analysis, ponder, end, List.of());
 	}
 }

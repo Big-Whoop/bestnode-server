@@ -12,7 +12,14 @@ final class LinkRefusal extends IllegalStateException {
 
 	static final int INCOMPATIBLE_VERSION = 4002;
 
-	static final int ALREADY_CONNECTED = 4003;
+	/**
+	 * A new connection of the same client replaced this one (F06): the server may notice a lost connection only
+	 * after the client is back. 4003, "already connected", is no longer sent.
+	 */
+	static final int REPLACED = 4005;
+
+	/** The server restarts and will be back: the client reconnects (RFC 6455 "service restart", F06). */
+	static final int SERVICE_RESTART = 1012;
 
 	/** No engine, duplicate names, too many engines or limits out of range (ADR 0019). */
 	static final int INVALID_ENGINES = 4004;

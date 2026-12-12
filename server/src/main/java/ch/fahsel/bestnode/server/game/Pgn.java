@@ -54,6 +54,9 @@ final class Pgn {
 		int number = board.getMoveCounter();
 		boolean white = board.getSideToMove() == Side.WHITE;
 		var line = new StringBuilder();
+		if (game.setup().continues() != null) {
+			append(pgn, line, "{Continues the interrupted game " + game.setup().continues() + "}");
+		}
 		for (int i = 0; i < game.moves().size(); i++) {
 			PlayedMove move = game.moves().get(i);
 			var token = new StringBuilder();
@@ -74,6 +77,9 @@ final class Pgn {
 				number++;
 			}
 			white = !white;
+		}
+		if (game.interrupted()) {
+			append(pgn, line, "{Interrupted: " + game.reason().replace('}', ')') + "}");
 		}
 		append(pgn, line, result(game));
 		pgn.append(line).append('\n');

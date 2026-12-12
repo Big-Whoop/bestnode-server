@@ -74,4 +74,34 @@ public sealed interface GameEvent {
 	record GameEnded(UUID gameId, Result result, Termination termination, String reason, long whiteMs, long blackMs)
 			implements GameEvent {
 	}
+
+	/**
+	 * A side's client lost its connection; the game waits for it (F06).
+	 *
+	 * @param gameId the game
+	 * @param color the side
+	 * @param windowMs how long the game waits for it, from now
+	 */
+	record SeatAway(UUID gameId, Color color, long windowMs) implements GameEvent {
+	}
+
+	/**
+	 * The client of an absent side is back and its engine is ready.
+	 *
+	 * @param gameId the game
+	 * @param color the side
+	 */
+	record SeatBack(UUID gameId, Color color) implements GameEvent {
+	}
+
+	/**
+	 * The game was interrupted, by the server or by a client that did not come back in time; {@link GameEnded}
+	 * follows. A replacement game continues from {@code interruption}.
+	 *
+	 * @param gameId the game
+	 * @param interruption where it stopped
+	 * @param reason why, in words
+	 */
+	record GameInterrupted(UUID gameId, Interruption interruption, String reason) implements GameEvent {
+	}
 }

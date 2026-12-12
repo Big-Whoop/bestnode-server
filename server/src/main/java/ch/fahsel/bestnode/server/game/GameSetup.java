@@ -17,9 +17,14 @@ import java.util.UUID;
  * @param timeControl the clock
  * @param multiPv the number of lines each engine searches and that are kept, 1 to 8
  * @param ponder whether the engines ponder
+ * @param whiteStartMs white's clock at the start when it is not {@code timeControl.initialMs}, as in a replacement
+ *        game (F06), else {@code null}
+ * @param blackStartMs black's clock at the start likewise, else {@code null}
+ * @param continues the interrupted part this replacement game continues, else {@code null}
  */
 public record GameSetup(UUID id, UUID tournamentId, String event, String round, Player white, Player black,
-		String startFen, TimeControl timeControl, int multiPv, boolean ponder) {
+		String startFen, TimeControl timeControl, int multiPv, boolean ponder, Long whiteStartMs, Long blackStartMs,
+		UUID continues) {
 
 	/** The most lines of analysis a game can have: the size of the UI's arrow palette. */
 	public static final int MAX_MULTI_PV = 8;
@@ -30,9 +35,21 @@ public record GameSetup(UUID id, UUID tournamentId, String event, String round, 
 		}
 	}
 
+	/** A game that starts with both clocks at the time control's initial time. */
+	public GameSetup(UUID id, UUID tournamentId, String event, String round, Player white, Player black,
+			String startFen, TimeControl timeControl, int multiPv, boolean ponder) {
+		this(id, tournamentId, event, round, white, black, startFen, timeControl, multiPv, ponder, null, null, null);
+	}
+
 	/** A game outside a tournament, numbered {@code round}, with one line and without pondering. */
 	public GameSetup(UUID id, int round, Player white, Player black, String startFen, TimeControl timeControl) {
 		this(id, null, null, Integer.toString(round), white, black, startFen, timeControl, 1, false);
+	}
+
+	/** The clock {@code color} starts with. */
+	public long startMs(Color color) {
+		Long start = color == Color.WHITE ? whiteStartMs : blackStartMs;
+		return start == null ? timeControl.initialMs() : start;
 	}
 
 	/** The engine playing {@code color}. */

@@ -1,12 +1,14 @@
 package ch.fahsel.bestnode.server.game;
 
 import ch.fahsel.bestnode.protocol.Color;
+import ch.fahsel.bestnode.server.game.Arbiter.Away;
 import ch.fahsel.bestnode.server.game.Arbiter.Deadline;
 import ch.fahsel.bestnode.server.game.Arbiter.Input;
 import ch.fahsel.bestnode.server.game.Arbiter.Step;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -15,7 +17,9 @@ import reactor.core.publisher.Sinks;
 /**
  * Plays one game: feeds the {@link Arbiter} the clients' messages, lost connections and timers, each with
  * the time it arrived, and carries out its steps. Times come from Reactor's {@code timestamp} and timers from
- * {@code Mono.delay}, so that tests can run a game in virtual time.
+ * {@code Mono.delay}, so that tests can run a game in virtual time. A side whose client went away gets its seat back
+ * when the client signs in again within the window (F06); a tournament game is written as it is played
+ * ({@link GameJournal}).
  */
 @Component
 public class GameRunner {
@@ -24,9 +28,16 @@ public class GameRunner {
 
 	private final GameEvents events;
 
-	public GameRunner(ArbiterProperties properties, GameEvents events) {
+	private final PlayerDirectory directory;
+
+	private final GameJournal running;
+
+	public GameRunner(ArbiterProperties properties, GameEvents events, PlayerDirectory directory,
+			GameJournal running) {
 		this.properties = properties;
 		this.events = events;
+		this.directory = directory;
+		this.running = running;
 	}
 
 	/** Plays the game to its end; cancelling the subscription abandons it without a result. */
@@ -36,24 +47,36 @@ public class GameRunner {
 
 	/**
 	 * Plays the game to its end, or until {@code abort} emits: then the game ends at once, lost by abandonment
-	 * for the abort's loser, or without a result when it names none. Both clients get {@code end} either way.
+	 * for the abort's loser, without a result when it names none, or interrupted where it is when the abort is an
+	 * interruption. Both clients get {@code end} either way.
 	 */
 	public Mono<FinishedGame> play(GameSetup setup, Mono<Abort> abort) {
 		return Flux.defer(() -> {
-			Map<Color, Seat> seats = Map.of(Color.WHITE, setup.white().seat(setup.id(), Color.WHITE), Color.BLACK,
-					setup.black().seat(setup.id(), Color.BLACK));
-			var arbiter = new Arbiter(setup, properties, color -> seats.get(color).roundTripMillis(), Instant.now());
+			Map<Color, Player> players = new ConcurrentHashMap<>(
+					Map.of(Color.WHITE, setup.white(), Color.BLACK, setup.black()));
+			Map<Color, Seat> seats = new ConcurrentHashMap<>(Map.of(Color.WHITE, setup.white().seat(setup.id(), Color.WHITE),
+					Color.BLACK, setup.black().seat(setup.id(), Color.BLACK)));
+			Instant startedAt = Instant.now();
+			var arbiter = new Arbiter(setup, properties, color -> seats.get(color).roundTripMillis(), startedAt);
 			Sinks.Many<Deadline> deadlines = Sinks.many().unicast().onBackpressureBuffer();
-			Flux<Input> inputs = Flux.merge(seatInputs(seats, Color.WHITE), seatInputs(seats, Color.BLACK),
+			Sinks.Many<Away> aways = Sinks.many().unicast().onBackpressureBuffer();
+			Flux<Input> inputs = Flux.merge(seatInputs(seats.get(Color.WHITE), Color.WHITE),
+					seatInputs(seats.get(Color.BLACK), Color.BLACK),
 					deadlines.asFlux()
 						.switchMap(deadline -> Mono.delay(Duration.ofMillis(deadline.afterMs()))
 							.map(tick -> new Input.DeadlineReached(deadline.ply()))),
+					aways.asFlux().flatMap(away -> Flux.merge(
+							Mono.delay(Duration.ofMillis(away.windowMs()))
+								.map(tick -> new Input.ReturnDue(away.color(), away.absence())),
+							comeBack(setup, away.color(), players, seats))),
 					Mono.delay(properties.readyTimeout()).map(tick -> new Input.ReadyTimedOut()),
-					abort.map(stop -> new Input.Aborted(stop.loser(), stop.reason())),
+					abort.map(stop -> stop.interrupt() ? new Input.Interrupted(stop.reason())
+							: new Input.Aborted(stop.loser(), stop.reason())),
 					// Last, so that the seats are listened to before anything is assigned.
 					Mono.just(new Input.Start()));
 			return inputs.timestamp()
-				.concatMap(input -> carryOut(arbiter.on(input.getT2(), input.getT1()), arbiter, seats, deadlines))
+				.concatMap(input -> carryOut(setup, startedAt, arbiter.on(input.getT2(), input.getT1()), arbiter, seats,
+						deadlines, aways))
 				.takeUntil(step -> step.finished() != null)
 				.mapNotNull(Step::finished);
 		}).next();
@@ -64,23 +87,66 @@ public class GameRunner {
 	 *
 	 * @param loser the side that loses by abandonment, or {@code null} when the game does not count
 	 * @param reason why, in words
+	 * @param interrupt whether the game is interrupted where it is, to be continued by a replacement game (F06)
 	 */
-	public record Abort(Color loser, String reason) {
+	public record Abort(Color loser, String reason, boolean interrupt) {
+
+		/** An abort that is not an interruption. */
+		public Abort(Color loser, String reason) {
+			this(loser, reason, false);
+		}
+
+		/** The server stops: the game is interrupted where it is. */
+		public static Abort interruption(String reason) {
+			return new Abort(null, reason, true);
+		}
 	}
 
-	private static Flux<Input> seatInputs(Map<Color, Seat> seats, Color color) {
-		Seat seat = seats.get(color);
+	private static Flux<Input> seatInputs(Seat seat, Color color) {
 		return Flux.merge(seat.messages().map(message -> new Input.FromSeat(color, message)),
 				seat.gone().then(Mono.just(new Input.Disconnected(color))));
 	}
 
-	private Mono<Step> carryOut(Step step, Arbiter arbiter, Map<Color, Seat> seats, Sinks.Many<Deadline> deadlines) {
+	/**
+	 * Waits for the client of an absent side to be connected again with the same engine, then gives the side's
+	 * seat to the new connection and listens to it. The window ends the wait by ending the game.
+	 */
+	private Flux<Input> comeBack(GameSetup setup, Color color, Map<Color, Player> players, Map<Color, Seat> seats) {
+		Player gone = players.get(color);
+		return directory.lobby()
+			.mapNotNull(lobby -> lobby.player(gone.client(), gone.engine().name())
+				.filter(player -> !player.equals(gone))
+				.orElse(null))
+			.next()
+			.flatMapMany(player -> Flux.defer(() -> {
+				Seat seat = player.seat(setup.id(), color);
+				players.put(color, player);
+				seats.put(color, seat);
+				return Flux.concat(Mono.just(new Input.Returned(color)), seatInputs(seat, color));
+			}));
+	}
+
+	private Mono<Step> carryOut(GameSetup setup, Instant startedAt, Step step, Arbiter arbiter, Map<Color, Seat> seats,
+			Sinks.Many<Deadline> deadlines, Sinks.Many<Away> aways) {
 		step.events().forEach(events::publish);
+		if (step.deadline() != null) {
+			deadlines.tryEmitNext(step.deadline());
+		}
+		if (step.away() != null) {
+			aways.tryEmitNext(step.away());
+		}
 		Mono<Void> sent = Flux.fromIterable(step.messages())
 			.concatMap(outgoing -> seats.get(outgoing.to()).send(outgoing.message()))
 			.then();
+		Mono<Void> written = Flux.fromIterable(step.events())
+			.concatMap(event -> switch (event) {
+				case GameEvent.GameStarted started -> running.started(setup, startedAt);
+				case GameEvent.MoveMade made -> running.moved(setup, made);
+				default -> Mono.<Void>empty();
+			})
+			.then();
 		if (!step.goSent()) {
-			return sent.thenReturn(step);
+			return sent.then(written).thenReturn(step);
 		}
 		return sent.then(Mono.just(new Input.GoSent()).timestamp()).map(goSent -> {
 			Step timed = arbiter.on(goSent.getT2(), goSent.getT1());
@@ -88,6 +154,6 @@ public class GameRunner {
 				deadlines.tryEmitNext(timed.deadline());
 			}
 			return step;
-		});
+		}).flatMap(done -> written.thenReturn(done));
 	}
 }

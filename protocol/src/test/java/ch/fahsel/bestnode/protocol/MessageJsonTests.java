@@ -31,6 +31,8 @@ class MessageJsonTests {
 						"stockfish (other-box)"),
 				new Assign(GAME, Color.BLACK, "stockfish", Notation.START_FEN, new TimeControl(60_000, 1_000),
 						"stockfish (other-box)", 3, true, "Winter cup", "2.1.2"),
+				new Assign(GAME, Color.WHITE, "stockfish", "8/8/4k3/8/8/4K3/4P3/8 w - - 0 60", new TimeControl(60_000, 1_000),
+						"stockfish (other-box)", 1, false, "Winter cup", "2.1.2", 31_250L, 27_900L),
 				new Ready(GAME, Color.BLACK), new Go(GAME, Color.BLACK, List.of("e2e4"), 59_000, 60_000, 1_000, 1_000),
 				new Info(GAME, Color.BLACK, 1, 1, 20, 28, new Score(-31, null, Score.Bound.LOWER), 1_000_000L,
 						900_000L, 1_100L, List.of("e7e5", "g1f3")),

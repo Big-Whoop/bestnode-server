@@ -96,7 +96,15 @@ class ClientSocketHandler implements WebSocketHandler {
 				.flatMapMany(this::pings)
 				.takeUntilOther(ended.asMono())
 				.then();
-			return Mono.when(sending, receiving, helloTimer, pinging);
+			// A replaced connection, or every connection when the server stops (F06).
+			Mono<Void> closing = connected.asMono()
+				.flatMap(Connection::closeRequested)
+				.flatMap(status -> {
+					LOG.info("Closing the connection {}: {} {}", session.getId(), status.getCode(), status.getReason());
+					return session.close(status);
+				})
+				.takeUntilOther(ended.asMono());
+			return Mono.when(sending, receiving, helloTimer, pinging, closing);
 		});
 	}
 
@@ -151,9 +159,7 @@ class ClientSocketHandler implements WebSocketHandler {
 		String client = identify(hello);
 		var connection = new Connection(client, outbound, new RoundTrips(properties.rttSamples()), registry,
 				properties.maxEnginesPerClient());
-		if (!registry.register(connection)) {
-			throw new LinkRefusal(LinkRefusal.ALREADY_CONNECTED, "client " + client + " is already connected");
-		}
+		registry.register(connection);
 		LOG.info("Client {} connected with {}, protocol {}.{}", client, hello.software(), hello.protocol().major(),
 				hello.protocol().minor());
 		return connection;

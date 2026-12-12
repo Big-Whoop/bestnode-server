@@ -1,6 +1,8 @@
 spring:
   application:
     name: bestnode-server
+  lifecycle:
+    timeout-per-shutdown-phase: 30s  # the tournaments' own timeout is bestnode.shutdown.timeout
   threads:
     virtual:
       enabled: true
@@ -35,6 +37,12 @@ bestnode:
   tournament:
     default-absent-timeout: 10m    # how long an entry may be away while it has games to play
     max-entrants: 64               # upper bound for a tournament's max-entrants
+
+  shutdown:
+    timeout: 10s                   # how long interrupting and storing the running games may take (F06)
+
+server:
+  shutdown: graceful
 
 management:
   endpoints:

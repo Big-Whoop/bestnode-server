@@ -6,8 +6,10 @@ import ch.fahsel.bestnode.server.game.GameEvent;
 import ch.fahsel.bestnode.server.game.GameHeader;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -41,13 +43,17 @@ final class LiveGame {
 
 	private GameEnd end;
 
+	private final Map<Color, AwayView> away = new EnumMap<>(Color.class);
+
+	private boolean interrupted;
+
 	private long sequence;
 
 	LiveGame(GameHeader header, int subscriberBuffer) {
 		this.header = header;
 		this.subscriberBuffer = subscriberBuffer;
-		this.whiteMs = header.timeControl().initialMs();
-		this.blackMs = header.timeControl().initialMs();
+		this.whiteMs = header.whiteStartMs() == null ? header.timeControl().initialMs() : header.whiteStartMs();
+		this.blackMs = header.blackStartMs() == null ? header.timeControl().initialMs() : header.blackStartMs();
 		this.running = sideToMove(header.startFen());
 	}
 
@@ -85,13 +91,29 @@ final class LiveGame {
 				var pondering = new LiveEvent(LiveEvent.PONDER, sequence, ponder);
 				List.copyOf(spectators).forEach(spectator -> spectator.ponder(pondering));
 			}
+			case GameEvent.SeatAway seatAway -> {
+				var view = new AwayView(seatAway.color(), Instant.now().plusMillis(seatAway.windowMs()));
+				away.put(seatAway.color(), view);
+				emit(LiveEvent.AWAY, view);
+			}
+			case GameEvent.SeatBack seatBack -> {
+				away.remove(seatBack.color());
+				emit(LiveEvent.BACK, new Back(seatBack.color()));
+			}
+			case GameEvent.GameInterrupted gameInterrupted -> {
+				interrupted = true;
+				emit(LiveEvent.INTERRUPTED, new Interrupted(gameInterrupted.reason(),
+						gameInterrupted.interruption().fen(), gameInterrupted.interruption().by()));
+			}
 			case GameEvent.GameEnded ended -> {
 				whiteMs = ended.whiteMs();
 				blackMs = ended.blackMs();
 				running = null;
 				analysis = null;
 				ponder = null;
-				end = new GameEnd(ended.result(), ended.termination(), ended.reason(), whiteMs, blackMs, Instant.now());
+				away.clear();
+				end = new GameEnd(ended.result(), ended.termination(), ended.reason(), whiteMs, blackMs, Instant.now(),
+						interrupted ? Boolean.TRUE : null, null);
 				emit(LiveEvent.GAME_ENDED, end);
 				List<Spectator> all = List.copyOf(spectators);
 				spectators.clear();
@@ -103,7 +125,7 @@ final class LiveGame {
 	/** The game now. */
 	synchronized GameView view() {
 		return new GameView(header, end == null ? GameStatus.RUNNING : GameStatus.FINISHED, moves, clocks(), analysis,
-				ponder, end);
+				ponder, end, List.copyOf(away.values()));
 	}
 
 	/** The game in the list of games. */
@@ -144,6 +166,20 @@ final class LiveGame {
 				spectators.remove(spectator);
 			}
 		}
+	}
+
+	/** The {@code back} event: the side's client is back. */
+	record Back(Color color) {
+	}
+
+	/**
+	 * The {@code interrupted} event: the game stops where it is and is continued by a replacement game.
+	 *
+	 * @param reason why, in words
+	 * @param fen the position the replacement game starts from
+	 * @param by the side whose client did not come back in time, or {@code null} when the server stopped
+	 */
+	record Interrupted(String reason, String fen, Color by) {
 	}
 
 	private Clocks clocks() {

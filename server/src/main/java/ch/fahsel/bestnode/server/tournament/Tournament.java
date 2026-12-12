@@ -71,15 +71,26 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 
 	/** Whether the entrant still has games to play here. */
 	boolean hasGamesFor(String entrant) {
-		return pairings.stream()
-			.anyMatch(pairing -> pairing.involves(entrant) && (pairing.status() == Pairing.Status.PENDING
-					|| pairing.status() == Pairing.Status.PLAYING));
+		return pairings.stream().anyMatch(pairing -> pairing.involves(entrant) && open(pairing));
 	}
 
 	/** Whether every game is played, forfeited or a bye. */
 	boolean complete() {
-		return pairings.stream()
-			.noneMatch(pairing -> pairing.status() == Pairing.Status.PENDING
-					|| pairing.status() == Pairing.Status.PLAYING);
+		return pairings.stream().noneMatch(Tournament::open);
+	}
+
+	/**
+	 * Whether the only games left are interrupted ones that wait for a resume (F06): then the tournament's overtime
+	 * runs.
+	 */
+	boolean onlyAwaitingResume() {
+		return pairings.stream().anyMatch(Pairing::awaitingResume)
+				&& pairings.stream().filter(Tournament::open).allMatch(Pairing::awaitingResume);
+	}
+
+	/** A game still to be played: pending, playing or interrupted. */
+	private static boolean open(Pairing pairing) {
+		return pairing.status() == Pairing.Status.PENDING || pairing.status() == Pairing.Status.PLAYING
+				|| pairing.status() == Pairing.Status.INTERRUPTED;
 	}
 }

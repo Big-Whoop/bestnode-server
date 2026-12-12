@@ -39,7 +39,8 @@ class OpenLinkTests {
 			client.next(Ping.class, WAIT);
 
 			twin.send(new Hello(Version.current(), "test", "laptop", null));
-			assertThat(twin.closeStatus(WAIT).getCode()).isEqualTo(4003);
+			twin.next(Hello.class, WAIT);
+			assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4005);
 		}
 	}
 

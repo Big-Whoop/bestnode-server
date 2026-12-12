@@ -1,6 +1,8 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.server.game.GameStore;
+import ch.fahsel.bestnode.server.game.RunningGame;
+import ch.fahsel.bestnode.server.game.RunningGameStore;
 import io.r2dbc.spi.Readable;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -28,12 +30,20 @@ class TournamentRepository {
 
 	private final GameStore games;
 
+	private final RunningGameStore running;
+
 	TournamentRepository(DatabaseClient database, ReactiveTransactionManager transactions, JsonMapper json,
-			GameStore games) {
+			GameStore games, RunningGameStore running) {
 		this.database = database;
 		this.transaction = TransactionalOperator.create(transactions);
 		this.json = json;
 		this.games = games;
+		this.running = running;
+	}
+
+	/** The games an earlier run was playing when it stopped without ending them (F06). */
+	Mono<List<RunningGame>> leftBehind() {
+		return running.load().collectList();
 	}
 
 	/** Every tournament with its entries and schedule. */
@@ -44,7 +54,8 @@ class TournamentRepository {
 				""").map(row -> Map.entry(row.get("tournament_id", UUID.class), entry(row))).all().collect(
 				HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
 		Mono<Map<UUID, List<Pairing>>> pairings = database.sql("""
-				select tournament_id, round, board, game, white, black, start_fen, status, outcome, termination, game_id
+				select tournament_id, round, board, game, white, black, start_fen, status, outcome, termination, game_id,
+				    resume_fen, resume_white_ms, resume_black_ms, interrupted_by, interruption, resume_ready
 				from tournament_game
 				""").map(row -> Map.entry(row.get("tournament_id", UUID.class), pairing(row))).all().collect(
 				HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
@@ -94,6 +105,7 @@ class TournamentRepository {
 			case Effects.SavePairings(UUID id, List<Pairing> pairings) ->
 				Flux.fromIterable(pairings).concatMap(pairing -> savePairing(id, pairing)).then();
 			case Effects.SaveGame(var game) -> games.save(game);
+			case Effects.ForgetRunningGame(UUID gameId) -> running.forget(gameId);
 			case Effects.DeleteTournament(UUID id) ->
 				database.sql("delete from tournament where id = :id").bind("id", id).then();
 		};
@@ -164,10 +176,15 @@ class TournamentRepository {
 	private Mono<Void> savePairing(UUID id, Pairing pairing) {
 		var spec = database.sql("""
 				insert into tournament_game (tournament_id, round, board, game, white, black, start_fen, status, outcome,
-				    termination, game_id)
-				values (:id, :round, :board, :game, :white, :black, :startFen, :status, :outcome, :termination, :gameId)
+				    termination, game_id, resume_fen, resume_white_ms, resume_black_ms, interrupted_by, interruption,
+				    resume_ready)
+				values (:id, :round, :board, :game, :white, :black, :startFen, :status, :outcome, :termination, :gameId,
+				    :resumeFen, :resumeWhiteMs, :resumeBlackMs, :interruptedBy, :interruption, :resumeReady)
 				on conflict (tournament_id, round, board, game) do update set status = excluded.status,
-				    outcome = excluded.outcome, termination = excluded.termination, game_id = excluded.game_id
+				    outcome = excluded.outcome, termination = excluded.termination, game_id = excluded.game_id,
+				    resume_fen = excluded.resume_fen, resume_white_ms = excluded.resume_white_ms,
+				    resume_black_ms = excluded.resume_black_ms, interrupted_by = excluded.interrupted_by,
+				    interruption = excluded.interruption, resume_ready = excluded.resume_ready
 				""")
 			.bind("id", id)
 			.bind("round", pairing.round())
@@ -180,6 +197,13 @@ class TournamentRepository {
 		spec = text(spec, "outcome", pairing.outcome() == null ? null : pairing.outcome().value());
 		spec = text(spec, "termination", pairing.termination());
 		spec = pairing.gameId() == null ? spec.bindNull("gameId", UUID.class) : spec.bind("gameId", pairing.gameId());
+		Pairing.Resume resume = pairing.resume();
+		spec = text(spec, "resumeFen", resume == null ? null : resume.fen());
+		spec = number(spec, "resumeWhiteMs", resume == null ? null : resume.whiteMs());
+		spec = number(spec, "resumeBlackMs", resume == null ? null : resume.blackMs());
+		spec = text(spec, "interruptedBy", resume == null ? null : resume.by());
+		spec = text(spec, "interruption", resume == null ? null : resume.reason());
+		spec = spec.bind("resumeReady", resume != null && resume.ready());
 		return spec.then();
 	}
 
@@ -196,7 +220,20 @@ class TournamentRepository {
 				row.get("game", Integer.class), row.get("white", String.class), row.get("black", String.class),
 				row.get("start_fen", String.class), Pairing.Status.of(row.get("status", String.class)),
 				Outcome.of(row.get("outcome", String.class)), row.get("termination", String.class),
-				row.get("game_id", UUID.class));
+				row.get("game_id", UUID.class), resume(row));
+	}
+
+	private static Pairing.Resume resume(Readable row) {
+		String fen = row.get("resume_fen", String.class);
+		return fen == null ? null
+				: new Pairing.Resume(fen, row.get("resume_white_ms", Long.class), row.get("resume_black_ms", Long.class),
+						row.get("interrupted_by", String.class), row.get("interruption", String.class),
+						Boolean.TRUE.equals(row.get("resume_ready", Boolean.class)));
+	}
+
+	private static DatabaseClient.GenericExecuteSpec number(DatabaseClient.GenericExecuteSpec spec, String name,
+			Long value) {
+		return value == null ? spec.bindNull(name, Long.class) : spec.bind(name, value);
 	}
 
 	private static DatabaseClient.GenericExecuteSpec text(DatabaseClient.GenericExecuteSpec spec, String name,

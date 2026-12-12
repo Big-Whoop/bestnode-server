@@ -184,14 +184,15 @@ class LinkTests {
 	}
 
 	@Test
-	void refusesASecondConnectionOfTheSameClient() {
+	void aNewConnectionOfTheSameClientReplacesTheFormerOne() {
 		try (var first = TestClient.connect(uri()); var second = TestClient.connect(uri())) {
 			first.send(new Hello(Version.current(), "test", null, TOKEN_ONE));
 			first.next(Hello.class, WAIT);
 			second.send(new Hello(Version.current(), "test", null, TOKEN_ONE));
 
-			assertThat(second.closeStatus(WAIT).getCode()).isEqualTo(4003);
-			first.next(Ping.class, WAIT);
+			second.next(Hello.class, WAIT);
+			assertThat(first.closeStatus(WAIT).getCode()).isEqualTo(4005);
+			second.next(Ping.class, WAIT);
 		}
 	}
 

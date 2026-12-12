@@ -38,6 +38,9 @@ final class Arbiter {
 
 	private static final Logger LOG = LoggerFactory.getLogger(Arbiter.class);
 
+	/** How long a game waits for a side whose client went away, in percent of its remaining time (F06). */
+	static final long WINDOW_PERCENT = 5;
+
 	/** The most moves an {@code info} may carry in its {@code pv}. */
 	static final int MAX_PV = 256;
 
@@ -83,9 +86,21 @@ final class Arbiter {
 	/** When each ponder line was last accepted. */
 	private final Map<Integer, Long> ponderAcceptedAt = new TreeMap<>();
 
+	/** The sides whose client lost its connection and has not come back (F06). */
+	private final Set<Color> absent = EnumSet.noneOf(Color.class);
+
+	/** The absent sides whose client is back and has been assigned again, until it is ready. */
+	private final Set<Color> rejoining = EnumSet.noneOf(Color.class);
+
+	/** Per side, how often its client went away; a window that ran out for an earlier absence is stale. */
+	private final Map<Color, Integer> absences = new EnumMap<>(Color.class);
+
 	private Phase phase = Phase.CREATED;
 
 	private long goSentAt;
+
+	/** The ply whose clock runs since {@link #goSentAt}, or -1 before the first {@code go}. */
+	private int clockPly = -1;
 
 	Arbiter(GameSetup setup, ArbiterProperties properties, ToLongFunction<Color> roundTripMs, Instant startedAt) {
 		this.setup = setup;
@@ -93,8 +108,8 @@ final class Arbiter {
 		this.roundTripMs = roundTripMs;
 		this.startedAt = startedAt;
 		board.loadFromFen(setup.startFen());
-		remainingMs.put(Color.WHITE, setup.timeControl().initialMs());
-		remainingMs.put(Color.BLACK, setup.timeControl().initialMs());
+		remainingMs.put(Color.WHITE, setup.startMs(Color.WHITE));
+		remainingMs.put(Color.BLACK, setup.startMs(Color.BLACK));
 	}
 
 	/** Handles one input that arrived at {@code now} (milliseconds, the clock of the game's scheduler). */
@@ -106,9 +121,12 @@ final class Arbiter {
 			case Input.Start start -> start();
 			case Input.GoSent goSent -> goSent(now);
 			case Input.FromSeat(Color color, SeatMessage message) -> fromSeat(color, message, now);
-			case Input.Disconnected(Color color) -> phase == Phase.CREATED ? notStarted(color)
-					: finish(Result.winner(color.opponent()), Termination.ABANDONED,
-							color.name().toLowerCase() + "'s client lost its connection", List.of());
+			case Input.Disconnected(Color color) -> phase == Phase.CREATED ? notStarted(color) : away(color, now);
+			case Input.Returned(Color color) -> returned(color);
+			case Input.ReturnDue(Color color, int absence) -> absent.contains(color) && absences.get(color) == absence
+					? interrupt(color, color.name().toLowerCase() + "'s client did not come back in time")
+					: Step.NOTHING;
+			case Input.Interrupted(String reason) -> interrupt(null, reason);
 			case Input.ReadyTimedOut timedOut -> readyTimedOut();
 			case Input.DeadlineReached(int ply) -> ply == moves.size() && phase == Phase.AWAITING_MOVE
 					? flagFell(sideToMove(), true) : Step.NOTHING;
@@ -135,12 +153,12 @@ final class Arbiter {
 	private Assign assign(Color color) {
 		return new Assign(setup.id(), color, setup.player(color).engine().name(), setup.startFen(),
 				setup.timeControl(), setup.player(color.opponent()).displayName(), setup.multiPv(), setup.ponder(),
-				setup.event(), setup.round());
+				setup.event(), setup.round(), setup.whiteStartMs(), setup.blackStartMs());
 	}
 
 	private Step fromSeat(Color color, SeatMessage message, long now) {
 		return switch (message) {
-			case Ready r -> ready(color);
+			case Ready r -> ready(color, now);
 			case BestMove bestMove -> bestMove(color, bestMove, now);
 			case Info info -> info(color, info, now);
 			case End end -> finish(Result.winner(color.opponent()), Termination.ABANDONED,
@@ -149,7 +167,10 @@ final class Arbiter {
 		};
 	}
 
-	private Step ready(Color color) {
+	private Step ready(Color color, long now) {
+		if (rejoining.remove(color)) {
+			return back(color, now);
+		}
 		if (phase != Phase.AWAITING_READY || !ready.add(color)) {
 			return ignore(color, "ready", "was not awaited");
 		}
@@ -157,22 +178,99 @@ final class Arbiter {
 			return Step.NOTHING;
 		}
 		phase = Phase.AWAITING_MOVE;
-		return go();
+		return go(now);
 	}
 
-	private Step go() {
+	/**
+	 * Sends the side to move {@code go}. When its client is away, its clock starts all the same, as if {@code go}
+	 * had been written now, and it gets {@code go} when it is back.
+	 */
+	private Step go(long now) {
 		Color color = sideToMove();
+		if (absent.contains(color)) {
+			goSentAt = now;
+			clockPly = moves.size();
+			return new Step(List.of(), List.of(), false, deadline(color), null);
+		}
+		return new Step(List.of(new Outgoing(color, goMessage(color, 0))), List.of(), true, null, null);
+	}
+
+	/** {@code go} for the side to move, whose clock has already run for {@code elapsedMs}. */
+	private Go goMessage(Color color, long elapsedMs) {
 		var control = setup.timeControl();
-		var go = new Go(setup.id(), color, moves.stream().map(PlayedMove::uci).toList(), remainingMs.get(Color.WHITE),
-				remainingMs.get(Color.BLACK), control.incrementMs(), control.incrementMs());
-		return new Step(List.of(new Outgoing(color, go)), List.of(), true, null, null);
+		long white = remainingMs.get(Color.WHITE) - (color == Color.WHITE ? elapsedMs : 0);
+		long black = remainingMs.get(Color.BLACK) - (color == Color.BLACK ? elapsedMs : 0);
+		return new Go(setup.id(), color, moves.stream().map(PlayedMove::uci).toList(), Math.max(0, white),
+				Math.max(0, black), control.incrementMs(), control.incrementMs());
+	}
+
+	private Deadline deadline(Color color) {
+		long allowance = Math.min(roundTripMs.applyAsLong(color), maxLagCompensationMs);
+		return new Deadline(moves.size(), remainingMs.get(color) + allowance);
+	}
+
+	/**
+	 * A side's client lost its connection during the game (F06): the game waits for it for 5 % of the side's
+	 * remaining time, while its clock runs as always.
+	 */
+	private Step away(Color color, long now) {
+		absent.add(color);
+		rejoining.remove(color);
+		ready.remove(color);
+		int absence = absences.merge(color, 1, Integer::sum);
+		long windowMs = remainingNow(color, now) * WINDOW_PERCENT / 100;
+		LOG.info("Game {}: {}'s client lost its connection; waiting {} ms for it", setup.id(),
+				color.name().toLowerCase(), windowMs);
+		var event = new GameEvent.SeatAway(setup.id(), color, windowMs);
+		return new Step(List.of(), List.of(event), false, null, null, new Away(color, absence, windowMs));
+	}
+
+	/** An absent side's client is back and holds the seat again: assign it, and wait for its {@code ready}. */
+	private Step returned(Color color) {
+		if (!absent.contains(color)) {
+			return Step.NOTHING;
+		}
+		rejoining.add(color);
+		LOG.info("Game {}: {}'s client is back", setup.id(), color.name().toLowerCase());
+		return new Step(List.of(new Outgoing(color, assign(color))), List.of(), false, null, null);
+	}
+
+	/**
+	 * The returned side's engine is ready: the game goes on. If it is to move, it gets {@code go} with its clock as
+	 * it is now; its half-move is still measured from the {@code go} its clock started with.
+	 */
+	private Step back(Color color, long now) {
+		absent.remove(color);
+		List<GameEvent> events = List.of(new GameEvent.SeatBack(setup.id(), color));
+		if (phase == Phase.AWAITING_READY) {
+			ready.add(color);
+			if (ready.size() < 2) {
+				return new Step(List.of(), events, false, null, null);
+			}
+			phase = Phase.AWAITING_MOVE;
+			Step go = go(now);
+			return new Step(go.messages(), events, go.goSent(), go.deadline(), null);
+		}
+		if (phase != Phase.AWAITING_MOVE || color != sideToMove()) {
+			return new Step(List.of(), events, false, null, null);
+		}
+		var go = goMessage(color, Math.max(0, now - goSentAt));
+		return new Step(List.of(new Outgoing(color, go)), events, false, null, null);
+	}
+
+	/** A side's time left at {@code now}: less the running half-move when it is to move. */
+	private long remainingNow(Color color, long now) {
+		long remaining = remainingMs.get(color);
+		if (phase == Phase.AWAITING_MOVE && color == sideToMove() && clockPly == moves.size()) {
+			remaining -= Math.max(0, now - goSentAt);
+		}
+		return Math.max(0, remaining);
 	}
 
 	private Step goSent(long now) {
 		goSentAt = now;
-		long allowance = Math.min(roundTripMs.applyAsLong(sideToMove()), maxLagCompensationMs);
-		return new Step(List.of(), List.of(), false, new Deadline(moves.size(), remainingMs.get(sideToMove()) + allowance),
-				null);
+		clockPly = moves.size();
+		return new Step(List.of(), List.of(), false, deadline(sideToMove()), null);
 	}
 
 	private Step bestMove(Color color, BestMove bestMove, long now) {
@@ -224,8 +322,8 @@ final class Arbiter {
 		if (end != null) {
 			return end;
 		}
-		Step go = go();
-		return new Step(go.messages(), List.of(made), true, null, null);
+		Step go = go(now);
+		return new Step(go.messages(), List.of(made), go.goSent(), go.deadline(), null);
 	}
 
 	private Step gameEnd(Color mover, GameEvent made) {
@@ -399,6 +497,26 @@ final class Arbiter {
 		return new Step(messages, events, false, null, finished);
 	}
 
+	/**
+	 * The game stops without a result where it is (F06): the server stops, or {@code by}'s client did not come back
+	 * in time. A replacement game continues from the position and clocks before the interrupted half-move.
+	 */
+	private Step interrupt(Color by, String reason) {
+		phase = Phase.FINISHED;
+		var interruption = new Interruption(board.getFen(), remainingMs.get(Color.WHITE), remainingMs.get(Color.BLACK),
+				by);
+		LOG.info("Game {} interrupted after {} moves: {}", setup.id(), moves.size(), reason);
+		List<Outgoing> messages = List.of(
+				new Outgoing(Color.WHITE, new End(setup.id(), Color.WHITE, null, Termination.ABORTED, reason)),
+				new Outgoing(Color.BLACK, new End(setup.id(), Color.BLACK, null, Termination.ABORTED, reason)));
+		List<GameEvent> events = List.of(new GameEvent.GameInterrupted(setup.id(), interruption, reason),
+				new GameEvent.GameEnded(setup.id(), null, Termination.ABORTED, reason, interruption.whiteMs(),
+						interruption.blackMs()));
+		var finished = new FinishedGame(setup, null, Termination.ABORTED, reason, moves, startedAt, Instant.now(), true,
+				interruption);
+		return new Step(messages, events, false, null, finished);
+	}
+
 	private Step ignore(Color color, Object what, String why) {
 		LOG.warn("Game {}: ignored {} from {}, it {}", setup.id(), what, color.name().toLowerCase(), why);
 		return Step.NOTHING;
@@ -448,6 +566,18 @@ final class Arbiter {
 		record Disconnected(Color color) implements Input {
 		}
 
+		/** The client of an absent side is connected again, and its seat is held by the new connection. */
+		record Returned(Color color) implements Input {
+		}
+
+		/** The window of the {@code absence}-th absence of a side has passed. */
+		record ReturnDue(Color color, int absence) implements Input {
+		}
+
+		/** The server stops: the game is interrupted where it is, to be continued by a replacement game. */
+		record Interrupted(String reason) implements Input {
+		}
+
 		/** {@code ready-timeout} has passed since the start. */
 		record ReadyTimedOut() implements Input {
 		}
@@ -481,6 +611,16 @@ final class Arbiter {
 	}
 
 	/**
+	 * A side's client went away: wait for it to come back for {@code windowMs}.
+	 *
+	 * @param color the side
+	 * @param absence which absence of the side this is, for {@link Input.ReturnDue}
+	 * @param windowMs how long the game waits
+	 */
+	record Away(Color color, int absence, long windowMs) {
+	}
+
+	/**
 	 * What to do after an input.
 	 *
 	 * @param messages to send, in this order
@@ -488,10 +628,16 @@ final class Arbiter {
 	 * @param goSent whether a {@code go} is among the messages, so that the time it was written is wanted
 	 * @param deadline the new deadline of the side to move, or {@code null}
 	 * @param finished the game, if it has ended
+	 * @param away a side whose client went away, to wait for, or {@code null}
 	 */
 	record Step(List<Outgoing> messages, List<GameEvent> events, boolean goSent, Deadline deadline,
-			FinishedGame finished) {
+			FinishedGame finished, Away away) {
 
 		static final Step NOTHING = new Step(List.of(), List.of(), false, null, null);
+
+		Step(List<Outgoing> messages, List<GameEvent> events, boolean goSent, Deadline deadline,
+				FinishedGame finished) {
+			this(messages, events, goSent, deadline, finished, null);
+		}
 	}
 }
