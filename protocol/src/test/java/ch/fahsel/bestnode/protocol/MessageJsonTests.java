@@ -25,6 +25,8 @@ class MessageJsonTests {
 						List.of(new UciOption.Check("Ponder", false), new UciOption.Spin("Hash", 16, 1, 33554432),
 								new UciOption.Combo("Style", "Normal", List.of("Solid", "Normal", "Risky")),
 								new UciOption.Button("Clear Hash"), new UciOption.Text("Debug Log File", ""))))),
+				new Engines(List.of(new EngineDescription("sf", "Stockfish 17", null, List.of()),
+						new EngineDescription("lc0", "Lc0 v0.32.1", null, List.of())), new Limits(2, 1)),
 				new Assign(GAME, Color.WHITE, "stockfish", Notation.START_FEN, new TimeControl(60_000, 1_000),
 						"stockfish (other-box)"),
 				new Assign(GAME, Color.BLACK, "stockfish", Notation.START_FEN, new TimeControl(60_000, 1_000),
@@ -80,6 +82,29 @@ class MessageJsonTests {
 			assertThat(read.pondering()).isFalse();
 		});
 		assertThat(bestMove).isEqualTo(new BestMove(GAME, Color.WHITE, "e2e4", 5));
+	}
+
+	@Test
+	void readsEnginesWithoutLimitsAsOneGameAtATime() {
+		Message engines = json.readValue(
+				"{\"type\":\"engines\",\"engines\":[{\"name\":\"sf\",\"idName\":\"Stockfish 17\",\"options\":[]}]}",
+				Message.class);
+
+		assertThat(engines).isInstanceOfSatisfying(Engines.class, read -> {
+			assertThat(read.limits()).isNull();
+			assertThat(read.limitsOrDefault()).isEqualTo(new Limits(1, 1));
+		});
+		assertThat(json.writeValueAsString(new Engines(List.of(), new Limits(2, 1))))
+			.contains("\"limits\":{\"loaded\":2,\"busy\":1}");
+	}
+
+	@Test
+	void checksTheRangeOfLimits() {
+		assertThat(new Limits(2, 1).valid()).isTrue();
+		assertThat(new Limits(1, 1).valid()).isTrue();
+		assertThat(new Limits(0, 1).valid()).isFalse();
+		assertThat(new Limits(1, 0).valid()).isFalse();
+		assertThat(new Limits(1, 2).valid()).isFalse();
 	}
 
 	@Test

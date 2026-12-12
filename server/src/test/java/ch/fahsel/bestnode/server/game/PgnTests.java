@@ -31,7 +31,7 @@ class PgnTests {
 		String pgn = Pgn.write(game, "BestNode test");
 
 		assertThat(pgn).contains("[Event \"BestNode match\"]", "[Site \"BestNode test\"]", "[Round \"3\"]",
-				"[White \"w (one 1.0)\"]", "[Black \"b (two 1.0)\"]", "[Result \"0-1\"]", "[TimeControl \"60+1\"]",
+				"[White \"w/one (one 1.0)\"]", "[Black \"b/two (two 1.0)\"]", "[Result \"0-1\"]", "[TimeControl \"60+1\"]",
 				"[Termination \"normal\"]", "[WhiteEngine \"one 1.0\"]", "[BlackEngine \"two 1.0\"]",
 				"1. f3 {[%clk 0:00:59.0]} e5 {[%clk 0:00:58.0]} 2. g4 {[%clk 0:00:57.0]}\nQh4# {[%clk 0:00:56.0]} 0-1\n")
 			.doesNotContain("[FEN");
@@ -62,7 +62,7 @@ class PgnTests {
 
 		String pgn = Pgn.write(game, "BestNode");
 
-		assertThat(pgn).doesNotContain("WhiteEngine").contains("[White \"w x (one)\"]", "[BlackEngine \"two 1.0\"]");
+		assertThat(pgn).doesNotContain("WhiteEngine").contains("[White \"w x/one\"]", "[BlackEngine \"two 1.0\"]");
 	}
 
 	@Test

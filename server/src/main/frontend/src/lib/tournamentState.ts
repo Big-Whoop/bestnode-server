@@ -1,5 +1,6 @@
 import type {
   ClientView,
+  EngineView,
   EntryView,
   Pairing,
   Standings,
@@ -50,7 +51,7 @@ export function reduceTournament(state: TournamentState, action: TournamentActio
   const next = { ...view, version: action.version };
   switch (action.type) {
     case 'entry': {
-      const others = view.entries.filter((entry) => entry.client !== action.entry.client);
+      const others = view.entries.filter((entry) => entry.id !== action.entry.id);
       const entries =
         action.entry.status === 'removed'
           ? others
@@ -91,20 +92,17 @@ export function allowedActions(status: TournamentStatus, entries: number): Tourn
   }
 }
 
-/** Why a client cannot enter, as the server would answer; null when it can. */
-export function whyNotEnter(client: ClientView, view: TournamentView, maxEntrantsLimit = 64): string | null {
+/** Why an engine of a client cannot enter, as the server would answer; null when it can. */
+export function whyNotEnter(client: ClientView, engine: EngineView, view: TournamentView, maxEntrantsLimit = 64): string | null {
   const { settings } = view;
   if (view.status !== 'registering') {
     return 'entries are closed';
   }
-  if (view.entries.some((entry) => entry.client === client.name)) {
+  if (view.entries.some((entry) => entry.id === `${client.name}/${engine.name}`)) {
     return 'already entered';
   }
   if (!client.connected) {
     return 'not connected';
-  }
-  if (!client.engine) {
-    return 'has not reported its engine yet';
   }
   if (settings.access === 'closed' && !settings.allowedClients.includes(client.name)) {
     return 'not allowed in this closed tournament';
@@ -112,13 +110,26 @@ export function whyNotEnter(client: ClientView, view: TournamentView, maxEntrant
   if (view.entries.length >= (settings.maxEntrants ?? maxEntrantsLimit)) {
     return 'the tournament is full';
   }
-  if (settings.multiPv >= 2 && (client.multiPvMax ?? 0) < settings.multiPv) {
-    return client.multiPvMax == null ? 'lacks MultiPV' : `lacks MultiPV ≥ ${settings.multiPv}`;
+  if (settings.multiPv >= 2 && (engine.multiPvMax ?? 0) < settings.multiPv) {
+    return engine.multiPvMax == null ? 'lacks MultiPV' : `lacks MultiPV ≥ ${settings.multiPv}`;
   }
-  if (settings.ponder && !client.ponder) {
+  if (settings.ponder && !engine.ponder) {
     return 'lacks Ponder';
   }
+  const own = view.entries.filter((entry) => entry.client === client.name && entry.status === 'active').length;
+  const limits = client.limits ?? { loaded: 1, busy: 1 };
+  if (own > 0 && limits.loaded < 2) {
+    return `${client.name} allows only 1 loaded engine, so two of its engines cannot meet`;
+  }
+  if (own > 0 && settings.ponder && limits.busy < 2) {
+    return `${client.name} allows only 1 busy engine, so two of its engines cannot meet with pondering`;
+  }
   return null;
+}
+
+/** How a client's limits read: `2 loaded, 1 busy`. */
+export function limitsText(limits: ClientView['limits']): string {
+  return limits ? `${limits.loaded} loaded, ${limits.busy} busy` : '';
 }
 
 /** A game's result from its status: `1-0`, `+/−` for forfeits, `playing`, or empty while pending. */
@@ -172,7 +183,7 @@ export function currentRound(games: Pairing[]): { round: number; of: number } | 
 }
 
 /** The game an entry is playing now, if any. */
-export function liveGameOf(games: Pairing[], client: string): string | null {
-  const game = games.find((candidate) => candidate.status === 'playing' && (candidate.white === client || candidate.black === client));
+export function liveGameOf(games: Pairing[], entrant: string): string | null {
+  const game = games.find((candidate) => candidate.status === 'playing' && (candidate.white === entrant || candidate.black === entrant));
   return game?.gameId ?? null;
 }
