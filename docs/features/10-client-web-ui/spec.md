@@ -1,6 +1,6 @@
 # F10: The client's web UI
 
-- **Status:** draft
+- **Status:** built
 - **Repositories:** client (the spec lives here, in server); no change to the server or the protocol
 - **Builds on:** F09 (several engines per client, the limits `bestnode.limits.announced/loaded/busy`,
   protocol 0.5). F10 is built only after F09 is merged; where this spec relies on F09, it relies on its spec
