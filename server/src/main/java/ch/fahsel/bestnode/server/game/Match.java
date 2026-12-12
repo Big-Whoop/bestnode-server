@@ -72,12 +72,15 @@ public class Match implements SmartLifecycle {
 				boolean swapped = round % 2 == 0;
 				Entrant white = swapped ? properties.black() : properties.white();
 				Entrant black = swapped ? properties.white() : properties.black();
-				return players(white, black)
+				return Mono.defer(() -> players(white, black))
 					.map(players -> new GameSetup(UUID.randomUUID(), round, players.getT1(), players.getT2(),
 							properties.startPosition(), control))
 					.doOnNext(setup -> LOG.info("Game {} of {} starts: {} - {} ({})", round, properties.games(),
 							setup.white().displayName(), setup.black().displayName(), setup.id()))
 					.flatMap(runner::play)
+					// A client that left before the assignment: wait for both again.
+					.filter(FinishedGame::assigned)
+					.repeatWhenEmpty(Integer.MAX_VALUE, attempts -> attempts)
 					.flatMap(game -> game.counted() ? store.save(game).thenReturn(game)
 							: Mono.error(new MatchAbortedException("game " + round + " did not count: " + game.reason())))
 					.map(game -> Score.of(game.result(), swapped));

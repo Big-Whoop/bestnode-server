@@ -80,6 +80,17 @@ class LinkTests {
 	}
 
 	@Test
+	void refusesEngineNamesWithControlCharacters() {
+		try (var client = TestClient.connect(uri())) {
+			client.send(new Hello(Version.current(), "test", TOKEN_TWO));
+			client.next(Hello.class, WAIT);
+			client.send(new Engines(List.of(new EngineDescription("fake\n", "Fake", "tests", List.of()))));
+
+			assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4000);
+		}
+	}
+
+	@Test
 	void refusesAnUnknownToken() {
 		try (var client = TestClient.connect(uri())) {
 			client.send(new Hello(Version.current(), "test", "x".repeat(40)));

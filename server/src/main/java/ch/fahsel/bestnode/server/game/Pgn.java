@@ -36,8 +36,12 @@ final class Pgn {
 		}
 		tag(pgn, "TimeControl", timeControl(setup));
 		tag(pgn, "Termination", game.termination().pgn());
-		tag(pgn, "WhiteEngine", setup.white().engine().idName());
-		tag(pgn, "BlackEngine", setup.black().engine().idName());
+		if (setup.white().engine().idName() != null) {
+			tag(pgn, "WhiteEngine", setup.white().engine().idName());
+		}
+		if (setup.black().engine().idName() != null) {
+			tag(pgn, "BlackEngine", setup.black().engine().idName());
+		}
 		pgn.append('\n');
 		movetext(pgn, game);
 		return pgn.toString();
@@ -116,7 +120,8 @@ final class Pgn {
 	}
 
 	private static void tag(StringBuilder pgn, String name, String value) {
-		pgn.append('[').append(name).append(" \"").append(value.replace("\\", "\\\\").replace("\"", "\\\""))
+		String clean = value.replaceAll("\\p{Cntrl}", " ");
+		pgn.append('[').append(name).append(" \"").append(clean.replace("\\", "\\\\").replace("\"", "\\\""))
 			.append("\"]\n");
 	}
 }

@@ -80,7 +80,10 @@ class ClientSocketHandler implements WebSocketHandler {
 						connection.close();
 						LOG.info("Client {} disconnected ({})", connection.client(), signal);
 					}
-					outbound.tryEmitComplete();
+					else {
+						// Nobody else emits before sign-in.
+						outbound.tryEmitComplete();
+					}
 					ended.tryEmitEmpty();
 				});
 			Mono<Void> helloTimer = Mono.delay(properties.helloTimeout())

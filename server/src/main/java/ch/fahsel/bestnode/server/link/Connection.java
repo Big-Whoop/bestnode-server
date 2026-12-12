@@ -31,6 +31,8 @@ final class Connection {
 
 	private static final Logger LOG = LoggerFactory.getLogger(Connection.class);
 
+	private static final int MAX_NAME = 100;
+
 	private final String client;
 
 	private final Sinks.Many<Message> outbound;
@@ -86,8 +88,9 @@ final class Connection {
 		}
 	}
 
-	/** Ends the connection's seats and its timers. */
-	void close() {
+	/** Ends the connection's seats, its timers and its outbound messages; serialized with {@link #send}. */
+	synchronized void close() {
+		outbound.tryEmitComplete();
 		inbound.tryEmitComplete();
 		closed.tryEmitEmpty();
 	}
@@ -111,11 +114,20 @@ final class Connection {
 	private static List<EngineDescription> checked(List<EngineDescription> engines) {
 		Set<String> names = new HashSet<>();
 		for (EngineDescription engine : engines) {
-			if (engine == null || engine.name() == null || engine.name().isBlank() || !names.add(engine.name())) {
-				throw new LinkRefusal(LinkRefusal.MALFORMED, "engine names must be unique and not blank");
+			if (engine == null || !printable(engine.name()) || engine.name().isBlank() || !names.add(engine.name())) {
+				throw new LinkRefusal(LinkRefusal.MALFORMED, "engine names must be unique, printable and not blank");
+			}
+			if (engine.idName() != null && !printable(engine.idName())
+					|| engine.idAuthor() != null && !printable(engine.idAuthor())) {
+				throw new LinkRefusal(LinkRefusal.MALFORMED, "engine ids must be printable");
 			}
 		}
 		return engines;
+	}
+
+	/** At most 100 characters without control characters: names go into logs and PGN. */
+	private static boolean printable(String text) {
+		return text != null && text.length() <= MAX_NAME && text.chars().noneMatch(Character::isISOControl);
 	}
 
 	private Seat seat(UUID gameId, Color color) {
@@ -149,7 +161,9 @@ final class Connection {
 
 		@Override
 		public Flux<SeatMessage> messages() {
+			// Buffered per seat, so that a burst of info never drops a bestmove.
 			return connection.inbound.asFlux()
+				.onBackpressureBuffer()
 				.filter(message -> message.gameId().equals(key.gameId()) && message.color() == key.color());
 		}
 

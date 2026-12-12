@@ -58,6 +58,11 @@ class MatchTests {
 				var black = TestClient.connect(uri(), new PlayingClient("beta", 2))) {
 			white.send(PlayingClient.hello(WHITE_TOKEN));
 			assertThat(white.receivesNo(Assign.class, Duration.ofSeconds(1))).isTrue();
+			try (var wrongEngine = TestClient.connect(uri(), new PlayingClient("gamma", 3))) {
+				wrongEngine.send(PlayingClient.hello(BLACK_TOKEN));
+				assertThat(white.receivesNo(Assign.class, Duration.ofSeconds(1))).isTrue();
+			}
+			Thread.sleep(200);
 
 			black.send(PlayingClient.hello(BLACK_TOKEN));
 
@@ -99,8 +104,11 @@ class MatchTests {
 				})
 				.returnResult()
 				.getResponseBody();
-			if (games != null && games.size() == count) {
-				return games;
+			// The database is shared with other tests; only this match's games count.
+			List<GameSummary> ours = games == null ? List.of()
+					: games.stream().filter(game -> game.white().endsWith("-box)")).toList();
+			if (ours.size() == count) {
+				return ours;
 			}
 			Thread.sleep(100);
 		}

@@ -23,7 +23,7 @@ public class GameStore {
 	/** Stores a game that counts, once, when it has ended. */
 	Mono<Void> save(FinishedGame game) {
 		GameSetup setup = game.setup();
-		return database.sql("""
+		DatabaseClient.GenericExecuteSpec insert = database.sql("""
 				insert into game (id, round, white_client, white_engine, white_engine_id_name, black_client, black_engine,
 				    black_engine_id_name, start_fen, initial_ms, increment_ms, started_at, ended_at, result, termination, pgn)
 				values (:id, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :blackClient, :blackEngine,
@@ -33,10 +33,8 @@ public class GameStore {
 			.bind("round", setup.round())
 			.bind("whiteClient", setup.white().client())
 			.bind("whiteEngine", setup.white().engine().name())
-			.bind("whiteEngineIdName", setup.white().engine().idName())
 			.bind("blackClient", setup.black().client())
 			.bind("blackEngine", setup.black().engine().name())
-			.bind("blackEngineIdName", setup.black().engine().idName())
 			.bind("startFen", setup.startFen())
 			.bind("initialMs", setup.timeControl().initialMs())
 			.bind("incrementMs", setup.timeControl().incrementMs())
@@ -44,8 +42,15 @@ public class GameStore {
 			.bind("endedAt", game.endedAt())
 			.bind("result", game.result().pgn())
 			.bind("termination", game.termination().pgn())
-			.bind("pgn", Pgn.write(game, site.siteName()))
-			.then();
+			.bind("pgn", Pgn.write(game, site.siteName()));
+		insert = nullable(insert, "whiteEngineIdName", setup.white().engine().idName());
+		insert = nullable(insert, "blackEngineIdName", setup.black().engine().idName());
+		return insert.then();
+	}
+
+	private static DatabaseClient.GenericExecuteSpec nullable(DatabaseClient.GenericExecuteSpec spec, String name,
+			String value) {
+		return value == null ? spec.bindNull(name, String.class) : spec.bind(name, value);
 	}
 
 	/** The stored games, newest first. */

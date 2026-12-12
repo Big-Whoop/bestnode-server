@@ -81,11 +81,12 @@ final class Arbiter {
 			case Input.Start start -> start();
 			case Input.GoSent goSent -> goSent(now);
 			case Input.FromSeat(Color color, SeatMessage message) -> fromSeat(color, message, now);
-			case Input.Disconnected(Color color) -> finish(Result.winner(color.opponent()), Termination.ABANDONED,
-					color.name().toLowerCase() + "'s client lost its connection", List.of());
+			case Input.Disconnected(Color color) -> phase == Phase.CREATED ? notStarted(color)
+					: finish(Result.winner(color.opponent()), Termination.ABANDONED,
+							color.name().toLowerCase() + "'s client lost its connection", List.of());
 			case Input.ReadyTimedOut timedOut -> readyTimedOut();
 			case Input.DeadlineReached(int ply) -> ply == moves.size() && phase == Phase.AWAITING_MOVE
-					? flagFell(sideToMove()) : Step.NOTHING;
+					? flagFell(sideToMove(), true) : Step.NOTHING;
 		};
 	}
 
@@ -114,7 +115,7 @@ final class Arbiter {
 			case BestMove bestMove -> bestMove(color, bestMove, now);
 			case Info info -> info(color, info);
 			case End end -> finish(Result.winner(color.opponent()), Termination.ABANDONED,
-					color.name().toLowerCase() + "'s engine failed: " + end.reason(), List.of());
+					color.name().toLowerCase() + "'s engine failed: " + printable(end.reason()), List.of());
 			default -> ignore(color, message, "is not a message a client sends");
 		};
 	}
@@ -150,12 +151,13 @@ final class Arbiter {
 			return ignore(color, bestMove, "is out of turn");
 		}
 		long elapsed = Math.max(0, now - goSentAt);
-		long credit = Math.max(0, Math.min(Math.min(roundTripMs.applyAsLong(color), elapsed - bestMove.engineTimeMs()),
+		long engineTime = Math.max(0, bestMove.engineTimeMs());
+		long credit = Math.max(0, Math.min(Math.min(roundTripMs.applyAsLong(color), elapsed - engineTime),
 				maxLagCompensationMs));
 		long charged = elapsed - credit;
 		long remaining = remainingMs.get(color);
 		if (charged > remaining) {
-			return flagFell(color);
+			return flagFell(color, false);
 		}
 		String uci = bestMove.move();
 		if (!Notation.isUciMove(uci)) {
@@ -230,14 +232,27 @@ final class Arbiter {
 				late.name().toLowerCase() + "'s engine did not get ready in time", List.of());
 	}
 
-	private Step flagFell(Color color) {
+	/** A client left before anything was assigned: the game never began and is not stored. */
+	private Step notStarted(Color color) {
+		phase = Phase.FINISHED;
+		LOG.info("Game {} not started: {}'s client left before the assignment", setup.id(), color.name().toLowerCase());
+		var finished = new FinishedGame(setup, null, Termination.ABANDONED,
+				color.name().toLowerCase() + "'s client left before the game started", List.of(), startedAt,
+				Instant.now(), false);
+		return new Step(List.of(), List.of(), false, null, finished);
+	}
+
+	/** The side's flag fell; {@code thinking} when it fell while the engine was still searching. */
+	private Step flagFell(Color color, boolean thinking) {
 		boolean opponentCanMate = hasMatingMaterial(color.opponent());
 		Result result = opponentCanMate ? Result.winner(color.opponent()) : Result.DRAW;
 		String reason = color.name().toLowerCase() + "'s flag fell"
 				+ (opponentCanMate ? "" : ", and " + color.opponent().name().toLowerCase() + " cannot mate");
 		Step end = finish(result, Termination.TIME_FORFEIT, reason, List.of());
 		List<Outgoing> messages = new ArrayList<>();
-		messages.add(new Outgoing(color, new Stop(setup.id(), color)));
+		if (thinking) {
+			messages.add(new Outgoing(color, new Stop(setup.id(), color)));
+		}
 		messages.addAll(end.messages());
 		return new Step(messages, end.events(), false, null, end.finished());
 	}
@@ -262,7 +277,7 @@ final class Arbiter {
 				new Outgoing(Color.BLACK, new End(setup.id(), Color.BLACK, result, termination, reason)));
 		List<GameEvent> events = new ArrayList<>(before);
 		events.add(new GameEvent.GameEnded(setup.id(), result, termination, reason));
-		var finished = new FinishedGame(setup, result, termination, reason, moves, startedAt, Instant.now());
+		var finished = new FinishedGame(setup, result, termination, reason, moves, startedAt, Instant.now(), true);
 		return new Step(messages, events, false, null, finished);
 	}
 
@@ -277,6 +292,15 @@ final class Arbiter {
 
 	private static Side side(Color color) {
 		return color == Color.WHITE ? Side.WHITE : Side.BLACK;
+	}
+
+	/** Text from a client, made safe for logs and PGN: no control characters, at most 200 characters. */
+	static String printable(String text) {
+		if (text == null) {
+			return "no reason given";
+		}
+		String clean = text.replaceAll("\\p{Cntrl}", " ").strip();
+		return clean.length() > 200 ? clean.substring(0, 200) + "…" : clean;
 	}
 
 	private static boolean notNegative(Number number) {

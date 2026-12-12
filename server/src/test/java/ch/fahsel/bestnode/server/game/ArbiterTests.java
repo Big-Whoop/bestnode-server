@@ -78,7 +78,8 @@ class ArbiterTests {
 			"1500, 0, 200, 1300", // the client claims no engine time: at most the round trip
 			"1500, 5000, 200, 1500", // the client claims more than elapsed: no credit
 			"3000, 0, 5000, 2000", // at most max-lag-compensation
-			"1500, 1400, 0, 1500" // no round trip measured yet: no credit
+			"1500, 1400, 0, 1500", // no round trip measured yet: no credit
+			"50, -1000, 800, 0" // a negative engine time counts as 0: the credit never exceeds the elapsed time
 	})
 	void chargesTheMeasuredTimeLessTheLagCredit(long elapsed, long engineTime, long rtt, long charged) {
 		arbiter = started(Notation.START_FEN, 60_000, 1_000);
@@ -137,6 +138,7 @@ class ArbiterTests {
 
 		Step step = seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 1_001));
 
+		assertThat(step.messages()).extracting(Arbiter.Outgoing::message).noneMatch(Stop.class::isInstance);
 		assertThat(step.finished().termination()).isEqualTo(Termination.TIME_FORFEIT);
 		assertThat(step.finished().result()).isEqualTo(Result.BLACK_WINS);
 	}
@@ -237,6 +239,26 @@ class ArbiterTests {
 		Step lost = arbiter.on(new Input.Disconnected(Color.BLACK), now);
 		assertThat(lost.finished().result()).isEqualTo(Result.WHITE_WINS);
 		assertThat(lost.messages()).extracting(Arbiter.Outgoing::to).containsExactly(Color.WHITE, Color.BLACK);
+	}
+
+	@Test
+	void aClientThatLeavesBeforeTheAssignmentMeansTheGameNeverBegan() {
+		arbiter = arbiter(Notation.START_FEN, 60_000, 0);
+
+		Step step = arbiter.on(new Input.Disconnected(Color.BLACK), now);
+
+		assertThat(step.messages()).isEmpty();
+		assertThat(step.finished().assigned()).isFalse();
+		assertThat(arbiter.on(new Input.Start(), now)).isEqualTo(Step.NOTHING);
+	}
+
+	@Test
+	void anEndFromAClientIsMadePrintable() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+
+		Step step = seat(Color.WHITE, new End(GAME, Color.WHITE, null, null, "crash\n[Result \"1-0\"]" + "x".repeat(300)));
+
+		assertThat(step.finished().reason()).doesNotContain("\n").hasSizeLessThan(260);
 	}
 
 	@Test

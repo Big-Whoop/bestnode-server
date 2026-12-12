@@ -50,6 +50,20 @@ class PgnTests {
 	}
 
 	@Test
+	void leavesOutAnEngineIdTheEngineDidNotReportAndControlCharacters() {
+		var nameless = new TestPlayer("w\nx", new ch.fahsel.bestnode.protocol.EngineDescription("one", null, null,
+				List.of()), (game, color) -> null);
+		var setup = new GameSetup(UUID.randomUUID(), 1, nameless, new TestPlayer("b", "two"),
+				ch.fahsel.bestnode.protocol.Notation.START_FEN, new TimeControl(60_000, 0));
+		var game = new FinishedGame(setup, Result.DRAW, Termination.ABANDONED, "x", List.of(), Instant.now(),
+				Instant.now(), true);
+
+		String pgn = Pgn.write(game, "BestNode");
+
+		assertThat(pgn).doesNotContain("WhiteEngine").contains("[White \"one (w x)\"]", "[BlackEngine \"two 1.0\"]");
+	}
+
+	@Test
 	void formatsClocks() {
 		assertThat(Pgn.clock(3_723_456)).isEqualTo("1:02:03.4");
 		assertThat(Pgn.clock(-5)).isEqualTo("0:00:00.0");
@@ -63,7 +77,7 @@ class PgnTests {
 			moves.add(new PlayedMove(uci.get(i), 59_000 - 1_000L * i, 2_000, 0));
 		}
 		return new FinishedGame(setup, Result.BLACK_WINS, Termination.NORMAL, "checkmate", moves,
-				Instant.parse("2026-12-12T10:00:00Z"), Instant.parse("2026-12-12T10:01:00Z"));
+				Instant.parse("2026-12-12T10:00:00Z"), Instant.parse("2026-12-12T10:01:00Z"), true);
 	}
 
 	private Game readBack(String pgn) throws Exception {

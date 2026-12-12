@@ -22,8 +22,10 @@ measurement cannot be trusted alone.
 
 ## Consequences
 
-- A client that lies about `engineTimeMs` gains at most its real round trip, and never more than 1 s per
-  move.
+- The credit never exceeds the elapsed time; a negative `engineTimeMs` counts as 0.
+- A client that lies about `engineTimeMs` gains at most its measured round trip. The client can inflate
+  that measurement by answering pings late, so the real bound against a manipulated client is
+  `max-lag-compensation`: 1 s per move.
 - A connection that gets slower than its median loses that difference; one that slows down for good
   catches up within five pings.
 - Every accepted move records its credit (`lagCreditMs`), so spectators and later analyses can see it.

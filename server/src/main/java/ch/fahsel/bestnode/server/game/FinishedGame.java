@@ -15,9 +15,10 @@ import java.util.List;
  * @param moves the moves played
  * @param startedAt when the game was assigned
  * @param endedAt when it ended
+ * @param assigned whether the seats were assigned; a game that never began is played again
  */
 public record FinishedGame(GameSetup setup, Result result, Termination termination, String reason,
-		List<PlayedMove> moves, Instant startedAt, Instant endedAt) {
+		List<PlayedMove> moves, Instant startedAt, Instant endedAt, boolean assigned) {
 
 	public FinishedGame {
 		moves = List.copyOf(moves);
