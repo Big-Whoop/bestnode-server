@@ -19,8 +19,9 @@ busy at once, and sees what the client is playing. Everything is saved in one YA
 
 In:
 
-- Client: a web UI on the loopback interface, port 8357, protected against other web pages and other
-  hosts; opening the default browser at startup.
+- Client: a web UI on port 8357, on the loopback interface or, with a start parameter, on all interfaces
+  for a browser on another machine; protected against other web pages and unwanted hosts; opening the
+  default browser at startup.
 - Engines: list, add, edit, enable/disable, remove; a file selector for the executable (and for options
   that name a file or folder); reading the engine's UCI options and defaults; a dynamic options form.
 - Servers: list, add, edit, remove; connect to one, disconnect; connection state.
@@ -38,7 +39,7 @@ Not in:
 - Warm engines (kept loaded between games): not planned; Peter decided that the client unloads its engines
   after every game.
 - Self-play (F01) from the UI: self-play stays a command-line mode and does not start the UI.
-- Access to the UI from another machine other than through an SSH tunnel; accounts or passwords for the UI.
+- TLS for the UI, accounts or passwords for the UI (the start key is the only credential).
 - Reordering engines in the UI (the order of the file decides `announced`, F09); `announced` is not shown in
   the UI and stays a file setting.
 - Reconnecting automatically after a lost connection: F06.
@@ -50,9 +51,15 @@ Not in:
 `java -jar bestnode-client.jar` (or the start script) loads the settings file, starts the web UI and opens
 the default browser on the UI. It does not connect to any server. The log shows the UI's address at INFO,
 including the start key (below), so it can be opened by hand when no browser can be opened (a machine
-without a desktop: `ssh -L 8357:localhost:8357 host`, then open the logged address).
+without a desktop: start it with `--bestnode.ui.address=0.0.0.0` and open the logged address from another
+machine, or keep loopback and use `ssh -L 8357:localhost:8357 host`).
 
-- `bestnode.ui.port` (default 8357). The UI listens on `127.0.0.1` only; the address is not configurable.
+- `bestnode.ui.port` (default 8357).
+- `bestnode.ui.address` (default `127.0.0.1`): the address the UI binds to. Given as a start parameter,
+  `--bestnode.ui.address=0.0.0.0` (or one of the machine's addresses) makes the UI reachable from other
+  machines, so the browser can run elsewhere (Peter, 2026-12-12). It is not shown or changeable in the UI.
+  When it is not a loopback address, the client logs at WARN that the UI is reachable from the network over
+  plain HTTP, and logs one address per network interface (`http://<host name or address>:8357/?key=...`).
 - `bestnode.ui.open-browser` (default `true`): opens the default browser through `java.awt.Desktop`; where
   that is not supported, the client only logs the address.
 - If the port is taken and the client that holds it is a BestNode client of the same user (it answers
@@ -65,16 +72,35 @@ without a desktop: `ssh -L 8357:localhost:8357 host`, then open the logged addre
 The UI can make the client start programs, so a web page the user visits must not be able to use it, and
 nothing but the user's own browser may reach it:
 
-- It listens on `127.0.0.1` only.
+- By default it listens on `127.0.0.1` only; other machines reach it only with `bestnode.ui.address`
+  (see "Bound beyond loopback" below).
 - Each start creates a random key (32 bytes, URL-safe Base64) and writes it to `ui-key` next to the settings
   file, readable only by the user (POSIX permissions where the file system has them). The browser is
   opened on `http://localhost:8357/?key=<key>`; the client answers with a session cookie (`HttpOnly`,
   `SameSite=Strict`, path `/`) and redirects to `/` without the key.
 - Every request except `GET /` with the key needs the cookie; without it the API answers 401 and the page
   says how to open the UI (the logged address, or starting the client again).
-- Every request needs a `Host` header of `localhost:<port>` or `127.0.0.1:<port>` (against DNS rebinding);
-  every request that changes something needs an `Origin` of the same; otherwise 403.
+- Every request needs an allowed `Host` header (against DNS rebinding); every request that changes
+  something needs an `Origin` whose host and port equal the `Host`; otherwise 403. On loopback the allowed
+  hosts are `localhost:<port>` and `127.0.0.1:<port>`.
 - The API takes and returns JSON only; no request with another content type changes anything.
+
+**Bound beyond loopback.** With `bestnode.ui.address` not a loopback address:
+
+- The key and the cookie stay the only way in; every check above holds unchanged. The cookie is bound to
+  the host name the browser used, so the browser on the other machine opens the logged address with the key
+  once.
+- The allowed hosts are, in addition to the loopback names, the machine's host name, every address of its
+  network interfaces, and the names in `bestnode.ui.allowed-hosts` (for a DNS name or a name behind a port
+  forwarding); each with the port. A request with another `Host` is refused with 403, which keeps a rebound
+  foreign DNS name out.
+- Wrong keys are limited: after 10 requests with a wrong key within a minute from one address, that address
+  gets 429 for a minute.
+- The UI runs over plain HTTP. Whoever can read the traffic between browser and client can take the key or
+  cookie and with it make the client start the programs in its settings and add new ones. This is meant
+  only for a trusted network (home LAN, a VPN such as WireGuard or Headscale); the WARN line and the README
+  say so. TLS for the UI is not in this feature.
+- The file selector lists the files of the client's machine, not of the browser's.
 
 ### Settings file
 
@@ -252,8 +278,9 @@ a conflict (removing the connected server, connecting while connected, a name in
 - The frontend in `src/main/frontend`, built and tested by Gradle with the Node plugin as in the server
   (`npm ci`, `vite build`, Vitest in `check`), bundled as static resources.
 
-The client's `CLAUDE.md` changes "It never accepts a connection" to "It accepts connections only from the
-user's own browser, on the loopback interface, for its web UI (ADR 1003)", and "Subscribe only in a
+The client's `CLAUDE.md` changes "It never accepts a connection" to "It accepts connections only for its web UI,
+from a browser holding the start key, on the loopback interface unless started with `bestnode.ui.address`
+(ADR 1003)", and "Subscribe only in a
 Lifecycle" gains "or is returned to WebFlux" as in the server. A new ArchUnit rule keeps the web
 controllers (`org.springframework.web.bind.annotation`, `ServerResponse`, `ServerWebExchange`) in `ui`.
 
@@ -261,8 +288,12 @@ controllers (`org.springframework.web.bind.annotation`, `ServerResponse`, `Serve
 
 1. The client starts offline: with servers in the settings file it opens no connection until connect is
    called (application test with the fake server of F02).
-2. The UI listens on 127.0.0.1:8357 only; the browser is opened with the key (a fake `LocalMachine`
-   records the address); with `open-browser: false` only the address is logged.
+2. By default the UI listens on 127.0.0.1:8357 only; the browser is opened with the key (a fake
+   `LocalMachine` records the address); with `open-browser: false` only the address is logged. With
+   `--bestnode.ui.address=0.0.0.0` it is reachable on a non-loopback address of the machine, the WARN line
+   and one address per interface are logged, a request with the machine's address as `Host` and the cookie
+   is served, a `Host` not in the allowed list gets 403 even with a valid cookie, a name in
+   `bestnode.ui.allowed-hosts` is served, and the 11th wrong key within a minute gets 429.
 3. Protection (WebTestClient): without the cookie 401; with a wrong `Host` 403; a changing request with a
    foreign or missing `Origin` 403; `GET /?key=` with a wrong key 401; with the right key a cookie and a
    redirect. A second start while one runs opens the browser on it and exits with 0; a port taken by
@@ -293,8 +324,9 @@ controllers (`org.springframework.web.bind.annotation`, `ServerResponse`, `Serve
 
 ## Decisions
 
-- The client gets a local web UI and accepts connections, but only on the loopback interface, from a
-  browser that holds the key of this start; this changes the client's "never accepts a connection" (client
+- The client gets a web UI and accepts connections from a browser that holds the key of this start, by
+  default only on the loopback interface; a start parameter binds it to all interfaces for a browser on
+  another machine (Peter, 2026-12-12), with the same key and an allow list of host names; this changes the client's "never accepts a connection" (client
   ADR 1003, written in the build pull request and accepted by approving this spec).
 - The client starts offline and connects only when the user says so, every time (Peter, 2026-12-12); a lost
   connection is not reconnected (F06 may add that as an option).
@@ -314,6 +346,6 @@ controllers (`org.springframework.web.bind.annotation`, `ServerResponse`, `Serve
 1. **Settings file location.** `~/.bestnode/client.yaml` by default, with `bestnode.settings-file` to put it
    elsewhere (e.g. one per client on a machine that runs several)? Recommended as written.
 2. **Machines without a desktop.** Connecting stays manual there too: after a restart someone opens the UI
-   through an SSH tunnel and connects. Recommended as written, as Peter asked; the alternative is a
+   from another machine (`--bestnode.ui.address=0.0.0.0` or an SSH tunnel) and connects. Recommended as written, as Peter asked; the alternative is a
    `--connect <server id>` start option for headless machines.
 3. **Language of the UI.** English, like the server's UI and the code? Recommended: English.
