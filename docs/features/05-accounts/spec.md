@@ -41,7 +41,7 @@ Not in (later, or another feature):
   happens to its games (GDPR export and erasure): a later feature before going public (F08).
 - Ratings, engine profiles with history across clients.
 - Friend lists or groups whose members may always ask for a slot (Peter, 2026-12-12: maybe later).
-- An admin UI beyond what the configuration gives (disabling a user is a database update until then).
+- An admin UI beyond the site settings page (disabling a user is a database update until then).
 
 ## Behaviour
 
@@ -104,8 +104,9 @@ Not used, with reasons:
    to resend. Unconfirmed accounts older than 7 days are deleted at start-up and once a day, so that their
    usernames are free again.
 
-With `bestnode.account.registration: closed` the registration endpoints answer `403` and the UI hides the
-link; admins then exist only from the configuration (see "Admins").
+**Registration is closed by default** (Peter, 2026-12-12); an admin opens and closes it on the site settings
+page (see "Admins"). While it is closed the registration endpoints answer `403` and the UI hides the link, and
+the first account comes from `bestnode.account.bootstrap`.
 
 ### Sign-in and sessions
 
@@ -214,7 +215,7 @@ Rules:
 ### Tournaments, owners and permissions
 
 - A tournament gets an **owner**: the user who created it. Only signed-in, confirmed users may create one
-  (open question 3). Changing settings, starting, cancelling, deleting, cloning into one's own new
+  as many as they like (Peter, 2026-12-12). Changing settings, starting, cancelling, deleting, cloning into one's own new
   tournament and withdrawing any entry: owner or admin; everyone else gets `403` and the UI hides the
   buttons.
 - **Slots** replace `access` (open/closed), `allowedClients` and `maxEntrants` (Peter, 2026-12-12). The owner
@@ -280,6 +281,10 @@ With registration closed, the operator creates the first account with `bestnode.
 and e-mail, from environment variables): at start-up the server creates it unconfirmed if missing and sends a
 password-reset mail; nothing else is ever created from configuration.
 
+Admins get a **site settings** page (`GET`/`PUT /api/site-settings`, admins only) with one switch for now:
+**Registration open**. It is stored in a table `site_setting` (key, value), so it survives restarts; its
+initial value is `closed`. The guest-spectating switch stays in the configuration, as an operator's choice.
+
 ### Mail
 
 - `spring-boot-starter-mail`; host, port, user, password and TLS through the standard `spring.mail.*`
@@ -302,6 +307,7 @@ A Flyway migration adds:
 | `app_user` | `id`, `username` (unique, lower-case index), `email` (unique), `password_hash`, `confirmed_at`, `disabled`, `created_at` |
 | `user_token` | `id`, `user_id`, `purpose` (`confirm`, `reset`), `token_hash` (unique), `expires_at`, `used_at` |
 | `user_session` | `id`, `user_id`, `token_hash` (unique), `created_at`, `last_used_at`, `expires_at` |
+| `site_setting` | `key`, `value`, `updated_by`, `updated_at` |
 | `client_authorization` | `id`, `device_code_hash` (unique), `user_code` (unique among pending), `proposed_name`, `software`, `expires_at`, `approved_by`, `client_id`, `denied`, `last_poll_at` |
 | `client` | `id`, `user_id`, `name` (unique per user), `token_hash` (unique), `token_hint`, `created_at`, `last_seen_at`, `last_engines` (JSON) |
 
@@ -391,12 +397,11 @@ only the user's own clients and engines.
 
 Each with a recommendation; Peter's answers go here before the merge.
 
-1. **Who may register?** `bestnode.account.registration: open | closed`. Recommendation: the switch as
-   specified, default `open`, and `closed` on the dev server until F08, with Peter's account from
-   `bootstrap`. (An invitation mode is easy to add later.)
-2. **Sign-in with username or e-mail?** Recommendation: both, as specified.
-3. **Who may create tournaments?** Recommendation: every confirmed user; a switch
-   `bestnode.tournament.creators: users | admins` for operators who want to keep it to themselves.
+1. ~~Who may register?~~ Registration **closed by default**; an admin opens it in the UI (Peter,
+   2026-12-12).
+2. ~~Sign-in with username or e-mail?~~ **Both** (Peter, 2026-12-12).
+3. ~~Who may create tournaments?~~ **Every confirmed user, as many as they like** (Peter, 2026-12-12); no
+   switch.
 4. **Minimum password length.** Recommendation: 10 (NIST asks for at least 8, 15 without second factor
    for high-value accounts; 10 is a middle ground for a hobby site).
 5. **Check passwords against Have I Been Pwned?** It needs an outbound HTTPS call per registration and
