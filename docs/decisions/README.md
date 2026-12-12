@@ -17,7 +17,7 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0006](0006-sse-and-arrow-throttling.md) | Spectators over SSE, with throttled engine output | accepted, extended by 0016 |
 | [0007](0007-chesslib.md) | chesslib for chess rules | accepted |
 | [0008](0008-postgres-r2dbc-flyway-accounts.md) | PostgreSQL with R2DBC and Flyway; own registration | accepted |
-| [0009](0009-frontend.md) | React web UI with chessground | accepted |
+| [0009](0009-frontend.md) | React web UI with chessground | accepted, charts and arrows superseded by 0017 |
 | [0010](0010-hosting-compose-only.md) | The repositories ship an image and a Compose proposal, nothing more | accepted |
 | [0011](0011-feature-process.md) | Spec-driven features with one human gate | accepted |
 | [0012](0012-tournament-settings-capabilities.md) | Tournament settings and engine capabilities | accepted |
@@ -25,3 +25,5 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0014](0014-lag-compensation.md) | Lag compensation from measured round trips | accepted |
 | [0015](0015-seat-messages.md) | The message set of F02: seats, ready and pong | accepted |
 | [0016](0016-tournament-protocol-and-stream.md) | Tournaments in the protocol and on the stream | accepted |
+| [0017](0017-game-page-graph-and-arrows.md) | The game page's graph and arrows as in enginetournament | accepted |
+| [0018](0018-wdl-in-the-protocol.md) | Win, draw and loss chances in the protocol | accepted |

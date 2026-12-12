@@ -1,27 +1,26 @@
 import { Chessground } from '@lichess-org/chessground';
 import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
-import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
 import { useEffect, useRef } from 'react';
-import { brushes, type Shape } from '@/lib/arrows';
+import { ARROW_COLORS, geometry, type Arrow } from '@/lib/arrows';
 import type { Color } from '@/lib/types';
 
-/** A board that only shows: no moves by hand, arrows from the analysis. */
+/** A board that only shows: no moves by hand, arrows from the analysis drawn over it. */
 export function Board({
   fen,
   orientation,
   turn,
   check,
   lastMove,
-  shapes,
+  arrows,
 }: {
   fen: string;
   orientation: Color;
   turn: Color;
   check: boolean;
   lastMove?: [string, string];
-  shapes: Shape[];
+  arrows: Arrow[];
 }) {
   const element = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
@@ -35,12 +34,7 @@ export function Board({
     viewOnly: true,
     coordinates: true,
     animation: { enabled: true, duration: 150 },
-    drawable: {
-      enabled: false,
-      visible: true,
-      brushes: brushes() as unknown as NonNullable<Config['drawable']>['brushes'],
-      autoShapes: shapes as unknown as DrawShape[],
-    },
+    drawable: { enabled: false, visible: false },
   };
 
   useEffect(() => {
@@ -60,8 +54,29 @@ export function Board({
   });
 
   return (
-    <div className="board-host aspect-square w-full">
+    <div className="board-host relative aspect-square w-full">
       <div ref={element} className="h-full w-full" />
+      <svg
+        className="pointer-events-none absolute inset-0 z-[3] h-full w-full"
+        viewBox="0 0 8 8"
+        aria-label="analysis arrows"
+      >
+        {arrows.map((arrow, index) => {
+          const g = geometry(arrow, orientation);
+          const color = ARROW_COLORS[arrow.kind];
+          return (
+            <g key={`${index}-${arrow.orig}${arrow.dest}`} opacity={g.opacity} data-kind={arrow.kind}>
+              <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} style={{ stroke: color }} strokeWidth={g.strokeWidth} />
+              <polygon
+                points={g.head}
+                style={{ fill: color, stroke: color }}
+                strokeWidth={g.strokeWidth}
+                strokeLinejoin="miter"
+              />
+            </g>
+          );
+        })}
+      </svg>
     </div>
   );
 }

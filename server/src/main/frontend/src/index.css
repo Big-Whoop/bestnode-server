@@ -17,6 +17,18 @@
   --color-ring: #2563eb;
 }
 
+/* MultiPV arrows (enginetournament's PvDrawer colours) and the evaluation graph (its GameScore). */
+:root {
+  --arrow-best: #2ba808;
+  --arrow-good: #067eee;
+  --arrow-bad: #ba4141;
+  --arrow-reply: #52525b;
+  --graph-background: #b9d4ff;
+  --graph-text: #000000;
+  --graph-grid: rgba(0, 0, 0, 0.1);
+  --graph-marker: #1d4ed8;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --color-background: #09090b;
@@ -27,6 +39,14 @@
     --color-muted-foreground: #a1a1aa;
     --color-border: #3f3f46;
     --color-primary: #3b82f6;
+    --arrow-best: #3cc414;
+    --arrow-good: #2b95ff;
+    --arrow-bad: #e05252;
+    --arrow-reply: #71717a;
+    --graph-background: #5a7299;
+    --graph-text: #e4e4e7;
+    --graph-grid: rgba(255, 255, 255, 0.12);
+    --graph-marker: #fbbf24;
   }
 }
 
@@ -40,4 +60,114 @@ body {
 .board-host .cg-wrap {
   width: 100%;
   height: 100%;
+}
+
+.graph-host {
+  background: var(--graph-background);
+}
+
+/*
+ * The game page. On a wide screen: the board column (players' bars and board), the middle column, the switch
+ * bar and the tournament; the middle or the tournament column is wide (data-wide), the other narrow. The board
+ * takes the height the window leaves after the header and the two bars (--board-chrome) and the width the
+ * other columns leave; they are as high as the board column (--stack-h, measured).
+ */
+.game-layout {
+  --board-chrome: 10.5rem;
+  --strip: 13rem;
+  --wide-min: 22rem;
+}
+
+.board-column {
+  max-width: calc(100dvh - var(--board-chrome));
+  min-width: min(100%, 18rem);
+}
+
+@media (min-width: 1024px) {
+  .game-layout {
+    --board: min(calc(100dvh - var(--board-chrome)), calc(100vw - var(--strip) - var(--wide-min) - 1.25rem - 4.5rem));
+    grid-template-columns: var(--board) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .game-layout[data-tournament='yes'][data-wide='tournament'] {
+    grid-template-columns: var(--board) var(--strip) 1.25rem minmax(var(--wide-min), 1fr);
+  }
+
+  .game-layout[data-tournament='yes'][data-wide='moves'] {
+    grid-template-columns: var(--board) minmax(var(--wide-min), 1fr) 1.25rem var(--strip);
+  }
+
+  .board-column {
+    max-width: none;
+  }
+
+  .game-middle,
+  .game-switch {
+    height: var(--stack-h, calc(100dvh - var(--board-chrome)));
+  }
+
+  .game-tournament {
+    max-height: var(--stack-h, calc(100dvh - var(--board-chrome)));
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 1023px) {
+  .game-moves-list {
+    max-height: 20rem;
+  }
+}
+
+/*
+ * The board in the theme's colours: slate blue squares, a cyan last move; black pieces get a light outline so
+ * they stand out on the dark theme's squares.
+ */
+:root {
+  --board-light: #e6edf5;
+  --board-dark: #8fa3bd;
+  --board-last-move: rgba(56, 189, 248, 0.55);
+  --board-coord-on-light: rgba(51, 65, 85, 0.85);
+  --board-coord-on-dark: rgba(255, 255, 255, 0.85);
+  --board-black-piece-outline: transparent;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --board-light: #2d3a4e;
+    --board-dark: #1c2636;
+    --board-last-move: rgba(56, 189, 248, 0.75);
+    --board-coord-on-light: rgba(203, 213, 225, 0.75);
+    --board-coord-on-dark: rgba(203, 213, 225, 0.75);
+    --board-black-piece-outline: #cbd5e1;
+  }
+}
+
+.board-host cg-board {
+  background-color: var(--board-light);
+  background-image: repeating-conic-gradient(var(--board-dark) 0 25%, var(--board-light) 0 50%);
+  background-size: 25% 25%;
+}
+
+.board-host cg-board square.last-move {
+  background-color: var(--board-last-move);
+}
+
+.board-host .orientation-white .ranks :nth-child(odd),
+.board-host .orientation-white .files :nth-child(even),
+.board-host .orientation-black .ranks :nth-child(even),
+.board-host .orientation-black .files :nth-child(odd) {
+  color: var(--board-coord-on-light);
+}
+
+.board-host .orientation-white .ranks :nth-child(even),
+.board-host .orientation-white .files :nth-child(odd),
+.board-host .orientation-black .ranks :nth-child(odd),
+.board-host .orientation-black .files :nth-child(even) {
+  color: var(--board-coord-on-dark);
+}
+
+.board-host piece.black {
+  filter: drop-shadow(1.2px 0 0 var(--board-black-piece-outline)) drop-shadow(-1.2px 0 0 var(--board-black-piece-outline))
+    drop-shadow(0 1.2px 0 var(--board-black-piece-outline)) drop-shadow(0 -1.2px 0 var(--board-black-piece-outline));
 }

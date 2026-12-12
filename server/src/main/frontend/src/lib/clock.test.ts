@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatClock, formatTimeControl, remaining } from './clock';
+import { formatClock, formatDuration, formatTimeControl, remaining } from './clock';
 
 describe('clock', () => {
   const clocks = { whiteMs: 60_000, blackMs: 50_000, running: 'white' as const };
@@ -22,5 +22,11 @@ describe('clock', () => {
   it('writes the time control in seconds', () => {
     expect(formatTimeControl(60_000, 1_000)).toBe('60+1');
     expect(formatTimeControl(500, 0)).toBe('0.5+0');
+  });
+
+  it('formats a running time', () => {
+    expect(formatDuration(0)).toBe('0:00');
+    expect(formatDuration(65_400)).toBe('1:05');
+    expect(formatDuration(3_725_000)).toBe('1:02:05');
   });
 });

@@ -1,6 +1,6 @@
 # 0009: React web UI with chessground
 
-- **Status:** accepted
+- **Status:** accepted; charts and arrows superseded by 0017
 - **Date:** 2026-12-11
 - **Decided by:** Peter
 

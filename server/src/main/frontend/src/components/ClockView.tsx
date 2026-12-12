@@ -1,19 +1,24 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { formatClock, remaining } from '@/lib/clock';
 import type { Clocks, Color, Competitor } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-/** A side's clock with its engine; the running one ticks every 100 ms. */
+/**
+ * A side's bar: its engine, the given controls between name and clock, and its clock; the running one ticks
+ * every 100 ms. On a narrow screen the controls go to a row of their own.
+ */
 export function ClockView({
   color,
   competitor,
   clocks,
   clocksAt,
+  children,
 }: {
   color: Color;
   competitor: Competitor;
   clocks: Clocks;
   clocksAt: number;
+  children?: ReactNode;
 }) {
   const running = clocks.running === color;
   const [now, setNow] = useState(() => performance.now());
@@ -26,8 +31,8 @@ export function ClockView({
   }, [running]);
   const ms = remaining(clocks, color, clocksAt, running ? now : clocksAt);
   return (
-    <div className="flex items-center justify-between gap-3 py-1">
-      <div className="min-w-0">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1 sm:flex-nowrap">
+      <div className="min-w-0 flex-1 sm:flex-initial">
         <div className="flex items-center gap-2 font-medium">
           <span
             className={cn(
@@ -39,6 +44,11 @@ export function ClockView({
         </div>
         {competitor.idName && <div className="text-muted-foreground truncate text-xs">{competitor.idName}</div>}
       </div>
+      {children && (
+        <div className="order-last flex w-full flex-wrap items-center gap-2 sm:order-none sm:w-auto sm:flex-1 sm:justify-center">
+          {children}
+        </div>
+      )}
       <div
         className={cn(
           'rounded-md px-2 py-1 font-mono text-xl tabular-nums',

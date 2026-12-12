@@ -13,6 +13,7 @@ export function whiteView(score: Score, mover: Color): Score {
     cp: score.cp == null ? score.cp : -score.cp,
     mate: score.mate == null ? score.mate : -score.mate,
     bound,
+    wdl: score.wdl ? { win: score.wdl.loss, draw: score.wdl.draw, loss: score.wdl.win } : score.wdl,
   };
 }
 
@@ -52,4 +53,27 @@ export function graphValue(score: Score | null | undefined, mover: Color, limit 
     return view.mate >= 0 ? limit : -limit;
   }
   return Math.max(-limit, Math.min(limit, (view.cp ?? 0) / 100));
+}
+
+/** `cp +25`, `cp -130`, `#5`, `#-3` from White's view, with `≥` or `≤` for a bound. */
+export function formatCp(score: Score | null | undefined, mover: Color): string {
+  if (!score || (score.cp == null && score.mate == null)) {
+    return '';
+  }
+  const view = whiteView(score, mover);
+  const mark = view.bound === 'lower' ? '≥' : view.bound === 'upper' ? '≤' : '';
+  if (view.mate != null) {
+    return `${mark}#${view.mate}`;
+  }
+  const cp = view.cp ?? 0;
+  return `cp ${mark}${cp > 0 ? '+' : ''}${cp}`;
+}
+
+/** `wdl 4 992 4` from White's view, or empty without chances. */
+export function formatWdl(score: Score | null | undefined, mover: Color): string {
+  if (!score?.wdl) {
+    return '';
+  }
+  const { win, draw, loss } = whiteView(score, mover).wdl!;
+  return `wdl ${win} ${draw} ${loss}`;
 }

@@ -1,0 +1,59 @@
+import { Link } from '@/components/Link';
+import { Card, CardHeader } from '@/components/ui/card';
+import { gameResult, rounds } from '@/lib/tournamentState';
+import type { Pairing, TournamentView } from '@/lib/types';
+import { cn } from '@/lib/utils';
+
+/** A game of a round, a link to it once it runs; `current` marks the game on screen. */
+export function GameRow({ game, current }: { game: Pairing; current?: string }) {
+  const label = `${game.round}.${game.board}.${game.game}`;
+  const players = game.white && game.black ? `${game.white} – ${game.black}` : `${game.white ?? game.black} (bye)`;
+  const content = (
+    <>
+      <span className="text-muted-foreground w-12 tabular-nums">{label}</span>
+      <span className="min-w-0 flex-1 truncate">{players}</span>
+      <span className={game.status === 'playing' ? 'rounded bg-red-600 px-1.5 text-xs font-semibold text-white' : 'tabular-nums'}>
+        {game.status === 'playing' ? 'live' : gameResult(game)}
+      </span>
+    </>
+  );
+  return game.gameId && (game.status === 'playing' || game.status === 'played') ? (
+    <Link
+      href={`/games/${encodeURIComponent(game.gameId)}`}
+      className={cn('flex items-center gap-3 px-3 py-1.5 hover:bg-muted', game.gameId === current && 'bg-primary/15 font-semibold')}
+    >
+      {content}
+    </Link>
+  ) : (
+    <div className="flex items-center gap-3 px-3 py-1.5">{content}</div>
+  );
+}
+
+/** Every round's games, linked, the PGN download once a game is played. */
+export function Rounds({ view, current, single = false }: { view: TournamentView; current?: string; single?: boolean }) {
+  if (view.games.length === 0) {
+    return null;
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <h2 className="font-semibold">Rounds</h2>
+        {view.games.some((game) => game.status === 'played') && (
+          <a className="text-xs underline" href={`/api/tournaments/${encodeURIComponent(view.id)}/pgn`}>
+            PGN
+          </a>
+        )}
+      </CardHeader>
+      <div className={cn('grid gap-x-4 text-sm', !single && 'sm:grid-cols-2')}>
+        {rounds(view.games).map(({ round, games }) => (
+          <div key={round} className="py-1">
+            <h3 className="text-muted-foreground px-3 text-xs font-semibold">Round {round}</h3>
+            {games.map((game) => (
+              <GameRow key={`${game.round}.${game.board}.${game.game}`} game={game} current={current} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}

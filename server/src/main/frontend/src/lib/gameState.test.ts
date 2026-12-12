@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  evalPoints,
+  lineSlots,
+  scoreChart,
   following,
   initialState,
   panelAnalysis,
@@ -112,11 +113,13 @@ describe('game state', () => {
     expect(panelAnalysis(live, 'black')).toEqual(view.moves[1].analysis);
   });
 
-  it('puts each mover’s evaluation from White’s view in its own series', () => {
-    expect(evalPoints(view)).toEqual([
-      { ply: 1, white: 0.1, black: null },
-      { ply: 2, white: null, black: -0.2 },
-    ]);
+  it('puts each mover’s evaluation from White’s view in centipawns in its own series, per full move', () => {
+    expect(scoreChart(view)).toEqual({ moves: [1], white: [10], black: [-20], whitePly: [1], blackPly: [2] });
+  });
+
+  it('keeps room in the panels for the most lines any analysis had', () => {
+    expect(lineSlots(view)).toBe(1);
+    expect(lineSlots({ ...view, moves: [] , analysis: null })).toBe(1);
   });
 
   it('shows the ponder analysis of the side that just moved until the next move', () => {

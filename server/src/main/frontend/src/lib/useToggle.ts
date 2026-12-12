@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /** A switch kept in the browser's local storage. */
 export function useStoredToggle(key: string, initial: boolean): [boolean, (value: boolean) => void] {
@@ -13,4 +13,17 @@ export function useStoredToggle(key: string, initial: boolean): [boolean, (value
       setValue(next);
     },
   ];
+}
+
+/** Whether a media query matches, following changes. */
+export function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const onChange = () => setMatches(list.matches);
+    onChange();
+    list.addEventListener('change', onChange);
+    return () => list.removeEventListener('change', onChange);
+  }, [query]);
+  return matches;
 }

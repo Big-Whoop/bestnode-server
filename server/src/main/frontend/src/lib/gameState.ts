@@ -137,19 +137,53 @@ export function panelAnalysis(state: GameState, color: 'white' | 'black'): Analy
   return null;
 }
 
-export interface EvalPoint {
-  ply: number;
-  white: number | null;
-  black: number | null;
+/** A mate in the graph, as in enginetournament: ±10000 centipawns, far beyond the axis. */
+export const GRAPH_MATE_CP = 10_000;
+
+/**
+ * The evaluation graph as enginetournament drew it: one point per full move and engine, the mover's
+ * evaluation of its move from White's view in centipawns, with the ply each point stands for.
+ */
+export interface ScoreChart {
+  moves: number[];
+  white: (number | null)[];
+  black: (number | null)[];
+  whitePly: (number | null)[];
+  blackPly: (number | null)[];
 }
 
-/** Per move, the mover's evaluation from White's view in pawns, in the series of the engine that moved. */
-export function evalPoints(view: GameView): EvalPoint[] {
-  return view.moves.map((move) => {
+export function scoreChart(view: GameView): ScoreChart {
+  const chart: ScoreChart = { moves: [], white: [], black: [], whitePly: [], blackPly: [] };
+  for (const move of view.moves) {
+    const index = Math.ceil(move.ply / 2) - 1;
+    while (chart.moves.length <= index) {
+      chart.moves.push(chart.moves.length + 1);
+      chart.white.push(null);
+      chart.black.push(null);
+      chart.whitePly.push(null);
+      chart.blackPly.push(null);
+    }
     const best = move.analysis?.lines[0];
-    const value = best ? graphValue(best.score, move.analysis!.color) : null;
-    return { ply: move.ply, white: move.color === 'white' ? value : null, black: move.color === 'black' ? value : null };
-  });
+    const pawns = best ? graphValue(best.score, move.analysis!.color, GRAPH_MATE_CP / 100) : null;
+    const value = pawns == null ? null : Math.round(pawns * 100);
+    if (move.color === 'white') {
+      chart.white[index] = value;
+      chart.whitePly[index] = move.ply;
+    } else {
+      chart.black[index] = value;
+      chart.blackPly[index] = move.ply;
+    }
+  }
+  return chart;
+}
+
+/** How many lines an analysis panel keeps room for: the most any analysis of the game had, at least one. */
+export function lineSlots(view: GameView): number {
+  let most = Math.max(1, view.analysis?.lines.length ?? 0, view.ponder?.analysis.lines.length ?? 0);
+  for (const move of view.moves) {
+    most = Math.max(most, move.analysis?.lines.length ?? 0);
+  }
+  return most;
 }
 
 /** The ponder analysis to show in a side's panel: only while following a running game. */

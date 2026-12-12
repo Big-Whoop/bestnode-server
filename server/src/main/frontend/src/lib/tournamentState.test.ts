@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  currentRound,
+  liveGameOf,
   allowedActions,
   formatPoints,
   gameResult,
@@ -141,5 +143,30 @@ describe('tournament state', () => {
     expect(formatPoints(1.5)).toBe('1½');
     expect(formatPoints(0.5)).toBe('½');
     expect(formatPoints(2)).toBe('2');
+  });
+});
+
+describe('live tournament on the game page', () => {
+  const game = (round: number, status: Pairing['status'], white: string, black: string, gameId: string | null = null): Pairing => ({
+    round,
+    board: 1,
+    game: 1,
+    white,
+    black,
+    startFen: 'startpos',
+    status,
+    gameId,
+  });
+
+  it('finds the round being played and how many there are', () => {
+    expect(currentRound([])).toBeNull();
+    expect(currentRound([game(1, 'played', 'a', 'b'), game(2, 'playing', 'b', 'c'), game(3, 'pending', 'c', 'a')])).toEqual({ round: 2, of: 3 });
+    expect(currentRound([game(1, 'played', 'a', 'b'), game(2, 'played', 'b', 'c')])).toEqual({ round: 2, of: 2 });
+  });
+
+  it('finds the game an entry is playing now', () => {
+    const games = [game(1, 'played', 'a', 'b', 'g1'), game(2, 'playing', 'b', 'c', 'g2')];
+    expect(liveGameOf(games, 'c')).toBe('g2');
+    expect(liveGameOf(games, 'a')).toBeNull();
   });
 });
