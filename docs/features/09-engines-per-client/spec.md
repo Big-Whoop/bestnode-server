@@ -29,8 +29,8 @@ In:
 
 Not in:
 
-- Keeping engines loaded between games (warm engines): engines are still started per game and quit after it
-  (see open question 1). `loaded` limits how many run at the same moment.
+- Keeping engines loaded between games (warm engines): the client unloads every engine at the end of each
+  game and starts it for the next (Peter, 2026-12-12). `loaded` limits how many run at the same moment.
 - Limits the server or a tournament imposes on clients (a hardware frame per tournament, threads, hash):
   the later hardware-limits feature. Here the client's owner declares how its machine may be used.
 - Checking that a client tells the truth about its machine. Several clients on one machine still share it;
@@ -44,14 +44,11 @@ Not in:
 ```yaml
 bestnode:
   engines: [...]            # as since F01
-  server:
-    url: ...
-    name: ...
-    token: ...
-    limits:
-      announced:            # how many engines are announced; empty = all configured
-      loaded: 2             # how many engine processes may run at the same time
-      busy: 1               # how many engines may search (or ponder) at the same time
+  server: {url: ..., name: ..., token: ...}   # as since F02
+  limits:                   # of the machine, so not per server
+    announced:              # how many engines are announced; empty = all configured
+    loaded: 2               # how many engine processes may run at the same time
+    busy: 1                 # how many engines may search (or ponder) at the same time
 ```
 
 - `announced`: the client announces the first `announced` engines of `bestnode.engines`, in the order they
@@ -113,7 +110,7 @@ entries (known clients, connected, allowed in a closed tournament by client name
 applies per engine; the entries of one client become absent and present together.
 
 The display name becomes `<client>/<engine> (<id name>)`, in PGN, the UI and messages to the opponent (see
-open question 2).
+open question 1).
 
 ### Capability check
 
@@ -155,6 +152,12 @@ the reason "engine not identifiable".
 - Tournament page, entering: the known clients' engines grouped by client, with the client's limits and the
   reason one cannot enter. Entries, standings, crosstable and rounds show the display name.
 - The home page and the client list show for each connected client its limits.
+
+### Game start
+
+Unchanged since F02 (ADR 0015): after `assign` each seat's engine is started and its handshake run, and the
+server starts the clock only after the `ready` of both seats, within `bestnode.arbiter.ready-timeout`. This
+matters more now that every engine loads for every game, and it needs no protocol change.
 
 ### Client: playing several seats
 
@@ -226,14 +229,17 @@ Client: `link` (limits in `engines`, all announced engines), `play` (several sea
   matter. A minor protocol version is enough.
 - `announced` takes the first engines in configuration order, so a long engine list can be cut without
   editing it.
-- Engines are still started per game; `loaded` bounds concurrent processes.
+- Engines are started per game and unloaded at its end (Peter, 2026-12-12); `loaded` bounds concurrent
+  processes. The server waits for both engines' `ready` before the clock starts, as since F02.
+- The limits are a setting of the client's machine (`bestnode.limits`), not of a server, so that the client
+  web UI (its own feature) can keep several servers next to one set of limits.
 - The feature is numbered F09 so that the numbers in merged specs (F05 accounts, F06 robustness) stay valid;
   it is built before F05.
 
 ## Open questions
 
-1. **Warm engines.** Should engines stay loaded between games (up to `loaded`), so that engines with a slow
-   start (lc0 with a large net) do not load for every game? Recommended: not now; engines start per game as
-   today, warm engines later if loading time shows up in practice.
-2. **Display name.** `<client>/<engine> (<id name>)`, e.g. `ryzen/stockfish-19 (Stockfish 19)`? Recommended
+1. **Display name.** `<client>/<engine> (<id name>)`, e.g. `ryzen/stockfish-19 (Stockfish 19)`? Recommended
    as written; the alternative `<engine> (<id name>)` alone is shorter but not unique across clients.
+
+Answered by Peter on 2026-12-12: engines are unloaded at the end of every game; the server waits for the
+ready signal of both engines at the start of every game.
