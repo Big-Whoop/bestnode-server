@@ -126,7 +126,7 @@ final class Connection {
 	}
 
 	/** At most 100 characters without control characters: names go into logs and PGN. */
-	private static boolean printable(String text) {
+	static boolean printable(String text) {
 		return text != null && text.length() <= MAX_NAME && text.chars().noneMatch(Character::isISOControl);
 	}
 
@@ -163,8 +163,8 @@ final class Connection {
 		public Flux<SeatMessage> messages() {
 			// Buffered per seat, so that a burst of info never drops a bestmove.
 			return connection.inbound.asFlux()
-				.onBackpressureBuffer()
-				.filter(message -> message.gameId().equals(key.gameId()) && message.color() == key.color());
+				.filter(message -> message.gameId().equals(key.gameId()) && message.color() == key.color())
+				.onBackpressureBuffer();
 		}
 
 		@Override

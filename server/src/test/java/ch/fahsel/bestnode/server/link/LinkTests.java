@@ -53,7 +53,7 @@ class LinkTests {
 	@Test
 	void signsInAnswersHelloAndPings() {
 		try (var client = TestClient.connect(uri())) {
-			client.send(new Hello(Version.current(), "test", TOKEN_ONE));
+			client.send(new Hello(Version.current(), "test", null, TOKEN_ONE));
 
 			Hello hello = client.next(Hello.class, WAIT);
 			assertThat(hello.protocol()).isEqualTo(Version.current());
@@ -67,7 +67,7 @@ class LinkTests {
 	@Test
 	void showsTheReportedEnginesInTheLobbyUntilTheClientLeaves() {
 		var client = TestClient.connect(uri());
-		client.send(new Hello(Version.current(), "test", TOKEN_TWO));
+		client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
 		client.next(Hello.class, WAIT);
 		client.send(new Engines(List.of(new EngineDescription("fake", "Fake 1.0", "tests", List.of()))));
 
@@ -82,7 +82,7 @@ class LinkTests {
 	@Test
 	void refusesEngineNamesWithControlCharacters() {
 		try (var client = TestClient.connect(uri())) {
-			client.send(new Hello(Version.current(), "test", TOKEN_TWO));
+			client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
 			client.next(Hello.class, WAIT);
 			client.send(new Engines(List.of(new EngineDescription("fake\n", "Fake", "tests", List.of()))));
 
@@ -93,16 +93,25 @@ class LinkTests {
 	@Test
 	void refusesAnUnknownToken() {
 		try (var client = TestClient.connect(uri())) {
-			client.send(new Hello(Version.current(), "test", "x".repeat(40)));
+			client.send(new Hello(Version.current(), "test", null, "x".repeat(40)));
 
 			assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4001);
 		}
 	}
 
 	@Test
+	void refusesANameWithoutTokenWhenNotOpen() {
+		try (var client = TestClient.connect(uri())) {
+			client.send(new Hello(Version.current(), "test", "laptop", null));
+
+			assertThat(client.closeStatus(WAIT).getReason()).isEqualTo("this server needs a token");
+		}
+	}
+
+	@Test
 	void refusesAnotherMajorVersion() {
 		try (var client = TestClient.connect(uri())) {
-			client.send(new Hello(new Version(ProtocolVersion.MAJOR + 1, 0), "test", TOKEN_ONE));
+			client.send(new Hello(new Version(ProtocolVersion.MAJOR + 1, 0), "test", null, TOKEN_ONE));
 
 			assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4002);
 		}
@@ -126,9 +135,9 @@ class LinkTests {
 	@Test
 	void refusesASecondConnectionOfTheSameClient() {
 		try (var first = TestClient.connect(uri()); var second = TestClient.connect(uri())) {
-			first.send(new Hello(Version.current(), "test", TOKEN_ONE));
+			first.send(new Hello(Version.current(), "test", null, TOKEN_ONE));
 			first.next(Hello.class, WAIT);
-			second.send(new Hello(Version.current(), "test", TOKEN_ONE));
+			second.send(new Hello(Version.current(), "test", null, TOKEN_ONE));
 
 			assertThat(second.closeStatus(WAIT).getCode()).isEqualTo(4003);
 			first.next(Ping.class, WAIT);
@@ -138,7 +147,7 @@ class LinkTests {
 	@Test
 	void ignoresMessagesForSeatsTheClientDoesNotHoldButClosesOnMalformedOnes() {
 		try (var client = TestClient.connect(uri())) {
-			client.send(new Hello(Version.current(), "test", TOKEN_ONE));
+			client.send(new Hello(Version.current(), "test", null, TOKEN_ONE));
 			client.next(Hello.class, WAIT);
 			client.send(new BestMove(UUID.randomUUID(), Color.WHITE, "e2e4", 0));
 			client.next(Ping.class, WAIT);
@@ -153,7 +162,7 @@ class LinkTests {
 	@Test
 	void closesOnAFrameOverTheLimit() {
 		try (var client = TestClient.connect(uri())) {
-			client.send(new Hello(Version.current(), "test", TOKEN_ONE));
+			client.send(new Hello(Version.current(), "test", null, TOKEN_ONE));
 			client.next(Hello.class, WAIT);
 
 			client.sendRaw("{\"type\":\"pong\",\"nonce\":1,\"padding\":\"" + "x".repeat(5_000) + "\"}");

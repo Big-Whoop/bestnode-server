@@ -19,8 +19,8 @@ class MessageJsonTests {
 	private final JsonMapper json = JsonMapper.builder().build();
 
 	static Stream<Message> everyType() {
-		return Stream.of(new Hello(Version.current(), "bestnode-client 0.1.0", "t".repeat(32)),
-				new Hello(Version.current(), "bestnode-server 0.1.0", null),
+		return Stream.of(new Hello(Version.current(), "bestnode-client 0.1.0", "laptop", "t".repeat(32)),
+				new Hello(Version.current(), "bestnode-server 0.1.0", null, null),
 				new Engines(List.of(new EngineDescription("stockfish", "Stockfish 17", "the Stockfish developers",
 						List.of(new UciOption.Check("Ponder", false), new UciOption.Spin("Hash", 16, 1, 33554432),
 								new UciOption.Combo("Style", "Normal", List.of("Solid", "Normal", "Risky")),
@@ -53,7 +53,7 @@ class MessageJsonTests {
 			.contains("\"type\":\"end\"", "\"result\":\"1-0\"", "\"termination\":\"normal\"");
 		assertThat(json.writeValueAsString(new UciOption.Spin("Hash", 16, 1, 1024)))
 			.isEqualTo("{\"type\":\"spin\",\"name\":\"Hash\",\"default\":16,\"min\":1,\"max\":1024}");
-		assertThat(json.writeValueAsString(new Hello(Version.current(), "x", null))).doesNotContain("token");
+		assertThat(json.writeValueAsString(new Hello(Version.current(), "x", null, null))).doesNotContain("token");
 	}
 
 	@Test
@@ -71,7 +71,7 @@ class MessageJsonTests {
 
 	@Test
 	void hidesTheTokenInLogs() {
-		assertThat(new Hello(Version.current(), "x", "secret-token-secret-token-secret").toString())
+		assertThat(new Hello(Version.current(), "x", "laptop", "secret-token-secret-token-secret").toString())
 			.doesNotContain("secret");
 	}
 }

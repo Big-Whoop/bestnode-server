@@ -16,7 +16,7 @@ spring:
 
 bestnode:
   site-name: BestNode
-  # clients:                       # static until F04
+  # clients:                       # static until F04; a configured name always needs its token
   #   - name: my-laptop
   #     token: ${MY_LAPTOP_TOKEN}  # at least 32 characters
   link:
@@ -24,6 +24,7 @@ bestnode:
     ping-interval: 5s
     rtt-samples: 5
     max-frame: 64KB
+    open: false                    # true: clients may connect with only a name, no token
   arbiter:
     max-lag-compensation: 1s
     ready-timeout: 30s

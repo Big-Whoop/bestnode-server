@@ -40,7 +40,7 @@ public final class PlayingClient implements Function<Message, Flux<Message>> {
 	}
 
 	public static Hello hello(String token) {
-		return new Hello(Version.current(), "test-client", token);
+		return new Hello(Version.current(), "test-client", null, token);
 	}
 
 	@Override

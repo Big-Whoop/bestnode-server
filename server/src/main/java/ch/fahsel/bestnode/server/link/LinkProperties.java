@@ -12,10 +12,12 @@ import org.springframework.util.unit.DataSize;
  * @param pingInterval how often the server pings each client
  * @param rttSamples how many of the latest round trips make the median
  * @param maxFrame the largest frame a client may send
+ * @param open whether a client may connect with only a name, without a token from {@code bestnode.clients}
  */
 @ConfigurationProperties("bestnode.link")
 public record LinkProperties(@DefaultValue("10s") Duration helloTimeout, @DefaultValue("5s") Duration pingInterval,
-		@DefaultValue("5") int rttSamples, @DefaultValue("64KB") DataSize maxFrame) {
+		@DefaultValue("5") int rttSamples, @DefaultValue("64KB") DataSize maxFrame,
+		@DefaultValue("false") boolean open) {
 
 	public LinkProperties {
 		if (!helloTimeout.isPositive()) {

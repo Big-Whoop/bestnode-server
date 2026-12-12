@@ -19,6 +19,8 @@ ambiguous when one client plays both sides of it.
   `gameId` and `color`. A client may only speak for seats the server assigned to it.
 - `end` goes both ways: from the server with the result, from the client to report that the engine of a
   seat failed. A client never sends a result.
+- `hello` carries the client's `name` next to an optional `token`: Peter decided on 2026-12-12 that a
+  server may be open (`bestnode.link.open`), where a name is enough; configured names keep their token.
 - `ProtocolVersion` 0.2 is this set; the `protocol` artifact has version 0.2.0.
 
 ## Consequences

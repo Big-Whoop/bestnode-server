@@ -15,6 +15,7 @@ are added with the client pull request.
 | 2 | 4001 unknown token, 4002 other major, 4000 no `hello`/malformed/first message not `hello`, 4003 second connection | `LinkTests#refusesAnUnknownToken`, `#refusesAnotherMajorVersion`, `#refusesAClientWithoutHello`, `#ignoresMessagesForSeatsTheClientDoesNotHoldButClosesOnMalformedOnes`, `#refusesASecondConnectionOfTheSameClient`; frames over `max-frame` close with 1009: `#closesOnAFrameOverTheLimit` | pass |
 | 3 | `hello` answered with `hello` and `ping`; RTT median follows the `pong` times | `LinkTests#signsInAnswersHelloAndPings`; median: `RoundTripsTests` with explicit times | pass, see deviations |
 | 4 | Two-game match between two test clients: colours swap, both stored, `/api/games` lists them, PGN read back by chesslib with moves, result and `[%clk]` | `MatchTests` (real WebSockets, embedded PostgreSQL, random legal moves: stored, listed, PGN parses with the stored result and moves); the same moves and exact `[%clk]` values read back: `PgnTests` | pass |
+| 4a | A game of an engine without `id name` is stored | `GameStoreTests`, `PgnTests#leavesOutAnEngineIdTheEngineDidNotReportAndControlCharacters` | pass |
 | 5 | The match waits for a missing client or engine | `MatchTests` (no `assign` while only one client is connected, nor while the other reports the wrong engine) | pass |
 | 6 | Charged time = elapsed − min(rtt, elapsed − engineTimeMs, cap), never a negative credit; increment added; `go` carries the clocks | `ArbiterTests#chargesTheMeasuredTimeLessTheLagCredit` (honest, zero, inflated, capped, no RTT yet), `#setsTheDeadlineToTheRemainingTimePlusTheCappedRoundTrip`; in virtual time: `GameRunnerTests#chargesTheMeasuredTimeLessTheRoundTripAndFlagsALateSide` | pass |
 | 7 | Time forfeit by a late `bestmove` and by charged time; draw against lone king, K+N, K+B | `ArbiterTests#aSideWhoseDeadlinePassesLosesOnTime`, `#aMoveThatTookLongerThanTheRemainingTimeLosesOnTime`, `#aFallingFlagAgainstAnOpponentWhoCannotMateIsADraw`; `GameRunnerTests` (deadline in virtual time) | pass |
@@ -23,7 +24,6 @@ are added with the client pull request.
 | 10 | Checkmate, stalemate, threefold, fifty moves, insufficient material | `ArbiterTests#checkmateWinsForTheSideThatMated`, `#drawnPositionsEndTheGame`, `#threefoldRepetitionIsADraw` | pass |
 | 11 | Another client's seat, `bestmove` out of turn, unexpected `ready`: ignored, logged, no change | `LinkTests#ignoresMessagesForSeatsTheClientDoesNotHoldButClosesOnMalformedOnes`; `ArbiterTests#ignoresABestMoveOutOfTurn`, `#ignoresAReadyThatIsNotAwaited`, `#ignoresEverythingAfterTheEnd` | pass |
 | 12–15 | Client | client pull request | open |
-| 4a | A game of an engine without `id name` is stored | `GameStoreTests`, `PgnTests#leavesOutAnEngineIdTheEngineDidNotReportAndControlCharacters` | pass |
 | 16 | Server configuration errors stop the server, naming the property | `StartupChecksTests#namesTheWrongProperty`, `ClientsPropertiesTests` | pass |
 | 17 | `game` does not depend on `link`; JDBC only for Flyway; WebSocket API only in `link` | `ArchitectureTests` `GAME_DOES_NOT_DEPEND_ON_LINK`, `NO_JDBC` (new), `ONLY_LINK_TALKS_TO_CLIENTS` | pass |
 | 18 | `./gradlew build` green in CI, rules unchanged or added to, no test disabled; embedded PostgreSQL | CI on this pull request; `EmbeddedDatabase` (zonky, PostgreSQL 18) | pass (server) |
@@ -33,6 +33,10 @@ are added with the client pull request.
 
 ## Deviations from the spec
 
+- **Open server (Peter, 2026-12-12).** Tokens are optional: with `bestnode.link.open: true` a client signs in
+  with `hello.name` alone; names in `bestnode.clients` still need their token, and the match may then name
+  clients that are not configured. Default is `false`. Tested in `OpenLinkTests` and
+  `LinkTests#refusesANameWithoutTokenWhenNotOpen`. `hello` has a `name` field for this.
 - **Seats.** Every message about a game carries `color` next to `gameId` (`assign`, `ready`, `go`, `info`,
   `bestmove`, `stop`, `end`), and the server sends `end` once per seat. The spec's fields named the game
   only, which is ambiguous when one client plays both sides. Recorded in ADR 0015.

@@ -36,6 +36,10 @@ class StartupChecksTests {
 		failsNaming("bestnode.match.white.client 'nobody' is not in bestnode.clients", "bestnode.match.enabled=true",
 				"bestnode.match.white.client=nobody", "bestnode.match.white.engine=a", "bestnode.match.black.client=one",
 				"bestnode.match.black.engine=b");
+		runner.withPropertyValues("bestnode.link.open=true", "bestnode.match.enabled=true",
+				"bestnode.match.white.client=anybody", "bestnode.match.white.engine=a", "bestnode.match.black.client=one",
+				"bestnode.match.black.engine=b")
+			.run(context -> assertThat(context).hasNotFailed());
 		failsNaming("bestnode.match.games must be at least 1", "bestnode.match.games=0");
 		failsNaming("bestnode.match.time must be positive", "bestnode.match.time=-1s");
 		failsNaming("bestnode.match.start-fen is not a valid FEN", "bestnode.match.start-fen=8/8/8 w - - 0 1");

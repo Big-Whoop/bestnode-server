@@ -64,7 +64,7 @@ class ClientSocketHandler implements WebSocketHandler {
 					if (connection == null) {
 						connection = signIn(message, outbound);
 						signedIn.set(connection);
-						connection.send(new Hello(Version.current(), SOFTWARE, null));
+						connection.send(new Hello(Version.current(), SOFTWARE, null, null));
 						connected.tryEmitValue(connection);
 					}
 					else {
@@ -120,6 +120,25 @@ class ClientSocketHandler implements WebSocketHandler {
 			.takeUntilOther(connection.gone());
 	}
 
+	/** The client's name: from its token, or on an open server from {@code hello.name}. */
+	private String identify(Hello hello) {
+		if (hello.token() != null) {
+			return clients.clientWithToken(hello.token())
+				.orElseThrow(() -> new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "unknown token"));
+		}
+		if (!properties.open()) {
+			throw new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "this server needs a token");
+		}
+		String name = hello.name();
+		if (name == null || name.isBlank() || !Connection.printable(name)) {
+			throw new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "a name of at most 100 printable characters is needed");
+		}
+		if (clients.has(name)) {
+			throw new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "the name " + name + " needs its token");
+		}
+		return name;
+	}
+
 	private Connection signIn(Message first, Sinks.Many<Message> outbound) {
 		if (!(first instanceof Hello hello)) {
 			throw new LinkRefusal(LinkRefusal.MALFORMED, "the first message must be hello");
@@ -129,8 +148,7 @@ class ClientSocketHandler implements WebSocketHandler {
 					+ (hello.protocol() == null ? "missing" : hello.protocol().major()) + ", server speaks "
 					+ ProtocolVersion.MAJOR);
 		}
-		String client = clients.clientWithToken(hello.token())
-			.orElseThrow(() -> new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "unknown token"));
+		String client = identify(hello);
 		var connection = new Connection(client, outbound, new RoundTrips(properties.rttSamples()), registry);
 		if (!registry.register(connection)) {
 			throw new LinkRefusal(LinkRefusal.ALREADY_CONNECTED, "client " + client + " is already connected");
