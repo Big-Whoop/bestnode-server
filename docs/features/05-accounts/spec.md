@@ -1,8 +1,8 @@
 # F05: Accounts
 
 - **Status:** draft, approved when this pull request is merged
-- **Repositories:** server (the spec lives here), protocol (one optional field), client (shows the account it
-  plays for).
+- **Repositories:** server (the spec lives here), protocol (one optional field), client (connects through a
+  device authorization, shows the account it plays for).
 - **Builds on:** F02 (client tokens in `hello`), F03 (spectating), F04 (tournaments, open and closed), F09
   (engines per client), F10 (the client's web UI holds the server's URL and token), F12 (no resume).
   Decided before: own registration with e-mail confirmation over SMTP, no Keycloak, PostgreSQL over R2DBC
@@ -24,8 +24,9 @@ In:
 - Registration with username, e-mail address and password; e-mail confirmation by link; sign-in and sign-out;
   password forgotten (reset by link); changing one's password.
 - Sessions in the database, so that a restart or deployment signs nobody out (the "remember me" of this site).
-- Clients and their tokens per user, created, renamed, re-keyed and deleted on the web; the token is shown
-  once and stored only as a hash. `bestnode.clients` in the configuration goes away.
+- Clients and their tokens per user, stored only as a hash. A client gets its token by **Connect** in its own
+  web UI, approved by the user in the browser on the server's site (device authorization, RFC 8628), or by
+  hand from the account page. `bestnode.clients` in the configuration goes away.
 - Tournament owners, who may enter, closed tournaments by user, spectating permission per tournament, the
   operator's switches for guests and for registration, admins from the configuration.
 - The web UI pages for all of the above; the header shows who is signed in.
@@ -164,6 +165,50 @@ Replaces `bestnode.clients` (F02).
   belong to no user, are shown as `guest/name`, and may enter only tournaments owned by an admin. It is off
   by default and the start-up log warns when it is on.
 
+### Connecting a client from its web UI (device authorization)
+
+Peter, 2026-12-12: clicking **Connect** in the client's web UI for a server it has no token for should register
+the client through the server, the way Claude Code signs in. This is the **device authorization grant**
+(RFC 8628), the flow of TVs and command-line tools: the client never sees a password, the user signs in only in
+their browser on the server's site, and it works whether the client's UI is on `localhost` or reached from
+another machine (`bestnode.ui.address`, F10), where a redirect back to the client would not.
+
+1. The user clicks **Connect** on a server without a token (or whose token the server refused with 4001). The
+   client calls `POST {server}/api/client-authorizations` with `{name, software}`: `name` is the client's name
+   from its settings (e.g. `peter-9950x`), a proposal. `{server}` is the `https` origin of the server's `wss`
+   URL (`ws` → `http` for local runs).
+2. The server answers `{deviceCode, userCode, verificationUri, verificationUriComplete, expiresIn, interval}`:
+   `deviceCode` 32 random bytes (stored as SHA-256), `userCode` 8 letters without look-alikes shown as
+   `ABCD-EFGH`, `verificationUriComplete` = `{site-url}/connect?code=ABCD-EFGH`, valid 15 minutes (enough to
+   register and confirm the e-mail address), poll interval 5 s.
+3. The client's UI shows "Approve this client in your browser", the code in large letters, and a button that
+   opens `verificationUriComplete` in a new tab (it opens it by itself when the UI is on loopback). The
+   server's state in the UI is `authorizing`; **Cancel** stops it.
+4. On the server's `/connect` page the user signs in, or **registers** right there (the page keeps the code,
+   also through the confirmation mail: the confirm link carries it back to `/connect`). The page then shows:
+   client name (editable, unique per user; the proposal gets a suffix if taken), software and version, the
+   code, and "Only approve if you started this yourself and the code matches the one your client shows".
+   **Approve** or **Deny**.
+5. Meanwhile the client polls `POST {server}/api/client-authorizations/token` with `{deviceCode}` every
+   `interval` (a `Flux.interval` in the connect stream, cancelled by **Cancel** and by disconnect). Answers as
+   in RFC 8628: `400 authorization_pending`, `slow_down` (the client adds 5 s), `access_denied`,
+   `expired_token`; on approval `200 {token, name}` once, after which the device code is used up.
+6. The client writes the token into its settings file for that server (as if typed in the form, F10), and
+   connects over the WebSocket at once. The server list shows `as peter/peter-9950x`.
+
+Rules:
+
+- `POST /api/client-authorizations` is open to anyone, so it is throttled (10 per IP an hour) and at most 1000
+  pending authorizations exist at a time; pending ones expire and are deleted.
+- Polling faster than `interval` gives `slow_down`; a device code gives a token only once.
+- The user code is only a check for the human (against someone who sends a stranger a link to approve the
+  attacker's client): approving requires a signed-in user who confirms the code, and the approval page says
+  what is being approved. A denied or expired code tells the client so, and the UI offers to start again.
+- The account page still lets a user create a client and copy its token by hand, for clients without a browser
+  nearby that are set up through the settings file; both ways create the same `client` row.
+- These are HTTP endpoints of the server's site, not WebSocket messages: the protocol does not change for them.
+  In the client, the HTTP calls live in `link` ("only `link` talks to the server").
+
 ### Tournaments, owners and permissions
 
 - A tournament gets an **owner**: the user who created it. Only signed-in, confirmed users may create one
@@ -216,6 +261,7 @@ A Flyway migration adds:
 | `app_user` | `id`, `username` (unique, lower-case index), `email` (unique), `password_hash`, `confirmed_at`, `disabled`, `created_at` |
 | `user_token` | `id`, `user_id`, `purpose` (`confirm`, `reset`), `token_hash` (unique), `expires_at`, `used_at` |
 | `user_session` | `id`, `user_id`, `token_hash` (unique), `created_at`, `last_used_at`, `expires_at` |
+| `client_authorization` | `id`, `device_code_hash` (unique), `user_code` (unique among pending), `proposed_name`, `software`, `expires_at`, `approved_by`, `client_id`, `denied`, `last_poll_at` |
 | `client` | `id`, `user_id`, `name` (unique per user), `token_hash` (unique), `token_hint`, `created_at`, `last_seen_at`, `last_engines` (JSON) |
 
 and `tournament.owner_id`. Tournaments that exist before the migration get no owner, and only admins may
@@ -233,9 +279,13 @@ only the user's own clients and engines.
 
 ### Client
 
-- The client's web UI (F10) shows next to each server the account it plays for, from the server's `hello`.
-- The help text next to the token field says where to get a token (the server's account page).
-- Nothing else changes: the client already keeps the token in its settings file and never shows it back.
+- **Connect** on a server without a token runs the device authorization above, with the new server state
+  `authorizing` (code, link, Cancel); a token refused with 4001 offers **Authorize again**, which runs it anew
+  and replaces the stored token.
+- The server list shows the account it plays for (`as peter/peter-9950x`), from the server's `hello`.
+- The server form's token field becomes optional and says where a token comes from otherwise; the client name
+  is the proposal for new authorizations.
+- The client already keeps tokens in its settings file and never shows them back (F10); that stays.
 
 ## Acceptance criteria
 
@@ -256,19 +306,23 @@ only the user's own clients and engines.
 8. A user creates a client, sees its token once, and a client with that token signs in as `username/client`;
    the server's `hello` carries that name. A new token closes a connected client with 4001 and the old token
    is refused.
-9. Only the owner or an admin can change, start, cancel and delete a tournament (`403` for others, the
+9. Device authorization: Connect in the client's UI on a server without a token shows a code and a link; on
+   the server's `/connect` page a new user registers, confirms, approves, and the client receives a token,
+   stores it in its settings file and connects as `username/client`, without a restart. Deny, expiry, Cancel
+   and polling too fast (`slow_down`) behave as specified; a device code yields a token only once.
+10. Only the owner or an admin can change, start, cancel and delete a tournament (`403` for others, the
    buttons are hidden); a user can enter only their own engines; a closed tournament takes only its allowed
    users.
-10. Visibility: a `participants` tournament is missing from lists and answers `404` on its page, PGN, REST
+11. Visibility: a `participants` tournament is missing from lists and answers `404` on its page, PGN, REST
     and SSE for a user who is not a participant, and is visible to participants; with
     `guest-spectating: false` a guest sees only the sign-in page.
-11. `bestnode.clients` is gone; a configuration that still sets it fails at start-up with a message that
+12. `bestnode.clients` is gone; a configuration that still sets it fails at start-up with a message that
     points to the account page.
-12. `log-only` mail writes the link to the log, and the server refuses to start with it on a public `https`
+13. `log-only` mail writes the link to the log, and the server refuses to start with it on a public `https`
     site URL.
-13. No main code blocks: password hashing runs on the `@SchedulerWrapper` scheduler and mail on the
+14. No main code blocks: password hashing runs on the `@SchedulerWrapper` scheduler and mail on the
     virtual-thread scheduler; the architecture tests and `DroppedSignalsExtension` stay green.
-14. By hand on a local run with `log-only` mail: register, confirm, sign in, create a client, connect a
+15. By hand on a local run with `log-only` mail: register, confirm, sign in, create a client, connect a
     Stockfish client with its token, create a `participants` tournament, enter, play, and check as a second
     user and as a guest what each sees; described in `verification.md` with screenshots.
 
@@ -283,6 +337,9 @@ only the user's own clients and engines.
   are stored as SHA-256, which is enough for random secrets and allows an indexed lookup.
 - Sessions in our own table rather than the WebFlux in-memory `WebSession`: deployments of the dev server
   must not sign everyone out, and the table gives "sign out everywhere" for free.
+- Clients get their token through the device authorization grant (RFC 8628, Peter 2026-12-12), not through a
+  redirect back to the client: the client's UI may run on another machine than the browser, and the client
+  never handles the user's password.
 - Usernames are public, e-mail addresses private; nothing reveals whether an e-mail address has an account.
 
 ## Open questions
@@ -307,3 +364,6 @@ Each with a recommendation; Peter's answers go here before the merge.
 7. **Default visibility of a new tournament.** Recommendation: `public`.
 8. **Keep `bestnode.link.open` at all?** Recommendation: yes, for development and the end-to-end tests,
    limited to admin-owned tournaments as specified.
+9. **Keep creating tokens by hand on the account page, next to Connect in the client?** Recommendation: yes,
+   for clients set up only through their settings file (a server without a browser nearby); it costs one
+   button and reuses the same rows.
