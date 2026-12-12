@@ -1,6 +1,6 @@
 # F10: Verification
 
-- **Pull requests:** client: bestnode-client, branch `claude/project-thread-6vk9ok` (web UI, settings file,
+- **Pull requests:** client [bestnode-client#8](https://github.com/Big-Whoop/bestnode-client/pull/8) (web UI, settings file,
   connecting by hand, ADR 1003); server: this document and the spec status
 - **Built by:** Claude (F10 thread)
 - **Reviewed by:** a second Claude agent (see the client pull request)
