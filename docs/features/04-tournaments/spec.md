@@ -56,6 +56,13 @@ property. The server closes a connection whose `engines` message does not hold e
 
 An entrant is therefore a client: it is shown as `<client name> (<engine id name>)`.
 
+### Known clients
+
+The server knows a client by its name, as F02 signs it in: a client listed in `bestnode.clients` with its
+token, or, when `bestnode.link.open` is true, any other client that connected with `hello.name` alone. Listed
+names always need their token. A client that signed in by name only is known while it is connected and
+for as long as it has an entry in a `registering` or `running` tournament.
+
 ### Tournament settings
 
 | Setting | Values | Default |
@@ -79,7 +86,7 @@ Every setting can be changed while the tournament is `registering`; after the st
 tournament in `registering` can be deleted.
 
 - **Create** (`registering`): with the settings above.
-- **Enter** a client: only while `registering`. The client must be configured on the server, connected,
+- **Enter** a client: only while `registering`. The client must be known (see above), connected,
   not yet entered, allowed (`open`, or named in `allowedClients`), and its engine must pass the capability
   check. `maxEntrants` caps the number of entries.
 - **Remove** an entry while `registering`: the entry is gone.
@@ -210,7 +217,7 @@ not allowed in the current status answer 409.
 
 | Method and path | Purpose |
 |---|---|
-| `GET /api/clients` | configured clients: name, connected, engine `name`, `id name`, `MultiPV` max, `Ponder` |
+| `GET /api/clients` | known clients: name, how it signed in (token or name), connected, engine `name`, `id name`, `MultiPV` max, `Ponder` |
 | `GET /api/tournaments?status=` | list, newest first: name, format, time control, status, entry count |
 | `POST /api/tournaments` | create; returns the tournament |
 | `GET /api/tournaments/{id}` | settings, status, entries, games with results, standings, crosstable |
@@ -247,12 +254,12 @@ As in ADR 0006, with the same heartbeat and replaying state as the game stream:
 - **Tournaments** (`/tournaments`, linked from the header; the home page lists running tournaments above
   the games): name, format, time control, MultiPV, Ponder, status, entries.
 - **New tournament** and **Edit** (`/tournaments/new`, `/tournaments/{id}/edit`): a form with the
-  settings, validated in the browser and on the server; `allowedClients` picked from the configured
-  clients.
+  settings, validated in the browser and on the server; `allowedClients` picked from the known
+  clients or typed as names.
 - **Tournament page** (`/tournaments/{id}`), live over the tournament stream:
   - settings and status, with buttons for the actions the status allows (enter, remove, withdraw, edit,
     delete, start, cancel); delete, withdraw and cancel ask for confirmation;
-  - entering: a list of the configured clients with their engine, whether they are connected, and why one
+  - entering: a list of the known clients with their engine, whether they are connected, and why one
     cannot enter (not connected, not allowed, lacks MultiPV ≥ n, lacks Ponder, already entered);
   - entries with connection state, absence time and withdrawal reason;
   - standings with points, Sonneborn-Berger, wins, games played;
@@ -346,9 +353,12 @@ Client: `link` reports the one engine; `play` sets `MultiPV` and `Ponder` and po
 ## Decisions
 
 - Tournaments come before accounts. Until F05 the UI and API are open: anyone who reaches the site can
-  create, change, start, cancel and delete tournaments and enter any configured client. A BestNode server
+  create, change, start, cancel and delete tournaments and enter any known client. A BestNode server
   without accounts is therefore meant for a trusted network; the README of the build says so. F05 adds
   owners and permissions on top of the same API.
+- On an open server (`bestnode.link.open`), a name is not proof of identity: anyone can connect under a
+  name that is not in `bestnode.clients`. `allowedClients` of a closed tournament is therefore only
+  binding for clients with a token; F05 replaces names with accounts.
 - One engine per client for now. An entry is a client, which keeps entering, scheduling ("one game at a
   time per machine") and the capability check simple; several engines on one machine run as several
   clients.
