@@ -45,8 +45,27 @@ Not in:
 
 ### The tolerance budget
 
-Each side of a game starts with a budget of **5 % of its base time** (open question 1): 3 s at 60+1, 9 s at
-3+2. The lag credit of ADR 0014 stays as it is, free and not passed on; the budget deals with the
+**How large the budget is** (proposed, open question 1). A fixed 5 % of the base time is too generous at the
+end of a game, 5 % of the remaining time too harsh, and the increment matters too (Peter, 2026-12-12). The
+budget therefore has two parts:
+
+- a **total** per side and game, which only shrinks by what the side pays:
+  `5 % × (base + 40 × increment)`, the usual estimate of a game's length (base plus 40 increments);
+- a **ceiling** per move, which melts with the clock but never to zero:
+  `max(250 ms, 5 % × (remaining + 40 × increment))`, where `remaining` is the side's clock at `go`.
+
+A move can use `min(total left, ceiling)`. With an increment the ceiling never falls below `2 × increment`,
+because every move brings new time; without one it falls to the floor of 250 ms.
+
+| Time control | Total at the start | Ceiling with half the base left | Ceiling with 5 s left |
+|---|---|---|---|
+| 60 s + 1 s | 5.0 s | 3.5 s | 2.25 s |
+| 3 min + 2 s | 13 s | 8.5 s | 4.25 s |
+| 5 min + 0 | 15 s | 7.5 s | 250 ms |
+| 1 min + 0 | 3 s | 1.5 s | 250 ms |
+
+Share (5 %), moves (40) and floor (250 ms) are configuration (`bestnode.game.tolerance.*`), so they can be
+tuned after the first tournaments. The lag credit of ADR 0014 stays as it is, free and not passed on; the budget deals with the
 disagreement beyond it. Per move of a side (Peter, 2026-12-12):
 
 1. **The engine's measurement is granted while the budget lasts.** The side pays its disagreement from its
@@ -71,7 +90,7 @@ for the wait. The flag falls `remaining + lag credit (ADR 0014) + budget left` a
 `bestmove` came first, so a late `bestmove` within the budget is not too late. Every move records what it
 paid (`toleranceMs`) and what it gave the opponent (`creditMs`), next to `lagCreditMs`, for spectators and
 later analysis; the game page shows the budget left per side. Replacement games after a server restart start
-with a fresh budget.
+with a fresh total.
 
 ### A client that is away during a game
 
@@ -91,8 +110,8 @@ with a fresh budget.
   `bestnode.tournament.default-absent-timeout`; stored settings that still carry it are read and ignored.
 - A game is **due** when it would start if both engines were there: round by round, when its round is
   released and the present engine is free and within its client's limits; with available opponents, when the
-  present engine is free and within its limits and nothing else is left that it could play (open
-  question 3).
+  present engine is free and within its limits and nothing else is left that it could play (Peter,
+  2026-12-12).
 - A due game whose engine is away **starts without it**: the present side gets `assign` and plays as usual;
   the away side's clock runs from the moment it is to move. If the away client comes back in time, it gets
   `assign` and `go` with the clocks as they are; otherwise it loses on time. When both engines are away, the
@@ -163,8 +182,4 @@ replacement games of a server restart.
 
 ## Open questions
 
-1. **Base of the 5 %:** of the side's base time per game, a fixed budget known at the start (recommended), or
-   of the remaining time at each move, which shrinks in time trouble?
-2. **When an away engine's game is due in available opponents mode:** only when its opponent has nothing else
-   left to play (recommended, so that the present engine is not kept waiting while other games are
-   possible), or as soon as the opponent is free?
+1. **Size of the budget:** the total and the melting ceiling above, or another formula?
