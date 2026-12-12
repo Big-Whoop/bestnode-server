@@ -1,0 +1,309 @@
+# F05: Accounts
+
+- **Status:** draft, approved when this pull request is merged
+- **Repositories:** server (the spec lives here), protocol (one optional field), client (shows the account it
+  plays for).
+- **Builds on:** F02 (client tokens in `hello`), F03 (spectating), F04 (tournaments, open and closed), F09
+  (engines per client), F10 (the client's web UI holds the server's URL and token), F12 (no resume).
+  Decided before: own registration with e-mail confirmation over SMTP, no Keycloak, PostgreSQL over R2DBC
+  (ADR 0008).
+
+## Goal
+
+Until now every BestNode server is one open room: anyone who reaches the site may create, start and delete any
+tournament and enter any client, and the clients' tokens are written into the server's configuration by hand.
+Afterwards people **register** with an e-mail address they confirm, **sign in**, create their **clients** and
+the clients' tokens themselves, and enter their own engines. A tournament has an **owner**, who alone (with
+the site's admins) may change, start, cancel and delete it, and who decides who may **spectate** it. The site
+operator decides whether guests may spectate at all and whether anyone may register.
+
+## Scope
+
+In:
+
+- Registration with username, e-mail address and password; e-mail confirmation by link; sign-in and sign-out;
+  password forgotten (reset by link); changing one's password.
+- Sessions in the database, so that a restart or deployment signs nobody out (the "remember me" of this site).
+- Clients and their tokens per user, created, renamed, re-keyed and deleted on the web; the token is shown
+  once and stored only as a hash. `bestnode.clients` in the configuration goes away.
+- Tournament owners, who may enter, closed tournaments by user, spectating permission per tournament, the
+  operator's switches for guests and for registration, admins from the configuration.
+- The web UI pages for all of the above; the header shows who is signed in.
+- Sending mail over SMTP (`spring-boot-starter-mail`), with a log-only mode for development.
+
+Not in (later, or another feature):
+
+- Passkeys (WebAuthn) and sign-in with GitHub or Google: Spring Security supports passkeys only for servlet
+  applications so far; OAuth2 login works with WebFlux and can come later without changing the data model.
+- Two-factor authentication, changing one's e-mail address or username, deleting one's account and what
+  happens to its games (GDPR export and erasure): a later feature before going public (F08).
+- Ratings, engine profiles with history across clients.
+- An admin UI beyond what the configuration gives (disabling a user is a database update until then).
+
+## Behaviour
+
+### What Spring gives us and what we write ourselves
+
+Spring Security (7.x with Spring Boot 4.2) is used for everything it has for WebFlux, and only a thin layer is
+our own:
+
+| Need | From Spring Security | Our own |
+|---|---|---|
+| Storing passwords | `DelegatingPasswordEncoder` with `Argon2PasswordEncoder` (Argon2id) as the encoder for new hashes; the `{id}` prefix in each hash lets us raise the parameters or change the algorithm later and upgrade a hash at the next sign-in (`ReactiveUserDetailsPasswordService`) | the parameters, see "Passwords" |
+| Checking a password | `UserDetailsRepositoryReactiveAuthenticationManager` over our `ReactiveUserDetailsService`; it already moves the slow hash off the event loop through a scheduler we hand it | the user lookup by R2DBC; the scheduler from a `@SchedulerWrapper` class |
+| Who is signed in | `SecurityWebFilterChain`, `ServerSecurityContextRepository`, `ReactiveSecurityContextHolder` | a `ServerSecurityContextRepository` that keeps sessions in PostgreSQL (see "Sessions") |
+| Authorization | `authorizeExchange` for coarse rules, `@EnableReactiveMethodSecurity` / `@PreAuthorize` for "owner or admin" | the owner and visibility checks in `tournament` |
+| CSRF | `CookieServerCsrfTokenRepository` (cookie `XSRF-TOKEN`, header `X-XSRF-TOKEN`), which fits a React app | reading the cookie in the UI's fetch helper |
+| Security headers | defaults (`X-Content-Type-Options`, `X-Frame-Options: DENY`, HSTS on HTTPS, `Referrer-Policy`) | a Content-Security-Policy for the bundled UI |
+| Sign-out | `logout` with a handler that deletes the session row | — |
+| Leaked passwords | `ReactiveCompromisedPasswordChecker` with Have I Been Pwned (k-anonymity: only 5 characters of a SHA-1 leave the server) | switch in configuration, see open question 5 |
+| Registration, e-mail confirmation, password reset | **nothing**: Spring has no registration workflow | the flow below, about five endpoints and two tables |
+
+Not used, with reasons:
+
+- **Spring's `formLogin`**: it posts a form and redirects; a React app wants JSON and status codes. We call
+  the same `ReactiveAuthenticationManager` from our own `POST /api/session`.
+- **Remember-me**: Spring Security has it only for servlet applications. Sessions in the database that last
+  30 days do the same job.
+- **Spring Session**: for WebFlux it stores sessions only in Redis or MongoDB, a second database for one
+  table. Our own session repository on R2DBC is about one class.
+- **One-time-token login** (magic links): exists for WebFlux, but stores tokens only in memory, and we do not
+  want password-less sign-in now.
+- **Keycloak, Spring Authorization Server**: rejected in ADR 0008; BestNode must stay one container plus
+  PostgreSQL.
+
+### Words
+
+- **User**: a person with an account; has a **username** (public: shown on tournaments, games and PGN), an
+  **e-mail address** (private: never shown to others) and a password.
+- **Client**: one BestNode client of a user, with a name unique per user and a token. It is shown as
+  `username/client`, e.g. `peter/laptop` (this is why F02 forbade `/` in client names).
+- **Admin**: a user named in `bestnode.account.admins`; may do everything an owner may do on every
+  tournament.
+- **Guest**: someone who is not signed in.
+
+### Registration and confirmation
+
+1. `POST /api/account/registration` with `{username, email, password}`. Username: 3 to 32 characters of
+   `a-z 0-9 _ -`, starting with a letter, unique ignoring case, not on a short reserved list (`admin`,
+   `api`, `bestnode`, ...). E-mail: syntax checked, stored lower-case, unique. Password: see "Passwords".
+2. Answer `202` with the same body whether or not the e-mail address is known, so that the form does not tell
+   who has an account. If it is new, the account is created **unconfirmed** and a mail with a confirmation
+   link is sent. If it is known, the mail says "you already have an account" and links to password reset.
+   A taken username is reported (`409`), because usernames are public anyway.
+3. The link is `{site-url}/confirm#token=...` (in the fragment, so that it does not land in proxy logs). The
+   page posts the token to `POST /api/account/confirmation`; the account becomes confirmed, the token is used
+   up and the user is signed in.
+4. A confirmation token is 32 random bytes (Base64url), stored as SHA-256, valid 24 hours, usable once.
+   `POST /api/account/confirmation/resend` with `{email}` sends a new one (same neutral answer); asking again
+   makes the older token invalid.
+5. An unconfirmed account cannot sign in; the sign-in answers that the address is not confirmed yet and offers
+   to resend. Unconfirmed accounts older than 7 days are deleted at start-up and once a day, so that their
+   usernames are free again.
+
+With `bestnode.account.registration: closed` the registration endpoints answer `403` and the UI hides the
+link; admins then exist only from the configuration (see "Admins").
+
+### Sign-in and sessions
+
+- `POST /api/session` with `{login, password}`, where login is the username or the e-mail address. Success:
+  `204` and the session cookie. Failure: `401` with one message for every reason (unknown user, wrong password,
+  disabled), except "not confirmed", which only a correct password reveals.
+- The **session cookie** `BESTNODE_SESSION` holds 32 random bytes; the server keeps only their SHA-256 in
+  `user_session` with the user, creation, last use and expiry. Cookie: `HttpOnly`, `SameSite=Lax`, `Secure`
+  and the prefix `__Host-` when the site URL is `https`. A session expires 30 days after its last use; last
+  use is written at most once an hour.
+- `DELETE /api/session` signs out (deletes the row, clears the cookie). "Sign out everywhere" on the account
+  page deletes all of the user's sessions. Changing or resetting the password does the same, except for the
+  session in which the password was changed.
+- `GET /api/account` returns `{username, email, admin}` for the signed-in user, `401` for a guest. The UI
+  uses it at start.
+- **Throttling** against guessing: at most 10 failed sign-ins per login and per IP address in 15 minutes,
+  then `429` with `Retry-After`; registration, resend and password reset at most 5 per IP and per e-mail
+  address an hour. The counters are kept in memory (one server instance), the client's address comes from
+  `X-Forwarded-For` only when `server.forward-headers-strategy` says the proxy is trusted.
+
+### Passwords
+
+- 10 to 128 characters, any characters, no rules about classes (NIST SP 800-63B); the UI shows a strength
+  hint but does not enforce it. The password may not equal the username or the e-mail address.
+- Hashed with Argon2id, salt 16 bytes, hash 32 bytes, memory 19 MiB, 2 iterations, parallelism 1 (OWASP's
+  minimum recommendation), stored as `{argon2@v1}$argon2id$...` through `DelegatingPasswordEncoder`, so
+  that changed parameters get a new id and old hashes are upgraded at the next sign-in. Needs BouncyCastle
+  (`bcprov`), which Spring's `Argon2PasswordEncoder` uses.
+- Hashing runs on a bounded scheduler with as many threads as cores (a `@SchedulerWrapper` class), so that
+  a flood of sign-ins queues instead of eating memory. The parameters are configuration
+  (`bestnode.account.argon2.*`) and the build's test measures one hash, which should take 50 to 500 ms on
+  the target machine.
+- **Password forgotten**: `POST /api/account/password-reset` with `{email}` answers `202` always and sends a
+  reset link to a confirmed account (`{site-url}/reset#token=...`, token as for confirmation, valid 1 hour).
+  The page posts `{token, password}` to `PUT /api/account/password-reset`; the password is set, all sessions
+  are deleted, a new one is started.
+- **Changing the password**: `PUT /api/account/password` with `{current, password}`.
+
+### Clients and tokens
+
+Replaces `bestnode.clients` (F02).
+
+- The account page lists the user's clients: name, created, last connected, connected now, and the engines
+  the client reported last (F09), with their capabilities. `POST /api/account/clients` with `{name}` creates
+  a client and answers its token **once**; the UI shows it with a copy button and the line to put into the
+  client's web UI (F10). The server stores the token's SHA-256 and its last four characters, to tell tokens
+  apart. A token is `bn_` followed by 32 random bytes in Base64url (46 characters), so that secret scanners
+  can recognize it.
+- `POST /api/account/clients/{name}/token` makes a new token; the old one stops working and a connected
+  client with it is closed with 4001. `PUT .../{name}` renames, `DELETE .../{name}` deletes (refused with
+  `409` while one of its engines plays or has an entry in a tournament that is not finished).
+- A user has at most 20 clients (`bestnode.account.max-clients`).
+- `link` looks the token from `hello` up by its hash (one indexed query; a token with 256 random bits needs
+  no slow hash). An unknown token: close 4001 as today. A client of a disabled user: 4001 too.
+- In the protocol, `hello` from the server now carries `name` = `username/client` (protocol minor version
+  bump, a field that was `null` before), so the client's web UI (F10) can show for which account it plays.
+  The `name` a client sends is ignored when it sends a token.
+- `bestnode.link.open` (clients with only a name, no token) stays for development and tests: such clients
+  belong to no user, are shown as `guest/name`, and may enter only tournaments owned by an admin. It is off
+  by default and the start-up log warns when it is on.
+
+### Tournaments, owners and permissions
+
+- A tournament gets an **owner**: the user who created it. Only signed-in, confirmed users may create one
+  (open question 3). Changing settings, starting, cancelling, deleting, cloning into one's own new
+  tournament and withdrawing any entry: owner or admin; everyone else gets `403` and the UI hides the
+  buttons.
+- **Entering**: a user enters engines of **their own** clients (F09: client and engine). The owner of a
+  closed tournament lists the **users** who may enter (`allowedUsers`, usernames), replacing
+  `allowedClients`; open tournaments take every confirmed user. A user withdraws their own entries.
+- **Visibility** (new setting `visibility`), who may see the tournament, its games and their streams:
+
+  | Value | Who may watch |
+  |---|---|
+  | `public` | everyone, guests too if the operator allows guests (`bestnode.access.guest-spectating`) |
+  | `users` | every signed-in user |
+  | `participants` | the owner, admins, and the users whose engines are entered |
+
+  Default for a new tournament: `public`. The tournament list, the game list, the PGN downloads, the REST
+  reads and the SSE streams of F03/F04 all apply the same check; a tournament a viewer may not see does not
+  appear in lists and answers `404` (not `403`, so that its existence stays private).
+- `bestnode.access.guest-spectating: true` (default): guests see `public` tournaments. With `false` a guest
+  sees only the sign-in page.
+
+### Admins
+
+`bestnode.account.admins` is a list of e-mail addresses. A user whose confirmed address is on it is an admin.
+With registration closed, the operator creates the first account with `bestnode.account.bootstrap` (username
+and e-mail, from environment variables): at start-up the server creates it unconfirmed if missing and sends a
+password-reset mail; nothing else is ever created from configuration.
+
+### Mail
+
+- `spring-boot-starter-mail`; host, port, user, password and TLS through the standard `spring.mail.*`
+  properties, sender and site URL through `bestnode.mail.from` and `bestnode.site-url` (the latter is needed
+  for links and must not be guessed from the request's `Host` header, which an attacker controls).
+- `JavaMailSender` blocks; sending runs on the virtual-thread scheduler (`@SchedulerWrapper`) inside the
+  request's stream. If SMTP fails, the request answers `503` and the account (or token) stays, so the user
+  can ask to resend.
+- Mails are plain text plus a simple HTML part, in English, with the site name (`bestnode.site-name`).
+- `bestnode.mail.log-only: true` writes the mail with its link to the log instead of sending it, for local
+  runs and the dev server without SMTP. It is refused at start-up when the site URL is `https` and not
+  `localhost`, so that it cannot slip into production.
+
+### Data
+
+A Flyway migration adds:
+
+| Table | Columns |
+|---|---|
+| `app_user` | `id`, `username` (unique, lower-case index), `email` (unique), `password_hash`, `confirmed_at`, `disabled`, `created_at` |
+| `user_token` | `id`, `user_id`, `purpose` (`confirm`, `reset`), `token_hash` (unique), `expires_at`, `used_at` |
+| `user_session` | `id`, `user_id`, `token_hash` (unique), `created_at`, `last_used_at`, `expires_at` |
+| `client` | `id`, `user_id`, `name` (unique per user), `token_hash` (unique), `token_hint`, `created_at`, `last_seen_at`, `last_engines` (JSON) |
+
+and `tournament.owner_id`. Tournaments that exist before the migration get no owner, and only admins may
+change them. Stored games keep the client names they were played under; settings stored with
+`allowedClients` are read and the list is dropped (the tournament becomes `open` only if it was not started;
+a started closed tournament keeps its entries).
+
+### Web UI
+
+New pages: Register, Confirm, Sign in, Password forgotten, Reset password, Account (username, e-mail,
+change password, sign out everywhere, clients with their tokens). The header shows "Sign in" or the username
+with a menu (Account, Sign out). Buttons a user may not use are hidden. The tournament form gets visibility
+and, for closed tournaments, the allowed users (a username field with suggestions); the entry dialog lists
+only the user's own clients and engines.
+
+### Client
+
+- The client's web UI (F10) shows next to each server the account it plays for, from the server's `hello`.
+- The help text next to the token field says where to get a token (the server's account page).
+- Nothing else changes: the client already keeps the token in its settings file and never shows it back.
+
+## Acceptance criteria
+
+1. Registering sends exactly one mail with a confirmation link; the account cannot sign in before
+   confirmation and can after it; the token works once and not after 24 hours.
+2. Registering with a known e-mail address answers the same as with a new one and sends the "you already have
+   an account" mail; a taken username answers `409`.
+3. A password is stored as `{argon2@v1}$argon2id$...`; a hash with an older id still signs in and is replaced
+   by a new one afterwards.
+4. Signing in sets an `HttpOnly`, `SameSite=Lax` cookie (`Secure` and `__Host-` under `https`); the session
+   survives a server restart; signing out and "sign out everywhere" end it; it expires 30 days after the last
+   use.
+5. A wrong password, an unknown login and a disabled user give the same `401`; the 11th failed sign-in within
+   15 minutes gives `429`.
+6. A state-changing request without the CSRF header is refused with `403`; the UI's requests pass.
+7. Password reset: the answer is the same for known and unknown addresses; the link works once, within an
+   hour; after the reset all earlier sessions are gone.
+8. A user creates a client, sees its token once, and a client with that token signs in as `username/client`;
+   the server's `hello` carries that name. A new token closes a connected client with 4001 and the old token
+   is refused.
+9. Only the owner or an admin can change, start, cancel and delete a tournament (`403` for others, the
+   buttons are hidden); a user can enter only their own engines; a closed tournament takes only its allowed
+   users.
+10. Visibility: a `participants` tournament is missing from lists and answers `404` on its page, PGN, REST
+    and SSE for a user who is not a participant, and is visible to participants; with
+    `guest-spectating: false` a guest sees only the sign-in page.
+11. `bestnode.clients` is gone; a configuration that still sets it fails at start-up with a message that
+    points to the account page.
+12. `log-only` mail writes the link to the log, and the server refuses to start with it on a public `https`
+    site URL.
+13. No main code blocks: password hashing runs on the `@SchedulerWrapper` scheduler and mail on the
+    virtual-thread scheduler; the architecture tests and `DroppedSignalsExtension` stay green.
+14. By hand on a local run with `log-only` mail: register, confirm, sign in, create a client, connect a
+    Stockfish client with its token, create a `participants` tournament, enter, play, and check as a second
+    user and as a guest what each sees; described in `verification.md` with screenshots.
+
+## Decisions
+
+- Spring Security for WebFlux carries password hashing, authentication, CSRF, headers and authorization;
+  registration, confirmation, reset and sessions in PostgreSQL are our own, small and tested. An ADR (0022,
+  "Accounts on Spring Security with sessions in PostgreSQL") records this with the build, because the hash
+  format and the session model are hard to change later.
+- Argon2id through `DelegatingPasswordEncoder` rather than bcrypt: it is OWASP's first choice, and the
+  delegating format keeps the door open. Tokens with 256 random bits (sessions, client tokens, mail links)
+  are stored as SHA-256, which is enough for random secrets and allows an indexed lookup.
+- Sessions in our own table rather than the WebFlux in-memory `WebSession`: deployments of the dev server
+  must not sign everyone out, and the table gives "sign out everywhere" for free.
+- Usernames are public, e-mail addresses private; nothing reveals whether an e-mail address has an account.
+
+## Open questions
+
+Each with a recommendation; Peter's answers go here before the merge.
+
+1. **Who may register?** `bestnode.account.registration: open | closed`. Recommendation: the switch as
+   specified, default `open`, and `closed` on the dev server until F08, with Peter's account from
+   `bootstrap`. (An invitation mode is easy to add later.)
+2. **Sign-in with username or e-mail?** Recommendation: both, as specified.
+3. **Who may create tournaments?** Recommendation: every confirmed user; a switch
+   `bestnode.tournament.creators: users | admins` for operators who want to keep it to themselves.
+4. **Minimum password length.** Recommendation: 10 (NIST asks for at least 8, 15 without second factor
+   for high-value accounts; 10 is a middle ground for a hobby site).
+5. **Check passwords against Have I Been Pwned?** It needs an outbound HTTPS call per registration and
+   password change (only a 5-character hash prefix leaves the server). Recommendation: yes, switchable with
+   `bestnode.account.check-breached-passwords`, default on; when the service is not reachable the password
+   is accepted.
+6. **Existing static clients on the dev server.** Recommendation: no import; after the upgrade Peter
+   creates his clients on the account page and pastes the new tokens into each client's web UI (a few
+   minutes, and the old tokens lived in configuration files anyway).
+7. **Default visibility of a new tournament.** Recommendation: `public`.
+8. **Keep `bestnode.link.open` at all?** Recommendation: yes, for development and the end-to-end tests,
+   limited to admin-owned tournaments as specified.
