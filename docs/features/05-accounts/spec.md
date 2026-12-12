@@ -27,7 +27,9 @@ In:
 - Clients and their tokens per user, stored only as a hash. A client gets its token by **Connect** in its own
   web UI, approved by the user in the browser on the server's site (device authorization, RFC 8628), or by
   hand from the account page. `bestnode.clients` in the configuration goes away.
-- Tournament owners, who may enter, closed tournaments by user, spectating permission per tournament, the
+- Tournament owners; **slots** instead of open/closed and max. entries (the owner's own engines, invited users,
+  a number of open slots); spectating permission per tournament; the tournament form's time control in
+  seconds and milliseconds; the
   operator's switches for guests and for registration, admins from the configuration.
 - The web UI pages for all of the above; the header shows who is signed in.
 - Sending mail over SMTP (`spring-boot-starter-mail`), with a log-only mode for development.
@@ -215,9 +217,31 @@ Rules:
   (open question 3). Changing settings, starting, cancelling, deleting, cloning into one's own new
   tournament and withdrawing any entry: owner or admin; everyone else gets `403` and the UI hides the
   buttons.
-- **Entering**: a user enters engines of **their own** clients (F09: client and engine). The owner of a
-  closed tournament lists the **users** who may enter (`allowedUsers`, usernames), replacing
-  `allowedClients`; open tournaments take every confirmed user. A user withdraws their own entries.
+- **Slots** replace `access` (open/closed), `allowedClients` and `maxEntrants` (Peter, 2026-12-12). The owner
+  fills a list of slots; each slot is one entry, that is one engine:
+
+  | Slot | Set by the owner to | Filled by |
+  |---|---|---|
+  | **engine** | one of the owner's own engines (client and engine, F09) | itself: the slot is the entry |
+  | **user** | a username, picked in a field with autocomplete (`GET /api/users?prefix=pe`, signed-in only, at most 10 usernames) | that user, with one of their engines, on the tournament page |
+  | **open** | the number of open slots, `openSlots`, default 0 | any confirmed user, first come first served, with one of their engines |
+
+  - `openSlots` is what makes a tournament public or private for players: with 0 only the listed engines and
+    users play. Without user slots and open slots, only the owner's selected engines play (at least two).
+  - The same user may be listed in several user slots, to bring several engines. An open slot takes at most
+    one engine per user (open question 10).
+  - Filling a slot runs the capability check of F04 (MultiPV, Ponder) on the chosen engine. A user empties
+    their own slot by withdrawing; a user slot then waits for them again, an open slot is free for anyone.
+  - The owner may change the slots until the start: add, remove, change a user, change `openSlots`. Removing
+    a filled slot withdraws its entry.
+  - **At the start, empty slots are dropped**: the tournament is paired with the filled slots only, and the
+    start needs at least two. The total of slots is at most `bestnode.tournament.max-entrants` (64).
+  - A user who is listed in a user slot sees the tournament under "Invitations" on the tournament list until
+    they fill or decline the slot.
+  - The API: `slots: [{engine: {client, engine}} | {user: "name"}]` and `openSlots` in the settings; filling is
+    `POST /api/tournaments/{id}/entries` with `{slot, client, engine}` (`slot` the index of a user slot, or
+    `open`), withdrawing as today. Clients on an open server (`bestnode.link.open`) can fill open slots of
+    tournaments owned by an admin only.
 - **Visibility** (new setting `visibility`), who may see the tournament, its games and their streams:
 
   | Value | Who may watch |
@@ -231,6 +255,20 @@ Rules:
   appear in lists and answers `404` (not `403`, so that its existence stays private).
 - `bestnode.access.guest-spectating: true` (default): guests see `public` tournaments. With `false` a guest
   sees only the sign-in page.
+- Who may **play** (slots) and who may **watch** (visibility) are separate settings: a tournament of one's own
+  engines can still be worth watching for everyone (open question 11).
+
+### Tournament form
+
+Beyond slots and visibility, the form changes (Peter, 2026-12-12):
+
+- **Time control**: the base time in **seconds** ("Time (s)") and the increment in **milliseconds**
+  ("Increment (ms)"), instead of minutes and seconds today; the API keeps `initialMs` and `incrementMs`.
+  Displays elsewhere keep the short form (`3+2`, `60s+500ms`).
+- **Absence allowed (min)** goes away: an engine may be away as long as it likes as long as its clock does
+  not run out. This is F12's rule; if F12 is not built before F05, F05 removes the field and the setting as
+  F12 describes.
+- **Max. entries** and **Entries (open/closed)** go away in favour of the slots section.
 
 ### Admins
 
@@ -265,16 +303,16 @@ A Flyway migration adds:
 | `client` | `id`, `user_id`, `name` (unique per user), `token_hash` (unique), `token_hint`, `created_at`, `last_seen_at`, `last_engines` (JSON) |
 
 and `tournament.owner_id`. Tournaments that exist before the migration get no owner, and only admins may
-change them. Stored games keep the client names they were played under; settings stored with
-`allowedClients` are read and the list is dropped (the tournament becomes `open` only if it was not started;
-a started closed tournament keeps its entries).
+change them. Stored games keep the client names they were played under. Settings stored with `access`,
+`allowedClients` and `maxEntrants` are read and dropped: a tournament that was not started gets no slots
+(its owner, an admin, sets them again); a started one keeps its entries, which are what pairing uses.
 
 ### Web UI
 
 New pages: Register, Confirm, Sign in, Password forgotten, Reset password, Account (username, e-mail,
 change password, sign out everywhere, clients with their tokens). The header shows "Sign in" or the username
 with a menu (Account, Sign out). Buttons a user may not use are hidden. The tournament form gets visibility
-and, for closed tournaments, the allowed users (a username field with suggestions); the entry dialog lists
+and the slots section (add one of my engines, add a user with autocomplete, number of open slots); the entry dialog lists
 only the user's own clients and engines.
 
 ### Client
@@ -311,18 +349,22 @@ only the user's own clients and engines.
    stores it in its settings file and connects as `username/client`, without a restart. Deny, expiry, Cancel
    and polling too fast (`slow_down`) behave as specified; a device code yields a token only once.
 10. Only the owner or an admin can change, start, cancel and delete a tournament (`403` for others, the
-   buttons are hidden); a user can enter only their own engines; a closed tournament takes only its allowed
-   users.
-11. Visibility: a `participants` tournament is missing from lists and answers `404` on its page, PGN, REST
+   buttons are hidden). Slots: the owner's engine slots are entries at once; a user slot can be filled only by
+   its user, with their own engine; open slots by any confirmed user, one engine each; with no user and open
+   slots only the owner's engines play; at the start empty slots are dropped and the pairings use only the
+   filled ones.
+11. The tournament form takes the base time in seconds and the increment in milliseconds; it has no absence,
+    max. entries or open/closed field.
+12. Visibility: a `participants` tournament is missing from lists and answers `404` on its page, PGN, REST
     and SSE for a user who is not a participant, and is visible to participants; with
     `guest-spectating: false` a guest sees only the sign-in page.
-12. `bestnode.clients` is gone; a configuration that still sets it fails at start-up with a message that
+13. `bestnode.clients` is gone; a configuration that still sets it fails at start-up with a message that
     points to the account page.
-13. `log-only` mail writes the link to the log, and the server refuses to start with it on a public `https`
+14. `log-only` mail writes the link to the log, and the server refuses to start with it on a public `https`
     site URL.
-14. No main code blocks: password hashing runs on the `@SchedulerWrapper` scheduler and mail on the
+15. No main code blocks: password hashing runs on the `@SchedulerWrapper` scheduler and mail on the
     virtual-thread scheduler; the architecture tests and `DroppedSignalsExtension` stay green.
-15. By hand on a local run with `log-only` mail: register, confirm, sign in, create a client, connect a
+16. By hand on a local run with `log-only` mail: register, confirm, sign in, create a client, connect a
     Stockfish client with its token, create a `participants` tournament, enter, play, and check as a second
     user and as a guest what each sees; described in `verification.md` with screenshots.
 
@@ -364,6 +406,11 @@ Each with a recommendation; Peter's answers go here before the merge.
 7. **Default visibility of a new tournament.** Recommendation: `public`.
 8. **Keep `bestnode.link.open` at all?** Recommendation: yes, for development and the end-to-end tests,
    limited to admin-owned tournaments as specified.
-9. **Keep creating tokens by hand on the account page, next to Connect in the client?** Recommendation: yes,
-   for clients set up only through their settings file (a server without a browser nearby); it costs one
-   button and reuses the same rows.
+9. ~~Keep creating tokens by hand on the account page?~~ **Yes** (Peter, 2026-12-12).
+10. **May a user take several open slots with different engines?** Recommendation: no, one open slot per
+    user, so that one user cannot fill a public tournament alone; the owner can list a user in several user
+    slots instead.
+11. **"Anonymous slots" read as open slots for any registered user.** Clients always need a token and thus an
+    account, so a guest without an account cannot play. Recommendation: keep it so; and keep spectating
+    visibility (`public | users | participants`) as its own setting rather than deriving it from
+    `openSlots`.
