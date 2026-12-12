@@ -215,7 +215,9 @@ Rules:
 ### Tournaments, owners and permissions
 
 - A tournament gets an **owner**: the user who created it. Only signed-in, confirmed users may create one
-  as many as they like (Peter, 2026-12-12). Changing settings, starting, cancelling, deleting, cloning into one's own new
+  as many as they like, but **runs only one at a time** (Peter, 2026-12-12): starting a tournament while
+  another of the same owner is running answers `409` and the Start button says why. Admins too, for their own
+  tournaments. Changing settings, starting, cancelling, deleting, cloning into one's own new
   tournament and withdrawing any entry: owner or admin; everyone else gets `403` and the UI hides the
   buttons.
 - **Slots** replace `access` (open/closed), `allowedClients` and `maxEntrants` (Peter, 2026-12-12). The owner
@@ -358,7 +360,7 @@ only the user's own clients and engines.
    stores it in its settings file and connects as `username/client`, without a restart. Deny, expiry, Cancel
    and polling too fast (`slow_down`) behave as specified; a device code yields a token only once.
 10. Only the owner or an admin can change, start, cancel and delete a tournament (`403` for others, the
-   buttons are hidden). Slots: the owner's engine slots are entries at once; a user slot can be filled only by
+   buttons are hidden). An owner whose tournament is running cannot start a second one (`409`). Slots: the owner's engine slots are entries at once; a user slot can be filled only by
    its user, with their own engine; open slots by any confirmed user, one engine each; with no user and open
    slots only the owner's engines play; at the start empty slots are dropped and the pairings use only the
    filled ones. A user who has a slot asks for another engine (a user without one only takes free open slots); the owner accepts (a filled slot appears) or declines, and
@@ -400,8 +402,8 @@ Each with a recommendation; Peter's answers go here before the merge.
 1. ~~Who may register?~~ Registration **closed by default**; an admin opens it in the UI (Peter,
    2026-12-12).
 2. ~~Sign-in with username or e-mail?~~ **Both** (Peter, 2026-12-12).
-3. ~~Who may create tournaments?~~ **Every confirmed user, as many as they like** (Peter, 2026-12-12); no
-   switch.
+3. ~~Who may create tournaments?~~ **Every confirmed user, as many as they like, one running at a time**
+   (Peter, 2026-12-12); no switch.
 4. **Minimum password length.** Recommendation: 10 (NIST asks for at least 8, 15 without second factor
    for high-value accounts; 10 is a middle ground for a hobby site).
 5. **Check passwords against Have I Been Pwned?** It needs an outbound HTTPS call per registration and
