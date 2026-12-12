@@ -28,8 +28,7 @@ In:
   web UI, approved by the user in the browser on the server's site (device authorization, RFC 8628), or by
   hand from the account page. `bestnode.clients` in the configuration goes away.
 - Tournament owners; **slots** instead of open/closed and max. entries (the owner's own engines, invited users,
-  a number of open slots); spectating permission per tournament; the tournament form's time control in
-  seconds and milliseconds; the
+  a number of open slots); spectating permission per tournament; the
   operator's switches for guests and for registration, admins from the configuration.
 - The web UI pages for all of the above; the header shows who is signed in.
 - Sending mail over SMTP (`spring-boot-starter-mail`), with a log-only mode for development.
@@ -260,15 +259,9 @@ Rules:
 
 ### Tournament form
 
-Beyond slots and visibility, the form changes (Peter, 2026-12-12):
-
-- **Time control**: the base time in **seconds** ("Time (s)") and the increment in **milliseconds**
-  ("Increment (ms)"), instead of minutes and seconds today; the API keeps `initialMs` and `incrementMs`.
-  Displays elsewhere keep the short form (`3+2`, `60s+500ms`).
-- **Absence allowed (min)** goes away: an engine may be away as long as it likes as long as its clock does
-  not run out. This is F12's rule; if F12 is not built before F05, F05 removes the field and the setting as
-  F12 describes.
-- **Max. entries** and **Entries (open/closed)** go away in favour of the slots section.
+**Max. entries** and **Entries (open/closed)** go away in favour of the slots section. The time control in
+seconds and milliseconds and the removal of "Absence allowed" (Peter, 2026-12-12) come with F12 (server PR 29),
+not here.
 
 ### Admins
 
@@ -353,8 +346,7 @@ only the user's own clients and engines.
    its user, with their own engine; open slots by any confirmed user, one engine each; with no user and open
    slots only the owner's engines play; at the start empty slots are dropped and the pairings use only the
    filled ones.
-11. The tournament form takes the base time in seconds and the increment in milliseconds; it has no absence,
-    max. entries or open/closed field.
+11. The tournament form has no max. entries or open/closed field.
 12. Visibility: a `participants` tournament is missing from lists and answers `404` on its page, PGN, REST
     and SSE for a user who is not a participant, and is visible to participants; with
     `guest-spectating: false` a guest sees only the sign-in page.
