@@ -6,6 +6,7 @@ import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.server.game.GameFixtures;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.UUID;
 import org.springframework.http.codec.ServerSentEvent;
 import org.junit.jupiter.api.Test;
@@ -48,7 +49,7 @@ class HeartbeatTests {
 				}
 			})
 			.thenRequest(Long.MAX_VALUE)
-			.recordWith(java.util.ArrayList::new)
+			.recordWith(ArrayList::new)
 			.thenConsumeWhile(event -> true)
 			.consumeRecordedWith(events -> {
 				// One per prefetching stage at most, then the newest.
@@ -61,6 +62,20 @@ class HeartbeatTests {
 					.as("let go long before all 40 moves")
 					.hasSizeBetween(1, 19);
 			})
+			.verifyComplete();
+	}
+
+	@Test
+	void dropsHeartbeatsAStalledReaderCannotTakeInsteadOfFailing() {
+		TestPublisher<LiveEvent> events = TestPublisher.create();
+
+		StepVerifier.withVirtualTime(() -> LiveController.withHeartbeat(events.flux(), Duration.ofSeconds(30)), 0)
+			.expectSubscription()
+			.thenAwait(Duration.ofHours(2))
+			.thenRequest(1)
+			.assertNext(event -> assertThat(event.comment()).isEqualTo("heartbeat"))
+			.then(events::complete)
+			.thenRequest(1)
 			.verifyComplete();
 	}
 

@@ -74,6 +74,9 @@ final class Arbiter {
 	/** When each line of the current analysis was last accepted. */
 	private final Map<Integer, Long> lineAcceptedAt = new TreeMap<>();
 
+	/** The newest output per line that came too soon after the last one; it still counts for the move. */
+	private final Map<Integer, Info> pendingInfo = new TreeMap<>();
+
 	private Phase phase = Phase.CREATED;
 
 	private long goSentAt;
@@ -184,7 +187,12 @@ final class Arbiter {
 			return finish(Result.winner(color.opponent()), Termination.RULES_INFRACTION,
 					color.name().toLowerCase() + " played the illegal move " + uci, List.of());
 		}
-		String san = PvLines.san(board.getFen(), move);
+		String fenBefore = board.getFen();
+		// Engines often print their deepest line just before bestmove; one that was held back still counts.
+		pendingInfo.forEach((rank, pending) -> PvLines.line(fenBefore, pending)
+			.ifPresent(line -> lines.put(rank, line)));
+		pendingInfo.clear();
+		String san = PvLines.san(fenBefore, move);
 		board.doMove(move);
 		long after = remaining - charged + setup.timeControl().incrementMs();
 		remainingMs.put(color, after);
@@ -252,8 +260,10 @@ final class Arbiter {
 		}
 		Long last = lineAcceptedAt.get(rank);
 		if (last != null && now - last < MIN_INFO_INTERVAL_MS) {
+			pendingInfo.put(rank, info);
 			return Step.NOTHING;
 		}
+		pendingInfo.remove(rank);
 		var line = PvLines.line(board.getFen(), info);
 		if (line.isEmpty()) {
 			return Step.NOTHING;

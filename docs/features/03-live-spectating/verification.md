@@ -3,7 +3,8 @@
 - **Pull requests:** server (this one). The client is unchanged: F02 already sends `info` with `ply`.
 - **Built by:** Claude (F03 thread)
 - **Reviewed by:** a second Claude agent (changes needed: backpressure through the SSE stage, heartbeat
-  overflow, final clocks after a time forfeit, a server-side `info` throttle; all fixed in the pull request)
+  overflow, final clocks after a time forfeit, a server-side `info` throttle; all fixed in the pull request; a second review of the fixes approved, its
+  point about held-back lines is fixed too)
 
 ## Acceptance criteria
 
@@ -12,7 +13,7 @@
 | 1 | PV cut before an illegal move, old ply / side not to move / beyond MultiPV dropped, PV length capped; SAN correct | `PvLinesTests` (cut, empty, 32 moves, SAN with castling both ways, promotion with check, capture-promotion, capture, both rook disambiguations, mate); `ArbiterTests#keepsOnlyTheSideToMovesAnalysisOfTheCurrentPositionAndGivesItToItsMove` | pass |
 | 2 | Snapshot with all moves, clocks, live analysis, then events in order; finished game: snapshot and end; unknown game 404 | `LiveGameTests#aSpectatorGetsASnapshotOfEverythingSoFarAndThenTheEventsInOrder`, `#aFinishedGameSendsItsSnapshotAndEnds`, `#eventIdsIncreaseFromTheSnapshotOn`; over HTTP: `LiveControllerTests#streamsARunningGameFromItsSnapshotToItsEnd`, `#listsFinishedGamesNewestFirstInPagesAndShowsAStoredGame`, `#answersNotFoundAndBadRequest` | pass |
 | 3 | A slow subscriber gets every `move`, `clocks`, `gameEnded` and only the newest `pv`; others not slowed | `LiveGameTests#aSlowSpectatorGetsEveryMoveButOnlyTheNewestAnalysis` (limited demand: all ordered events, at most two `pv`, the last one current), `#aSpectatorThatFallsTooFarBehindIsLetGo` (bounded buffer, the game goes on), `#aSpectatorThatLeavesIsForgotten`; through the SSE stage with its heartbeat: `HeartbeatTests#keepsASlowSpectatorToTheNewestAnalysisAndLetsItGoWhenItFallsTooFarBehind` | pass, see deviations |
-| 4 | Heartbeat after the interval (virtual time) | `HeartbeatTests` | pass |
+| 4 | Heartbeat after the interval (virtual time) | `HeartbeatTests` (also: a stalled reader loses heartbeats, not its stream) | pass |
 | 5 | Each move stored with the mover's analysis at that moment (or none), returned by `GET /api/games/{id}` | `GameStoreTests#storesTheMovesWithTheirAnalysisAndReadsThemBack`; analysis attached to the move and not carried over: `ArbiterTests#keepsOnlyTheSideToMoves…`; HTTP: `LiveControllerTests#listsFinishedGames…` | pass, see deviations |
 | 6 | PGN with `[%eval]` and `[%clk]` that chesslib reads back, moves and result unchanged | `PgnTests#writesEachMoversEvaluationFromWhitesViewThatChesslibReadsBack` (cp both colours, mate with bound); `MatchTests` reads stored PGNs back | pass |
 | 7 | `GET /api/games` lists running and finished games newest first, filtered and paged | `LiveControllerTests#listsRunningGamesAndShowsOne`, `#listsFinishedGamesNewestFirstInPagesAndShowsAStoredGame`, `#answersNotFoundAndBadRequest`; `MatchTests` | pass |
@@ -76,7 +77,9 @@ was fixed to write castling as UCI, by rules infraction (`e8a8`), each shown wit
   is not the current one, so the fresh analysis then shows with the next update.
 - **The server throttles `info` as well** (not in the spec): per line at most one accepted update every 50 ms
   (`Arbiter.MIN_INFO_INTERVAL_MS`), so that a client that does not throttle cannot make the server check a PV
-  for every line it sends. `ArbiterTests#acceptsALineAtMostEveryMinimumInterval`.
+  for every line it sends. A line held back this way still counts for the move: on `bestmove` the newest
+  held-back line per rank is checked and stored with the move.
+  `ArbiterTests#acceptsALineAtMostEveryMinimumInterval`, `#givesAMoveTheNewestLineEvenWhenItCameTooSoonToBeShown`.
 - **Final clocks of a stored game** come from each side's last move; after a time forfeit the side to move
   shows 0 (`StoredGameViewTests`). The final clocks are not stored.
 - **Clock of the first move.** The clock of the side to move is shown running from `GameStarted`

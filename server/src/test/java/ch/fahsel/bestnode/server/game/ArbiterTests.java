@@ -338,6 +338,20 @@ class ArbiterTests {
 	}
 
 	@Test
+	void givesAMoveTheNewestLineEvenWhenItCameTooSoonToBeShown() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		seat(Color.WHITE, new Info(GAME, Color.WHITE, 0, 1, 10, null, null, null, null, null, List.of("d2d4")));
+		now += 1;
+		assertThat(seat(Color.WHITE, new Info(GAME, Color.WHITE, 0, 1, 20, null, null, null, null, null,
+				List.of("e2e4", "e7e5")))).isEqualTo(Step.NOTHING);
+
+		var made = (GameEvent.MoveMade) move(Color.WHITE, "e2e4").events().getFirst();
+
+		assertThat(made.move().analysis().best().depth()).isEqualTo(20);
+		assertThat(made.move().analysis().best().san()).containsExactly("e4", "e5");
+	}
+
+	@Test
 	void reportsTheRemainingClocksAtTheEndAndZeroForAFallenFlag() {
 		arbiter = started(Notation.START_FEN, 1_000, 0);
 		goSent();
