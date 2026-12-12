@@ -1,17 +1,17 @@
 name: protocol
 
-# Publishes the protocol module to GitHub Packages when it changes on main. The module carries its own
-# version (protocol/build.gradle.kts); a change that does not raise it fails here, because GitHub Packages
-# refuses to publish a version twice. That failure is intended.
+# Publishes the protocol module to Peter's Nexus (repository `bestnode`, ADR 0020) when it changes on main.
+# The module carries its own version (protocol/build.gradle.kts); a change that does not raise it fails here,
+# because the repository refuses to publish a version twice. That failure is intended.
 on:
   push:
     branches: [main]
     paths:
       - 'protocol/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: protocol-publish
@@ -31,5 +31,5 @@ jobs:
           cache: gradle
       - run: ./gradlew :bestnode-protocol:build :bestnode-protocol:publish
         env:
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEXUS_USER: bestnode-ci
+          NEXUS_PASSWORD: ${{ secrets.NEXUS_PUBLISH_PASSWORD }}
