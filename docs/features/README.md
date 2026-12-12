@@ -38,7 +38,7 @@ numbers in merged specs stay valid.
 | F03 | Live spectating | Board, clocks and MultiPV arrows in the browser over SSE. |
 | F04 | Tournaments | Round robin and double round robin, open or closed, MultiPV and Ponder settings, capability checks, standings. Before accounts: one open UI, one engine per client. |
 | F05 | Accounts and engines | Registration with e-mail confirmation, sign-in, managing one's engines and client tokens; tournament owners and spectating permission per tournament. |
-| F06 | Resume games | Running games survive a server restart or crash: they are written as they are played, suspended on shutdown and resumed first; clients reconnect by themselves and a move found during the outage counts with the client's time. |
+| F06 | Interrupted games | A server restart or crash continues each running game first as a replacement game from its position; a client that loses its connection plays on if back within 5 % of the clock, otherwise the game is stopped and can be resumed; clients reconnect by themselves. |
 | F07 | Operation | Container image (Jib), configuration, `docker-compose.yaml` proposal, metrics. |
 | F08 | Going public | Licences checked, fork pull requests kept off the self-hosted runners, `protocol` on Maven Central (until then on Peter's Nexus, readable only in his LAN, ADR 0020), repositories public. |
 | F09 | Engines per client | Several engines per client within its limits announced/loaded/busy (default unlimited/2/1), so that a machine's engines do not share its hardware. Replaces one engine per client of F04. |
