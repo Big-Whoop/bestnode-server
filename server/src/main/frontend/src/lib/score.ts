@@ -53,3 +53,17 @@ export function graphValue(score: Score | null | undefined, mover: Color, limit 
   }
   return Math.max(-limit, Math.min(limit, (view.cp ?? 0) / 100));
 }
+
+/** `cp +25`, `cp -130`, `#5`, `#-3` from White's view, with `≥` or `≤` for a bound. */
+export function formatCp(score: Score | null | undefined, mover: Color): string {
+  if (!score || (score.cp == null && score.mate == null)) {
+    return '';
+  }
+  const view = whiteView(score, mover);
+  const mark = view.bound === 'lower' ? '≥' : view.bound === 'upper' ? '≤' : '';
+  if (view.mate != null) {
+    return `${mark}#${view.mate}`;
+  }
+  const cp = view.cp ?? 0;
+  return `cp ${mark}${cp > 0 ? '+' : ''}${cp}`;
+}

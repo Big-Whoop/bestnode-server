@@ -12,6 +12,7 @@ import {
 } from 'chart.js';
 import { useEffect, useRef } from 'react';
 import type { ScoreChart } from '@/lib/gameState';
+import { cn } from '@/lib/utils';
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Filler, Tooltip);
 
@@ -24,7 +25,7 @@ function themeColor(name: string, fallback: string): string {
 }
 
 /** A vertical line at the shown move. */
-function shownMarker(shown: { current: number | null }): Plugin<'line'> {
+function shownMarker(shown: { current: number | null }, vertical: boolean): Plugin<'line'> {
   return {
     id: 'shownMove',
     afterDatasetsDraw(chart) {
@@ -33,13 +34,19 @@ function shownMarker(shown: { current: number | null }): Plugin<'line'> {
         return;
       }
       const { ctx, chartArea } = chart;
-      const x = chart.scales.x.getPixelForValue(index);
       ctx.save();
       ctx.strokeStyle = themeColor('--graph-marker', '#2563eb');
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(x, chartArea.top);
-      ctx.lineTo(x, chartArea.bottom);
+      if (vertical) {
+        const y = chart.scales.y.getPixelForValue(index);
+        ctx.moveTo(chartArea.left, y);
+        ctx.lineTo(chartArea.right, y);
+      } else {
+        const x = chart.scales.x.getPixelForValue(index);
+        ctx.moveTo(x, chartArea.top);
+        ctx.lineTo(x, chartArea.bottom);
+      }
       ctx.stroke();
       ctx.restore();
     },
@@ -49,16 +56,19 @@ function shownMarker(shown: { current: number | null }): Plugin<'line'> {
 /**
  * Each engine's evaluation of its moves from White's view, configured as enginetournament's GameScore: a
  * Chart.js line per side, filled to zero in the side's colour, -500 to 500 centipawns. A click goes to the
- * move of the nearest point.
+ * move of the nearest point. `vertical` turns it by 90°: moves downwards, White's advantage to the right;
+ * it then fills its host's height, else it has a fixed height.
  */
 export function EvalGraph({
   chart,
   shownPly,
   onSelect,
+  vertical = false,
 }: {
   chart: ScoreChart;
   shownPly: number;
   onSelect: (ply: number) => void;
+  vertical?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const instance = useRef<Chart<'line', (number | null)[], number> | null>(null);
@@ -74,10 +84,22 @@ export function EvalGraph({
       return undefined;
     }
     const text = themeColor('--graph-text', '#000');
+    const grid = themeColor('--graph-grid', 'rgba(0,0,0,0.1)');
+    const moves = { ticks: { color: text }, grid: { color: grid }, display: true };
+    const value = {
+      min: -500,
+      max: 500,
+      ticks: { color: text },
+      display: true,
+      grid: {
+        lineWidth: 1,
+        color: (context: { tick?: { value: number } }) => (context.tick?.value === 0 ? text : grid),
+      },
+    };
     const config: ChartConfiguration<'line', (number | null)[], number> = {
       type: 'line',
       data: {
-        labels: [],
+        labels: data.current.moves,
         datasets: [
           {
             label: 'white',
@@ -86,7 +108,7 @@ export function EvalGraph({
             borderWidth: 2,
             fill: true,
             tension: 0.4,
-            data: [],
+            data: data.current.white,
           },
           {
             label: 'black',
@@ -95,7 +117,7 @@ export function EvalGraph({
             borderWidth: 2,
             fill: true,
             tension: 0.4,
-            data: [],
+            data: data.current.black,
           },
         ],
       },
@@ -105,19 +127,8 @@ export function EvalGraph({
         responsive: true,
         maintainAspectRatio: false,
         plugins: { legend: { display: false } },
-        scales: {
-          x: { ticks: { color: text }, grid: { color: themeColor('--graph-grid', 'rgba(0,0,0,0.1)') }, display: true },
-          y: {
-            min: -500,
-            max: 500,
-            ticks: { color: text },
-            display: true,
-            grid: {
-              lineWidth: 1,
-              color: (context) => (context.tick?.value === 0 ? text : themeColor('--graph-grid', 'rgba(0,0,0,0.1)')),
-            },
-          },
-        },
+        indexAxis: vertical ? 'y' : 'x',
+        scales: vertical ? { x: value, y: moves } : { x: moves, y: value },
         onClick: (event, _elements, created) => {
           const [nearest] = created.getElementsAtEventForMode(event as unknown as Event, 'nearest', { intersect: false }, false);
           if (!nearest) {
@@ -130,7 +141,7 @@ export function EvalGraph({
           }
         },
       },
-      plugins: [shownMarker(shown)],
+      plugins: [shownMarker(shown, vertical)],
     };
     const created = new Chart(canvas.current, config);
     instance.current = created;
@@ -138,7 +149,7 @@ export function EvalGraph({
       created.destroy();
       instance.current = null;
     };
-  }, []);
+  }, [vertical]);
 
   useEffect(() => {
     const created = instance.current;
@@ -156,7 +167,10 @@ export function EvalGraph({
   }, [shownPly]);
 
   return (
-    <div className="graph-host relative h-56 w-full rounded-md p-1 sm:h-72" aria-label="evaluation graph">
+    <div
+      className={cn('graph-host relative w-full rounded-md p-1', vertical ? 'h-full min-h-32' : 'h-48')}
+      aria-label="evaluation graph"
+    >
       <canvas ref={canvas} />
     </div>
   );

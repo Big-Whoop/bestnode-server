@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { AnalysisPanel } from '@/components/AnalysisPanel';
 import { Board } from '@/components/Board';
 import { ClockView } from '@/components/ClockView';
+import { EngineInfo } from '@/components/EngineInfo';
 import { EvalGraph } from '@/components/EvalGraph';
 import { LiveTournament } from '@/components/LiveTournament';
 import { MoveList } from '@/components/MoveList';
@@ -16,12 +17,14 @@ import { following, lineSlots, panelAnalysis, scoreChart, shownAnalysis, shownPl
 import { positions } from '@/lib/positions';
 import { navigate } from '@/lib/router';
 import type { Color } from '@/lib/types';
-import { useStoredToggle } from '@/lib/useToggle';
+import { useMediaQuery, useStoredToggle } from '@/lib/useToggle';
 
 /**
  * One game. The board as large as the window allows between the players' bars (controls and toggles between
- * name and clock), the evaluation graph and the engines' analysis below it; beside it the moves and the live
- * tournament, one compact and one wide, swapped by a bar between them and by stepping back.
+ * name and clock). Beside it, as high as board and bars, the middle column and the live tournament, one compact
+ * and one wide, swapped by a bar between them and by stepping back. The middle column has each engine's info
+ * level with its clock, between them the moves and the evaluation graph: compact a short move list and the
+ * graph turned upright, wide every line of each engine, the full move list and the graph lying.
  */
 export function GamePage({ id }: { id: string }) {
   const [state, select] = useGameStream(id);
@@ -30,6 +33,20 @@ export function GamePage({ id }: { id: string }) {
   const [showReply, setShowReply] = useStoredToggle('bestnode.reply', true);
   const [wide, setWide] = useState<'moves' | 'tournament'>('tournament');
   const view = state.view;
+  const large = useMediaQuery('(min-width: 1024px)');
+  const boardColumn = useRef<HTMLDivElement>(null);
+  const [stackHeight, setStackHeight] = useState<number | null>(null);
+
+  // The middle and the tournament column are as high as the players' bars and the board between them.
+  useEffect(() => {
+    const element = boardColumn.current;
+    if (!element) {
+      return undefined;
+    }
+    const observer = new ResizeObserver(() => setStackHeight(element.getBoundingClientRect().height));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [view != null]);
 
   const all = useMemo(
     () => (view ? positions(view.header.startFen, view.moves.map((move) => move.uci)) : []),
@@ -141,9 +158,47 @@ export function GamePage({ id }: { id: string }) {
     </Card>
   );
 
+  const middleWide = shownWide === 'moves' || !large;
+  const info = (color: Color) =>
+    middleWide ? (
+      <Card>
+        <CardContent>
+          <AnalysisPanel
+            competitor={header[color]}
+            analysis={panelAnalysis(state, color)}
+            ponder={shownPonder(state, color)}
+            live={follows && view.status === 'running' && view.clocks.running === color}
+            startFen={header.startFen}
+            slots={slots}
+            scroll={!follows}
+          />
+        </CardContent>
+      </Card>
+    ) : (
+      <Card className="shrink-0">
+        <CardContent className="px-2 py-1.5">
+          <EngineInfo analysis={panelAnalysis(state, color)} ponder={shownPonder(state, color)} startFen={header.startFen} />
+        </CardContent>
+      </Card>
+    );
+  const moveList = (
+    <MoveList
+      moves={view.moves}
+      startFen={header.startFen}
+      shownPly={ply}
+      onSelect={(target) => select(target)}
+      compact={!middleWide}
+    />
+  );
+
   return (
-    <div className="game-layout grid gap-3" data-wide={shownWide} data-tournament={tournamentId ? 'yes' : 'no'}>
-      <div className="board-column mx-auto flex w-full min-w-0 flex-col gap-2">
+    <div
+      className="game-layout grid gap-3"
+      data-wide={shownWide}
+      data-tournament={tournamentId ? 'yes' : 'no'}
+      style={stackHeight ? ({ '--stack-h': `${stackHeight}px` } as CSSProperties) : undefined}
+    >
+      <div ref={boardColumn} className="board-column mx-auto flex w-full min-w-0 flex-col gap-2">
         <ClockView color={top} competitor={header[top]} clocks={view.clocks} clocksAt={state.clocksAt}>
           {controls}
         </ClockView>
@@ -158,25 +213,34 @@ export function GamePage({ id }: { id: string }) {
         <ClockView color={bottom} competitor={header[bottom]} clocks={view.clocks} clocksAt={state.clocksAt}>
           {toggles}
         </ClockView>
-        <Card className="mt-1">
-          <CardContent>
-            <EvalGraph chart={chart!} shownPly={ply} onSelect={(target) => select(target)} />
-          </CardContent>
-        </Card>
       </div>
-      <div className="game-moves flex min-w-0 flex-col gap-3">
+      <div className="game-middle flex min-w-0 flex-col gap-2">
         {!tournamentId && gameCard}
-        <Card className="game-moves-list overflow-y-auto">
-          <CardContent>
-            <MoveList
-              moves={view.moves}
-              startFen={header.startFen}
-              shownPly={ply}
-              onSelect={(target) => select(target)}
-              compact={shownWide !== 'moves'}
-            />
-          </CardContent>
-        </Card>
+        {info(top)}
+        {middleWide ? (
+          <>
+            <Card className="game-moves-list min-h-24 flex-1 overflow-y-auto">
+              <CardContent>{moveList}</CardContent>
+            </Card>
+            <Card className="shrink-0">
+              <CardContent className="p-1.5">
+                <EvalGraph chart={chart!} shownPly={ply} onSelect={(target) => select(target)} />
+              </CardContent>
+            </Card>
+          </>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col gap-2">
+            <Card className="max-h-[50%] shrink-0 overflow-y-auto">
+              <CardContent className="px-2">{moveList}</CardContent>
+            </Card>
+            <Card className="min-h-0 flex-1">
+              <CardContent className="h-full p-1.5">
+                <EvalGraph chart={chart!} shownPly={ply} onSelect={(target) => select(target)} vertical />
+              </CardContent>
+            </Card>
+          </div>
+        )}
+        {info(bottom)}
       </div>
       {tournamentId && (
         <>
@@ -188,21 +252,6 @@ export function GamePage({ id }: { id: string }) {
           </div>
         </>
       )}
-      <Card className="game-analysis min-w-0">
-        <CardContent className="grid gap-3 sm:grid-cols-2">
-          {(['white', 'black'] as const).map((color) => (
-            <AnalysisPanel
-              key={color}
-              competitor={header[color]}
-              analysis={panelAnalysis(state, color)}
-              ponder={shownPonder(state, color)}
-              live={follows && view.status === 'running' && view.clocks.running === color}
-              startFen={header.startFen}
-              slots={slots}
-            />
-          ))}
-        </CardContent>
-      </Card>
     </div>
   );
 }

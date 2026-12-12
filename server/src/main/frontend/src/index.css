@@ -67,15 +67,15 @@ body {
 }
 
 /*
- * The game page. On a wide screen: the board column (players' bars, board, graph, analysis), the moves, the
- * switch bar and the tournament; the moves or the tournament is wide (data-wide), the other a narrow strip.
- * The board takes the height the window leaves after the header and the two bars (--board-chrome) and the
- * width the strips leave.
+ * The game page. On a wide screen: the board column (players' bars and board), the middle column, the switch
+ * bar and the tournament; the middle or the tournament column is wide (data-wide), the other narrow. The board
+ * takes the height the window leaves after the header and the two bars (--board-chrome) and the width the
+ * other columns leave; they are as high as the board column (--stack-h, measured).
  */
 .game-layout {
   --board-chrome: 10.5rem;
-  --strip: 10rem;
-  --wide-min: 18rem;
+  --strip: 13rem;
+  --wide-min: 22rem;
 }
 
 .board-column {
@@ -95,43 +95,20 @@ body {
   }
 
   .game-layout[data-tournament='yes'][data-wide='moves'] {
-    grid-template-columns: var(--board) minmax(var(--wide-min), 1fr) 1.25rem 15rem;
+    grid-template-columns: var(--board) minmax(var(--wide-min), 1fr) 1.25rem var(--strip);
   }
 
   .board-column {
     max-width: none;
-    grid-row: 1;
-    grid-column: 1;
   }
 
-  .game-analysis {
-    grid-row: 2;
-    grid-column: 1;
-  }
-
-  .game-moves,
-  .game-switch,
-  .game-tournament {
-    grid-row: 1 / span 2;
-  }
-
-  .game-moves,
-  .game-tournament,
+  .game-middle,
   .game-switch {
-    position: sticky;
-    top: 0.5rem;
-    max-height: calc(100dvh - 1rem);
-  }
-
-  .game-switch {
-    height: calc(100dvh - var(--board-chrome) + 6rem);
-  }
-
-  .game-moves-list {
-    max-height: calc(100dvh - 4.5rem);
+    height: var(--stack-h, calc(100dvh - var(--board-chrome)));
   }
 
   .game-tournament {
+    max-height: var(--stack-h, calc(100dvh - var(--board-chrome)));
     overflow-y: auto;
   }
 }

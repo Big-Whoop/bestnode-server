@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatScore, graphValue, MATE_VALUE, numeric, whiteView } from './score';
+import { formatCp, formatScore, graphValue, MATE_VALUE, numeric, whiteView } from './score';
 
 describe('score', () => {
   it('turns a score to White’s view', () => {
@@ -34,5 +34,14 @@ describe('score', () => {
     expect(graphValue({ mate: 2 }, 'black')).toBe(-10);
     expect(graphValue({ mate: -2 }, 'black')).toBe(10);
     expect(graphValue(undefined, 'white')).toBeNull();
+  });
+
+  it('writes a score in centipawns from White’s view', () => {
+    expect(formatCp({ cp: 25 }, 'white')).toBe('cp +25');
+    expect(formatCp({ cp: 25 }, 'black')).toBe('cp -25');
+    expect(formatCp({ cp: 0 }, 'white')).toBe('cp 0');
+    expect(formatCp({ mate: 3 }, 'black')).toBe('#-3');
+    expect(formatCp({ cp: 30, bound: 'lower' }, 'white')).toBe('cp ≥+30');
+    expect(formatCp(null, 'white')).toBe('');
   });
 });
