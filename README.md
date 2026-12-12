@@ -18,7 +18,7 @@ can do everything, so run it only on a trusted network. The feature plan is in [
 
 | Module | What it is | License |
 |---|---|---|
-| `protocol` | The messages between client and server. Plain Java, no Spring. Published to GitHub Packages. | Apache-2.0 |
+| `protocol` | The messages between client and server. Plain Java, no Spring. Published to Peter's Nexus until Maven Central (ADR 0020). | Apache-2.0 |
 | `server` | Spring Boot WebFlux application: accounts, tournaments, arbitration, live spectating, web UI. | AGPL-3.0 |
 
 ## Build

@@ -9,7 +9,7 @@ consequences. A decision is changed by a new record that supersedes the old one.
 
 | ADR | Title | Status |
 |---|---|---|
-| [0001](0001-repositories-name-licences.md) | Two repositories, the name BestNode and their licences | accepted |
+| [0001](0001-repositories-name-licences.md) | Two repositories, the name BestNode and their licences | accepted, GitHub Packages superseded by 0020 |
 | [0002](0002-stack-without-modulith.md) | Java 25, Spring Boot 4.2, WebFlux, no Spring Modulith | accepted |
 | [0003](0003-reactive-working-rules.md) | The reactive working rules from PIUS | accepted |
 | [0004](0004-server-authority-typed-uci.md) | The server is the authority; the client builds UCI from typed fields | accepted |
@@ -28,3 +28,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0017](0017-game-page-graph-and-arrows.md) | The game page's graph and arrows as in enginetournament | accepted |
 | [0018](0018-wdl-in-the-protocol.md) | Win, draw and loss chances in the protocol | accepted |
 | [0019](0019-engines-per-client-limits.md) | Several engines per client, within limits the client declares | accepted |
+| [0020](0020-protocol-on-the-homelab-nexus.md) | The protocol artifact on Peter's Nexus until Maven Central | accepted |

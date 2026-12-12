@@ -4,7 +4,7 @@ plugins {
     `maven-publish`
 }
 
-// Its own version: raised with every change, because GitHub Packages refuses to publish a version twice.
+// Its own version: raised with every change, because the Nexus repository refuses to publish a version twice.
 version = "0.5.0"
 description = "The messages between a BestNode client and server. Plain Java, no Spring."
 
@@ -40,12 +40,15 @@ publishing {
         }
     }
     repositories {
+        // Peter's Nexus in the homelab until Maven Central (F08, ADR 0020): readable without a login in the
+        // LAN, plain HTTP. The publish workflow passes the user and password of the publishing account.
         maven {
-            name = "GitHubPackages"
-            url = uri("https://maven.pkg.github.com/Big-Whoop/bestnode-server")
+            name = "BestNodeNexus"
+            url = uri("http://truenas.lan.fahsel.ch:8081/repository/maven-releases/")
+            isAllowInsecureProtocol = true
             credentials {
-                username = System.getenv("GITHUB_ACTOR")
-                password = System.getenv("GITHUB_TOKEN")
+                username = System.getenv("NEXUS_USER")
+                password = System.getenv("NEXUS_PASSWORD")
             }
         }
     }
