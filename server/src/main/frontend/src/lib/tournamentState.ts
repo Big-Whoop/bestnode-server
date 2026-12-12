@@ -161,14 +161,10 @@ export function formatPoints(points: number): string {
   return String(whole);
 }
 
-/** The round being played: the first with a game not yet decided, else the last; and how many there are. */
-export function currentRound(games: Pairing[]): { round: number; of: number } | null {
-  if (games.length === 0) {
-    return null;
-  }
-  const of = Math.max(...games.map((game) => game.round));
-  const open = games.filter((game) => game.status === 'pending' || game.status === 'playing');
-  return { round: open.length > 0 ? Math.min(...open.map((game) => game.round)) : of, of };
+/** Games decided (played or forfeited) of all games to play; byes do not count. */
+export function playedGames(games: Pairing[]): { played: number; of: number } {
+  const real = games.filter((game) => game.status !== 'bye');
+  return { played: real.filter((game) => game.status === 'played' || game.status === 'forfeit').length, of: real.length };
 }
 
 /** The game an entry is playing now, if any. */

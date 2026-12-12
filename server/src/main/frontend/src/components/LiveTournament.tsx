@@ -1,25 +1,24 @@
 import { Link } from '@/components/Link';
-import { Rounds, StandingsTable } from '@/components/TournamentParts';
+import { FORMATS, TournamentDetail } from '@/components/TournamentDetail';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { useTournamentStream } from '@/lib/api';
 import { navigate } from '@/lib/router';
-import { currentRound, formatPoints, liveGameOf } from '@/lib/tournamentState';
+import { formatTimeControl } from '@/lib/clock';
+import { formatPoints, liveGameOf, playedGames } from '@/lib/tournamentState';
 import type { TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
+/** Name, format and time control. */
 function Title({ view }: { view: TournamentView }) {
-  const round = currentRound(view.games);
   return (
     <div className="min-w-0">
-      <Link href={`/tournaments/${encodeURIComponent(view.id)}`} className="block truncate font-semibold hover:underline">
+      <Link href={`/tournaments/${encodeURIComponent(view.id)}`} className="block truncate font-semibold hover:underline" title={view.settings.name}>
         {view.settings.name}
       </Link>
-      {round && (
-        <p className="text-muted-foreground text-xs">
-          Round {round.round} of {round.of}
-          {view.status !== 'running' && ` · ${view.status}`}
-        </p>
-      )}
+      <p className="text-muted-foreground truncate text-xs">
+        {FORMATS[view.settings.format]} · {formatTimeControl(view.settings.initialMs, view.settings.incrementMs)}
+      </p>
     </div>
   );
 }
@@ -62,10 +61,21 @@ function CompactStandings({ view, current }: { view: TournamentView; current: st
 }
 
 /**
- * The game's tournament, live. Compact: name, round being played and the standings by place, name and points.
- * Wide: the full standings with crosstable and every round's games, each a link to switch games.
+ * The game's tournament, live, in one column. Wide: the tournament's detail view. Compact: name, format and
+ * time control; the standings by place, name and points; how many games are played, and a button for the
+ * detail view.
  */
-export function LiveTournament({ id, current, wide }: { id: string; current: string; wide: boolean }) {
+export function LiveTournament({
+  id,
+  current,
+  wide,
+  onDetails,
+}: {
+  id: string;
+  current: string;
+  wide: boolean;
+  onDetails: () => void;
+}) {
   const state = useTournamentStream(id);
   const view = state.view;
   if (!view) {
@@ -75,16 +85,10 @@ export function LiveTournament({ id, current, wide }: { id: string; current: str
       </Card>
     );
   }
-  if (!wide) {
-    return (
-      <Card>
-        <CardHeader>
-          <Title view={view} />
-        </CardHeader>
-        <CompactStandings view={view} current={current} />
-      </Card>
-    );
+  if (wide) {
+    return <TournamentDetail view={view} error={state.error} current={current} single />;
   }
+  const progress = playedGames(view.games);
   return (
     <div className="flex flex-col gap-3">
       <Card>
@@ -92,8 +96,19 @@ export function LiveTournament({ id, current, wide }: { id: string; current: str
           <Title view={view} />
         </CardHeader>
       </Card>
-      <StandingsTable view={view} />
-      <Rounds view={view} current={current} />
+      <Card>
+        <CompactStandings view={view} current={current} />
+      </Card>
+      <Card>
+        <CardContent className="flex items-center justify-between gap-2 text-sm">
+          <span className="tabular-nums">
+            {progress.played}/{progress.of} played
+          </span>
+          <Button variant="outline" className="h-7 px-2" onClick={onDetails}>
+            Details
+          </Button>
+        </CardContent>
+      </Card>
     </div>
   );
 }
