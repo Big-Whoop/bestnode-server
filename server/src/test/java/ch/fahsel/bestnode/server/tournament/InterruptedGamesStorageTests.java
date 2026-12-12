@@ -1,0 +1,129 @@
+package ch.fahsel.bestnode.server.tournament;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import ch.fahsel.bestnode.protocol.Color;
+import ch.fahsel.bestnode.protocol.Notation;
+import ch.fahsel.bestnode.protocol.Result;
+import ch.fahsel.bestnode.protocol.Termination;
+import ch.fahsel.bestnode.server.game.FinishedGame;
+import ch.fahsel.bestnode.server.game.GameEvent;
+import ch.fahsel.bestnode.server.game.GameSetup;
+import ch.fahsel.bestnode.server.game.GameStore;
+import ch.fahsel.bestnode.server.game.PlayedMove;
+import ch.fahsel.bestnode.server.game.RunningGame;
+import ch.fahsel.bestnode.server.game.RunningGameStore;
+import ch.fahsel.bestnode.server.support.EmbeddedDatabase;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+/**
+ * Interrupted games in the database (F06): a running game is written move by move, left behind by a crash,
+ * continued as a replacement game after the start, and its interrupted part is stored without a result.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+class InterruptedGamesStorageTests {
+
+	private static final Duration WAIT = Duration.ofSeconds(10);
+
+	private static final Instant T0 = Instant.parse("2026-12-12T10:00:00Z");
+
+	@Autowired
+	TournamentRepository repository;
+
+	@Autowired
+	RunningGameStore running;
+
+	@Autowired
+	GameStore games;
+
+	@DynamicPropertySource
+	static void database(DynamicPropertyRegistry registry) {
+		EmbeddedDatabase.register(registry);
+	}
+
+	@Test
+	void aGameWrittenMoveByMoveIsContinuedAfterACrashAndItsPartIsStored() {
+		UUID id = UUID.randomUUID();
+		UUID gameId = UUID.randomUUID();
+		var settings = new TournamentSettings("Crash " + id, Format.ROUND_ROBIN, 60_000L, 0L, 1, false, Access.OPEN,
+				List.of(), null, 600_000L, List.of(), 0L);
+		var a = new Entry("a", "engine", "a 1.0", 1, Entry.Status.ACTIVE, null, null, T0);
+		var b = new Entry("b", "engine", "b 1.0", 2, Entry.Status.ACTIVE, null, null, T0);
+		var playing = new Pairing(1, 1, 1, "a/engine", "b/engine", Notation.START_FEN, Pairing.Status.PLAYING, null, null,
+				gameId);
+		var tournament = new Tournament(id, settings, TournamentStatus.RUNNING, T0, T0, null, List.of(a, b),
+				List.of(playing));
+		repository.write(List.of(new Effects.SaveTournament(tournament), new Effects.SaveEntry(id, a),
+				new Effects.SaveEntry(id, b), new Effects.SavePairings(id, List.of(playing)))).block(WAIT);
+		var setup = new GameSetup(gameId, id, settings.name(), "1.1.1",
+				new Fakes.FakePlayer("a", Fakes.engine("a 1.0", 0, false), 1),
+				new Fakes.FakePlayer("b", Fakes.engine("b 1.0", 0, false), 1), Notation.START_FEN, settings.timeControl(),
+				1, false);
+		String afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+		var e4 = new PlayedMove("e2e4", "e4", 58_000, 2_000, 0, null);
+
+		running.started(setup, T0).block(WAIT);
+		running.moved(setup, new GameEvent.MoveMade(gameId, 1, Color.WHITE, e4, afterE4, 58_000, 60_000)).block(WAIT);
+		RunningGame leftBehind = repository.leftBehind()
+			.block(WAIT)
+			.stream()
+			.filter(game -> game.setup().id().equals(gameId))
+			.findFirst()
+			.orElseThrow();
+
+		assertThat(leftBehind.fen()).isEqualTo(afterE4);
+		assertThat(leftBehind.whiteMs()).isEqualTo(58_000);
+		assertThat(leftBehind.moves()).containsExactly(e4);
+		assertThat(leftBehind.setup().white().displayName()).isEqualTo("a/engine (a 1.0)");
+
+		var restart = new Effects();
+		var tournaments = new Tournaments(List.of(tournament), List.of(leftBehind),
+				new TournamentProperties(Duration.ofMinutes(10), 64), Set.of(), UUID::randomUUID, restart, T0);
+		repository.write(restart.writes).block(WAIT);
+
+		assertThat(repository.leftBehind().block(WAIT)).noneMatch(game -> game.setup().id().equals(gameId));
+		Pairing interrupted = repository.load()
+			.block(WAIT)
+			.stream()
+			.filter(candidate -> candidate.id().equals(id))
+			.findFirst()
+			.orElseThrow()
+			.pairings()
+			.getFirst();
+		assertThat(interrupted.status()).isEqualTo(Pairing.Status.INTERRUPTED);
+		assertThat(interrupted.gameId()).isEqualTo(gameId);
+		assertThat(interrupted.resume()).isEqualTo(new Pairing.Resume(afterE4, 58_000, 60_000, null, "the server stopped",
+				true));
+		var part = games.game(gameId).block(WAIT);
+		assertThat(part.summary().result()).isNull();
+		assertThat(part.summary().termination()).isEqualTo(Termination.ABORTED);
+		assertThat(part.moves()).containsExactly(e4);
+		assertThat(games.pgn(gameId).block(WAIT)).contains("[Result \"*\"]", "{Interrupted: the server stopped}");
+
+		Effects connected = tournaments.lobby(new Fakes.Clients().connect("a", "b").lobby(), T0);
+		GameSetup replacement = connected.launches.getFirst().setup();
+		repository.write(List.of(new Effects.SaveGame(new FinishedGame(replacement, Result.BLACK_WINS,
+				Termination.NORMAL, "checkmate", List.of(), T0, T0, true)))).block(WAIT);
+
+		var stored = games.game(replacement.id()).block(WAIT).summary();
+		assertThat(stored.header().continues()).isEqualTo(gameId);
+		assertThat(stored.header().startFen()).isEqualTo(afterE4);
+		assertThat(stored.header().whiteStartMs()).isEqualTo(58_000);
+		assertThat(games.game(gameId).block(WAIT).summary().continuedBy()).isEqualTo(replacement.id());
+		assertThat(games.pgn(replacement.id()).block(WAIT)).contains("[FEN \"" + afterE4 + "\"]",
+				"{Continues the interrupted game " + gameId + "}");
+
+		// Leaves no running tournament behind for the other tests on this database.
+		repository.write(List.of(new Effects.SaveTournament(new Tournament(id, settings, TournamentStatus.FINISHED, T0, T0,
+				T0, List.of(a, b), List.of(playing))))).block(WAIT);
+	}
+}
