@@ -10,8 +10,9 @@ import { Switch } from '@/components/ui/switch';
 import { useGameStream } from '@/lib/api';
 import { arrows } from '@/lib/arrows';
 import { formatTimeControl } from '@/lib/clock';
-import { evalPoints, following, panelAnalysis, shownAnalysis, shownPly } from '@/lib/gameState';
+import { evalPoints, following, panelAnalysis, shownAnalysis, shownPly, shownPonder } from '@/lib/gameState';
 import { positions } from '@/lib/positions';
+import { Link } from '@/components/Link';
 import { navigate } from '@/lib/router';
 import type { Color } from '@/lib/types';
 import { useStoredToggle } from '@/lib/useToggle';
@@ -104,9 +105,15 @@ export function GamePage({ id }: { id: string }) {
         <Card>
           <CardHeader>
             <div className="min-w-0">
-              <button type="button" className="text-muted-foreground text-xs hover:underline" onClick={() => navigate('/')}>
-                ← All games
-              </button>
+              {header.tournamentId ? (
+                <Link href={`/tournaments/${encodeURIComponent(header.tournamentId)}`} className="text-muted-foreground text-xs hover:underline">
+                  ← {header.event ?? 'Tournament'}
+                </Link>
+              ) : (
+                <button type="button" className="text-muted-foreground text-xs hover:underline" onClick={() => navigate('/')}>
+                  ← All games
+                </button>
+              )}
               <h1 className="truncate font-semibold">
                 {header.white.engine} – {header.black.engine}
               </h1>
@@ -138,6 +145,7 @@ export function GamePage({ id }: { id: string }) {
                 key={color}
                 competitor={header[color]}
                 analysis={panelAnalysis(state, color)}
+                ponder={shownPonder(state, color)}
                 live={follows && view.status === 'running' && view.clocks.running === color}
                 startFen={header.startFen}
               />

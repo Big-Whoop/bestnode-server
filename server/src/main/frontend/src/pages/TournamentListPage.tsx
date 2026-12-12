@@ -1,0 +1,82 @@
+import { Link } from '@/components/Link';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { tournamentsApi, usePolled } from '@/lib/api';
+import { formatTimeControl } from '@/lib/clock';
+import { navigate } from '@/lib/router';
+import type { TournamentStatus, TournamentSummary } from '@/lib/types';
+
+const FORMATS = { 'round-robin': 'Round robin', 'double-round-robin': 'Double round robin' } as const;
+
+export function TournamentRow({ tournament }: { tournament: TournamentSummary }) {
+  const { settings } = tournament;
+  return (
+    <Link
+      href={`/tournaments/${encodeURIComponent(tournament.id)}`}
+      className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 px-3 py-2 hover:bg-muted sm:grid-cols-[1fr_auto_auto_auto]"
+    >
+      <span className="min-w-0 truncate font-medium">{settings.name}</span>
+      <span className="text-muted-foreground text-right tabular-nums">
+        {formatTimeControl(settings.initialMs, settings.incrementMs)}
+      </span>
+      <span className="text-muted-foreground">
+        {FORMATS[settings.format]} · MultiPV {settings.multiPv}
+        {settings.ponder ? ' · Ponder' : ''}
+        {settings.access === 'closed' ? ' · closed' : ''}
+      </span>
+      <span className="text-right tabular-nums">
+        {tournament.entries} entries
+        {tournament.status !== 'registering' && ` · ${tournament.gamesPlayed}/${tournament.games} games`}
+      </span>
+    </Link>
+  );
+}
+
+function Section({ title, tournaments }: { title: string; tournaments: TournamentSummary[] }) {
+  if (tournaments.length === 0) {
+    return null;
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <h2 className="font-semibold">{title}</h2>
+        <span className="text-muted-foreground text-sm">{tournaments.length}</span>
+      </CardHeader>
+      <div className="divide-y divide-border text-sm">
+        {tournaments.map((tournament) => (
+          <TournamentRow key={tournament.id} tournament={tournament} />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+const SECTIONS: [TournamentStatus, string][] = [
+  ['running', 'Running'],
+  ['registering', 'Open for entries'],
+  ['finished', 'Finished'],
+  ['cancelled', 'Cancelled'],
+];
+
+/** Every tournament by status; refreshed every 10 s. */
+export function TournamentListPage() {
+  const { data, error } = usePolled(tournamentsApi.list, 10_000);
+  const tournaments = data ?? [];
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-lg font-semibold">Tournaments</h1>
+        <Button onClick={() => navigate('/tournaments/new')}>New tournament</Button>
+      </div>
+      {error && <p className="rounded-md bg-red-600/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {data && tournaments.length === 0 && (
+        <Card>
+          <CardContent className="text-muted-foreground text-sm">No tournament yet.</CardContent>
+        </Card>
+      )}
+      {SECTIONS.map(([status, title]) => (
+        <Section key={status} title={title} tournaments={tournaments.filter((t) => t.status === status)} />
+      ))}
+    </div>
+  );
+}

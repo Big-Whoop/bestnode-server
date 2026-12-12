@@ -1,5 +1,5 @@
 import { graphValue } from './score';
-import type { Analysis, Clocks, GameEnd, GameView, MoveView } from './types';
+import type { Analysis, Clocks, GameEnd, GameView, MoveView, PonderView } from './types';
 
 /** A game page's state: the game as the server sent it, when the clocks arrived, and what is shown. */
 export interface GameState {
@@ -16,6 +16,7 @@ export type GameAction =
   | { type: 'move'; move: MoveView }
   | { type: 'clocks'; clocks: Clocks; at: number }
   | { type: 'pv'; analysis: Analysis }
+  | { type: 'ponder'; ponder: PonderView }
   | { type: 'gameEnded'; end: GameEnd; at: number }
   | { type: 'select'; ply: number | null }
   | { type: 'error'; message: string };
@@ -43,7 +44,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
         return state;
       }
       const move: MoveView = { ...action.move, fen: undefined };
-      return { ...state, view: { ...view, moves: [...view.moves, move], analysis: null } };
+      return { ...state, view: { ...view, moves: [...view.moves, move], analysis: null, ponder: null } };
     }
     case 'clocks':
       return { ...state, view: { ...view, clocks: action.clocks }, clocksAt: action.at };
@@ -52,6 +53,12 @@ export function reduce(state: GameState, action: GameAction): GameState {
         return state;
       }
       return { ...state, view: { ...view, analysis: action.analysis } };
+    case 'ponder':
+      // The pondering side just moved; its analysis is of the position after its ponder move.
+      if (view.status !== 'running' || action.ponder.analysis.ply !== view.moves.length + 1) {
+        return state;
+      }
+      return { ...state, view: { ...view, ponder: action.ponder } };
     case 'gameEnded':
       return {
         ...state,
@@ -61,6 +68,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
           status: 'finished',
           end: action.end,
           analysis: null,
+          ponder: null,
           clocks: {
             whiteMs: action.end.whiteMs ?? view.clocks.whiteMs,
             blackMs: action.end.blackMs ?? view.clocks.blackMs,
@@ -142,4 +150,13 @@ export function evalPoints(view: GameView): EvalPoint[] {
     const value = best ? graphValue(best.score, move.analysis!.color) : null;
     return { ply: move.ply, white: move.color === 'white' ? value : null, black: move.color === 'black' ? value : null };
   });
+}
+
+/** The ponder analysis to show in a side's panel: only while following a running game. */
+export function shownPonder(state: GameState, color: 'white' | 'black'): PonderView | null {
+  const ponder = state.view?.ponder;
+  if (!ponder || state.selected != null || state.view?.status !== 'running' || ponder.color !== color) {
+    return null;
+  }
+  return ponder;
 }

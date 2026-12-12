@@ -40,7 +40,11 @@ export interface TimeControl {
 
 export interface GameHeader {
   id: string;
-  round: number;
+  tournamentId?: string | null;
+  /** The tournament's name. */
+  event?: string | null;
+  /** The round label, such as `3.2.1`. */
+  round: string;
   white: Competitor;
   black: Competitor;
   startFen: string;
@@ -80,12 +84,21 @@ export interface GameEnd {
 
 export type GameStatus = 'running' | 'finished';
 
+/** What the side that just moved finds while it ponders on `move`; shown, never drawn. */
+export interface PonderView {
+  color: Color;
+  move: string;
+  san: string;
+  analysis: Analysis;
+}
+
 export interface GameView {
   header: GameHeader;
   status: GameStatus;
   moves: MoveView[];
   clocks: Clocks;
   analysis?: Analysis | null;
+  ponder?: PonderView | null;
   end?: GameEnd | null;
 }
 
@@ -95,4 +108,122 @@ export interface GameListEntry {
   moves: number;
   toMove?: Color | null;
   end?: GameEnd | null;
+}
+
+// Tournaments, as `tournament` writes them (see docs/features/04-tournaments/spec.md).
+
+export type Format = 'round-robin' | 'double-round-robin';
+export type Access = 'open' | 'closed';
+export type TournamentStatus = 'registering' | 'running' | 'finished' | 'cancelled';
+
+export interface TournamentSettings {
+  name: string;
+  format: Format;
+  initialMs: number;
+  incrementMs: number;
+  multiPv: number;
+  ponder: boolean;
+  access: Access;
+  allowedClients: string[];
+  maxEntrants?: number | null;
+  absentTimeoutMs: number;
+  startFens: string[];
+}
+
+export interface EntryView {
+  client: string;
+  number: number;
+  engineIdName?: string | null;
+  /** `active`, `withdrawn`, or `removed` in the event of an entry that is gone. */
+  status: 'active' | 'withdrawn' | 'removed';
+  withdrawnReason?: string | null;
+  withdrawnAt?: string | null;
+  connected: boolean;
+  absentSince?: string | null;
+}
+
+export type PairingStatus = 'pending' | 'playing' | 'played' | 'forfeit' | 'bye' | 'aborted';
+export type Outcome = '1-0' | '0-1' | '1/2-1/2' | '0-0';
+
+export interface Pairing {
+  round: number;
+  board: number;
+  game: number;
+  white?: string | null;
+  black?: string | null;
+  startFen: string;
+  status: PairingStatus;
+  outcome?: Outcome | null;
+  termination?: string | null;
+  gameId?: string | null;
+}
+
+export interface Standing {
+  place: number;
+  shared: boolean;
+  client: string;
+  points: number;
+  sonnebornBerger: number;
+  directEncounter?: number | null;
+  wins: number;
+  played: number;
+  withdrawn: boolean;
+}
+
+export interface CrossRow {
+  client: string;
+  results: Record<string, string[]>;
+}
+
+export interface Standings {
+  standings: Standing[];
+  crosstable: CrossRow[];
+}
+
+export interface TournamentView {
+  id: string;
+  version: number;
+  settings: TournamentSettings;
+  status: TournamentStatus;
+  createdAt: string;
+  startedAt?: string | null;
+  endedAt?: string | null;
+  entries: EntryView[];
+  games: Pairing[];
+  standings: Standings;
+}
+
+export interface TournamentSummary {
+  id: string;
+  settings: TournamentSettings;
+  status: TournamentStatus;
+  createdAt: string;
+  startedAt?: string | null;
+  endedAt?: string | null;
+  entries: number;
+  gamesPlayed: number;
+  games: number;
+}
+
+export interface StatusView {
+  status: TournamentStatus;
+  startedAt?: string | null;
+  endedAt?: string | null;
+}
+
+export interface ClientView {
+  name: string;
+  signIn: 'token' | 'name';
+  connected: boolean;
+  engine?: string | null;
+  engineIdName?: string | null;
+  multiPvMax?: number | null;
+  ponder: boolean;
+}
+
+/** Why a request was refused. */
+export interface Failure {
+  status: number;
+  field?: string | null;
+  reason: string;
 }
