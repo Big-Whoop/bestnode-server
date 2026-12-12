@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.live;
 
 import ch.fahsel.bestnode.protocol.Color;
+import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.server.game.GameStore;
 import ch.fahsel.bestnode.server.game.PlayedMove;
 import ch.fahsel.bestnode.server.game.StoredGame;
@@ -93,9 +94,12 @@ public class LiveController {
 			.event(event.type())
 			.id(Long.toString(event.id()))
 			.build());
-		return sse.publish(shared -> Flux.merge(shared, Flux.interval(heartbeat)
+		// Prefetch 1 throughout, so that demand comes from the connection and a slow spectator's analysis is
+		// replaced by the newest in LiveGame instead of piling up here.
+		return sse.publish(shared -> Flux.merge(1, shared, Flux.interval(heartbeat)
+			.onBackpressureDrop()
 			.map(tick -> ServerSentEvent.<Object>builder().comment("heartbeat").build())
-			.takeUntilOther(shared.ignoreElements().then(Mono.just(true)))));
+			.takeUntilOther(shared.ignoreElements().then(Mono.just(true)))), 1);
 	}
 
 	private Mono<GameView> stored(UUID id) {
@@ -119,6 +123,15 @@ public class LiveController {
 				blackMs = move.clockAfterMs();
 			}
 			mover = mover.opponent();
+		}
+		// The flag falls for the side to move; its clock after its last move is not what was left.
+		if (summary.termination() == Termination.TIME_FORFEIT) {
+			if (mover == Color.WHITE) {
+				whiteMs = 0;
+			}
+			else {
+				blackMs = 0;
+			}
 		}
 		var clocks = new Clocks(whiteMs, blackMs, null, null);
 		var end = new GameEnd(summary.result(), summary.termination(), null, whiteMs, blackMs, summary.endedAt());

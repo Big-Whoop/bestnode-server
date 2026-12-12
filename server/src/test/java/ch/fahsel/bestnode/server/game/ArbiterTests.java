@@ -326,6 +326,18 @@ class ArbiterTests {
 	}
 
 	@Test
+	void acceptsALineAtMostEveryMinimumInterval() {
+		arbiter = started(Notation.START_FEN, 60_000, 0);
+		var info = new Info(GAME, Color.WHITE, 0, 1, 10, null, null, null, null, null, List.of("e2e4"));
+
+		assertThat(seat(Color.WHITE, info).events()).hasSize(1);
+		now += Arbiter.MIN_INFO_INTERVAL_MS - 1;
+		assertThat(seat(Color.WHITE, info)).isEqualTo(Step.NOTHING);
+		now += 1;
+		assertThat(seat(Color.WHITE, info).events()).hasSize(1);
+	}
+
+	@Test
 	void reportsTheRemainingClocksAtTheEndAndZeroForAFallenFlag() {
 		arbiter = started(Notation.START_FEN, 1_000, 0);
 		goSent();

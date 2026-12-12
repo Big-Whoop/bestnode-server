@@ -44,6 +44,12 @@ final class Arbiter {
 	/** The number of lines kept per analysis; F04 makes it a tournament setting (ADR 0012). */
 	static final int MULTI_PV = 1;
 
+	/**
+	 * The least time between two accepted outputs for the same line. Clients throttle to 100 ms; this keeps a
+	 * client that does not from costing the server a PV check per line it sends.
+	 */
+	static final long MIN_INFO_INTERVAL_MS = 50;
+
 	private final GameSetup setup;
 
 	private final long maxLagCompensationMs;
@@ -64,6 +70,9 @@ final class Arbiter {
 
 	/** The side to move's analysis of the current position, by rank. */
 	private final Map<Integer, AnalysisLine> lines = new TreeMap<>();
+
+	/** When each line of the current analysis was last accepted. */
+	private final Map<Integer, Long> lineAcceptedAt = new TreeMap<>();
 
 	private Phase phase = Phase.CREATED;
 
@@ -119,7 +128,7 @@ final class Arbiter {
 		return switch (message) {
 			case Ready r -> ready(color);
 			case BestMove bestMove -> bestMove(color, bestMove, now);
-			case Info info -> info(color, info);
+			case Info info -> info(color, info, now);
 			case End end -> finish(Result.winner(color.opponent()), Termination.ABANDONED,
 					color.name().toLowerCase() + "'s engine failed: " + printable(end.reason()), List.of());
 			default -> ignore(color, message, "is not a message a client sends");
@@ -181,6 +190,7 @@ final class Arbiter {
 		remainingMs.put(color, after);
 		Analysis analysis = lines.isEmpty() ? null : new Analysis(moves.size(), color, List.copyOf(lines.values()));
 		lines.clear();
+		lineAcceptedAt.clear();
 		var played = new PlayedMove(uci, san, after, charged, credit, analysis);
 		moves.add(played);
 		LOG.info("Game {} ply {}: {} {} in {} ms (credit {} ms), {} ms left", setup.id(), moves.size(),
@@ -214,7 +224,7 @@ final class Arbiter {
 		return null;
 	}
 
-	private Step info(Color color, Info info) {
+	private Step info(Color color, Info info, long now) {
 		if (phase == Phase.CREATED) {
 			return ignore(color, info, "came before the game started");
 		}
@@ -227,17 +237,21 @@ final class Arbiter {
 		}
 		latestInfo.put(color, info);
 		LOG.debug("Game {} {}: {}", setup.id(), color.name().toLowerCase(), info);
-		return analysis(color, info);
+		return analysis(color, info, now);
 	}
 
 	/**
 	 * Adds the output to the side to move's analysis of the current position. Output for another position or
 	 * from the side not to move, lines beyond {@link #MULTI_PV} and lines without a legal move are dropped.
 	 */
-	private Step analysis(Color color, Info info) {
+	private Step analysis(Color color, Info info, long now) {
 		int rank = info.multiPv() == null ? 1 : info.multiPv();
 		if (phase != Phase.AWAITING_MOVE || color != sideToMove() || info.ply() == null || info.ply() != moves.size()
 				|| rank > MULTI_PV) {
+			return Step.NOTHING;
+		}
+		Long last = lineAcceptedAt.get(rank);
+		if (last != null && now - last < MIN_INFO_INTERVAL_MS) {
 			return Step.NOTHING;
 		}
 		var line = PvLines.line(board.getFen(), info);
@@ -245,6 +259,7 @@ final class Arbiter {
 			return Step.NOTHING;
 		}
 		lines.put(rank, line.get());
+		lineAcceptedAt.put(rank, now);
 		var analysis = new Analysis(moves.size(), color, List.copyOf(lines.values()));
 		return new Step(List.of(), List.of(new GameEvent.InfoReceived(setup.id(), info, analysis)), false, null, null);
 	}
