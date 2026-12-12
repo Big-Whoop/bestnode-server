@@ -184,7 +184,6 @@ export function GamePage({ id }: { id: string }) {
             <PanelSwitch wide={shownWide} onSwap={() => setWide(shownWide === 'moves' ? 'tournament' : 'moves')} />
           </div>
           <div className="game-tournament flex min-w-0 flex-col gap-3">
-            {gameCard}
             <LiveTournament id={tournamentId} current={id} wide={shownWide === 'tournament'} onDetails={() => setWide('tournament')} />
           </div>
         </>
