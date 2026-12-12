@@ -346,6 +346,6 @@ controllers (`org.springframework.web.bind.annotation`, `ServerResponse`, `Serve
 1. **Settings file location.** `~/.bestnode/client.yaml` by default, with `bestnode.settings-file` to put it
    elsewhere (e.g. one per client on a machine that runs several)? Recommended as written.
 2. **Machines without a desktop.** Connecting stays manual there too: after a restart someone opens the UI
-   from another machine (`--bestnode.ui.address=0.0.0.0` or an SSH tunnel) and connects. Recommended as written, as Peter asked; the alternative is a
-   `--connect <server id>` start option for headless machines.
+   from another machine (`--bestnode.ui.address=0.0.0.0` or an SSH tunnel) and connects. Recommended as
+   written, as Peter asked; the alternative is a `--connect <server id>` start option for headless machines.
 3. **Language of the UI.** English, like the server's UI and the code? Recommended: English.
