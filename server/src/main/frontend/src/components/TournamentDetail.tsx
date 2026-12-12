@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from '@/components/Link';
+import { RoundProgress } from '@/components/RoundProgress';
 import { Rounds } from '@/components/TournamentParts';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -13,6 +14,9 @@ import { cn } from '@/lib/utils';
 
 export const FORMATS = { 'round-robin': 'Round robin', 'double-round-robin': 'Double round robin' } as const;
 
+/** Settings stored before F11 have no round mode: they play with available opponents. */
+export const ROUND_MODES = { 'round-by-round': 'Round by round', 'available-opponents': 'Available opponents' } as const;
+
 function since(iso: string | null | undefined): string {
   if (!iso) {
     return '';
@@ -25,6 +29,7 @@ export function Settings({ view }: { view: TournamentView }) {
   const { settings } = view;
   const items = [
     FORMATS[settings.format],
+    ROUND_MODES[settings.roundMode ?? 'available-opponents'],
     formatTimeControl(settings.initialMs, settings.incrementMs),
     `MultiPV ${settings.multiPv}`,
     settings.ponder ? 'Ponder on' : 'Ponder off',
@@ -150,7 +155,7 @@ function EntryStandings({
                         {playing && liveLinks && (
                           <Link
                             href={`/games/${encodeURIComponent(playing.gameId!)}`}
-                            className="rounded bg-red-600 px-1.5 text-[10px] font-semibold text-white uppercase"
+                            className="rounded bg-blue-600 px-1.5 text-[10px] font-semibold text-white uppercase"
                           >
                             live
                           </Link>
@@ -283,7 +288,7 @@ export function TournamentDetail({
             <Settings view={view} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className={view.status === 'running' ? 'rounded bg-red-600 px-2 text-sm font-semibold text-white' : 'text-sm font-semibold'}>
+            <span className={view.status === 'running' ? 'rounded bg-blue-600 px-2 text-sm font-semibold text-white' : 'text-sm font-semibold'}>
               {view.status}
             </span>
             {actions.includes('edit') && (
@@ -318,6 +323,11 @@ export function TournamentDetail({
             )}
           </div>
         </CardHeader>
+        {view.status !== 'registering' && view.games.length > 0 && (
+          <CardContent className="max-w-md">
+            <RoundProgress view={view} />
+          </CardContent>
+        )}
         {(failure || error) && (
           <CardContent className="text-sm text-red-700 dark:text-red-400">{failure ?? error}</CardContent>
         )}

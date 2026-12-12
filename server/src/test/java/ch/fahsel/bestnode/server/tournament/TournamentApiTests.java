@@ -85,6 +85,8 @@ class TournamentApiTests {
 
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "")).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("name");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Modes", "roundMode", "whenever")).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("roundMode");
 			Map<String, Object> created = http.post()
 				.uri("/api/tournaments")
 				.bodyValue(Map.of("name", "API cup", "initialMs", 30_000, "incrementMs", 0))
@@ -96,6 +98,8 @@ class TournamentApiTests {
 				.returnResult()
 				.getResponseBody();
 			UUID id = UUID.fromString((String) created.get("id"));
+			assertThat(((Map<?, ?>) created.get("settings")).get("roundMode")).as("the default (F11)")
+				.isEqualTo("round-by-round");
 
 			List<ServerSentEvent<String>> events = new CopyOnWriteArrayList<>();
 			Disposable stream = WebClient.create("http://localhost:" + port)

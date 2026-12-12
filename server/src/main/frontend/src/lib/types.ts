@@ -138,6 +138,8 @@ export interface GameListEntry {
 
 export type Format = 'round-robin' | 'double-round-robin';
 export type Access = 'open' | 'closed';
+/** When the games of a round may start (F11). */
+export type RoundMode = 'round-by-round' | 'available-opponents';
 export type TournamentStatus = 'registering' | 'running' | 'finished' | 'cancelled';
 
 export interface TournamentSettings {
@@ -154,6 +156,8 @@ export interface TournamentSettings {
   startFens: string[];
   /** How long after the last other game an interrupted game may still be resumed; then it is forfeited (F06). */
   overtimeMs?: number | null;
+  /** Round by round or available opponents (F11); null in settings stored before F11, which mean available opponents. */
+  roundMode?: RoundMode | null;
 }
 
 export interface EntryView {

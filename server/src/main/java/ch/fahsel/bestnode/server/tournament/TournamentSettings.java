@@ -26,11 +26,13 @@ import java.util.Optional;
  * @param absentTimeoutMs how long an entry may be absent while it has games to play, 1 min to 24 h
  * @param startFens the start positions by round, empty for the standard one
  * @param overtimeMs how long interrupted games that wait for a resume still may be resumed once every other game
- *        is done, 0 to 7 days (F06)
+ *        is done (in round by round mode: every other game of the round), 0 to 7 days (F06)
+ * @param roundMode when the games of a round may start (F11); {@code null} in settings stored before F11, which
+ *        play with available opponents
  */
 public record TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
 		Boolean ponder, Access access, List<String> allowedClients, Integer maxEntrants, Long absentTimeoutMs,
-		List<String> startFens, Long overtimeMs) {
+		List<String> startFens, Long overtimeMs, RoundMode roundMode) {
 
 	static final int MAX_NAME = 80;
 
@@ -53,12 +55,25 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		startFens = startFens == null ? List.of() : List.copyOf(startFens);
 	}
 
-	/** Settings without overtime, as before F06. */
+	/** Settings without overtime, as before F06, with available opponents, as before F11. */
 	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
 			Boolean ponder, Access access, List<String> allowedClients, Integer maxEntrants, Long absentTimeoutMs,
 			List<String> startFens) {
 		this(name, format, initialMs, incrementMs, multiPv, ponder, access, allowedClients, maxEntrants, absentTimeoutMs,
 				startFens, null);
+	}
+
+	/** Settings with available opponents, as before F11. */
+	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
+			Boolean ponder, Access access, List<String> allowedClients, Integer maxEntrants, Long absentTimeoutMs,
+			List<String> startFens, Long overtimeMs) {
+		this(name, format, initialMs, incrementMs, multiPv, ponder, access, allowedClients, maxEntrants, absentTimeoutMs,
+				startFens, overtimeMs, RoundMode.AVAILABLE_OPPONENTS);
+	}
+
+	/** Whether a round starts only when the round before is done (F11); settings stored before F11 say no. */
+	boolean roundByRound() {
+		return roundMode == RoundMode.ROUND_BY_ROUND;
 	}
 
 	/** The overtime for interrupted games; 0 for settings stored before F06. */
@@ -76,7 +91,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 						: allowedClients.stream().map(String::strip).filter(client -> !client.isEmpty()).distinct().toList(),
 				maxEntrants, absentTimeoutMs == null ? properties.defaultAbsentTimeout().toMillis() : absentTimeoutMs,
 				startFens.stream().map(String::strip).filter(fen -> !fen.isEmpty()).toList(),
-				overtimeMs == null ? 0L : overtimeMs);
+				overtimeMs == null ? 0L : overtimeMs, roundMode == null ? RoundMode.ROUND_BY_ROUND : roundMode);
 	}
 
 	/** The first problem of settings with defaults, if any. */

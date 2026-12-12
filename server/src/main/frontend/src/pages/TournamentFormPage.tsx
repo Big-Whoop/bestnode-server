@@ -112,6 +112,15 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
               <option value="double-round-robin">Double round robin</option>
             </select>
           </Field>
+          <Field
+            label="Rounds"
+            hint="Round by round: a round starts when every game of the round before has ended. Available opponents: a game starts as soon as both engines are free."
+          >
+            <select className={input} value={form.roundMode} onChange={(e) => set('roundMode', e.target.value as TournamentForm['roundMode'])}>
+              <option value="round-by-round">Round by round</option>
+              <option value="available-opponents">Available opponents</option>
+            </select>
+          </Field>
           <div className="grid grid-cols-2 gap-2">
             <Field label="Minutes" problem={problems.minutes}>
               <input className={input} inputMode="decimal" value={form.minutes} onChange={(e) => set('minutes', e.target.value)} />

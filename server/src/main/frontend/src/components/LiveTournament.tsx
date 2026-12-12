@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link } from '@/components/Link';
+import { RoundProgress } from '@/components/RoundProgress';
 import { FORMATS, TournamentDetail } from '@/components/TournamentDetail';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { fetchGames, usePolled, useTournamentStream } from '@/lib/api';
 import { formatDuration, formatTimeControl } from '@/lib/clock';
 import { detailOf, partsOf, shortNames } from '@/lib/names';
-import { currentRound, formatPoints, liveGameOf } from '@/lib/tournamentState';
+import { formatPoints, liveGameOf } from '@/lib/tournamentState';
 import type { GameListEntry, Pairing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -73,7 +74,7 @@ function ActiveGame({
             </span>
             <Link
               href={`/games/${encodeURIComponent(game.gameId!)}`}
-              className="rounded bg-red-600 px-1.5 text-xs font-semibold text-white uppercase hover:bg-red-700"
+              className="rounded bg-blue-600 px-1.5 text-xs font-semibold text-white uppercase hover:bg-blue-700"
             >
               live
             </Link>
@@ -117,7 +118,7 @@ function CompactStandings({ view, current }: { view: TournamentView; current: st
 
 /**
  * The game's tournament, live, in one column. Wide: the tournament's detail view. Compact: name, format, time
- * control, MultiPV and Ponder; the round being played with a button for the detail view; a box per game being
+ * control, MultiPV and Ponder; the progress by round (F11) with a button for the detail view; a box per game being
  * played, with its running time and both players (the way to another game); and the standings by place, name
  * and points.
  */
@@ -154,7 +155,6 @@ export function LiveTournament({
   if (wide) {
     return <TournamentDetail view={view} error={state.error} current={current} single />;
   }
-  const round = currentRound(view.games);
   const active = view.games.filter((game) => game.status === 'playing' && game.gameId);
   const engines = Object.fromEntries(view.entries.map((entry) => [entry.id, entry.engineIdName]));
   const name = shortNames(view.entries.map((entry) => entry.id));
@@ -166,11 +166,24 @@ export function LiveTournament({
         </CardContent>
       </Card>
       <Card>
-        <CardContent className="flex items-center justify-between gap-2 text-sm">
-          <span className="tabular-nums">{round ? `Round ${round.round}/${round.of}` : 'No rounds yet'}</span>
-          <Button variant="outline" className="h-7 px-2" onClick={onDetails}>
-            Details
-          </Button>
+        <CardContent className="text-sm">
+          {view.games.length === 0 ? (
+            <div className="flex items-center justify-between gap-2">
+              <span>No rounds yet</span>
+              <Button variant="outline" className="h-7 px-2" onClick={onDetails}>
+                Details
+              </Button>
+            </div>
+          ) : (
+            <RoundProgress
+              view={view}
+              action={
+                <Button variant="outline" className="h-7 px-2" onClick={onDetails}>
+                  Details
+                </Button>
+              }
+            />
+          )}
         </CardContent>
       </Card>
       {active.map((game) => (

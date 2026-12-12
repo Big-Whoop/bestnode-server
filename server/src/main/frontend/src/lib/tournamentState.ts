@@ -175,13 +175,52 @@ export function formatPoints(points: number): string {
 }
 
 /** The round being played: the first with a game not yet decided, else the last; and how many there are. */
-export function currentRound(games: Pairing[]): { round: number; of: number } | null {
-  if (games.length === 0) {
-    return null;
+/** Games of a round or a tournament by state: completed (played or forfeited), running and pending (the rest). */
+export interface GameCounts {
+  completed: number;
+  running: number;
+  pending: number;
+}
+
+/** A round's games by state, byes left out. */
+export interface RoundCounts extends GameCounts {
+  round: number;
+}
+
+/** What the progress bar shows (F11): every round's counts, the totals and, round by round, the released round. */
+export interface Progress {
+  rounds: RoundCounts[];
+  total: GameCounts;
+  /** The round being played in round by round mode, or null (available opponents, or nothing left to play). */
+  released: RoundCounts | null;
+}
+
+function countOf(games: Pairing[]): GameCounts {
+  const counts = { completed: 0, running: 0, pending: 0 };
+  for (const game of games) {
+    if (game.status === 'bye') {
+      continue;
+    }
+    if (game.status === 'played' || game.status === 'forfeit') {
+      counts.completed++;
+    } else if (game.status === 'playing') {
+      counts.running++;
+    } else {
+      counts.pending++;
+    }
   }
-  const of = Math.max(...games.map((game) => game.round));
-  const open = games.filter((game) => game.status === 'pending' || game.status === 'playing');
-  return { round: open.length > 0 ? Math.min(...open.map((game) => game.round)) : of, of };
+  return counts;
+}
+
+/** The progress of a tournament; settings stored before F11 play with available opponents. */
+export function progressOf(view: Pick<TournamentView, 'games' | 'settings' | 'status'>): Progress {
+  const byRound = rounds(view.games).map(({ round, games }) => ({ round, ...countOf(games) }));
+  const total = countOf(view.games);
+  const open = view.games.filter((game) => game.status === 'pending' || game.status === 'playing' || game.status === 'interrupted');
+  const roundByRound = view.settings.roundMode === 'round-by-round';
+  const lowest = open.length > 0 ? Math.min(...open.map((game) => game.round)) : null;
+  const released = roundByRound && view.status === 'running' && lowest != null ? (byRound.find((round) => round.round === lowest) ?? null) : null;
+  return { rounds: byRound, total, released };
 }
 
 /** The game an entry is playing now, if any. */

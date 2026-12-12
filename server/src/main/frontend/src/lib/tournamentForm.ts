@@ -4,6 +4,7 @@ import type { TournamentSettings } from './types';
 export interface TournamentForm {
   name: string;
   format: TournamentSettings['format'];
+  roundMode: NonNullable<TournamentSettings['roundMode']>;
   minutes: string;
   incrementSeconds: string;
   multiPv: string;
@@ -19,6 +20,7 @@ export interface TournamentForm {
 export const emptyForm: TournamentForm = {
   name: '',
   format: 'round-robin',
+  roundMode: 'round-by-round',
   minutes: '1',
   incrementSeconds: '1',
   multiPv: '1',
@@ -35,6 +37,7 @@ export function formOf(settings: TournamentSettings): TournamentForm {
   return {
     name: settings.name,
     format: settings.format,
+    roundMode: settings.roundMode ?? 'available-opponents',
     minutes: String(settings.initialMs / 60_000),
     incrementSeconds: String(settings.incrementMs / 1000),
     multiPv: String(settings.multiPv),
@@ -98,6 +101,7 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
     settings: {
       name,
       format: form.format,
+      roundMode: form.roundMode,
       initialMs,
       incrementMs,
       multiPv,
