@@ -1,0 +1,36 @@
+package ch.fahsel.bestnode.server.link;
+
+import java.time.Duration;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.util.unit.DataSize;
+
+/**
+ * The WebSocket link to the clients.
+ *
+ * @param helloTimeout from the WebSocket opening to a valid {@code hello}
+ * @param pingInterval how often the server pings each client
+ * @param rttSamples how many of the latest round trips make the median
+ * @param maxFrame the largest frame a client may send
+ * @param open whether a client may connect with only a name, without a token from {@code bestnode.clients}
+ */
+@ConfigurationProperties("bestnode.link")
+public record LinkProperties(@DefaultValue("10s") Duration helloTimeout, @DefaultValue("5s") Duration pingInterval,
+		@DefaultValue("5") int rttSamples, @DefaultValue("64KB") DataSize maxFrame,
+		@DefaultValue("false") boolean open) {
+
+	public LinkProperties {
+		if (!helloTimeout.isPositive()) {
+			throw new IllegalArgumentException("bestnode.link.hello-timeout must be positive");
+		}
+		if (!pingInterval.isPositive()) {
+			throw new IllegalArgumentException("bestnode.link.ping-interval must be positive");
+		}
+		if (rttSamples < 1) {
+			throw new IllegalArgumentException("bestnode.link.rtt-samples must be at least 1");
+		}
+		if (maxFrame.toBytes() < 1024 || maxFrame.toBytes() > Integer.MAX_VALUE) {
+			throw new IllegalArgumentException("bestnode.link.max-frame must be between 1KB and 2GB");
+		}
+	}
+}

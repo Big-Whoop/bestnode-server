@@ -4,6 +4,8 @@ plugins {
     `maven-publish`
 }
 
+// Its own version: raised with every change, because GitHub Packages refuses to publish a version twice.
+version = "0.2.0"
 description = "The messages between a BestNode client and server. Plain Java, no Spring."
 
 java {
@@ -12,8 +14,12 @@ java {
 }
 
 dependencies {
+    // Annotations only; the server and the client bring their own Jackson.
+    api(libs.jackson.annotations)
+
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.assertj:assertj-core")
+    testImplementation("tools.jackson.core:jackson-databind")
 }
 
 publishing {
@@ -43,4 +49,9 @@ publishing {
             }
         }
     }
+}
+
+tasks.javadoc {
+    // Record components and enum constants explain themselves; doclint checks everything else.
+    (options as StandardJavadocDocletOptions).addStringOption("Xdoclint:all,-missing", "-quiet")
 }

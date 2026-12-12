@@ -43,8 +43,18 @@ Planned; each appears with the feature that needs it. They are plain packages un
 ## Protocol
 
 `protocol` is a plain Java module with the message records exchanged over the WebSocket as JSON:
-`hello`, `engines`, `assign`, `go`, `info`, `bestmove`, `stop`, `end`, `ping`. It carries a
-`ProtocolVersion`; client and server agree on a major version in `hello` (ADR 0005).
+`hello`, `engines`, `assign`, `ready`, `go`, `info`, `bestmove`, `stop`, `end`, `ping`, `pong`. Messages
+about a game name a seat, `gameId` and `color` (ADR 0015). It carries a `ProtocolVersion`; client and server
+agree on a major version in `hello` (ADR 0005).
+
+## A game
+
+`link` signs clients in, keeps their round trips and hands their messages for a seat to `game` through
+interfaces that `game` owns (`PlayerDirectory`, `Player`, `Seat`); `game` never depends on `link`. In
+`game`, the `Arbiter` is a plain state machine (position, clocks, lag compensation of ADR 0014, game end),
+and `GameRunner` feeds it the seats' messages, lost connections and timers with Reactor. Until F05 a `Match`
+from the configuration decides who plays. Finished games are stored in PostgreSQL and published as
+`GameEvent`s for the spectators of F03.
 
 ## Live data
 

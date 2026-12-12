@@ -1,6 +1,6 @@
 # F02: First networked game
 
-- **Status:** draft
+- **Status:** approved
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F01 (engine configuration, typed UCI options, UCI session, process executor). F02 is
   built only after F01 is merged; where this spec relies on F01, it relies on the F01 spec as approved.

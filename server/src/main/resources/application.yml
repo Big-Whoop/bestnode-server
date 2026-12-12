@@ -4,6 +4,37 @@ spring:
   threads:
     virtual:
       enabled: true
+  # The database; host names belong to the deployment, so these are placeholders to override.
+  r2dbc:
+    url: ${BESTNODE_DATABASE_R2DBC_URL:r2dbc:postgresql://localhost:5432/bestnode}
+    username: ${BESTNODE_DATABASE_USERNAME:bestnode}
+    password: ${BESTNODE_DATABASE_PASSWORD:}
+  flyway:
+    url: ${BESTNODE_DATABASE_JDBC_URL:jdbc:postgresql://localhost:5432/bestnode}
+    user: ${BESTNODE_DATABASE_USERNAME:bestnode}
+    password: ${BESTNODE_DATABASE_PASSWORD:}
+
+bestnode:
+  site-name: BestNode
+  # clients:                       # static until F04; a configured name always needs its token
+  #   - name: my-laptop
+  #     token: ${MY_LAPTOP_TOKEN}  # at least 32 characters
+  link:
+    hello-timeout: 10s
+    ping-interval: 5s
+    rtt-samples: 5
+    max-frame: 64KB
+    open: false                    # true: clients may connect with only a name, no token
+  arbiter:
+    max-lag-compensation: 1s
+    ready-timeout: 30s
+  match:
+    enabled: false
+    # white: { client: my-laptop, engine: stockfish }
+    # black: { client: other-box, engine: stockfish }
+    games: 2
+    time: 60s
+    increment: 1s
 
 management:
   endpoints:
