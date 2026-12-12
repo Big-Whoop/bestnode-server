@@ -3,6 +3,9 @@ import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import type { EvalPoint } from '@/lib/gameState';
 
+const WHITE_SERIES = '#f59e0b';
+const BLACK_SERIES = '#6366f1';
+
 /** Each engine's evaluation per move, from White's view, ±10 pawns; a click goes to the move. */
 export function EvalGraph({
   points,
@@ -36,8 +39,8 @@ export function EvalGraph({
       axes: [{ ...axis }, { ...axis, size: 32 }],
       series: [
         {},
-        { label: 'White', stroke: '#9ca3af', width: 2, spanGaps: true, points: { show: false } },
-        { label: 'Black', stroke: '#1f2937', width: 2, spanGaps: true, points: { show: false } },
+        { label: 'White', stroke: WHITE_SERIES, width: 2, spanGaps: true, points: { show: false } },
+        { label: 'Black', stroke: BLACK_SERIES, width: 2, spanGaps: true, points: { show: false } },
       ],
       hooks: {
         draw: [
@@ -93,5 +96,17 @@ export function EvalGraph({
     plot.current?.redraw(false);
   }, [shownPly]);
 
-  return <div ref={host} className="w-full" aria-label="evaluation graph" />;
+  return (
+    <div>
+      <div className="text-muted-foreground mb-1 flex gap-4 text-xs">
+        <span className="flex items-center gap-1">
+          <span className="inline-block h-0.5 w-4" style={{ background: WHITE_SERIES }} /> White's engine
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block h-0.5 w-4" style={{ background: BLACK_SERIES }} /> Black's engine
+        </span>
+      </div>
+      <div ref={host} className="w-full" aria-label="evaluation graph" />
+    </div>
+  );
 }

@@ -30,7 +30,7 @@ describe('arrows', () => {
       { orig: 'e2', dest: 'e4', brush: 'pv1-10', modifiers: { lineWidth: lineWidth(1) } },
       { orig: 'd2', dest: 'd4', brush: 'pv2-10', modifiers: { lineWidth: lineWidth(0.95) } },
       { orig: 'g2', dest: 'g4', brush: 'pv3-2', modifiers: { lineWidth: lineWidth(MIN_WEIGHT) } },
-      { orig: 'e7', dest: 'e5', brush: 'reply', modifiers: { lineWidth: 3 } },
+      { orig: 'e7', dest: 'e5', brush: 'reply', modifiers: { lineWidth: 6 } },
     ]);
     for (const shape of shapes) {
       expect(brushes()[shape.brush]).toBeDefined();

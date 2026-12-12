@@ -23,7 +23,8 @@ behind it are in `docs/decisions/`.
 - **Client** (other repository): runs the user's UCI engines as local processes and connects out to the
   server over one WebSocket. It listens on no port and builds every UCI line itself from typed fields.
 - **Server**: one Spring Boot WebFlux application on Netty. It owns clocks, legality and results.
-- **Browser**: a React app bundled into the server jar. Spectators receive live events over SSE.
+- **Browser**: a React app (`server/src/main/frontend`) built by Gradle and bundled into the server jar.
+  Spectators receive live events over SSE.
 - **PostgreSQL**: accounts, engines, tournaments, games, through R2DBC. Flyway migrates the schema.
 
 ## Packages of the server
@@ -35,7 +36,7 @@ Planned; each appears with the feature that needs it. They are plain packages un
 |---|---|---|
 | `link` | WebSocket endpoint for clients; the only package that talks to them | F02 |
 | `game` | One game: position, clocks with lag compensation, adjudication, result | F02 |
-| `live` | SSE streams for games and tournaments, replay of the latest state | F03 |
+| `live` | SSE streams for games (F03) and tournaments (F04), the games' read API, the UI's routes | F03 |
 | `tournament` | Tournaments, entries, capability checks, pairings, standings | F04 |
 | `account` | Registration with e-mail confirmation, sign-in, users' engines | F05 |
 | `reactive` | `@SchedulerWrapper` and the few hand-offs to virtual threads | F00 |
@@ -58,8 +59,10 @@ from the configuration decides who plays. Finished games are stored in PostgreSQ
 
 ## Live data
 
-The engine's `info` lines are throttled by the client to one update per 100 ms per engine. The server keeps
-the latest state per game in a replaying sink and sends each spectator what is newest
+The engine's `info` lines are throttled by the client to one update per 100 ms per engine. The arbiter checks
+each PV against the position and keeps the side to move's analysis; each move is stored with the mover's
+analysis (`game_move`). `live` keeps the state per running game and sends each spectator a snapshot, every
+move, and of the analysis what is newest
 (`onBackpressureLatest`), with a heartbeat every 30 s so proxies keep the stream open (ADR 0006).
 
 | Stream | Events |

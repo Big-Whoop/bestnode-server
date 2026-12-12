@@ -8,7 +8,18 @@
 // then: node scripts/fake-match.mjs [--url ws://localhost:8080/ws/client] [--think 1500]
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
-import { makeUci, parseUci } from 'chessops/util';
+import { makeUci as chessopsUci, parseUci } from 'chessops/util';
+
+// chessops writes castling as the king taking its rook; UCI wants the king's two-square move.
+function uciOf(pos, move) {
+  const piece = pos.board.get(move.from);
+  const target = pos.board.get(move.to);
+  if (piece?.role === 'king' && target?.role === 'rook' && target.color === piece.color) {
+    const kingTo = (move.from & ~7) | (move.to > move.from ? 6 : 2);
+    return chessopsUci({ from: move.from, to: kingTo });
+  }
+  return chessopsUci(move);
+}
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((pairs, value, index, all) => (index % 2 === 0 ? [...pairs, [value.replace(/^--/, ''), all[index + 1]]] : pairs), []),
@@ -61,7 +72,7 @@ function client(name) {
     const pick = () => legal[Math.floor(Math.random() * legal.length)];
     const line = (first) => {
       const copy = pos.clone();
-      const pv = [makeUci(first)];
+      const pv = [uciOf(pos, first)];
       copy.play(first);
       for (let i = 0; i < 6 && !copy.isEnd(); i++) {
         const replies = [];
@@ -74,7 +85,7 @@ function client(name) {
         if (copy.board.getRole(reply.from) === 'pawn' && (reply.to >> 3 === 7 || reply.to >> 3 === 0)) {
           reply.promotion = 'queen';
         }
-        pv.push(makeUci(reply));
+        pv.push(uciOf(copy, reply));
         copy.play(reply);
       }
       return pv;
@@ -93,7 +104,7 @@ function client(name) {
     }, 250);
     setTimeout(() => {
       clearInterval(timer);
-      send({ type: 'bestmove', gameId: go.gameId, color: go.color, move: makeUci(best), engineTimeMs: Date.now() - started });
+      send({ type: 'bestmove', gameId: go.gameId, color: go.color, move: uciOf(pos, best), engineTimeMs: Date.now() - started });
     }, think);
   }
 }

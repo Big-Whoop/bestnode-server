@@ -92,7 +92,7 @@ export function arrows(analysis: Analysis | null | undefined, options: ArrowOpti
   }
   const reply = lines[0].pv[1];
   if (options.reply && reply) {
-    shapes.push({ orig: reply.slice(0, 2), dest: reply.slice(2, 4), brush: REPLY_BRUSH.key, modifiers: { lineWidth: 3 } });
+    shapes.push({ orig: reply.slice(0, 2), dest: reply.slice(2, 4), brush: REPLY_BRUSH.key, modifiers: { lineWidth: 6 } });
   }
   return shapes;
 }
