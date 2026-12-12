@@ -62,7 +62,7 @@ is a tournament game: `tournament` decides who plays.
 
 `Tournaments` is a plain state machine of all tournaments: entries (an engine of a client) and the capability
 check, Berger pairings, the greedy schedule across tournaments within each client's limits (`Usage`, ADR 0019),
-absence timers, withdrawals, standings. It
+held to the lowest round with games left in round by round mode (F11), absence timers, withdrawals, standings. It
 returns `Effects` (writes, games to launch or abort, timers, events). `TournamentDirector`, a `Lifecycle`,
 loads the state at start, serializes requests, lobby changes, ended games and timers into it, and carries the
 effects out: it writes through `TournamentRepository` and plays games with `GameRunner`. A game that is
