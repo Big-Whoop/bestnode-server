@@ -38,7 +38,7 @@ export function GameInterruption({ id, view }: { id: string; view: GameView }) {
     <Card className="shrink-0">
       <CardContent className="flex flex-col gap-1 text-sm">
         {away.map((side) => (
-          <p key={side.color} className="font-medium text-warning">
+          <p key={side.color} className="font-medium text-danger">
             {side.color === 'white' ? 'White' : 'Black'}'s client is away since {timeOfDay(side.since)} · its clock runs
             when it is to move
           </p>

@@ -16,12 +16,9 @@ import { cn } from '@/lib/utils';
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Filler, Tooltip);
 
-/** The series colours: the pieces' (enginetournament's GameScore). */
-const WHITE_SERIES = '#ffffff';
-const BLACK_SERIES = '#1a1818';
-
-function themeColor(name: string, fallback: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+/** A colour of the palette or the theme (index.css); the series are the pieces' colours (enginetournament's GameScore). */
+function themeColor(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
 /** A vertical line at the shown move. */
@@ -35,7 +32,7 @@ function shownMarker(shown: { current: number | null }, vertical: boolean): Plug
       }
       const { ctx, chartArea } = chart;
       ctx.save();
-      ctx.strokeStyle = themeColor('--graph-marker', '#2563eb');
+      ctx.strokeStyle = themeColor('--graph-marker');
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       if (vertical) {
@@ -83,8 +80,10 @@ export function EvalGraph({
     if (!canvas.current) {
       return undefined;
     }
-    const text = themeColor('--graph-text', '#000');
-    const grid = themeColor('--graph-grid', 'rgba(0,0,0,0.1)');
+    const text = themeColor('--graph-text');
+    const grid = themeColor('--graph-grid');
+    const whiteSeries = themeColor('--series-white');
+    const blackSeries = themeColor('--series-black');
     const moves = { ticks: { color: text }, grid: { color: grid }, display: true };
     const value = {
       min: -500,
@@ -103,8 +102,8 @@ export function EvalGraph({
         datasets: [
           {
             label: 'white',
-            borderColor: WHITE_SERIES,
-            backgroundColor: WHITE_SERIES,
+            borderColor: whiteSeries,
+            backgroundColor: whiteSeries,
             borderWidth: 2,
             fill: true,
             tension: 0.4,
@@ -112,8 +111,8 @@ export function EvalGraph({
           },
           {
             label: 'black',
-            borderColor: BLACK_SERIES,
-            backgroundColor: BLACK_SERIES,
+            borderColor: blackSeries,
+            backgroundColor: blackSeries,
             borderWidth: 2,
             fill: true,
             tension: 0.4,

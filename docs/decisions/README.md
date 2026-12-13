@@ -25,9 +25,10 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0014](0014-lag-compensation.md) | Lag compensation from measured round trips | accepted, amended by 0022 |
 | [0015](0015-seat-messages.md) | The message set of F02: seats, ready and pong | accepted |
 | [0016](0016-tournament-protocol-and-stream.md) | Tournaments in the protocol and on the stream | accepted, one engine per client superseded by 0019 |
-| [0017](0017-game-page-graph-and-arrows.md) | The game page's graph and arrows as in enginetournament | accepted |
+| [0017](0017-game-page-graph-and-arrows.md) | The game page's graph and arrows as in enginetournament | accepted, arrow colours amended by 0023 |
 | [0018](0018-wdl-in-the-protocol.md) | Win, draw and loss chances in the protocol | accepted |
 | [0019](0019-engines-per-client-limits.md) | Several engines per client, within limits the client declares | accepted |
 | [0020](0020-protocol-on-the-homelab-nexus.md) | The protocol artifact on Peter's Nexus until Maven Central | accepted |
 | [0021](0021-interrupted-games.md) | Interrupted games: replacement games, the 5 % window and reconnecting | accepted, the window, Resume and overtime superseded by 0022 |
 | [0022](0022-disconnects-on-the-clock.md) | Disconnects on the clock and the tolerance budget | accepted |
+| [0023](0023-named-colour-palette.md) | One named colour palette for the web UI | accepted |

@@ -76,8 +76,7 @@ export function ClockView({
       <div
         className={cn(
           'rounded-md px-2 py-1 font-mono text-xl tabular-nums',
-          running ? 'bg-primary text-primary-foreground' : 'bg-muted',
-          running && ms < 10_000 && 'bg-danger-strong text-danger-foreground',
+          running ? 'bg-info-strong text-info-foreground' : 'bg-muted',
         )}
         aria-label={`${color} clock`}
       >
