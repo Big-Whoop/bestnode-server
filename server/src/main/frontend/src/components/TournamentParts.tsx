@@ -7,8 +7,8 @@ import type { Pairing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 /**
- * A game of a round between two entries (byes are shown apart, see {@link Rounds}), a link to it once it runs; `current` marks the game on screen, `name` shortens the
- * entrants (the whole names are in the tooltip).
+ * A game of a round between two entries (byes are shown apart, see {@link Rounds}), a link to it once it runs;
+ * `current` marks the game on screen, `name` shortens the entrants (the whole names are in the tooltip).
  */
 export function GameRow({
   game,
