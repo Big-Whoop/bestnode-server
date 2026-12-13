@@ -3,7 +3,11 @@
 - **Pull requests:** server from branch `claude/project-thread-j7lf1l` (link in its description). No protocol
   or client change: the rule ends games with F15's termination `adjudication`.
 - **Built by:** Claude (the F16 spec thread).
-- **Reviewed by:** a second Claude agent (result in the pull request).
+- **Reviewed by:** a second Claude agent, who checked the port line by line against Fathom's `tbprobe.c` (tables,
+  encoding, decompression, `probe_ab`/`probe_wdl`): no blockers. Fixed after the review: any exception of a probe
+  (not only a table's) decides nothing instead of failing the game; one unreadable file costs only its table, and a
+  failed listing leaves the server without tables instead of breaking `/api/site`; switching the rule on by hand
+  starts again from the defaults; the warning and the Site settings line use the spec's words.
 
 ## Acceptance criteria
 
@@ -17,7 +21,7 @@
 | 6 | `decisive` lets draws play on, `draws` lets wins play on | `#decisiveLetsDrawsPlayOnAndDrawsLetsWinsPlayOn` | pass |
 | 7 | No probe with castling rights (also Chess960 X-FEN) or too many pieces | `#aPositionWithCastlingRightsIsNotProbed`, `#aChess960PositionWithCastlingRightsIsNotProbed`, `#aPositionWithMorePiecesThanTheRuleAllowsIsNotProbed`, `SyzygyTablebaseTests#doesNotProbeCastlingRightsOrTooManyPieces` | pass |
 | 8 | Rules of chess first, tables before the F15 rules | `#mateComesBeforeTheTables`, `#theTablesComeBeforeTheDrawRule` | pass |
-| 9 | A missing or broken file decides nothing, one warning, the game goes on | `SyzygyTablebaseTests#ignoresAFileCutShort`, `#aBrokenTableDecidesNothing` (a table is opened once per server run, its failure kept, so the warning comes once) | pass |
+| 9 | A missing or broken file decides nothing, one warning, the game goes on | `SyzygyTablebaseTests#ignoresAFileCutShort`, `#aBrokenTableDecidesNothing`, `#aFileThatCannotBeReadCostsOnlyItsOwnTable` (a dangling link) (a table is opened once per server run, its failure kept, so the warning comes once) | pass |
 | 10 | No probe on an event loop thread, no ArchUnit rule changed | `GameRunnerTests#aMoveOfAGameWithTablebasesGoesToTheArbiterOnAVirtualThread`; the listing runs on `BlockingEdge` too; `ArchitectureTests` unchanged and green | pass |
 | 11 | Fewer pieces after a restart: plays on, probes what it has, warning | the arbiter probes up to `min(maxPieces, pieces the server has)`; `adjudication.test.ts` "warns when the server has fewer pieces than the rule asks for"; the tournament page shows `tablebaseWarning` in the warning colour | pass |
 | 12 | PGN `Termination "adjudication"` and the comment | `PgnTests#namesTheTableOfATablebaseAdjudication` (`{Adjudicated: tablebase, KQvK, win for white} 1-0`) | pass |
@@ -59,6 +63,8 @@ Screenshots, light and dark:
 - The info box's Adjudication line names the rule, "Tablebases ≤5", without a verdict (open question 4), so that a
   game with only this rule shows that it has one.
 - Criterion 14 waits for F07 (above).
+- Editing a tournament whose limit is above the pieces the server has now is refused (the spec's refusal applies to
+  updates too); lower the limit or switch the rule off to save other changes.
 
 ## Notes for later features
 
