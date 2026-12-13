@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type Follow, hasGames, keyOf, step, targetOf } from './follow';
-import type { Pairing, PairingStatus, TournamentView } from './types';
+import { type Follow, endSentence, goingText, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
+import type { GameEnd, GameView, Pairing, PairingStatus, TournamentView } from './types';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -33,7 +33,7 @@ function tournament(games: Pairing[], status: TournamentView['status'] = 'runnin
   };
 }
 
-const follow = (target: Follow['target'], from: string | null = 'g1', seen: string[] | null = null): Follow => ({ target, from, seen });
+const follow = (target: Follow['target'], from: string | null = 'g1', seen: string[] | null = null): Follow => ({ target, from, seen, to: null });
 
 describe('follow', () => {
   it('round-trips the dropdown values', () => {
@@ -98,7 +98,7 @@ describe('follow', () => {
 
   it('stops once the target has no game left after the game on screen', () => {
     const view = tournament([game(1, 'a', 'b', 'played', 'g1'), game(2, 'c', 'd', 'playing', 'g2'), game(3, 'c', 'd', 'pending')]);
-    expect(step(view, 'g1', follow({ kind: 'engine', entrant: 'a' }, 'g1', ['g2']))).toEqual({ action: 'stop' });
+    expect(step(view, 'g1', follow({ kind: 'engine', entrant: 'a' }, 'g1', ['g2']))).toEqual({ action: 'stop', notice: true });
     expect(step(view, 'g1', follow({ kind: 'next' }, 'g1', ['g2']))).toMatchObject({ action: 'wait' });
   });
 
@@ -112,6 +112,55 @@ describe('follow', () => {
   it('starts over on a new game page and stops with the tournament', () => {
     const view = tournament([game(1, 'a', 'b', 'played', 'g1'), game(2, 'c', 'd', 'playing', 'g2')]);
     expect(step(view, 'g2', follow({ kind: 'next' }, 'g1', ['x']))).toEqual({ action: 'wait', follow: follow({ kind: 'next' }, 'g2', []) });
-    expect(step(tournament(view.games, 'finished'), 'g1', follow({ kind: 'any' }))).toEqual({ action: 'stop' });
+    expect(step(tournament(view.games, 'finished'), 'g1', follow({ kind: 'any' }))).toEqual({ action: 'stop', notice: false });
+    expect(step(tournament(view.games, 'finished'), 'g1', follow({ kind: 'any' }, 'g1', []))).toEqual({ action: 'stop', notice: true });
+  });
+
+  it('says how a game ended in a sentence', () => {
+    const ended = (end: Partial<GameEnd>, moves = 0, fen = START): Pick<GameView, 'header' | 'moves' | 'end'> => ({
+      header: { startFen: fen } as GameView['header'],
+      moves: Array.from({ length: moves }) as GameView['moves'],
+      end: { termination: 'normal', endedAt: '2026-12-13T00:00:00Z', ...end },
+    });
+    expect(endSentence(ended({ result: '1-0', termination: 'time forfeit', reason: "black's flag fell" }, 10))).toBe(
+      "White wins on time after black's clock ran out.",
+    );
+    expect(endSentence(ended({ result: '1/2-1/2', termination: 'time forfeit', reason: 'x' }, 9))).toBe(
+      "Drawn on time after black's clock ran out, and white cannot mate.",
+    );
+    // after an odd number of moves from the start black is to move: black is stalemated, or mated
+    expect(endSentence(ended({ result: '1/2-1/2', reason: 'stalemate' }, 41))).toBe('Drawn after white stalemates black.');
+    expect(endSentence(ended({ result: '1/2-1/2', reason: 'stalemate' }, 42))).toBe('Drawn after black stalemates white.');
+    expect(endSentence(ended({ result: '0-1', reason: 'checkmate' }, 4))).toBe('Black wins after black mates white.');
+    expect(endSentence(ended({ result: '1-0', reason: 'checkmate' }, 0, START.replace(' w ', ' b ')))).toBe('White wins after white mates black.');
+    expect(endSentence(ended({ result: '1/2-1/2', reason: 'threefold repetition' }))).toBe('Drawn by threefold repetition.');
+    expect(endSentence(ended({ result: '1/2-1/2', reason: 'fifty-move rule' }))).toBe('Drawn by the 50-move rule.');
+    expect(endSentence(ended({ result: '1-0', termination: 'abandoned', reason: "black's engine failed: crash" }))).toBe(
+      "White wins: black's engine failed: crash.",
+    );
+    expect(endSentence(ended({ termination: 'aborted', reason: 'the tournament was cancelled' }))).toBe('Not counted: the tournament was cancelled.');
+    expect(endSentence(ended({ termination: 'aborted', reason: 'server restart', interrupted: true }))).toBe(
+      'Interrupted: server restart. A replacement game continues it.',
+    );
+    expect(endSentence({ ...ended({}), end: null })).toBe('');
+  });
+
+  it('names the game it waits for, goes to, or why it stops', () => {
+    const view: TournamentView = {
+      ...tournament([game(1, 'c/sf', 'c/pc', 'played', 'g1'), { ...game(2, 'c/coda', 'c/sf', 'playing', 'g2'), round: 3, board: 2 }]),
+      entries: [
+        { id: 'c/sf', client: 'c', engine: 'sf', number: 1, engineIdName: 'Stockfish 16', status: 'active', connected: true },
+        { id: 'c/pc', client: 'c', engine: 'pc', number: 2, engineIdName: 'Plentychess 7', status: 'active', connected: true },
+        { id: 'c/coda', client: 'c', engine: 'coda', number: 3, engineIdName: 'Coda 0.9.4', status: 'active', connected: true },
+      ] as TournamentView['entries'],
+    };
+    const sf = { kind: 'engine', entrant: 'c/sf' } as const;
+    expect(waitingText(view, sf)).toBe('You are following Stockfish 16 into the next game as soon as it starts…');
+    expect(goingText(view, sf, view.games[1])).toBe('You are now following Stockfish 16 playing black against Coda 0.9.4 in game 3.2.1.');
+    expect(goingText(view, { kind: 'next' }, view.games[1])).toBe('You are now following game 3.2.1, Coda 0.9.4 against Stockfish 16.');
+    expect(stoppedText(view, { kind: 'engine', entrant: 'c/pc' })).toBe('Plentychess 7 has no more games in this tournament, so your follow has ended.');
+    expect(stoppedText({ ...view, status: 'finished' }, sf)).toBe('The tournament has ended, and with it your follow.');
+    const twins = { ...view, entries: view.entries.map((entry) => ({ ...entry, engineIdName: 'Stockfish 16' })) };
+    expect(waitingText(twins, sf)).toBe('You are following sf into the next game as soon as it starts…');
   });
 });

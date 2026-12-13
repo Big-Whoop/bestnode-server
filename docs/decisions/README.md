@@ -33,3 +33,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0022](0022-disconnects-on-the-clock.md) | Disconnects on the clock and the tolerance budget | accepted |
 | [0023](0023-accounts-on-spring-security.md) | Accounts on Spring Security, sessions in PostgreSQL, device authorization for clients | accepted |
 | [0024](0024-named-colour-palette.md) | One named colour palette for the web UI | accepted |
+| [0025](0025-games-wait-for-their-followers.md) | Games wait for the spectators following into them | accepted |

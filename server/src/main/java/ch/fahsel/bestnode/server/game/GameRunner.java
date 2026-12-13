@@ -19,8 +19,7 @@ import reactor.core.publisher.Sinks;
  * the time it arrived, and carries out its steps. Times come from Reactor's {@code timestamp} and timers from
  * {@code Mono.delay}, so that tests can run a game in virtual time. A side whose client is away gets its seat back
  * when the client signs in again, for as long as its flag has not fallen (F12); a tournament game is written as it
- * is played
- * ({@link GameJournal}).
+ * is played ({@link GameJournal}); the first {@code go} waits for the {@link StartGate} as well.
  */
 @Component
 public class GameRunner {
@@ -33,12 +32,15 @@ public class GameRunner {
 
 	private final GameJournal running;
 
-	public GameRunner(ArbiterProperties properties, GameEvents events, PlayerDirectory directory,
-			GameJournal running) {
+	private final StartGate gate;
+
+	public GameRunner(ArbiterProperties properties, GameEvents events, PlayerDirectory directory, GameJournal running,
+			StartGate gate) {
 		this.properties = properties;
 		this.events = events;
 		this.directory = directory;
 		this.running = running;
+		this.gate = gate;
 	}
 
 	/** Plays the game to its end; cancelling the subscription abandons it without a result. */
@@ -58,7 +60,8 @@ public class GameRunner {
 			Map<Color, Seat> seats = new ConcurrentHashMap<>(Map.of(Color.WHITE, setup.white().seat(setup.id(), Color.WHITE),
 					Color.BLACK, setup.black().seat(setup.id(), Color.BLACK)));
 			Instant startedAt = Instant.now();
-			var arbiter = new Arbiter(setup, properties, color -> seats.get(color).roundTripMillis(), startedAt);
+			// The first go waits for the spectators following into the game as well (ADR 0025).
+			var arbiter = new Arbiter(setup, properties, color -> seats.get(color).roundTripMillis(), startedAt, true);
 			Sinks.Many<Deadline> deadlines = Sinks.many().unicast().onBackpressureBuffer();
 			Sinks.Many<Away> aways = Sinks.many().unicast().onBackpressureBuffer();
 			Flux<Input> inputs = Flux.merge(seatInputs(seats.get(Color.WHITE), Color.WHITE),
@@ -68,6 +71,7 @@ public class GameRunner {
 							.map(tick -> new Input.DeadlineReached(deadline.ply()))),
 					aways.asFlux().flatMap(away -> comeBack(setup, away.color(), players, seats)),
 					Mono.delay(properties.readyTimeout()).map(tick -> new Input.ReadyTimedOut()),
+					gate.open(setup).onErrorComplete().then(Mono.fromSupplier(Input.Released::new)),
 					abort.map(stop -> stop.interrupt() ? new Input.Interrupted(stop.reason())
 							: new Input.Aborted(stop.loser(), stop.reason())),
 					// Last, so that the seats are listened to before anything is assigned.

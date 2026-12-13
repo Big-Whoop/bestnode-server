@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -31,19 +32,24 @@ public class LiveTournamentController {
 
 	private final LiveProperties properties;
 
-	public LiveTournamentController(TournamentDirector director, TournamentEvents events, LiveProperties properties) {
+	private final Followers followers;
+
+	public LiveTournamentController(TournamentDirector director, TournamentEvents events, LiveProperties properties,
+			Followers followers) {
 		this.director = director;
 		this.events = events;
 		this.properties = properties;
+		this.followers = followers;
 	}
 
+	/** The events; a {@code viewer}, a browser tab's random id, is there while it has them open (ADR 0025). */
 	@GetMapping(path = "/api/tournaments/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
 	public Mono<ResponseEntity<Flux<ServerSentEvent<Object>>>> events(@AuthenticationPrincipal Account account,
-			@PathVariable UUID id) {
+			@PathVariable UUID id, @RequestParam(required = false) UUID viewer) {
 		return director.view(id, account)
 			.map(found -> ResponseEntity.ok()
 				.contentType(MediaType.TEXT_EVENT_STREAM)
-				.body(LiveController.withHeartbeat(stream(id), properties.heartbeat())))
+				.body(LiveController.withHeartbeat(followers.watched(viewer, null, stream(id)), properties.heartbeat())))
 			.defaultIfEmpty(ResponseEntity.notFound().build());
 	}
 

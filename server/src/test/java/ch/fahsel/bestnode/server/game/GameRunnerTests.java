@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 import reactor.test.StepVerifier;
 
 /** The arbiter driven by Reactor, in virtual time. */
@@ -34,7 +35,8 @@ class GameRunnerTests {
 	private final FakeDirectory directory = new FakeDirectory();
 
 	private final GameRunner runner = new GameRunner(
-			new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30)), events, directory, GameJournal.NONE);
+			new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30)), events, directory, GameJournal.NONE,
+			StartGate.NONE);
 
 	private final GameSetup setup = new GameSetup(GAME, 1,
 			new TestPlayer("w", new TestPlayer("w", "one").engine(), (game, color) -> white),
@@ -166,6 +168,22 @@ class GameRunnerTests {
 			.assertNext(event -> assertThat(((GameEvent.GameEnded) event).termination())
 				.isEqualTo(Termination.ABANDONED))
 			.verifyComplete();
+	}
+
+	@Test
+	void theFirstGoWaitsForTheStartGate() {
+		Sinks.Empty<Void> followersThere = Sinks.empty();
+		var held = new GameRunner(new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30)), events,
+				directory, GameJournal.NONE, game -> followersThere.asMono());
+
+		StepVerifier.withVirtualTime(() -> held.play(setup))
+			.then(this::bothReady)
+			.thenAwait(Duration.ofSeconds(5))
+			.then(() -> assertThat(white.sent).noneMatch(Go.class::isInstance))
+			.then(followersThere::tryEmitEmpty)
+			.then(() -> assertThat(white.last()).isEqualTo(new Go(GAME, Color.WHITE, List.of(), 60_000, 60_000, 1_000, 1_000)))
+			.thenCancel()
+			.verify();
 	}
 
 	private void bothReady() {
