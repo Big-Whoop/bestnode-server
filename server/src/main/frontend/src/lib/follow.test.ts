@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Follow, endSentence, goingText, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
-import type { GameEnd, GameView, Pairing, PairingStatus, TournamentView } from './types';
+import type { Adjudication, GameEnd, GameView, Pairing, PairingStatus, TournamentView } from './types';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -114,6 +114,32 @@ describe('follow', () => {
     expect(step(view, 'g2', follow({ kind: 'next' }, 'g1', ['x']))).toEqual({ action: 'wait', follow: follow({ kind: 'next' }, 'g2', []) });
     expect(step(tournament(view.games, 'finished'), 'g1', follow({ kind: 'any' }))).toEqual({ action: 'stop', notice: false });
     expect(step(tournament(view.games, 'finished'), 'g1', follow({ kind: 'any' }, 'g1', []))).toEqual({ action: 'stop', notice: true });
+  });
+
+  it('says which adjudication rule ended a game (F15)', () => {
+    const adjudicated = (end: Partial<GameEnd>, adjudication: Adjudication): Pick<GameView, 'header' | 'moves' | 'end'> => ({
+      header: { startFen: START, adjudication } as GameView['header'],
+      moves: [],
+      end: { termination: 'adjudication', endedAt: '2026-12-13T00:00:00Z', ...end },
+    });
+    const draw = { fromMove: 34, moves: 8, withinCp: 20, quietOnly: false };
+    expect(endSentence(adjudicated({ result: '1/2-1/2', reason: 'draw rule: both engines within ±0.20 for 8 moves' }, { draw }))).toBe(
+      'Drawn by adjudication: both engines saw the position within ±0.20 for 8 moves.',
+    );
+    expect(
+      endSentence(adjudicated({ result: '0-1', reason: "win rule: white's engine at −6.00 or worse for 3 moves" }, { win: { moves: 3, atLeastCp: 600, bothAgree: false } })),
+    ).toBe("Black wins by adjudication: white's engine saw itself 6.00 or more behind for 3 moves.");
+    expect(
+      endSentence(
+        adjudicated(
+          { result: '0-1', reason: "win rule: white's engine at −6.00 or worse for 3 moves, black's at +6.00 or better" },
+          { win: { moves: 3, atLeastCp: 600, bothAgree: true } },
+        ),
+      ),
+    ).toBe('Black wins by adjudication: both engines saw Black 6.00 or more ahead for 3 moves.');
+    expect(endSentence(adjudicated({ result: '1/2-1/2', reason: 'move limit: 200 moves' }, { maxMoves: 200 }))).toBe(
+      'Drawn by adjudication: the game reached the move limit of 200 moves.',
+    );
   });
 
   it('says how a game ended in a sentence', () => {

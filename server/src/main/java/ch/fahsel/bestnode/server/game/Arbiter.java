@@ -57,6 +57,9 @@ final class Arbiter {
 
 	private final List<PlayedMove> moves = new ArrayList<>();
 
+	/** The moves as the adjudication rules see them (F15). */
+	private final List<Adjudicator.Ply> plies = new ArrayList<>();
+
 	private final Map<Color, Long> remainingMs = new EnumMap<>(Color.class);
 
 	private final Set<Color> ready = EnumSet.noneOf(Color.class);
@@ -367,6 +370,7 @@ final class Arbiter {
 		pendingInfo.forEach((rank, pending) -> PvLines.line(board, pending).ifPresent(line -> lines.put(rank, line)));
 		pendingInfo.clear();
 		String san = board.san(uci);
+		int moveNumber = board.moveNumber();
 		board.play(uci);
 		pondering.clear();
 		ponderLines.clear();
@@ -387,6 +391,8 @@ final class Arbiter {
 		lineAcceptedAt.clear();
 		var played = new PlayedMove(uci, san, after, charged, credit, analysis, tolerance, given);
 		moves.add(played);
+		// The half-move clock restarts on a capture or pawn move only; a Chess960 castle (king onto its rook) is quiet.
+		plies.add(new Adjudicator.Ply(color, moveNumber, Adjudicator.score(analysis), board.halfMoveClock() > 0));
 		LOG.info("Game {} ply {}: {} {} in {} ms (lag credit {} ms, tolerance {} ms, {} ms to the opponent), {} ms left",
 				setup.id(), moves.size(), color.name().toLowerCase(), uci, charged, credit, tolerance, given, after);
 		var made = new GameEvent.MoveMade(setup.id(), moves.size(), color, played, board.fen(),
@@ -416,7 +422,9 @@ final class Arbiter {
 		if (board.halfMoveClock() >= 100) {
 			return finish(Result.DRAW, Termination.NORMAL, "fifty-move rule", List.of(made));
 		}
-		return null;
+		return Adjudicator.verdict(setup.adjudication(), plies)
+			.map(verdict -> finish(verdict.result(), Termination.ADJUDICATION, verdict.reason(), List.of(made)))
+			.orElse(null);
 	}
 
 	private Step info(Color color, Info info, long now) {

@@ -1,4 +1,4 @@
-import type { ClientView, EngineView, Slot, TournamentSettings, Variant } from './types';
+import type { Adjudication, ClientView, EngineView, Slot, TournamentSettings, Variant } from './types';
 
 /** The form's fields as typed: numbers as text, the time in seconds and the increment in milliseconds. */
 export interface TournamentForm {
@@ -16,6 +16,79 @@ export interface TournamentForm {
   variant: Variant;
   /** FENs one per line; in Chess960 also position numbers, separated by commas or one per line. */
   startFens: string;
+  /** The adjudication rules (F15): each with a switch; scores in pawns. */
+  drawOn: boolean;
+  drawFromMove: string;
+  drawMoves: string;
+  drawWithin: string;
+  drawQuietOnly: boolean;
+  winOn: boolean;
+  winMoves: string;
+  winMargin: string;
+  winBothAgree: boolean;
+  limitOn: boolean;
+  maxMoves: string;
+}
+
+/** The rules' fields when they are off: the values a rule starts with when it is switched on by hand. */
+const rulesOff = {
+  drawOn: false,
+  drawFromMove: '34',
+  drawMoves: '8',
+  drawWithin: '0.20',
+  drawQuietOnly: false,
+  winOn: false,
+  winMoves: '3',
+  winMargin: '6.00',
+  // switched on by hand, both engines must agree: one engine's misjudgement alone does not lose it a game
+  winBothAgree: true,
+  limitOn: false,
+  maxMoves: '200',
+};
+
+export type Preset = 'fishtest' | 'tcec';
+
+/** The adjudication fields of a preset: Fishtest's rules, or TCEC's of Season 20. */
+export function preset(form: TournamentForm, which: Preset): TournamentForm {
+  if (which === 'fishtest') {
+    return {
+      ...form,
+      ...rulesOff,
+      drawOn: true,
+      winOn: true,
+      winBothAgree: false,
+    };
+  }
+  return {
+    ...form,
+    ...rulesOff,
+    drawOn: true,
+    drawFromMove: '35',
+    drawMoves: '5',
+    drawWithin: '0.15',
+    drawQuietOnly: true,
+  };
+}
+
+/** The adjudication fields of stored rules. */
+function rulesForm(rules: Adjudication | null | undefined) {
+  return {
+    ...rulesOff,
+    ...(rules?.draw && {
+      drawOn: true,
+      drawFromMove: String(rules.draw.fromMove),
+      drawMoves: String(rules.draw.moves),
+      drawWithin: (rules.draw.withinCp / 100).toFixed(2),
+      drawQuietOnly: rules.draw.quietOnly,
+    }),
+    ...(rules?.win && {
+      winOn: true,
+      winMoves: String(rules.win.moves),
+      winMargin: (rules.win.atLeastCp / 100).toFixed(2),
+      winBothAgree: rules.win.bothAgree,
+    }),
+    ...(rules?.maxMoves != null && { limitOn: true, maxMoves: String(rules.maxMoves) }),
+  };
 }
 
 export const emptyForm: TournamentForm = {
@@ -31,6 +104,7 @@ export const emptyForm: TournamentForm = {
   openSlots: '0',
   variant: 'standard',
   startFens: '',
+  ...rulesOff,
 };
 
 /**
@@ -56,6 +130,7 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     openSlots: String(settings.openSlots ?? 0),
     variant: settings.variant ?? 'standard',
     startFens: settings.chess960Positions?.length ? settings.chess960Positions.join(', ') : settings.startFens.join('\n'),
+    ...rulesForm(settings.adjudication),
   };
 }
 
@@ -118,6 +193,7 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
   if (problem) {
     problems.startFens = problem;
   }
+  const adjudication = rulesOf(form, problems);
   if (Object.keys(problems).length > 0) {
     return { problems };
   }
@@ -137,8 +213,47 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       startFens,
       variant: form.variant,
       chess960Positions,
+      ...(adjudication && { adjudication }),
     },
   };
+}
+
+/** The adjudication rules of a form, null when none is on; problems go into `problems`. */
+function rulesOf(form: TournamentForm, problems: Record<string, string>): Adjudication | null {
+  const whole = (text: string, field: string, min: number, max: number) => {
+    const value = text.trim() === '' ? NaN : Number(text);
+    if (!(Number.isInteger(value) && value >= min && value <= max)) {
+      problems[field] = `between ${min} and ${max}`;
+    }
+    return value;
+  };
+  const cp = (text: string, field: string, min: number, max: number) => {
+    const value = text.trim() === '' ? NaN : Math.round(Number(text) * 100);
+    if (!(value >= min && value <= max)) {
+      problems[field] = `between ${(min / 100).toFixed(2)} and ${(max / 100).toFixed(2)}`;
+    }
+    return value;
+  };
+  const rules: Adjudication = {};
+  if (form.drawOn) {
+    rules.draw = {
+      fromMove: whole(form.drawFromMove, 'drawFromMove', 1, 500),
+      moves: whole(form.drawMoves, 'drawMoves', 1, 100),
+      withinCp: cp(form.drawWithin, 'drawWithin', 0, 500),
+      quietOnly: form.drawQuietOnly,
+    };
+  }
+  if (form.winOn) {
+    rules.win = {
+      moves: whole(form.winMoves, 'winMoves', 1, 100),
+      atLeastCp: cp(form.winMargin, 'winMargin', 100, 10_000),
+      bothAgree: form.winBothAgree,
+    };
+  }
+  if (form.limitOn) {
+    rules.maxMoves = whole(form.maxMoves, 'maxMoves', 20, 1000);
+  }
+  return rules.draw || rules.win || rules.maxMoves != null ? rules : null;
 }
 
 /**
@@ -194,6 +309,12 @@ export function formField(field: string | null | undefined): string | null {
   const fields: Record<string, string> = {
     initialMs: 'seconds',
     chess960Positions: 'startFens',
+    'adjudication.draw.fromMove': 'drawFromMove',
+    'adjudication.draw.moves': 'drawMoves',
+    'adjudication.draw.withinCp': 'drawWithin',
+    'adjudication.win.moves': 'winMoves',
+    'adjudication.win.atLeastCp': 'winMargin',
+    'adjudication.maxMoves': 'maxMoves',
   };
   if (field?.startsWith('slots')) {
     return 'slots';

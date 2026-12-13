@@ -1,5 +1,6 @@
 import { shortNames } from './names';
-import type { Color, GameView, Pairing, TournamentView } from './types';
+import { pawns } from './adjudication';
+import type { Adjudication, Color, GameView, Pairing, TournamentView } from './types';
 
 /**
  * What the game page follows once the game on screen has ended: the next game of the tournament that starts,
@@ -157,6 +158,9 @@ export function endSentence(game: Pick<GameView, 'header' | 'moves' | 'end'>): s
     const cannotMate = winner ? '' : `, and ${other(flagged)} cannot mate`;
     return `${verdict} on time after ${flagged}'s clock ran out${cannotMate}.`;
   }
+  if (end.termination === 'adjudication') {
+    return adjudicationSentence(verdict, winner, game.header.adjudication, why);
+  }
   switch (end.reason) {
     case 'checkmate':
       return `${verdict} after ${other(mover)} mates ${mover}.`;
@@ -171,6 +175,23 @@ export function endSentence(game: Pick<GameView, 'header' | 'moves' | 'end'>): s
     default:
       return `${verdict}: ${why}.`;
   }
+}
+
+/** Why the adjudication rules (F15) ended a game, in the words of the rule of the game's tournament. */
+function adjudicationSentence(verdict: string, winner: Color | null, rules: Adjudication | null | undefined, why: string): string {
+  if (why.startsWith('draw rule:') && rules?.draw) {
+    return `${verdict} by adjudication: both engines saw the position within ±${pawns(rules.draw.withinCp)} for ${rules.draw.moves} move${rules.draw.moves === 1 ? '' : 's'}.`;
+  }
+  if (why.startsWith('win rule:') && rules?.win && winner) {
+    const moves = `${rules.win.moves} move${rules.win.moves === 1 ? '' : 's'}`;
+    return rules.win.bothAgree
+      ? `${verdict} by adjudication: both engines saw ${capital(winner)} ${pawns(rules.win.atLeastCp)} or more ahead for ${moves}.`
+      : `${verdict} by adjudication: ${other(winner)}'s engine saw itself ${pawns(rules.win.atLeastCp)} or more behind for ${moves}.`;
+  }
+  if (why.startsWith('move limit:') && rules?.maxMoves != null) {
+    return `${verdict} by adjudication: the game reached the move limit of ${rules.maxMoves} moves.`;
+  }
+  return `${verdict} by adjudication: ${why}.`;
 }
 
 /** What the page waits for, below the line of the dialog once the game on screen has ended. */
