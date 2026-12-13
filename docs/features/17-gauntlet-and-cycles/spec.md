@@ -34,8 +34,9 @@ In:
 
 Not in:
 
-- **Several games of one entry at the same time.** An entry still plays one game at a time (F09), so a gauntlet with
-  one challenger plays one game at a time, however many clients the field has. See open question 2.
+- **Several games of one entry at the same time.** An entry is an engine on one machine and still plays one game at
+  a time (F09), so a gauntlet with one challenger plays one game at a time, however many clients the field has. See
+  open question 2.
 - Elo and error bars (the Elo feature specified in parallel), SPRT, Swiss and knockout formats.
 - Opening books: positions stay "one per round" as in F04, with the cycle rule below; the opening book feature
   replaces the source of the positions, not the schedule.
@@ -249,9 +250,12 @@ bestnode:
    a round robin among them as a second tournament.
 2. **Several games of one entry at the same time.** A gauntlet with one challenger plays one game after another,
    however many machines the field has, because an entry plays one game at a time (F09). cutechess-cli and fastchess
-   run the same engine several times in parallel. Recommendation: leave it out here and specify it as its own
-   feature next ("an entry may play up to n games at once, each in its own engine process, within the client's
-   `loaded` and `busy`"), because it changes the limits of F09 and the client.
+   run the same engine several times in parallel on one big machine. In BestNode an entry is an engine on one
+   machine, usually with its whole CPU, so every parallel game would weaken it and make its results depend on the
+   load. Recommendation: keep one game per entry; the distribution across the field's machines is BestNode's
+   parallelism, and a gauntlet with one challenger is sequential by design. If more speed is ever wanted, the way
+   that fits BestNode is the same engine as challenger on several identical machines (one entry each), optionally
+   counted as one row; that would be its own feature.
 3. **Single games and cycles in pairs.** With 1 game per encounter, cycle 2 replays cycle 1's positions with colours
    swapped (see "Start positions"). Recommendation: yes; the alternative, new positions in every cycle, gives more
    variety but loses the colour balance per position.
