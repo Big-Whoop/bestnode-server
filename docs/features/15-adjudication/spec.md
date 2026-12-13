@@ -5,7 +5,7 @@
   the new protocol version.
 - **Builds on:** F02 (the arbiter, `End`, `Termination`), F03 (scores per move, the game page), F04 (tournament
   settings and form), F06 (replacement games), the follow dialogs (PR 41, end sentences). Independent of F14
-  (Chess960), which takes protocol 0.8.
+  (Chess960), which takes protocol 0.8; the rules apply to Chess960 games as specified below.
 
 ## Goal
 
@@ -29,8 +29,9 @@ In:
 
 Not in:
 
-- **Tablebase adjudication** (Syzygy): needs endgame tables on the server and a prober; its own feature (see the
-  open questions).
+- **Tablebase adjudication** (Syzygy): needs endgame tables on the server and a prober; F16, specified after this
+  one, with a Java port of Fathom's WDL probing reading tables from a configured directory (Peter, 2026-12-13).
+  Syzygy tables hold no castling rights, so F16 probes only positions without them, in both variants.
 - Adjudication of games outside a tournament (the test matches of F02): they keep playing to the end.
 - Changing the rules of a tournament once it has started.
 - Engine resignation or draw offers sent by a client: a client never claims a result (ADR 0004).
@@ -45,6 +46,10 @@ Not in:
   not used. A move whose engine sent no score has **no score**.
 - **Move number**: the full-move number of the position before a move, as the FEN counts it, so a game from a
   start position with move 12 starts at move 12.
+- **Capture or pawn move** (for `quietOnly`): a move that takes an opponent's piece (en passant included) or
+  moves a pawn, as the game's rules decide it. In a Chess960 game (F14) a castle is written as the king moving onto
+  its own rook (`b1a1`); it is neither a capture nor a pawn move, so the check uses the rules layer of F14, never
+  "the destination square was occupied". The browser decides it with chessops in the game's variant.
 - The rules look only at the moves of the game itself, never at moves of a start position's line, and in a
   replacement game (F06) only at the moves of that game: an interruption starts every count again.
 
@@ -112,12 +117,14 @@ direct encounter.
 - **Tournament form**: a section *Adjudication*, below the clock, with a switch per rule and its fields, and two
   buttons that fill all three: *Fishtest* (draw from move 34, 8 moves, ±0.20; win 3 moves, 6.00, one engine; no
   move limit) and *TCEC* (draw from move 35, 5 moves, ±0.15, quiet only; no win rule; no move limit). Scores are
-  entered and shown in pawns (0.20), sent in centipawns. All rules are off in a new form.
+  entered and shown in pawns (0.20), sent in centipawns. All rules are off in a new form; switching the win rule
+  on by hand starts it with *both engines* (`bothAgree`), the Fishtest preset sets *one engine*. The section is the
+  same for both variants of F14.
 - **Tournament page**: the settings summary names the rules that are on, in one line each, such as
   *Draw rule: from move 34, 8 moves within ±0.20*.
 - **Game page, info box**: a line *Adjudication* when the game's tournament has a rule on, for the position on
-  screen (also when stepped back): *Draw 5/8*, *Win 2/3 (black)* when a side is on its way, *Moves 61/200*. The
-  browser computes it from the moves' scores and the tournament's rules with the same definitions; the cases in
+  screen (also when stepped back): *Draw 5/8*, *Win 2/3 (black)* when a side is on its way, *Moves 61/200*, and, once the 50-move counter of the position is above 0, *50 moves 12/50*
+  (shown also without a tournament rule, since the rule of chess always applies). The browser computes it from the moves' scores and the tournament's rules with the same definitions; the cases in
   `server/src/test/resources/adjudication-cases.json` are run by the Java tests and by the frontend tests, so the
   two cannot drift apart. The line keeps the info box's height when nothing counts (*Draw 0/8*).
 - **End sentences** (game page and follow dialogs):
@@ -154,9 +161,12 @@ direct encounter.
 12. PGN of an adjudicated game has `Termination "adjudication"` and the comment naming the rule.
 13. The tournament form fills the presets *Fishtest* and *TCEC* as described, shows and takes scores in pawns, and
     the tournament page lists the rules that are on (frontend tests).
-14. The game page shows the adjudication line for the position on screen, stepping back included, and the end
+14. The game page shows the adjudication line (with the 50-move counter once it is above 0) for the position on screen, stepping back included, and the end
     sentences above; the shared cases in `adjudication-cases.json` pass in Java and in the frontend tests.
-15. `palette.test.ts` passes without a new colour; screenshots of the form, the info box line and an adjudicated
+15. Chess960 (F14): a run of the draw rule with `quietOnly` that contains a castle (king onto its own rook) ends the
+    game, and one that contains a real capture does not; the case is in `adjudication-cases.json`, so the Java and
+    the frontend tests both check it.
+16. `palette.test.ts` passes without a new colour; screenshots of the form, the info box line and an adjudicated
     end in `screenshots/`, light and dark.
 
 ## Decisions
@@ -170,22 +180,18 @@ direct encounter.
   would fail to read it, and the reason still says what happened.
 - **Off by default, presets instead of defaults**: an existing habit (play to the end) does not change silently,
   and the two common sets of values are one click away.
+- **Both engines must agree when the win rule is switched on by hand** (Peter, 2026-12-13): one engine's
+  misjudgement alone cannot lose it a game; the Fishtest preset keeps Fishtest's one-sided rule.
+- **TCEC preset with the Season 20 values** (Peter, 2026-12-13).
+- **The 50-move counter in the info box** next to the adjudication counts, as TCEC's page shows it (Peter,
+  2026-12-13).
+- **Chess960 needs no rules of its own**: the scores and move numbers mean the same; only "capture" must come from
+  the variant's rules, because a castle is written as the king taking its own rook.
 - **The browser computes the live counts** from data it already has, checked against the server by shared cases,
   rather than a new field in every move event.
 
 ## Open questions
 
-1. **Defaults for a new tournament.** Recommendation: all off, with the two presets (as specified). Alternative:
-   the Fishtest values on by default.
-2. **Win rule: one engine or both.** Fishtest lets the losing engine decide alone; TCEC's old win rule wanted both.
-   Recommendation: the setting as specified, *one engine* in the Fishtest preset, and *both engines* as the
-   form's default when the win rule is switched on by hand, because a single engine's misjudgement then cannot
-   lose it a game.
-3. **TCEC values.** TCEC's draw rule has changed over the seasons (S16: from move 35, 10 plies, ±0.08; S20: ±0.15).
-   Recommendation: the S20 values in the preset, as specified.
-4. **The adjudication line in the info box**, and whether it should also show the 50-move counter (*50 moves:
-   12/50*) as TCEC's page does. Recommendation: yes to both, the 50-move counter only once it is above 0.
-5. **Tablebases as the next feature.** Syzygy WDL tables (5 pieces about 1 GB, 6 pieces about 150 GB) adjudicate
-   won and drawn endgames exactly. No Java library probes them: either a Java port of Fathom's WDL probing (MIT)
-   reading tables from a configured directory, or the Lichess tablebase API (7 pieces, but every position leaves
-   the server). Recommendation: the port with local tables, as F16, specified after this one.
+None. Peter followed the five recommendations on 2026-12-13: all rules off with two presets; the win
+rule's `bothAgree` as the manual default; the TCEC Season 20 values; the info box line with the 50-move counter;
+tablebases as F16 with a Java port of Fathom and local Syzygy tables.
