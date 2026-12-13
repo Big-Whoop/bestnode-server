@@ -29,7 +29,7 @@
 | 17 | Yolo: everyone may create, start, delete; client by name; refused with users | `YoloTests`, `YoloLinkTests`, `AccountStartupTests#yoloModeOnADatabaseWithUsersStopsTheServer` | pass |
 | 18 | The run by hand | below | pass |
 
-`./gradlew build` is green in both repositories: 262 server tests, 65 frontend tests (server), the client's tests
+`./gradlew build` is green in both repositories: 262 server tests, 76 frontend tests (server), the client's tests
 and 19 frontend tests (client). No rule was changed and no test disabled.
 
 ## The run by hand
