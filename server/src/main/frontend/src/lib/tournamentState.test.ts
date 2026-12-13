@@ -6,6 +6,7 @@ import {
   formatPoints,
   limitsText,
   gameResult,
+  labelOf,
   initialTournamentState,
   reduceTournament,
   rounds,
@@ -188,8 +189,12 @@ describe('tournament state', () => {
     expect(gameResult(game(1, 1, 'forfeit', '0-0'))).toBe('−/−');
     expect(gameResult(game(1, 1, 'pending'))).toBe('');
     expect(rounds([game(2, 1, 'pending'), game(1, 2, 'pending'), game(1, 1, 'pending')]).map((r) => r.round)).toEqual([1, 2]);
-    const secondBye = { ...game(1, 1, 'bye'), game: 2 };
-    expect(rounds([game(1, 1, 'bye'), secondBye, game(1, 2, 'pending'), { ...game(1, 2, 'pending'), game: 2 }])[0].games).toHaveLength(3);
+    // seven entries: one sits out each round, twice in a double round robin
+    const bye = { ...game(1, 1, 'bye'), white: 'c', black: null };
+    const first = rounds([bye, { ...bye, game: 2 }, game(1, 2, 'pending'), { ...game(1, 2, 'pending'), game: 2 }])[0];
+    expect(first.games.map(labelOf)).toEqual(['1.2.1', '1.2.2']);
+    expect(first.sittingOut).toEqual(['c']);
+    expect(rounds([game(1, 1, 'pending')])[0].sittingOut).toEqual([]);
     expect(formatPoints(1.5)).toBe('1½');
     expect(formatPoints(0.5)).toBe('½');
     expect(formatPoints(2)).toBe('2');
