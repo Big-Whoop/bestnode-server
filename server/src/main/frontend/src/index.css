@@ -5,9 +5,9 @@
 
 /*
  * The palette: every colour the UI uses, by name. A name is the colour family and its OKLCH lightness in
- * percent. Slate (neutrals tinted towards the board's blue), mist and graphite (near white and grey-black),
- * blue (board, graph, running), indigo (the accent), and green, amber and red for completed, warnings
- * and errors at matching lightness and chroma; no pure black or white except the graph's series lines (ADR 0017).
+ * percent. Slate (neutrals tinted towards the board's blue), mist and graphite (near white and neutral greys:
+ * black's bar and pending games), blue (board, graph, running), indigo (the accent), and green, amber and red
+ * for completed, warnings and errors at matching lightness and chroma; no pure black or white except the graph's series lines (ADR 0017).
  * The theme tokens below take only these names. A colour outside the palette needs a reason in its pull
  * request and an entry here; palette.test.ts fails on a colour literal anywhere else.
  */
@@ -33,6 +33,7 @@
   --graphite-32: #313337;
   --graphite-40: #45484c;
   --graphite-74: #a9abaf;
+  --graphite-88: #d5d7dc;
   --blue-48: #3e5c96;
   --blue-56: #5774a9;
   --blue-62: #6586c3;
@@ -76,6 +77,8 @@
   --color-warning: var(--amber-56);
   --color-danger: var(--red-53);
   --color-track: var(--slate-88);
+  --color-pending: var(--graphite-40);
+  --color-pending-track: var(--graphite-88);
 }
 
 :root {
@@ -124,6 +127,8 @@
     --color-warning: var(--amber-80);
     --color-danger: var(--red-72);
     --color-track: var(--slate-40);
+    --color-pending: var(--graphite-74); /* pending games: neutral grey, the slates read as running's blue */
+    --color-pending-track: var(--graphite-40);
     --board-light: var(--blue-56);
     --board-dark: var(--slate-27); /* the cards' background */
     --board-coord-on-light: var(--slate-88);

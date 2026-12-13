@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 export const STATE_TEXT = {
   completed: 'text-success',
   running: 'text-info',
-  pending: 'text-muted-foreground',
+  pending: 'text-pending',
 } as const;
 
 const STATE_FILL = {
@@ -33,13 +33,13 @@ function totalOf(counts: GameCounts): number {
   return counts.completed + counts.running + counts.pending;
 }
 
-/** A part of the bar: completed from the left, then running, the rest grey. */
+/** A part of the bar: completed from the left, then running, the rest pending grey. */
 function Fill({ counts, title, outlined }: { counts: GameCounts; title?: string; outlined?: boolean }) {
   const total = totalOf(counts);
   const share = (n: number) => (total === 0 ? 0 : (100 * n) / total);
   return (
     <span
-      className={cn('relative min-w-0 flex-1 overflow-hidden rounded-sm bg-track', outlined && 'outline-muted-foreground outline outline-1 outline-offset-1')}
+      className={cn('relative min-w-0 flex-1 overflow-hidden rounded-sm bg-pending-track', outlined && 'outline-muted-foreground outline outline-1 outline-offset-1')}
       title={title}
     >
       <span className={cn('absolute inset-y-0 left-0', STATE_FILL.completed)} style={{ width: `${share(counts.completed)}%` }} />
