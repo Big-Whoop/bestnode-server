@@ -23,6 +23,17 @@ not, and uPlot has neither Chart.js's curve tension nor its fill to the origin.
   stroke board/60 × (weight + 0.5), head board/40, opacity 0.6 × weight + 0.2, worst line first. Only the
   colours follow the theme. The analysis panel marks each line in its arrow's colour.
 
+## Amendment 2026-12-13: direction and scale
+
+Peter changed two things of the graph; everything else stays as above.
+
+- **Upright, White's advantage goes left**, to the side of White's bar.
+- **The axis grows with the game** instead of a fixed -500 to 500: it starts at ±100 centipawns, and
+  whenever a point comes closer than 20 to the limit it adds 100, up to ±1000 (a mate still counts as
+  ±10000 and so ends at ±1000). Lying, a tick every 100, every 200 beyond ±500, counted from zero so
+  that the zero line stays; upright five ticks (the limits, their halves and zero). The screenshots below
+  predate this amendment.
+
 ## Consequences
 
 - Supersedes the chart and arrow parts of ADR 0009; chessground still draws the board.
