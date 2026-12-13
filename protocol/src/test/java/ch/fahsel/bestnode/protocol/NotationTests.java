@@ -38,4 +38,30 @@ class NotationTests {
 	void rejectsBrokenFens(String fen) {
 		assertThat(Notation.isFen(fen)).isFalse();
 	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1",
+			"bqnb1rkr/pp3ppp/3ppn2/2p5/5P2/P2P4/NPP1P1PP/BQ1BNRKR w HFhf - 2 9",
+			"b1q1rrkb/pppppppp/3nn3/8/P7/1PPP4/4PPPP/BQNNRKRB w GE - 1 9",
+			"qn1rbbkr/ppp2p1p/1n1pp1p1/8/3P4/P6P/1PP1PPPK/QNNRBB1R w hd - 2 9", "8/8/8/4k3/8/8/8/4K3 b - - 12 70",
+			"rk2r3/8/8/8/8/8/8/RK2R3 w Bb - 0 1" })
+	void acceptsChess960Fens(String fen) {
+		assertThat(Notation.isFen(fen, Variant.CHESS960)).isTrue();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "bqnb1rkr/pp3ppp/3ppn2/2p5/5P2/P2P4/NPP1P1PP/BQ1BNRKR w HFhf - 2 9",
+			"rk2r3/8/8/8/8/8/8/RK2R3 w Bb - 0 1" })
+	void refusesRookFilesInStandardFens(String fen) {
+		assertThat(Notation.isFen(fen)).isFalse();
+		assertThat(Notation.isFen(fen, null)).isFalse();
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = { "rk2r3/8/8/8/8/8/8/RK2R3 w BEDb - 0 1", "rk2r3/8/8/8/8/8/8/RK2R3 w bB - 0 1",
+			"rk2r3/8/8/8/8/8/8/RK2R3 w Xx - 0 1", "rk2r3/8/8/8/8/8/8/RK2R3 w  - 0 1" })
+	void rejectsBrokenChess960Fens(String fen) {
+		assertThat(Notation.isFen(fen, Variant.CHESS960)).isFalse();
+	}
 }

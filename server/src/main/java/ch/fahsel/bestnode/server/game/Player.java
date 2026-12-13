@@ -28,4 +28,12 @@ public interface Player {
 		String entrant = client() + "/" + engine().name();
 		return idName == null || idName.isBlank() ? entrant : entrant + " (" + idName + ")";
 	}
+
+	/**
+	 * Whether the client knows that a game can have other rules than standard chess: protocol 0.8 or later (F14).
+	 * An older client would play a Chess960 game as a standard one.
+	 */
+	default boolean knowsVariants() {
+		return true;
+	}
 }

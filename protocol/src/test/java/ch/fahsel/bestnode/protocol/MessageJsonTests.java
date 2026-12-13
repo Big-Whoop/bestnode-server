@@ -87,6 +87,20 @@ class MessageJsonTests {
 	}
 
 	@Test
+	void carriesTheVariantOfAnAssign() {
+		var assign = new Assign(GAME, Color.WHITE, "sf", "bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1",
+				new TimeControl(1_000, 0), "x", null, null, null, null, null, null, Variant.CHESS960);
+
+		String written = json.writeValueAsString(assign);
+
+		assertThat(written).contains("\"variant\":\"chess960\"");
+		assertThat(json.readValue(written, Message.class)).isEqualTo(assign);
+		assertThat(assign.rules()).isEqualTo(Variant.CHESS960);
+		assertThat(new Assign(GAME, Color.WHITE, "sf", Notation.START_FEN, new TimeControl(1_000, 0), "x").rules())
+			.isEqualTo(Variant.STANDARD);
+	}
+
+	@Test
 	void readsEnginesWithoutLimitsAsOneGameAtATime() {
 		Message engines = json.readValue(
 				"{\"type\":\"engines\",\"engines\":[{\"name\":\"sf\",\"idName\":\"Stockfish 17\",\"options\":[]}]}",

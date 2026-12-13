@@ -189,7 +189,7 @@ final class Tournaments {
 		fillEngineSlots(effects, id, now);
 		// An entry whose engine is connected must still be able to play; the others are checked when they connect.
 		for (Entry entry : tournaments.get(id).entries()) {
-			Optional<String> lack = player(entry).flatMap(player -> Capabilities.lack(player.engine(), settings));
+			Optional<String> lack = player(entry).flatMap(player -> Capabilities.lack(player, settings));
 			if (lack.isPresent()) {
 				removeEntry(effects, id, entry, lack.get());
 			}
@@ -450,7 +450,7 @@ final class Tournaments {
 		effects.writes.add(new Effects.SaveTournament(started));
 		effects.writes.add(new Effects.SavePairings(id, started.pairings()));
 		event(effects, id, TournamentEvent.STATUS, status(started));
-		event(effects, id, TournamentEvent.PAIRING, started.pairings());
+		event(effects, id, TournamentEvent.PAIRING, shown(started, started.pairings()));
 		event(effects, id, TournamentEvent.STANDINGS, Standings.of(started));
 		LOG.info("Tournament {} started with {} entries and {} games", tournament.settings().name(), entrants.size(),
 				pairings.stream().filter(pairing -> !pairing.bye()).count());
@@ -567,7 +567,8 @@ final class Tournaments {
 					lobby.players(name)
 						.stream()
 						.map(player -> new EngineView(player.engine().name(), player.engine().idName(),
-								Capabilities.multiPvMax(player.engine()), Capabilities.ponders(player.engine())))
+								Capabilities.multiPvMax(player.engine()), Capabilities.ponders(player.engine()),
+								Capabilities.chess960(player.engine()) && player.knowsVariants()))
 						.toList()))
 			.toList();
 		return new Effects().reply(clients);
@@ -665,7 +666,7 @@ final class Tournaments {
 		tournaments.put(tournament.id(), changed);
 		effects.writes.add(new Effects.SavePairings(tournament.id(), List.of(ended)));
 		effects.writes.add(new Effects.ForgetRunningGame(gameId));
-		event(effects, tournament.id(), TournamentEvent.RESULT, ended);
+		event(effects, tournament.id(), TournamentEvent.RESULT, shown(changed, ended));
 		if (ended.status() == Pairing.Status.PLAYED || ended.status() == Pairing.Status.FORFEIT) {
 			event(effects, tournament.id(), TournamentEvent.STANDINGS, Standings.of(changed));
 		}
@@ -826,7 +827,7 @@ final class Tournaments {
 		if (tournament.entries().size() >= properties.maxEntrants()) {
 			return Optional.of("the tournament is full (" + properties.maxEntrants() + " entries)");
 		}
-		Optional<String> lack = Capabilities.lack(player.get().engine(), tournament.settings());
+		Optional<String> lack = Capabilities.lack(player.get(), tournament.settings());
 		if (lack.isPresent() || tournament.activeEntriesOf(client).isEmpty()) {
 			return lack;
 		}
@@ -842,7 +843,7 @@ final class Tournaments {
 		if (!Objects.equals(entry.engineIdName(), player.get().engine().idName())) {
 			return Optional.of("the engine changed from " + entry.engineIdName() + " to " + player.get().engine().idName());
 		}
-		return Capabilities.lack(player.get().engine(), tournament.settings());
+		return Capabilities.lack(player.get(), tournament.settings());
 	}
 
 	/**
@@ -876,7 +877,7 @@ final class Tournaments {
 				entry.engineIdName(), EntryView.REMOVED, "bound to " + bound.id(), null, false, null, entry.slot()));
 		event(effects, id, TournamentEvent.ENTRY, entryView(changed, bound));
 		if (!changed.pairings().isEmpty()) {
-			event(effects, id, TournamentEvent.PAIRING, changed.pairings());
+			event(effects, id, TournamentEvent.PAIRING, shown(changed, changed.pairings()));
 			event(effects, id, TournamentEvent.STANDINGS, Standings.of(changed));
 		}
 		LOG.info("Tournament {}: the entry {} from before F09 is bound to {}", tournament.settings().name(), former,
@@ -965,7 +966,8 @@ final class Tournaments {
 			effects.writes.add(new Effects.SavePairings(id, forfeited));
 		}
 		event(effects, id, TournamentEvent.ENTRY, entryView(changed, entry));
-		forfeited.forEach(pairing -> event(effects, id, TournamentEvent.RESULT, pairing));
+		Tournament withdrawn = changed;
+		forfeited.forEach(pairing -> event(effects, id, TournamentEvent.RESULT, shown(withdrawn, pairing)));
 		event(effects, id, TournamentEvent.STANDINGS, Standings.of(changed));
 		LOG.info("Tournament {}: {} withdrawn ({}), {} games forfeited", changed.settings().name(), entrant, reason,
 				forfeited.size());
@@ -1160,10 +1162,11 @@ final class Tournaments {
 			Pairing.Resume resume = pairing.status() == Pairing.Status.INTERRUPTED ? pairing.resume() : null;
 			var setup = resume == null
 					? new GameSetup(gameId, tournament.id(), settings.name(), pairing.label(), white.get(), black.get(),
-							pairing.startFen(), settings.timeControl(), settings.multiPv(), settings.ponder())
+							pairing.startFen(), settings.timeControl(), settings.multiPv(), settings.ponder(), null, null,
+							null, settings.variant())
 					: new GameSetup(gameId, tournament.id(), settings.name(), pairing.label(), white.get(), black.get(),
 							resume.fen(), settings.timeControl(), settings.multiPv(), settings.ponder(), resume.whiteMs(),
-							resume.blackMs(), pairing.gameId());
+							resume.blackMs(), pairing.gameId(), settings.variant());
 			effects.launches.add(new Effects.Launch(setup));
 			started.add(pairing.with(Pairing.Status.PLAYING, null, null, gameId));
 			playing.add(pairing.white());
@@ -1180,7 +1183,7 @@ final class Tournaments {
 		tournaments.put(id, changed);
 		effects.writes.add(new Effects.SavePairings(id, started));
 		for (Pairing pairing : started) {
-			event(effects, id, TournamentEvent.GAME_STARTED, pairing);
+			event(effects, id, TournamentEvent.GAME_STARTED, shown(changed, pairing));
 			LOG.info("Tournament {}: game {} {} - {} starts ({}{})", settings.name(), pairing.label(), pairing.white(),
 					pairing.black(), pairing.gameId(), tournament.pairings()
 						.stream()
@@ -1195,7 +1198,22 @@ final class Tournaments {
 		return new TournamentView(tournament.id(), versions.getOrDefault(tournament.id(), 0L), tournament.settings(),
 				tournament.status(), tournament.createdAt(), tournament.startedAt(), tournament.endedAt(),
 				tournament.entries().stream().map(entry -> entryView(tournament, entry)).toList(),
-				tournament.pairings(), Standings.of(tournament), tournament.owner(), tournament.requests());
+				shown(tournament, tournament.pairings()), Standings.of(tournament), tournament.owner(),
+				tournament.requests());
+	}
+
+	/** The pairings as spectators see them: a drawn Chess960 position only once a game of its round has started (F14). */
+	private static List<Pairing> shown(Tournament tournament, List<Pairing> pairings) {
+		return pairings.stream().map(pairing -> shown(tournament, pairing)).toList();
+	}
+
+	private static Pairing shown(Tournament tournament, Pairing pairing) {
+		if (!tournament.settings().drawsPositions() || tournament.pairings()
+			.stream()
+			.anyMatch(other -> other.round() == pairing.round() && other.gameId() != null)) {
+			return pairing;
+		}
+		return pairing.withoutStartFen();
 	}
 
 	private EntryView entryView(Tournament tournament, Entry entry) {

@@ -2,16 +2,21 @@ package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Notation;
 import ch.fahsel.bestnode.protocol.TimeControl;
+import ch.fahsel.bestnode.protocol.Variant;
+import ch.fahsel.bestnode.server.game.Chess960;
 import ch.fahsel.bestnode.server.game.GameSetup;
+import ch.fahsel.bestnode.server.game.Position;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.github.bhlangonijr.chesslib.Board;
-import com.github.bhlangonijr.chesslib.Piece;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.random.RandomGenerator;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * What a tournament is: the same for every entrant. Fields a request leaves out are {@code null} until
@@ -29,6 +34,9 @@ import java.util.Set;
  * @param startFens the start positions by round, empty for the standard one
  * @param roundMode when the games of a round may start (F11); {@code null} in settings stored before F11, which
  *        play with available opponents
+ * @param variant the rules of every game (F14); settings stored before F14 have none and are standard
+ * @param chess960Positions the Chess960 start positions by round, by number; empty in a Chess960 tournament
+ *        without {@code startFens} for positions drawn at the start, and always empty in a standard one (F14)
  *        <p>
  *        Settings stored before F12 also carry {@code absentTimeoutMs} and {@code overtimeMs}; they are read and
  *        ignored, since being away costs an entry nothing but its clock. Settings stored before F05 carry
@@ -37,7 +45,7 @@ import java.util.Set;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
 		Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
-		RoundMode roundMode) {
+		RoundMode roundMode, Variant variant, List<Integer> chess960Positions) {
 
 	static final int MAX_NAME = 80;
 
@@ -52,6 +60,22 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	public TournamentSettings {
 		slots = slots == null ? List.of() : slots.stream().filter(Objects::nonNull).toList();
 		startFens = startFens == null ? List.of() : List.copyOf(startFens);
+		variant = Variant.orStandard(variant);
+		chess960Positions = chess960Positions == null ? List.of()
+				: chess960Positions.stream().filter(Objects::nonNull).toList();
+	}
+
+	/** Standard settings, as before F14. */
+	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
+			Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
+			RoundMode roundMode) {
+		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
+				Variant.STANDARD, List.of());
+	}
+
+	/** Whether a Chess960 tournament's positions are drawn when it starts, and kept secret until their rounds start. */
+	boolean drawsPositions() {
+		return variant == Variant.CHESS960 && chess960Positions.isEmpty() && startFens.isEmpty();
 	}
 
 	/** Whether a round starts only when the round before is done (F11); settings stored before F11 say no. */
@@ -68,12 +92,12 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 					.map(slot -> slot.user() == null ? slot : new Slot(slot.id(), slot.engine(), slot.user().strip()))
 					.toList(),
 				openSlots == null ? 0 : openSlots, startFens.stream().map(String::strip).filter(fen -> !fen.isEmpty()).toList(),
-				roundMode == null ? RoundMode.ROUND_BY_ROUND : roundMode);
+				roundMode == null ? RoundMode.ROUND_BY_ROUND : roundMode, variant, chess960Positions);
 	}
 
 	TournamentSettings withSlots(List<Slot> newSlots, int newOpenSlots) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, newSlots,
-				newOpenSlots, startFens, roundMode);
+				newOpenSlots, startFens, roundMode, variant, chess960Positions);
 	}
 
 	/** The slot with this id. */
@@ -135,10 +159,23 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 			problems.add(Failure.invalid("startFens", "at most " + MAX_START_FENS + " positions"));
 		}
 		for (String fen : startFens) {
-			if (!playable(fen)) {
-				problems.add(Failure.invalid("startFens", "not a legal position with moves to play: " + fen));
+			if (!Position.playable(fen, variant)) {
+				problems.add(Failure.invalid("startFens", (variant == Variant.CHESS960 ? "not a Chess960 position"
+						: "not a legal position") + " with moves to play: " + fen));
 				break;
 			}
+		}
+		if (chess960Positions.size() > MAX_START_FENS) {
+			problems.add(Failure.invalid("chess960Positions", "at most " + MAX_START_FENS + " positions"));
+		}
+		if (chess960Positions.stream().anyMatch(number -> number < 0 || number >= Chess960.POSITIONS)) {
+			problems.add(Failure.invalid("chess960Positions", "numbers from 0 to 959"));
+		}
+		if (variant == Variant.STANDARD && !chess960Positions.isEmpty()) {
+			problems.add(Failure.invalid("chess960Positions", "Chess960 positions need the variant chess960"));
+		}
+		if (variant == Variant.CHESS960 && !chess960Positions.isEmpty() && !startFens.isEmpty()) {
+			problems.add(Failure.invalid("startFens", "either Chess960 positions by number or start FENs, not both"));
 		}
 		return problems.stream().findFirst();
 	}
@@ -147,38 +184,35 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		return new TimeControl(initialMs, incrementMs);
 	}
 
-	/** The start position of a round, from 1. */
-	String startFen(int round) {
-		return startFens.isEmpty() ? Notation.START_FEN : startFens.get((round - 1) % startFens.size());
-	}
-
-	/** A FEN with one king per side, the side not to move not in check, and at least one legal move. */
-	static boolean playable(String fen) {
-		if (!Notation.isFen(fen)) {
-			return false;
-		}
-		try {
-			var board = new Board();
-			board.loadFromFen(fen);
-			if (Long.bitCount(board.getBitboard(Piece.WHITE_KING)) != 1
-					|| Long.bitCount(board.getBitboard(Piece.BLACK_KING)) != 1) {
-				return false;
+	/**
+	 * The start position of each round, from round 1: the given positions or FENs in turn, or, in a Chess960
+	 * tournament without them, one position per round drawn from all but the standard one without repeating one
+	 * while any is left (F14).
+	 */
+	List<String> roundFens(int rounds, RandomGenerator random) {
+		List<String> fens = new ArrayList<>();
+		if (drawsPositions()) {
+			List<Integer> numbers = new ArrayList<>();
+			while (fens.size() < rounds) {
+				if (numbers.isEmpty()) {
+					numbers = IntStream.range(0, Chess960.POSITIONS)
+						.filter(number -> number != Chess960.STANDARD)
+						.boxed()
+						.collect(Collectors.toCollection(ArrayList::new));
+					Collections.shuffle(numbers, random);
+				}
+				fens.add(Chess960.startFen(numbers.removeLast()));
 			}
-			var other = new Board();
-			other.loadFromFen(flipSide(fen));
-			return !other.isKingAttacked() && !board.legalMoves().isEmpty();
+			return fens;
 		}
-		catch (RuntimeException e) {
-			return false;
+		for (int round = 0; round < rounds; round++) {
+			if (!chess960Positions.isEmpty()) {
+				fens.add(Chess960.startFen(chess960Positions.get(round % chess960Positions.size())));
+			}
+			else {
+				fens.add(startFens.isEmpty() ? Notation.START_FEN : startFens.get(round % startFens.size()));
+			}
 		}
-	}
-
-	private static String flipSide(String fen) {
-		String[] fields = fen.strip().split("\\s+");
-		fields[1] = fields[1].equals("w") ? "b" : "w";
-		if (fields.length > 3) {
-			fields[3] = "-";
-		}
-		return String.join(" ", fields);
+		return fens;
 	}
 }

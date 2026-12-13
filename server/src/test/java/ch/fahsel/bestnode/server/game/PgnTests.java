@@ -7,6 +7,8 @@ import ch.fahsel.bestnode.protocol.Result;
 import ch.fahsel.bestnode.protocol.Score;
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.protocol.TimeControl;
+import ch.fahsel.bestnode.protocol.Variant;
+import ch.fahsel.bestnode.protocol.Notation;
 import com.github.bhlangonijr.chesslib.game.Game;
 import com.github.bhlangonijr.chesslib.move.Move;
 import com.github.bhlangonijr.chesslib.pgn.PgnHolder;
@@ -93,20 +95,61 @@ class PgnTests {
 		assertThat(Pgn.clock(-5)).isEqualTo("0:00:00.0");
 	}
 
+	@Test
+	void writesAChess960GameWithItsVariantAndCastles() {
+		// #105 QNRBBNKR: White castles short with the king already on g1 (g1h1), Black long (g8c8: king to c8,
+		// rook to d8)
+		String fen = Chess960.startFen(105);
+		List<String> uci = List.of("f1g3", "f8g6", "g1h1", "e7e6", "a2a3", "d8e7", "b2b3", "d7d6", "h2h3", "e8d7",
+				"a3a4", "g8c8");
+		var game = game(fen, uci, java.util.Map.of(), Variant.CHESS960);
+
+		String pgn = Pgn.write(game, "BestNode test");
+
+		assertThat(pgn).contains("[Variant \"Chess960\"]", "[SetUp \"1\"]", "[FEN \"" + fen + "\"]", "2. O-O ",
+				"O-O-O");
+		// read back: every SAN token is the SAN of one legal move, which leads to the same position as the game
+		var replay = Position.of(fen, Variant.CHESS960);
+		String movetext = pgn.substring(pgn.indexOf("\n\n") + 2).replaceAll("\\{[^}]*}", " ");
+		for (String token : movetext.trim().split("\\s+")) {
+			if (token.matches("\\d+\\.+") || token.equals("0-1")) {
+				continue;
+			}
+			String move = replay.legalMoves().stream().filter(candidate -> replay.san(candidate).equals(token))
+				.findFirst()
+				.orElseThrow();
+			replay.play(move);
+		}
+		var played = Position.of(fen, Variant.CHESS960);
+		uci.forEach(played::play);
+		assertThat(replay.fen()).isEqualTo(played.fen());
+	}
+
+	@Test
+	void writesTheVariantAlsoForTheStandardArrangementInAChess960Game() {
+		String pgn = Pgn.write(game(Chess960.startFen(518), List.of("e2e4"), java.util.Map.of(), Variant.CHESS960),
+				"BestNode test");
+
+		assertThat(pgn).contains("[Variant \"Chess960\"]", "[FEN \"" + Notation.START_FEN + "\"]");
+	}
+
 	private static FinishedGame game(String fen, List<String> uci) {
 		return game(fen, uci, java.util.Map.of());
 	}
 
 	private static FinishedGame game(String fen, List<String> uci, java.util.Map<Integer, Analysis> analysis) {
-		var setup = new GameSetup(UUID.randomUUID(), 3, new TestPlayer("w", "one"), new TestPlayer("b", "two"), fen,
-				new TimeControl(60_000, 1_000));
-		var board = new com.github.bhlangonijr.chesslib.Board();
-		board.loadFromFen(fen);
+		return game(fen, uci, analysis, Variant.STANDARD);
+	}
+
+	private static FinishedGame game(String fen, List<String> uci, java.util.Map<Integer, Analysis> analysis,
+			Variant variant) {
+		var setup = new GameSetup(UUID.randomUUID(), null, null, "3", new TestPlayer("w", "one"),
+				new TestPlayer("b", "two"), fen, new TimeControl(60_000, 1_000), 1, false, null, null, null, variant);
+		var board = Position.of(fen, variant);
 		List<PlayedMove> moves = new java.util.ArrayList<>();
 		for (int i = 0; i < uci.size(); i++) {
-			var move = new Move(uci.get(i), board.getSideToMove());
-			String san = PvLines.san(board.getFen(), move);
-			board.doMove(move);
+			String san = board.san(uci.get(i));
+			board.play(uci.get(i));
 			moves.add(new PlayedMove(uci.get(i), san, 59_000 - 1_000L * i, 2_000, 0, analysis.get(i)));
 		}
 		return new FinishedGame(setup, Result.BLACK_WINS, Termination.NORMAL, "checkmate", moves,
