@@ -254,6 +254,8 @@ Part 2:
   be O(n²) on every `standings` event, but is three counts and a formula from games the browser has anyway.
 - **Head-to-head exactly as fastchess**: anyone can check a BestNode match against fastchess or cutechess output.
 - **Not a tie-break**: the standings' order is F04's; Elo only informs.
+- **SPRT later** (Peter, 2026-12-13): with a match of open length, as its own feature.
+- **Seasons later, one list for all time controls, rated by default** (Peter, 2026-12-13).
 - **A setup is user, client and engine name** (part 2): what the user improves (engine version, hardware, options)
   stays one setup, as a racing team keeps its name across car versions.
 - **A rolling window of 180 days, not incremental Elo**: the same fit as in a tournament, with error bars, no
@@ -263,32 +265,8 @@ Part 2:
 
 ## Open questions
 
-Each with a recommendation; answered by Peter before the spec is approved.
-
-1. **Rating model for more than two entries.** (a) Ordo-style maximum likelihood with a small prior, as above;
-   (b) a simple performance rating per entry against the average of its opponents (no fit, but wrong when the
-   schedule is unbalanced, e.g. a withdrawn entry); (c) the full BayesElo model with White advantage and draw Elo.
-   **Recommendation: (a)**: the standard of rating lists, robust while a tournament is running, and it reduces to
-   the familiar head-to-head for two entries.
-2. **Where the numbers show.** (a) Elo and LOS columns in the standings from tablet width, the head-to-head in a
-   dialog and as match box for two entries, as above; (b) a separate *Statistics* card under the crosstable.
-   **Recommendation: (a)**: next to the points, where the question "is this lead real?" comes up.
-3. **SPRT.** (a) A later feature with a *match of open length* (two entries, game pairs until SPRT decides or a
-   maximum is reached), together with the gauntlet's cycles; (b) here, display only: an LLR with H0/H1 bounds
-   that the owner sets, but no stopping. **Recommendation: (a)**: an SPRT that does not stop the match is little
-   use, and stopping needs a schedule that today's round robins do not have.
-4. **Prior strength.** One virtual draw per entry (as above), two (BayesElo's default), or none with `—` for
-   ratings that do not exist yet. **Recommendation: one**: finite ratings from the first game, negligible after
-   twenty.
-5. **What a ranking ranks** (part 2). (a) Setups (user, client, engine name) and users by their best setup;
-   (b) engines by `id name` across all users (a classic rating list: which engine is strongest); (c) both.
-   **Recommendation: (a)**: the contest is about setups and people, and a version change should not start a setup
-   from zero; (b) can come later from the same games.
-6. **Time.** (a) A rolling window of the last 180 days; (b) all games ever; (c) seasons (for example per quarter)
-   with a frozen final ranking and a champion. **Recommendation: (a) now, (c) later as a small feature**: the
-   window keeps the ranking current; seasons add the ceremony once there are enough players.
-7. **Time controls.** (a) One list for all time controls per variant; (b) lists per category (bullet, blitz, rapid,
-   classical by estimated game length, as lichess). **Recommendation: (a)** while there are few players: separate
-   lists would each stay provisional; splitting later is a change of the query, not of the model.
-8. **Rated by default.** (a) New tournaments are rated unless the owner switches it off; (b) unrated unless
-   switched on. **Recommendation: (a)**: the contest needs games, and a test tournament is one switch away.
+None. Peter followed all eight recommendations on 2026-12-13: Ordo-style maximum likelihood with a small prior; Elo
+and LOS columns in the standings with the head-to-head dialog and the match box; SPRT as a later feature with a
+match of open length; one virtual draw per entry as prior; rankings of setups and of users by their best setup; a
+rolling window of 180 days, seasons later; one list for all time controls per variant; tournaments rated by
+default.
