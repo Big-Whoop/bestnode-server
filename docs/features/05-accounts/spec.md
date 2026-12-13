@@ -418,7 +418,7 @@ only the user's own clients and engines.
 
 ## Open questions
 
-Each with a recommendation; Peter's answers go here before the merge.
+None left: all answered by Peter on 2026-12-12 and 2026-12-13, as recorded below.
 
 1. ~~Who may register?~~ Registration **closed by default**; an admin opens it in the UI (Peter,
    2026-12-12).
@@ -430,8 +430,7 @@ Each with a recommendation; Peter's answers go here before the merge.
 5. ~~Check against Have I Been Pwned?~~ **Yes** (Peter, 2026-12-12), switchable, default on.
 6. ~~Existing static clients?~~ No import; instead a configured **yolo mode** in which everyone is the one
    admin, refused on a server that has users (Peter, 2026-12-12).
-7. **Default visibility of a new tournament.** Peter, 2026-12-12: "sets itself automatically to the ..."
-   (message cut off). Until he finishes it: `public`.
+7. ~~Default visibility of a new tournament?~~ **`public`** (Peter, 2026-12-13).
 8. ~~Keep `bestnode.link.open`?~~ Replaced by the yolo mode (Peter, 2026-12-12).
 9. ~~Keep creating tokens by hand on the account page?~~ **Yes** (Peter, 2026-12-12).
 10. ~~Several open slots per user?~~ **No**, one open slot per user; more engines through a request the owner
