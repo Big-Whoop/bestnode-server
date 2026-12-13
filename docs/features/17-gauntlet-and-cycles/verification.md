@@ -35,8 +35,8 @@
 - The secrecy of drawn Chess960 positions (F14) is now keyed by start FEN and opening, since with cycles the same
   position comes back in a later round.
 - A crosstable cell with 3 or more games shows "+w =d −l" in small type below the score instead of in a tooltip
-  (a tooltip is out of reach on a phone), and it does not link to a games list filtered to the pairing: no such
-  list exists yet; the games are in the tournament's rounds list.
+  (a tooltip is out of reach on a phone), and instead of linking to a games list filtered to the pairing (no
+  such list exists) it opens F18's head-to-head of the two entries, which lists their results.
 - The form's game limit (10 000) is fixed in the web UI; a server with another `max-games` still refuses at the
   start with the reason.
 - Criterion 11 is tested on the stored settings and the schedule they produce, not by restarting a running
