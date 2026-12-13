@@ -22,10 +22,10 @@ function shownOf(analysis: Analysis | null, ponder?: PonderView | null): Analysi
  * A side's bar in the colour of its pieces, half the board's width, above the board beside the other side's:
  * White's player on the left and clock on the right, Black's mirrored, so the clocks meet in the middle. The
  * player in three rows (short name, the engine's own name, the client), beside it behind a hairline the engine's
- * numbers for its best line in four small rows (cp, wdl, nps, depth), and the tolerance budget for moves its
- * client reports late (F12) under the clock.
- * The running clock ticks every 100 ms and its bar pulses gently. Where the board is narrow (a phone) the bars
- * go below each other.
+ * numbers for its best line in four small rows (cp, wdl, nps, depth); the clock as high as the bar, and beside it
+ * at the bottom, towards the player, the tolerance budget for moves its client reports late (F12). Where the
+ * board is narrow (a phone) the bars go below each other, White's above, both the same way round.
+ * The running clock ticks every 100 ms and its bar pulses gently.
  */
 export function PlayerBar({
   color,
@@ -71,13 +71,13 @@ export function PlayerBar({
     <div
       className={cn(
         'player-bar flex h-[4.125rem] min-w-0 flex-1 items-center gap-x-2 rounded-lg px-2 py-1',
-        mirrored && 'flex-row-reverse',
+        mirrored && '@[30rem]:flex-row-reverse',
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
       )}
       data-turn={running || undefined}
     >
-      <div className={cn('min-w-0 shrink leading-4', mirrored && 'text-right')}>
-        <div className={cn('flex items-center gap-2 leading-6 font-medium', mirrored && 'flex-row-reverse')}>
+      <div className={cn('min-w-0 shrink leading-4', mirrored && '@[30rem]:text-right')}>
+        <div className={cn('flex items-center gap-2 leading-6 font-medium', mirrored && '@[30rem]:flex-row-reverse')}>
           <span
             className={cn(
               'inline-block h-3 w-3 shrink-0 rounded-full border border-border',
@@ -98,7 +98,7 @@ export function PlayerBar({
       <div
         className={cn(
           'flex w-[5.25rem] shrink-0 flex-col self-stretch justify-center overflow-hidden border-border text-[10px] leading-[0.875rem] tabular-nums whitespace-nowrap',
-          mirrored ? 'border-r pr-2 text-right' : 'border-l pl-2',
+          mirrored ? 'border-l pl-2 @[30rem]:border-l-0 @[30rem]:border-r @[30rem]:pr-2 @[30rem]:pl-0 @[30rem]:text-right' : 'border-l pl-2',
         )}
         aria-label={`${color} engine stats`}
         title={ponder ? `pondering on ${ponder.san}` : undefined}
@@ -114,25 +114,23 @@ export function PlayerBar({
         ))}
       </div>
       <div className="flex-1" />
-      <div className="flex shrink-0 flex-col items-center">
-        <div
-          className={cn(
-            'rounded-md px-2 font-mono text-[1.75rem] leading-9 tabular-nums',
-            running ? 'bg-info-strong text-info-foreground' : 'bg-muted',
-          )}
-          aria-label={`${color} clock`}
+      {budget != null && (
+        <span
+          className="text-muted-foreground shrink-0 self-end font-mono text-[10px] leading-3 tabular-nums"
+          title="Tolerance budget left: how much later than its engine's own time this side may report a move"
+          aria-label={`${color} tolerance budget`}
         >
-          {formatClock(ms)}
-        </div>
-        {budget != null && (
-          <span
-            className="text-muted-foreground font-mono text-[10px] leading-3 tabular-nums"
-            title="Tolerance budget left: how much later than its engine's own time this side may report a move"
-            aria-label={`${color} tolerance budget`}
-          >
-            ±{(budget / 1000).toFixed(2)} s
-          </span>
+          ±{(budget / 1000).toFixed(2)} s
+        </span>
+      )}
+      <div
+        className={cn(
+          'flex shrink-0 items-center self-stretch rounded-md px-2 font-mono text-[1.75rem] tabular-nums',
+          running ? 'bg-info-strong text-info-foreground' : 'bg-muted',
         )}
+        aria-label={`${color} clock`}
+      >
+        {formatClock(ms)}
       </div>
     </div>
   );
