@@ -14,11 +14,13 @@ countdown, and that a game starts only once everyone following into it is there,
 
 ## Decision
 
-- **The browser tells the server what it follows.** A tab picks a random id (`viewer`, in its session storage),
+- **The browser tells the server what it follows.** A page picks a random id (`viewer`, for as long as it is loaded),
   gives it to its tournament and game streams (`?viewer=`), and sends `PUT /api/follows/{viewer}` with the
   tournament, the target (`next`, `any`, `engine:<entrant>`), the game on screen (`from`) and, once it has chosen
-  one, the game it goes to (`to`); `DELETE` when it stops following. A tab counts while one of its streams is open,
-  or for `bestnode.live.follow.grace` (5 s) after the last closed, so that opening the next game does not lose it.
+  one, the game it goes to (`to`); `DELETE` when it stops following. It tells only once it has seen the game on
+  screen being played or has a game to go to: a page opened on an ended game does not move on its own. A tab counts
+  while one of its streams is open, or for `bestnode.live.follow.grace` (5 s) after the last closed, so that
+  opening the next game does not lose it; a `PUT` alone does not make it count.
   The registry lives in memory (`live.Followers`); a server restart forgets it, which only means games do not wait.
 - **The first `go` waits.** `game` owns a `StartGate`; `GameRunner` holds the arbiter's first `go` until the gate
   opens, as well as until the engines are ready. The game is announced, assigned and shown as before; only its

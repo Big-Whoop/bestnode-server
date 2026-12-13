@@ -87,36 +87,40 @@ public class Followers implements StartGate {
 			return switch (kind) {
 				case NEXT -> setup.continues() == null;
 				case ANY -> true;
-				case ENGINE -> entrant.equals(entrantOf(setup.white())) || entrant.equals(entrantOf(setup.black()));
+				case ENGINE -> plays(setup.white()) || plays(setup.black());
 			};
 		}
 
-		private static String entrantOf(Player player) {
-			return player.client() + "/" + player.engine().name();
+		/** Whether the player is the entrant: {@code <client>/<engine>}, or the client alone for an older entry. */
+		private boolean plays(Player player) {
+			return entrant.equals(player.client() + "/" + player.engine().name()) || entrant.equals(player.client());
 		}
 	}
 
-	/** One tab: what it follows, its open streams per game (the tournament's under no key), and when it was last there. */
-	private record Viewer(Follow follow, Map<UUID, Integer> streams, Instant lastSeen) {
+	/**
+	 * One tab: what it follows, its open streams per game (the tournament's under no key), when its last stream
+	 * closed, and when it last told what it follows.
+	 */
+	private record Viewer(Follow follow, Map<UUID, Integer> streams, Instant lastSeen, Instant told) {
 
-		static final Viewer NEW = new Viewer(null, Map.of(), Instant.EPOCH);
+		static final Viewer NEW = new Viewer(null, Map.of(), Instant.EPOCH, Instant.EPOCH);
 
 		private static final UUID TOURNAMENT = new UUID(0, 0);
 
-		Viewer with(Follow next) {
-			return new Viewer(next, streams, lastSeen);
+		Viewer with(Follow next, Instant now) {
+			return new Viewer(next, streams, lastSeen, now);
 		}
 
 		Viewer opened(UUID game) {
 			Map<UUID, Integer> next = new HashMap<>(streams);
 			next.merge(game == null ? TOURNAMENT : game, 1, Integer::sum);
-			return new Viewer(follow, Map.copyOf(next), lastSeen);
+			return new Viewer(follow, Map.copyOf(next), lastSeen, told);
 		}
 
 		Viewer closed(UUID game, Instant now) {
 			Map<UUID, Integer> next = new HashMap<>(streams);
 			next.computeIfPresent(game == null ? TOURNAMENT : game, (key, count) -> count > 1 ? count - 1 : null);
-			return new Viewer(follow, Map.copyOf(next), now);
+			return new Viewer(follow, Map.copyOf(next), now, told);
 		}
 
 		boolean watching(UUID game) {
@@ -125,6 +129,11 @@ public class Followers implements StartGate {
 
 		boolean there(Instant now, Duration grace) {
 			return !streams.isEmpty() || !lastSeen.plus(grace).isBefore(now);
+		}
+
+		/** Whether it is gone: not there, and it told nothing within the grace either, its streams may yet open. */
+		boolean gone(Instant now, Duration grace) {
+			return !there(now, grace) && told.plus(grace).isBefore(now);
 		}
 
 		boolean empty() {
@@ -136,12 +145,13 @@ public class Followers implements StartGate {
 	public boolean follow(UUID viewer, Follow follow) {
 		Instant now = Instant.now();
 		prune(now);
-		return update(viewer, current -> new Viewer(follow, current.streams(), now)) != null;
+		// Telling alone does not make a viewer there: only its streams do.
+		return update(viewer, current -> current.with(follow, now)) != null;
 	}
 
 	/** The viewer follows nothing any more. */
 	public void unfollow(UUID viewer) {
-		update(viewer, current -> current.with(null));
+		update(viewer, current -> current.with(null, Instant.now()));
 	}
 
 	/**
@@ -198,14 +208,17 @@ public class Followers implements StartGate {
 		}).map(Map.Entry::getKey).collect(Collectors.toSet());
 	}
 
-	/** Whether a game is no longer played; one that is not live any more has ended long ago. */
+	/**
+	 * Whether a game is no longer played; one that is not live any more has ended long ago. Without a game the viewer
+	 * is on none and waits for nothing.
+	 */
 	private boolean ended(UUID game) {
-		return game == null || games.game(game).map(live -> live.entry().status() != GameStatus.RUNNING).orElse(true);
+		return game != null && games.game(game).map(live -> live.entry().status() != GameStatus.RUNNING).orElse(true);
 	}
 
 	/** Forgets the viewers that follow but are gone. */
 	private void prune(Instant now) {
-		viewers.entrySet().removeIf(entry -> !entry.getValue().there(now, properties.grace()));
+		viewers.entrySet().removeIf(entry -> entry.getValue().gone(now, properties.grace()));
 	}
 
 	/** Changes a viewer; one that follows nothing and has no stream open is forgotten. Returns the viewer, or null. */

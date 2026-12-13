@@ -154,25 +154,29 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
   return (text === '' ? undefined : JSON.parse(text)) as T;
 }
 
+const VIEWER = crypto.randomUUID();
+
 /**
- * This tab's random id. Its streams carry it, so that a game the tab follows into waits until the tab has it
- * open (ADR 0025); it lasts as long as the tab.
+ * This page's random id. Its streams carry it, so that a game the page follows into waits until the page has it
+ * open (ADR 0025). It lasts as long as the page is loaded, which covers the app's own navigation; a duplicated tab
+ * gets its own.
  */
-export function viewerId(storage: Storage = window.sessionStorage): string {
-  const key = 'bestnode.viewer';
-  let id = storage.getItem(key);
-  if (!id || !/^[0-9a-f-]{36}$/.test(id)) {
-    id = crypto.randomUUID();
-    storage.setItem(key, id);
-  }
-  return id;
+export function viewerId(): string {
+  return VIEWER;
 }
 
-/** What this tab follows, for the server; `to` is the game it goes to once `from` has ended. */
+/** The follow requests in the order they were made, so that a later one is never overtaken by an earlier one. */
+let followRequests: Promise<unknown> = Promise.resolve();
+
+const inOrder = (request: () => Promise<void>) => {
+  followRequests = followRequests.then(request).catch(() => undefined);
+};
+
+/** What this page follows, for the server; `to` is the game it goes to once `from` has ended. Failures are ignored. */
 export const followApi = {
   put: (follow: { tournament: string; target: string; from: string | null; to: string | null }) =>
-    call<void>('PUT', `/api/follows/${viewerId()}`, follow),
-  remove: () => call<void>('DELETE', `/api/follows/${viewerId()}`),
+    inOrder(() => call<void>('PUT', `/api/follows/${viewerId()}`, follow)),
+  remove: () => inOrder(() => call<void>('DELETE', `/api/follows/${viewerId()}`)),
 };
 
 /** One game, running or stored. */

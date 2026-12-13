@@ -22,6 +22,18 @@ import type { GameView, TournamentView } from '@/lib/types';
 
 const storageKey = (tournament: string) => `bestnode.follow.${tournament}`;
 
+/**
+ * Tells the server what the page follows, so that games wait for it: only once it saw the game on screen being
+ * played or has a game to go to, because before that it does not move on its own; nothing at all is a delete.
+ */
+function told(tournament: string, follow: Follow | null): void {
+  if (!follow) {
+    followApi.remove();
+  } else if (follow.seen != null || follow.to) {
+    followApi.put({ tournament, target: keyOf(follow.target), from: follow.from, to: follow.to ?? null });
+  }
+}
+
 function load(tournament: string): Follow | null {
   try {
     const stored = window.sessionStorage.getItem(storageKey(tournament));
@@ -64,18 +76,17 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
   // The server learns of a follow kept from an earlier page as well.
   useEffect(() => {
     if (follow) {
-      followApi.put({ tournament, target: keyOf(follow.target), from: follow.from, to: follow.to ?? null }).catch(() => undefined);
+      told(tournament, follow);
     }
   }, []);
-  const save = (next: Follow | null) => {
+  const save = (next: Follow | null, { tell = true }: { tell?: boolean } = {}) => {
     if (next) {
       window.sessionStorage.setItem(storageKey(tournament), JSON.stringify(next));
-      followApi
-        .put({ tournament, target: keyOf(next.target), from: next.from, to: next.to ?? null })
-        .catch(() => undefined);
     } else {
       window.sessionStorage.removeItem(storageKey(tournament));
-      followApi.remove().catch(() => undefined);
+    }
+    if (tell) {
+      told(tournament, next);
     }
     setFollow(next);
   };
@@ -106,7 +117,8 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
   }, [active]);
 
   const go = (to: string) => {
-    save({ target: follow!.target, from: to, seen: null, to: null });
+    // The server keeps waiting for this page at `to` until the page has it open; the next page tells it the rest.
+    save({ target: follow!.target, from: to, seen: null, to: null }, { tell: false });
     navigate(`/games/${encodeURIComponent(to)}`, { force: true });
   };
   const waiting = active && follow.from === current && follow.seen != null && view != null && ended(view, current);
@@ -330,7 +342,7 @@ export function FollowDialogs({ control, view }: { control: FollowControl; view:
           )}
         </Modal>
       )}
-      {leaving && !dialog && (
+      {leaving && (
         <Modal label="Leave the game" onCancel={leaving.stay}>
           <h2 className="font-semibold">End your follow?</h2>
           <p>You are following games of this tournament. Going to another page ends your follow.</p>

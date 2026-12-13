@@ -35,12 +35,21 @@ class FollowersTests {
 
 	private final UUID viewer = UUID.randomUUID();
 
+	/** The viewer's tournament stream, open in every test unless closed. */
+	private Disposable tournamentStream;
+
 	private final GameSetup alphaGame = game("a/alpha", "b/beta", null);
 
 	private final GameSetup gammaGame = game("c/gamma", "d/delta", null);
 
+	@org.junit.jupiter.api.BeforeEach
+	void open() {
+		tournamentStream = followers.watched(viewer, null, Flux.never()).subscribe();
+	}
+
 	@AfterEach
 	void stop() {
+		tournamentStream.dispose();
 		live.dispose();
 	}
 
@@ -97,12 +106,28 @@ class FollowersTests {
 	@Test
 	void aFollowerWithoutStreamsCountsOnlyForItsGrace() {
 		followers.follow(viewer, new Follow(TOURNAMENT, Target.parse("next"), ENDED, null));
-		Disposable tournament = followers.watched(viewer, null, Flux.never()).subscribe();
 
 		assertThat(followers.expected(gammaGame, Instant.now().plusSeconds(60))).containsExactly(viewer);
-		tournament.dispose();
+		tournamentStream.dispose();
 		assertThat(followers.expected(gammaGame, Instant.now().plusSeconds(4))).containsExactly(viewer);
 		assertThat(followers.expected(gammaGame, Instant.now().plusSeconds(6))).isEmpty();
+	}
+
+	@Test
+	void aFollowAloneWithoutAStreamOrAGameHoldsNothing() {
+		UUID stranger = UUID.randomUUID();
+		followers.follow(stranger, new Follow(TOURNAMENT, Target.parse("any"), ENDED, null));
+		followers.follow(viewer, new Follow(TOURNAMENT, Target.parse("any"), null, null));
+
+		assertThat(followers.expected(alphaGame, Instant.now())).isEmpty();
+	}
+
+	@Test
+	void anEngineTargetAlsoMatchesAnOlderEntryOfTheClientAlone() {
+		followers.follow(viewer, new Follow(TOURNAMENT, Target.parse("engine:a/alpha"), ENDED, null));
+		assertThat(followers.expected(game("a/other", "b/beta", null), Instant.now())).isEmpty();
+		followers.follow(viewer, new Follow(TOURNAMENT, Target.parse("engine:a"), ENDED, null));
+		assertThat(followers.expected(game("a/other", "b/beta", null), Instant.now())).containsExactly(viewer);
 	}
 
 	@Test
@@ -148,6 +173,7 @@ class FollowersTests {
 		Followers few = new Followers(games, new FollowProperties(Duration.ofSeconds(10), Duration.ofMillis(200),
 				Duration.ofSeconds(5), 1));
 		Follow follow = new Follow(TOURNAMENT, Target.parse("any"), ENDED, null);
+		few.watched(viewer, null, Flux.never()).subscribe();
 
 		assertThat(few.follow(viewer, follow)).isTrue();
 		assertThat(few.follow(viewer, follow)).isTrue();
