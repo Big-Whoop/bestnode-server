@@ -75,10 +75,15 @@ bestnode:
       options:
         Hash: 256
         Threads: 1
-  limits:                   # F09, unchanged; every game process counts
-    loaded: 8
-    busy: 8
+  limits:                   # F09; every game process counts
+    loaded: 8               # empty: busy + 1 (new default)
+    busy: 8                 # empty: physical cores / 2, at least 1, at most 4 (new default)
 ```
+
+**New defaults of F09's limits** (Peter, 2026-12-13): `busy` empty means physical cores / 2, at least 1 and at most
+4; `loaded` empty means `busy` + 1. A machine with 16 cores defaults to 4 busy and 5 loaded engines, one with 2 cores
+to 1 and 2, today's behaviour. A value set in the settings file stays as it is. The web UI shows the resulting values
+next to the empty fields ("auto: 4"). This replaces F09's defaults 2/1 (ADR 0019).
 
 - `parallel` is per engine, because one engine may be cheap (Stockfish, 1 thread) and another expensive (Lc0 on the
   only GPU, which its owner sets to 1). Empty, the default, means the engine sets no cap of its own: the
@@ -292,8 +297,8 @@ else"), `live` and the frontend (settings, badge, entries, clients). Client: `en
   ends only its game) and need no protocol for multiplexing; UCI has no notion of several games in one process.
   The price is memory: `parallel` × `Hash`.
 - **F09's limits stay the machine's frame.** `parallel` says how many games one engine may play, `busy` how many
-  engines may search on the machine; a game process counts in both. So the defaults of F09 (2/1) still mean one
-  game at a time, and parallel play needs the owner to raise `busy` deliberately.
+  engines may search on the machine; a game process counts in both. With the new automatic defaults (`busy` =
+  cores / 2, 1 to 4, `loaded` = `busy` + 1) a client plays in parallel as far as `auto` allows without any setting.
 - **Record, don't equalise.** The server does not try to make both sides equally loaded: machines in BestNode differ
   anyway (cores, clock, GPU), and an engine owner who allows parallel games accepts the cost for their own engine.
   What the server does is make the cost visible per game (machine load), so that spectators and later analysis can
@@ -316,9 +321,4 @@ Answered by Peter on 2026-12-13:
 5. The client allows at most all hardware threads (both threads of each core) and refuses more.
 6. Machine load as recommended: peak busy engines per side, badge "×n", PGN tags `WhiteLoad` / `BlackLoad`.
 
-Still open:
-
-7. **F09's default `busy` 1.** With it a client still plays one game at a time, so `auto` has no effect until the
-   owner raises `busy`. Recommended: change F09's defaults to `busy` = the same automatic value (physical cores / 2,
-   1 to 4) and `loaded` = `busy` + 1, so that the defaults play in parallel as Peter's answer to question 2
-   intends. Alternative: keep 2/1 and let each owner raise them.
+7. F09's defaults become automatic too: `busy` = physical cores / 2, 1 to 4, and `loaded` = `busy` + 1.

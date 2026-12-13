@@ -3,7 +3,7 @@
 - **Status:** proposed (F20), open questions answered 2026-12-13
 - **Date:** 2026-12-13
 - **Decided by:** Peter (F20 spec)
-- **Amends:** "an entry plays one game at a time" in ADR 0019
+- **Amends:** "an entry plays one game at a time" and the default limits 2/1 in ADR 0019
 
 ## Context
 
@@ -23,12 +23,13 @@ cheap up to well below the core count and expensive beyond it.
   limits, which still count every game process.
 - Every game is its own engine process. The client refuses a configuration whose search threads exceed the
   machine's logical CPUs; both threads of a core may be used.
+- The client's default limits become automatic: `busy` = physical cores / 2, 1 to 4, `loaded` = `busy` + 1.
 - The server does not equalise the load of the two sides. It records for each side the peak number of busy engines
   on its client during the game (machine load), shows it on the game page and writes it to the PGN.
 
 ## Consequences
 
-- New tournaments play in parallel by default as far as each client's `busy` allows; existing tournaments read as
+- New tournaments play in parallel by default, up to 4 games per engine on a machine with 8 or more cores; existing tournaments read as
   1 and keep their conditions.
 - Tournaments with parallel games finish faster; their results carry a measurable, recorded speed cost per side.
 - Round by round gains parallel play only within an encounter; available opponents gains it fully.
