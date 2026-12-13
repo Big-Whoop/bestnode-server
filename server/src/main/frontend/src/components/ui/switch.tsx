@@ -6,6 +6,7 @@ export function Switch({
   label,
   small = false,
   className,
+  ariaLabel,
 }: {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
@@ -13,6 +14,8 @@ export function Switch({
   /** A smaller switch with text-xs, for rows that are short of room. */
   small?: boolean;
   className?: string;
+  /** The switch's name for screen readers when the label is empty. */
+  ariaLabel?: string;
 }) {
   return (
     <label className={cn('inline-flex cursor-pointer items-center select-none', small ? 'gap-1.5 text-xs' : 'gap-2 text-sm', className)}>
@@ -20,6 +23,7 @@ export function Switch({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={ariaLabel}
         onClick={() => onCheckedChange(!checked)}
         className={cn(
           'relative inline-flex shrink-0 items-center rounded-full transition-colors',

@@ -19,7 +19,7 @@ export interface BoardOptions {
  * The game at a glance, on top of the middle column: mode (Standard or FEN), status, time control, how long it
  * took or, counting, has taken, and why it ended; a game from a FEN can show its start position.
  * Below it the board's options side by side, small enough for the narrow column: the arrows (active player,
- * both or none; the word Arrows only where there is room) and Flip.
+ * both or none) and Flip board, each with a small caption that says what it sets.
  */
 export function GameInfo({
   id,
@@ -101,28 +101,37 @@ export function GameInfo({
           </div>
         ))}
       </dl>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-border px-2.5 py-1.5">
-        <span className="text-muted-foreground hidden @[15rem]:inline">Arrows</span>
-        <div className="flex rounded-md border border-border" role="radiogroup" aria-label="Arrows" title="Arrows">
-          {ARROW_MODES.map((choice, index) => (
-            <button
-              key={choice.mode}
-              type="button"
-              role="radio"
-              aria-checked={options.arrows === choice.mode}
-              title={choice.title}
-              onClick={() => options.setArrows(choice.mode)}
-              className={cn(
-                'px-1 leading-5',
-                index > 0 && 'border-l border-border',
-                options.arrows === choice.mode ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
-              )}
-            >
-              {choice.label}
-            </button>
-          ))}
+      <div className="flex items-end justify-between gap-x-2 border-t border-border px-2.5 py-1.5 @[15rem]:justify-start @[15rem]:gap-x-6">
+        <div className="flex flex-col gap-0.5">
+          <span className="text-muted-foreground text-[10px] leading-3" id={`${id}-arrows`}>
+            Arrows
+          </span>
+          <div className="flex rounded-md border border-border" role="radiogroup" aria-labelledby={`${id}-arrows`}>
+            {ARROW_MODES.map((choice, index) => (
+              <button
+                key={choice.mode}
+                type="button"
+                role="radio"
+                aria-checked={options.arrows === choice.mode}
+                title={choice.title}
+                onClick={() => options.setArrows(choice.mode)}
+                className={cn(
+                  'px-1 leading-5',
+                  index > 0 && 'border-l border-border',
+                  options.arrows === choice.mode ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
+                )}
+              >
+                {choice.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <Switch small className="ml-auto" checked={options.flipped} onCheckedChange={options.setFlipped} label="Flip" />
+        <div className="flex flex-col items-end gap-0.5 @[15rem]:items-start">
+          <span className="text-muted-foreground text-[10px] leading-3">Flip board</span>
+          <span className="flex h-[1.375rem] items-center">
+            <Switch small checked={options.flipped} onCheckedChange={options.setFlipped} label="" ariaLabel="Flip board" />
+          </span>
+        </div>
       </div>
     </div>
   );
