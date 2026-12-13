@@ -54,6 +54,14 @@ public class GameRunner {
 	 * interruption. Both clients get {@code end} either way.
 	 */
 	public Mono<FinishedGame> play(GameSetup setup, Mono<Abort> abort) {
+		return play(setup, abort, Duration.ZERO);
+	}
+
+	/**
+	 * Plays the game as {@link #play(GameSetup, Mono)} does; its first {@code go} waits at most {@code followWait} for
+	 * the spectators following into it (ADR 0025).
+	 */
+	public Mono<FinishedGame> play(GameSetup setup, Mono<Abort> abort, Duration followWait) {
 		return Flux.defer(() -> {
 			Map<Color, Player> players = new ConcurrentHashMap<>(
 					Map.of(Color.WHITE, setup.white(), Color.BLACK, setup.black()));
@@ -71,7 +79,7 @@ public class GameRunner {
 							.map(tick -> new Input.DeadlineReached(deadline.ply()))),
 					aways.asFlux().flatMap(away -> comeBack(setup, away.color(), players, seats)),
 					Mono.delay(properties.readyTimeout()).map(tick -> new Input.ReadyTimedOut()),
-					gate.open(setup).onErrorComplete().then(Mono.fromSupplier(Input.Released::new)),
+					gate.open(setup, followWait).onErrorComplete().then(Mono.fromSupplier(Input.Released::new)),
 					abort.map(stop -> stop.interrupt() ? new Input.Interrupted(stop.reason())
 							: new Input.Aborted(stop.loser(), stop.reason())),
 					// Last, so that the seats are listened to before anything is assigned.

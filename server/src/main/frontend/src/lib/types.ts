@@ -241,6 +241,8 @@ export interface TournamentSettings {
   roundMode?: RoundMode | null;
   /** The adjudication rules (F15); absent when none is on. */
   adjudication?: Adjudication | null;
+  /** How long a game waits for the spectators following into it: 0, or 10 to 30 s (ADR 0025); absent means 20. */
+  followWaitSeconds?: number | null;
   /** The opening book (F19); absent without one. */
   openings?: Openings | null;
   /** Whether all boards of a round share a position or each pairing has its own (F19); absent means round. */

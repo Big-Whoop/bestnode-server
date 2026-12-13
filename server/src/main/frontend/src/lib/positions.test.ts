@@ -32,7 +32,10 @@ describe('positions', () => {
     expect(moveNumber(fen, 0)).toEqual({ number: 40, color: 'black' });
     expect(moveNumber(fen, 1)).toEqual({ number: 41, color: 'white' });
     expect(numberedLine(['b1=Q+', 'Kxb1'], fen, 0)).toBe('40... b1=Q+ 41. Kxb1');
+    expect(numberedLine(['b1=Q+', 'Kxb1'], fen, 0, false)).toBe('b1=Q+ 41. Kxb1');
     expect(numberedLine(['e4', 'e5', 'Nf3'], START, 0)).toBe('1. e4 e5 2. Nf3');
     expect(numberedLine(['e5', 'Nf3'], START, 1)).toBe('1... e5 2. Nf3');
+    expect(numberedLine(['e5', 'Nf3'], START, 1, false)).toBe('e5 2. Nf3');
+    expect(numberedLine(['e4', 'e5', 'Nf3'], START, 0, false)).toBe('e4 e5 2. Nf3');
   });
 });

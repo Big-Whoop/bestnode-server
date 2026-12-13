@@ -52,8 +52,16 @@ class TournamentsTests {
 		assertRefused(create(new TournamentSettings("t", null, null, null, null, null, null, null, 64,
 				List.of("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"), RoundMode.AVAILABLE_OPPONENTS)), 400, "startFens");
 
+		for (int wait : new int[] { 5, 9, 31 }) {
+			assertRefused(create(new TournamentSettings("t", null, null, null, null, null, null, null, 64, null,
+					RoundMode.AVAILABLE_OPPONENTS, null, null, null, wait)), 400, "followWaitSeconds");
+		}
+		assertThat(view(create(new TournamentSettings("No wait", null, null, null, null, null, null, null, 64, null,
+				RoundMode.AVAILABLE_OPPONENTS, null, null, null, 0))).settings().followWait()).isZero();
+
 		TournamentView created = view(create(settings("Winter cup")));
 		assertThat(created.settings().format()).isEqualTo(Format.ROUND_ROBIN);
+		assertThat(created.settings().followWaitSeconds()).isEqualTo(20);
 		assertThat(created.settings().initialMs()).isEqualTo(60_000);
 		assertRefused(create(settings("winter CUP")), 400, "name");
 	}
@@ -164,7 +172,9 @@ class TournamentsTests {
 		tournaments.enter(id, YOLO, null, "a", "engine", T0);
 		tournaments.enter(id, YOLO, null, "b", "engine", T0);
 
-		GameSetup setup = tournaments.start(id, YOLO, T0).launches.getFirst().setup();
+		Effects.Launch launch = tournaments.start(id, YOLO, T0).launches.getFirst();
+		GameSetup setup = launch.setup();
+		assertThat(launch.followWait()).hasSeconds(20);
 
 		assertThat(setup.tournamentId()).isEqualTo(id);
 		assertThat(setup.event()).isEqualTo("Cup");

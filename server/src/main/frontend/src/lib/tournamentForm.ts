@@ -9,6 +9,8 @@ export interface TournamentForm {
   incrementMs: string;
   multiPv: string;
   ponder: boolean;
+  /** Seconds a game waits for its followers: 0, or 10 to 30. */
+  followWaitSeconds: number;
   visibility: TournamentSettings['visibility'];
   /** The owner's engines and the invited users, in order; a slot keeps its id so that its entry stays. */
   slots: Slot[];
@@ -133,6 +135,7 @@ export const emptyForm: TournamentForm = {
   incrementMs: '1000',
   multiPv: '1',
   ponder: false,
+  followWaitSeconds: 20,
   visibility: 'public',
   slots: [],
   openSlots: '0',
@@ -161,6 +164,7 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     incrementMs: String(settings.incrementMs),
     multiPv: String(settings.multiPv),
     ponder: settings.ponder,
+    followWaitSeconds: settings.followWaitSeconds ?? 20,
     visibility: settings.visibility ?? 'public',
     slots,
     openSlots: String(settings.openSlots ?? 0),
@@ -247,6 +251,7 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       incrementMs,
       multiPv,
       ponder: form.ponder,
+      followWaitSeconds: form.followWaitSeconds,
       visibility: form.visibility,
       slots,
       openSlots,

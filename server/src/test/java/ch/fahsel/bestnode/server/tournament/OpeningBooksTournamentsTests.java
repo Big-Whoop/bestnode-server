@@ -133,7 +133,7 @@ class OpeningBooksTournamentsTests {
 		List<String> fens = IntStream.rangeClosed(1, 6).mapToObj(n -> Chess960.startFen(n)).toList();
 		lobby(chess960Clients("a", "b", "c", "d"));
 		UUID id = view(tournaments.create(new TournamentSettings("Per encounter", Format.DOUBLE_ROUND_ROBIN, null, null,
-				null, null, null, null, 64, fens, RoundMode.AVAILABLE_OPPONENTS, Variant.CHESS960, null, null, null,
+				null, null, null, null, 64, fens, RoundMode.AVAILABLE_OPPONENTS, Variant.CHESS960, null, null, null, null,
 				PositionsPer.ENCOUNTER), YOLO, T0)).id();
 		for (String client : List.of("a", "b", "c", "d")) {
 			assertThat(tournaments.enter(id, YOLO, null, client, "engine", T0).failure()).isNull();
@@ -157,7 +157,7 @@ class OpeningBooksTournamentsTests {
 	void drawsChess960PositionsPerEncounterAndRevealsEachWhenItsEncounterStarts() {
 		lobby(chess960Clients("a", "b", "c", "d"));
 		UUID id = view(tournaments.create(new TournamentSettings("Drawn", Format.DOUBLE_ROUND_ROBIN, null, null, null,
-				null, null, null, 64, null, RoundMode.AVAILABLE_OPPONENTS, Variant.CHESS960, null, null, null,
+				null, null, null, 64, null, RoundMode.AVAILABLE_OPPONENTS, Variant.CHESS960, null, null, null, null,
 				PositionsPer.ENCOUNTER), YOLO, T0)).id();
 		for (String client : List.of("a", "b", "c", "d")) {
 			assertThat(tournaments.enter(id, YOLO, null, client, "engine", T0).failure()).isNull();
@@ -257,7 +257,7 @@ class OpeningBooksTournamentsTests {
 				+ (openings != null && openings.order() != null ? openings.order() : "") + (openings == null ? ""
 						: openings.start() + "-" + openings.plies()),
 				Format.DOUBLE_ROUND_ROBIN, null, null, null, null, null, null, 64, fens, RoundMode.AVAILABLE_OPPONENTS,
-				null, null, null, openings, per);
+				null, null, null, null, openings, per);
 	}
 
 	/** The pairings as the start stores them. */

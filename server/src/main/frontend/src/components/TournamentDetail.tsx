@@ -48,6 +48,7 @@ export function Settings({ view }: { view: TournamentView }) {
     formatTimeControl(settings.initialMs, settings.incrementMs),
     `MultiPV ${settings.multiPv}`,
     settings.ponder ? 'Ponder on' : 'Ponder off',
+    (settings.followWaitSeconds ?? 20) === 0 ? 'No wait for followers' : `Waits ${settings.followWaitSeconds ?? 20} s for followers`,
     VISIBILITIES[settings.visibility ?? 'public'],
     slotsText(settings.slots.length, settings.openSlots ?? 0),
     view.owner ? `by ${view.owner}` : null,

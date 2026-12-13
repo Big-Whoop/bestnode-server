@@ -8,6 +8,7 @@ import ch.fahsel.bestnode.server.game.Chess960;
 import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.game.Position;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -39,6 +40,9 @@ import java.util.stream.IntStream;
  * @param chess960Positions the Chess960 start positions by round, by number; empty in a Chess960 tournament
  *        without {@code startFens} for positions drawn at the start, and always empty in a standard one (F14)
  * @param adjudication the adjudication rules (F15); {@code null} for none, as in settings stored before F15
+ * @param followWaitSeconds how long a game waits for the spectators following into it before its first move
+ *        (ADR 0025): 0 for not at all, or 10 to 30 s; {@code null} in settings stored before it, which wait the
+ *        default
  * @param openings the opening book the start positions come from (F19); {@code null} for none
  * @param positionsPer whether each round or each encounter has its own start position (F19); {@code null} in
  *        settings stored before F19, which number them by round
@@ -51,7 +55,14 @@ import java.util.stream.IntStream;
 public record TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
 		Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
 		RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
-		Openings openings, PositionsPer positionsPer) {
+		Integer followWaitSeconds, Openings openings, PositionsPer positionsPer) {
+
+	/** The wait for followers unless a tournament says otherwise. */
+	static final int DEFAULT_FOLLOW_WAIT_SECONDS = 20;
+
+	static final int MIN_FOLLOW_WAIT_SECONDS = 10;
+
+	static final int MAX_FOLLOW_WAIT_SECONDS = 30;
 
 	static final int MAX_NAME = 80;
 
@@ -71,12 +82,26 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				: chess960Positions.stream().filter(Objects::nonNull).toList();
 	}
 
-	/** Settings without an opening book, as before F19. */
+	/** Settings with the default wait for followers, as before ADR 0025. */
 	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
 			Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
 			RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication) {
 		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
-				variant, chess960Positions, adjudication, null, null);
+				variant, chess960Positions, adjudication, null);
+	}
+
+	/** Settings without an opening book, as before F19. */
+	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
+			Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
+			RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
+			Integer followWaitSeconds) {
+		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
+				variant, chess960Positions, adjudication, followWaitSeconds, null, null);
+	}
+
+	/** How long a game waits for the spectators following into it (ADR 0025). */
+	public Duration followWait() {
+		return Duration.ofSeconds(followWaitSeconds == null ? DEFAULT_FOLLOW_WAIT_SECONDS : followWaitSeconds);
 	}
 
 	/** Settings without adjudication, as before F15. */
@@ -129,18 +154,20 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				openSlots == null ? 0 : openSlots, startFens.stream().map(String::strip).filter(fen -> !fen.isEmpty()).toList(),
 				roundMode == null ? RoundMode.ROUND_BY_ROUND : roundMode, variant, chess960Positions,
 				adjudication == null || adjudication.none() ? null : adjudication,
+				followWaitSeconds == null ? DEFAULT_FOLLOW_WAIT_SECONDS : followWaitSeconds,
 				openings == null ? null : openings.withDefaults(), PositionsPer.orRound(positionsPer));
 	}
 
 	TournamentSettings withSlots(List<Slot> newSlots, int newOpenSlots) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, newSlots,
-				newOpenSlots, startFens, roundMode, variant, chess960Positions, adjudication, openings, positionsPer);
+				newOpenSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
+				positionsPer);
 	}
 
 	/** The same settings with the book's name as it is now (F19). */
 	TournamentSettings withBookName(String bookName) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
-				openSlots, startFens, roundMode, variant, chess960Positions, adjudication,
+				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds,
 				openings == null ? null : openings.named(bookName), positionsPer);
 	}
 
@@ -220,6 +247,11 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		}
 		if (variant == Variant.CHESS960 && !chess960Positions.isEmpty() && !startFens.isEmpty()) {
 			problems.add(Failure.invalid("startFens", "either Chess960 positions by number or start FENs, not both"));
+		}
+		if (followWaitSeconds != 0
+				&& (followWaitSeconds < MIN_FOLLOW_WAIT_SECONDS || followWaitSeconds > MAX_FOLLOW_WAIT_SECONDS)) {
+			problems.add(Failure.invalid("followWaitSeconds", "0 for no wait, or " + MIN_FOLLOW_WAIT_SECONDS + " to "
+					+ MAX_FOLLOW_WAIT_SECONDS + " s"));
 		}
 		if (adjudication != null) {
 			adjudicationProblem(adjudication).ifPresent(problems::add);

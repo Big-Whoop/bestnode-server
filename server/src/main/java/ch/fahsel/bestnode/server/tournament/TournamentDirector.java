@@ -180,7 +180,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 			Map<UUID, Sinks.One<GameRunner.Abort>> aborts = new HashMap<>();
 			var stopping = new Stopping();
 			Flux<Input> ended = launches.asFlux()
-				.flatMap(game -> runner.play(game.setup(), game.abort().asMono())
+				.flatMap(game -> runner.play(game.setup(), game.abort().asMono(), game.followWait())
 					.onErrorResume(error -> {
 						LOG.error("Game {} failed: {}", game.setup().id(), error.getMessage(), error);
 						return Mono.just(notPlayed(game.setup(), error.getMessage()));
@@ -251,7 +251,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 			for (Effects.Launch launch : effects.launches) {
 				Sinks.One<GameRunner.Abort> abort = Sinks.one();
 				aborts.put(launch.setup().id(), abort);
-				launches.tryEmitNext(new Running(launch.setup(), abort));
+				launches.tryEmitNext(new Running(launch.setup(), abort, launch.followWait()));
 			}
 			for (Effects.AbortGame stop : effects.aborts) {
 				Optional.ofNullable(aborts.get(stop.gameId())).ifPresent(abort -> abort.tryEmitValue(stop.abort()));
@@ -268,7 +268,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 	}
 
 	/** A game being played and the way to stop it. */
-	private record Running(GameSetup setup, Sinks.One<GameRunner.Abort> abort) {
+	private record Running(GameSetup setup, Sinks.One<GameRunner.Abort> abort, Duration followWait) {
 	}
 
 	/**
