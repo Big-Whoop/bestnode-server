@@ -82,7 +82,7 @@
     --color-danger-foreground: #fffbfa;
     --color-track: #374768;
     --board-light: #5774a9;
-    --board-dark: #191970;
+    --board-dark: #182645; /* the cards' background */
     --board-coord-on-light: #cdd8ec;
     --board-coord-on-dark: #b6c5df;
     --board-black-piece-outline: #b3bed2;
@@ -238,13 +238,20 @@ body {
   --color-border: var(--bar-black-border);
 }
 
+/* In the dark theme the black side's turn glows in the graph's blue. */
+@media (prefers-color-scheme: dark) {
+  .player-bar-black {
+    --turn-glow: var(--graph-background);
+  }
+}
+
 @keyframes player-turn {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 0%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--turn-glow, var(--color-primary)) 0%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-primary) 75%, transparent);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--turn-glow, var(--color-primary)) 75%, transparent);
   }
 }
 
@@ -256,6 +263,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .player-bar[data-turn] {
     animation: none;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 45%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--turn-glow, var(--color-primary)) 45%, transparent);
   }
 }
