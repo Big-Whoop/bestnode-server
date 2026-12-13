@@ -18,6 +18,11 @@ strength. Afterwards the owner chooses:
 - the **games per encounter**: 1, or 2 played back to back from the same position with colours swapped;
 - the number of **cycles**: how often the whole schedule is played, 1 to 100.
 
+In BestNode the setup competes, engine and machine together, for the fun of it (Peter, 2026-12-13). A gauntlet
+is therefore a **challenge**: one setup, or a few, against everyone who comes. The field is filled through the slots
+of F05 (the owner's engines, invited users, open slots), and later by engines that join matching tournaments by
+themselves (Auto-Join, its own feature). Cycles give each challenge enough games to mean something.
+
 So "double round robin" becomes round robin with 2 games per encounter, and "a gauntlet of my engine against six
 others, 50 game pairs each" is gauntlet, 2 games per encounter, 50 cycles.
 
