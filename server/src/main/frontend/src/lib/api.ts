@@ -2,6 +2,8 @@ import { useEffect, useReducer, useState } from 'react';
 import { initialState, reduce, type GameState } from './gameState';
 import { initialTournamentState, reduceTournament, type TournamentState } from './tournamentState';
 import type {
+  Account,
+  AccountClient,
   Analysis,
   AwayView,
   ClientView,
@@ -12,8 +14,12 @@ import type {
   GameListEntry,
   GameView,
   MoveView,
+  NewToken,
   Pairing,
+  PendingAuthorization,
   PonderView,
+  Site,
+  SlotRequest,
   Standings,
   StatusView,
   TournamentSettings,
@@ -53,6 +59,9 @@ export function useGames(intervalMs = 10_000): { running: GameListEntry[]; finis
   return state;
 }
 
+/** What a page says when its stream fails at once: a 404, since what a viewer may not see does not exist for them (F05). */
+const NOT_VISIBLE = 'Not found: it does not exist, or you may not see it. Signing in may help.';
+
 /** Follows a game over SSE; `EventSource` reconnects by itself and gets a new snapshot. Closes when it ends. */
 export function useGameStream(id: string): [GameState, (ply: number | null) => void] {
   const [state, dispatch] = useReducer(reduce, initialState);
@@ -61,7 +70,9 @@ export function useGameStream(id: string): [GameState, (ply: number | null) => v
     const source = new EventSource(`/api/games/${encodeURIComponent(id)}/events`);
     const on = <T,>(type: string, handle: (data: T) => void) =>
       source.addEventListener(type, (event) => handle(JSON.parse((event as MessageEvent<string>).data) as T));
+    let seen = false;
     on<GameView>('snapshot', (view) => {
+      seen = true;
       dispatch({ type: 'snapshot', view, at: performance.now() });
       if (view.status === 'finished') {
         ended = true;
@@ -81,7 +92,7 @@ export function useGameStream(id: string): [GameState, (ply: number | null) => v
     });
     source.onerror = () => {
       if (!ended && source.readyState === EventSource.CLOSED) {
-        dispatch({ type: 'error', message: 'The connection to the server was lost. Reload the page to try again.' });
+        dispatch({ type: 'error', message: seen ? 'The connection to the server was lost. Reload the page to try again.' : NOT_VISIBLE });
       }
     };
     return () => source.close();
@@ -96,10 +107,37 @@ export class RequestFailed extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** The CSRF token the server keeps in the `XSRF-TOKEN` cookie, sent back as the `X-XSRF-TOKEN` header. */
+export function csrfToken(cookies: string = document.cookie): string | null {
+  for (const cookie of cookies.split(';')) {
+    const [name, ...value] = cookie.trim().split('=');
+    if (name === 'XSRF-TOKEN') {
+      return decodeURIComponent(value.join('='));
+    }
+  }
+  return null;
+}
+
+/** The headers of a request: JSON when it has a body, the CSRF token when it changes something. */
+export function headersOf(method: string, body: unknown, token: string | null): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (method !== 'GET' && token) {
+    headers['X-XSRF-TOKEN'] = token;
+  }
+  return headers;
+}
+
+export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (method !== 'GET' && csrfToken() == null) {
+    // The server sets the cookie on every answer; a first request makes sure there is one.
+    await fetch('/api/site');
+  }
   const response = await fetch(path, {
     method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    headers: headersOf(method, body, csrfToken()),
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
@@ -111,7 +149,9 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     }
     throw new RequestFailed(failure);
   }
-  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+  // 202 and 204 come without a body.
+  const text = await response.text();
+  return (text === '' ? undefined : JSON.parse(text)) as T;
 }
 
 export const tournamentsApi = {
@@ -123,15 +163,67 @@ export const tournamentsApi = {
   remove: (id: string) => call<void>('DELETE', `/api/tournaments/${encodeURIComponent(id)}`),
   start: (id: string) => call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/start`),
   cancel: (id: string) => call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/cancel`),
-  enter: (id: string, client: string, engine: string) =>
-    call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/entries`, { client, engine }),
+  /** Fills a slot: a user slot's id, or `open`; in yolo mode the slot may be left out. */
+  enter: (id: string, slot: string | null, client: string, engine: string) =>
+    call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/entries`, { slot, client, engine }),
   leave: (id: string, entry: Pick<EntryView, 'client' | 'engine'>) =>
-    call<TournamentView>(
-      'DELETE',
-      `/api/tournaments/${encodeURIComponent(id)}/entries/${encodeURIComponent(entry.client)}` +
-        (entry.engine ? `/${encodeURIComponent(entry.engine)}` : ''),
-    ),
+    call<TournamentView>('DELETE', `/api/tournaments/${encodeURIComponent(id)}/entries/${entryPath(entry)}`),
+  request: (id: string, client: string, engine: string) =>
+    call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/requests`, { client, engine }),
+  accept: (id: string, request: string) =>
+    call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/requests/${encodeURIComponent(request)}/accept`),
+  decline: (id: string, request: string) =>
+    call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/requests/${encodeURIComponent(request)}/decline`),
+  takeBack: (id: string, request: string) =>
+    call<TournamentView>('DELETE', `/api/tournaments/${encodeURIComponent(id)}/requests/${encodeURIComponent(request)}`),
+  declineInvitation: (id: string) => call<TournamentView>('DELETE', `/api/tournaments/${encodeURIComponent(id)}/invitation`),
   clients: () => call<ClientView[]>('GET', '/api/clients'),
+  users: (prefix: string) => call<string[]>('GET', `/api/users?prefix=${encodeURIComponent(prefix)}`),
+};
+
+/** An entry's path: `user/client/engine` with each part encoded; entries from before F09 have no engine. */
+export function entryPath(entry: Pick<EntryView, 'client' | 'engine'>): string {
+  return [...entry.client.split('/'), ...(entry.engine ? [entry.engine] : [])].map(encodeURIComponent).join('/');
+}
+
+export const accountApi = {
+  site: () => call<Site>('GET', '/api/site'),
+  /** The signed-in user, or null for a guest. */
+  me: async (): Promise<Account | null> => {
+    try {
+      return await call<Account>('GET', '/api/account');
+    } catch (error) {
+      if (error instanceof RequestFailed && error.failure.status === 401) {
+        return null;
+      }
+      throw error;
+    }
+  },
+  register: (username: string, email: string, password: string, connect: string | null) =>
+    call<void>('POST', '/api/account/registration', { username, email, password, connect }),
+  confirm: (token: string) => call<Account>('POST', '/api/account/confirmation', { token }),
+  resend: (email: string) => call<void>('POST', '/api/account/confirmation/resend', { email }),
+  signIn: (login: string, password: string, staySignedIn: boolean) =>
+    call<void>('POST', '/api/session', { login, password, staySignedIn }),
+  signOut: () => call<void>('DELETE', '/api/session'),
+  signOutEverywhere: () => call<void>('DELETE', '/api/account/sessions'),
+  requestReset: (email: string) => call<void>('POST', '/api/account/password-reset', { email }),
+  reset: (token: string, password: string) => call<Account>('PUT', '/api/account/password-reset', { token, password }),
+  changePassword: (current: string, password: string) => call<void>('PUT', '/api/account/password', { current, password }),
+  clients: () => call<AccountClient[]>('GET', '/api/account/clients'),
+  createClient: (name: string) => call<NewToken>('POST', '/api/account/clients', { name }),
+  newToken: (name: string) => call<NewToken>('POST', `/api/account/clients/${encodeURIComponent(name)}/token`),
+  renameClient: (name: string, to: string) =>
+    call<AccountClient>('PUT', `/api/account/clients/${encodeURIComponent(name)}`, { name: to }),
+  deleteClient: (name: string) => call<void>('DELETE', `/api/account/clients/${encodeURIComponent(name)}`),
+  authorization: (code: string) =>
+    call<PendingAuthorization>('GET', `/api/client-authorizations/${encodeURIComponent(code)}`),
+  approve: (code: string, name: string) =>
+    call<unknown>('POST', `/api/client-authorizations/${encodeURIComponent(code)}/approve`, { name }),
+  deny: (code: string) => call<void>('POST', `/api/client-authorizations/${encodeURIComponent(code)}/deny`),
+  siteSettings: () => call<{ registrationOpen: boolean }>('GET', '/api/site-settings'),
+  saveSiteSettings: (registrationOpen: boolean) =>
+    call<{ registrationOpen: boolean }>('PUT', '/api/site-settings', { registrationOpen }),
 };
 
 /** Something loaded and loaded again every `intervalMs`, or once without one. */
@@ -166,7 +258,11 @@ export function useTournamentStream(id: string): TournamentState {
         const message = event as MessageEvent<string>;
         handle(JSON.parse(message.data) as T, Number(message.lastEventId));
       });
-    on<TournamentView>('snapshot', (view) => dispatch({ type: 'snapshot', view }));
+    let seen = false;
+    on<TournamentView>('snapshot', (view) => {
+      seen = true;
+      dispatch({ type: 'snapshot', view });
+    });
     on<EntryView>('entry', (entry, version) => dispatch({ type: 'entry', entry, version }));
     on<TournamentSettings>('settings', (settings, version) => dispatch({ type: 'settings', settings, version }));
     on<StatusView>('status', (status, version) => dispatch({ type: 'status', status, version }));
@@ -174,13 +270,14 @@ export function useTournamentStream(id: string): TournamentState {
     on<Pairing>('gameStarted', (game, version) => dispatch({ type: 'gameStarted', game, version }));
     on<Pairing>('result', (game, version) => dispatch({ type: 'result', game, version }));
     on<Standings>('standings', (standings, version) => dispatch({ type: 'standings', standings, version }));
+    on<SlotRequest[]>('requests', (requests, version) => dispatch({ type: 'requests', requests, version }));
     on<string>('deleted', () => {
       dispatch({ type: 'deleted' });
       source.close();
     });
     source.onerror = () => {
       if (source.readyState === EventSource.CLOSED) {
-        dispatch({ type: 'error', message: 'The connection to the server was lost. Reload the page to try again.' });
+        dispatch({ type: 'error', message: seen ? 'The connection to the server was lost. Reload the page to try again.' : NOT_VISIBLE });
       }
     };
     return () => source.close();

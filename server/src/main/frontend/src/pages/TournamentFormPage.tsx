@@ -1,29 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
+import { Field, input, Redirect } from '@/components/Form';
 import { Link } from '@/components/Link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { RequestFailed, tournamentsApi, usePolled } from '@/lib/api';
 import { navigate } from '@/lib/router';
+import { useSession } from '@/lib/session';
 import { emptyForm, formField, formOf, settingsOf, type TournamentForm } from '@/lib/tournamentForm';
+import type { ClientView, Slot } from '@/lib/types';
 
-const input =
-  'h-8 w-full rounded-md border border-border bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-
-function Field({ label, problem, hint, children }: { label: string; problem?: string; hint?: string; children: ReactNode }) {
-  return (
-    <label className="flex flex-col gap-1 text-sm">
-      <span className="font-medium">{label}</span>
-      {children}
-      {problem ? (
-        <span className="text-xs text-danger">{problem}</span>
-      ) : (
-        hint && <span className="text-muted-foreground text-xs">{hint}</span>
-      )}
-    </label>
-  );
-}
-
-/** Creates a tournament, or changes one before its start. */
 /**
  * Creates a tournament, changes one (`id`), or creates one with the settings of another (`from`: a clone, whose
  * entries are made anew).
@@ -34,8 +19,8 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const { data: clients } = usePolled(tournamentsApi.clients, null);
-  const [extra, setExtra] = useState('');
+  const { account, loaded: sessionLoaded } = useSession();
+  const { data: clients } = usePolled(() => (account ? tournamentsApi.clients() : Promise.resolve([])), null, [account?.username]);
 
   useEffect(() => {
     const source = id ?? from;
@@ -45,12 +30,13 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
     tournamentsApi
       .get(source)
       .then((view) => {
-        const loadedForm = formOf(view.settings);
+        const loadedForm = formOf(view.settings, id == null ? { owner: account?.username ?? null } : undefined);
         setForm(id == null ? { ...loadedForm, name: `${loadedForm.name} (copy)` } : loadedForm);
         setLoaded(true);
       })
       .catch((error: Error) => setFailure(error.message));
-  }, [id, from]);
+    // The clone keeps only the signed-in user's engines, so it waits for the session.
+  }, [id, from, account?.username]);
 
   const set = <K extends keyof TournamentForm>(key: K, value: TournamentForm[K]) =>
     setForm((previous) => ({ ...previous, [key]: value }));
@@ -77,8 +63,9 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
     }
   };
 
-  const names = [...new Set([...(clients ?? []).map((client) => client.name), ...form.allowedClients])].sort();
-
+  if (sessionLoaded && !account) {
+    return <Redirect to={`/sign-in?next=${encodeURIComponent(window.location.pathname)}`} />;
+  }
   if (!loaded) {
     return <p className="text-muted-foreground p-4 text-sm">{failure ?? 'Loading the tournament…'}</p>;
   }
@@ -141,60 +128,23 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
             <input type="checkbox" checked={form.ponder} onChange={(e) => set('ponder', e.target.checked)} />
             <span className="font-medium">Ponder</span>
           </label>
-          <Field label="Max. entries" problem={problems.maxEntrants} hint="Empty for no limit">
-            <input className={input} type="number" min={2} max={64} value={form.maxEntrants} onChange={(e) => set('maxEntrants', e.target.value)} />
+          <Field label="Who may watch" hint="The tournament, its games and their streams">
+            <select className={input} value={form.visibility} onChange={(e) => set('visibility', e.target.value as TournamentForm['visibility'])}>
+              <option value="public">Everyone</option>
+              <option value="users">Signed-in users</option>
+              <option value="participants">Participants only</option>
+            </select>
           </Field>
-          <fieldset className="flex flex-col gap-2 text-sm sm:col-span-2">
-            <legend className="mb-1 font-medium">Entries</legend>
-            <div className="flex gap-4">
-              {(['open', 'closed'] as const).map((access) => (
-                <label key={access} className="flex items-center gap-2">
-                  <input type="radio" name="access" checked={form.access === access} onChange={() => set('access', access)} />
-                  {access === 'open' ? 'Open to every client' : 'Closed: only these clients'}
-                </label>
-              ))}
-            </div>
-            {form.access === 'closed' && (
-              <div className="flex flex-col gap-2 rounded-md border border-border p-2">
-                {names.length === 0 && <span className="text-muted-foreground text-xs">No known client yet.</span>}
-                <div className="flex flex-wrap gap-x-4 gap-y-1">
-                  {names.map((name) => (
-                    <label key={name} className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={form.allowedClients.includes(name)}
-                        onChange={(e) =>
-                          set(
-                            'allowedClients',
-                            e.target.checked
-                              ? [...form.allowedClients, name]
-                              : form.allowedClients.filter((client) => client !== name),
-                          )
-                        }
-                      />
-                      {name}
-                    </label>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <input className={input} placeholder="Another client's name" value={extra} onChange={(e) => setExtra(e.target.value)} />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      const name = extra.trim();
-                      if (name && !form.allowedClients.includes(name)) {
-                        set('allowedClients', [...form.allowedClients, name]);
-                      }
-                      setExtra('');
-                    }}
-                  >
-                    Add
-                  </Button>
-                </div>
-              </div>
-            )}
-          </fieldset>
+          <Field
+            label="Open slots"
+            problem={problems.openSlots}
+            hint="Any signed-in user may fill one, with one engine; 0 keeps the tournament private for players"
+          >
+            <input className={input} type="number" min={0} max={64} value={form.openSlots} onChange={(e) => set('openSlots', e.target.value)} />
+          </Field>
+          <div className="sm:col-span-2">
+            <Slots slots={form.slots} clients={clients ?? []} problem={problems.slots} onChange={(slots) => set('slots', slots)} />
+          </div>
           <div className="sm:col-span-2">
             <Field label="Start positions" problem={problems.startFens} hint="One FEN per line, used round by round; empty for the standard position">
               <textarea
@@ -213,5 +163,117 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+/** The slots section: the owner's own engines and invited users, each one entry; open slots are only a number. */
+function Slots({
+  slots,
+  clients,
+  problem,
+  onChange,
+}: {
+  slots: Slot[];
+  clients: ClientView[];
+  problem?: string;
+  onChange: (slots: Slot[]) => void;
+}) {
+  const [user, setUser] = useState('');
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  useEffect(() => {
+    const prefix = user.trim();
+    if (prefix.length === 0) {
+      setSuggestions([]);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      tournamentsApi
+        .users(prefix)
+        .then((found) => active && setSuggestions(found))
+        .catch(() => active && setSuggestions([]));
+    }, 150);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [user]);
+  const engines = clients.flatMap((client) => client.engines.map((engine) => ({ client: client.name, engine: engine.name })));
+  const free = engines.filter(
+    (candidate) => !slots.some((slot) => slot.engine?.client === candidate.client && slot.engine.engine === candidate.engine),
+  );
+  const addUser = () => {
+    const name = user.trim().toLowerCase();
+    if (name) {
+      onChange([...slots, { user: name }]);
+      setUser('');
+    }
+  };
+  return (
+    <fieldset className="flex flex-col gap-2 text-sm">
+      <legend className="mb-1 font-medium">Slots</legend>
+      <p className="text-muted-foreground text-xs">
+        Each slot is one entry: one of your engines, entered at once, or a user who fills it with one of theirs. Empty slots are
+        dropped at the start.
+      </p>
+      <div className="divide-y divide-border rounded-md border border-border">
+        {slots.length === 0 && <p className="text-muted-foreground px-2 py-1.5 text-xs">No slot yet.</p>}
+        {slots.map((slot, index) => (
+          <div key={slot.id ?? `new-${index}`} className="flex items-center gap-2 px-2 py-1">
+            <span className="text-muted-foreground w-14 text-xs">{slot.engine ? 'engine' : 'user'}</span>
+            <span className="min-w-0 flex-1 truncate">{slot.engine ? `${slot.engine.client}/${slot.engine.engine}` : slot.user}</span>
+            <Button type="button" variant="ghost" onClick={() => onChange(slots.filter((_, other) => other !== index))}>
+              Remove
+            </Button>
+          </div>
+        ))}
+      </div>
+      {problem && <span className="text-xs text-danger">{problem}</span>}
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="flex gap-2">
+          <select
+            className={input}
+            value=""
+            disabled={free.length === 0}
+            onChange={(e) => {
+              const picked = free[Number(e.target.value)];
+              if (picked) {
+                onChange([...slots, { engine: picked }]);
+              }
+            }}
+          >
+            <option value="">{free.length === 0 ? 'No connected engine of yours left' : 'Add one of my engines…'}</option>
+            {free.map((candidate, index) => (
+              <option key={`${candidate.client}/${candidate.engine}`} value={index}>
+                {candidate.client}/{candidate.engine}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex gap-2">
+          <input
+            className={input}
+            list="bestnode-usernames"
+            placeholder="Add a user…"
+            value={user}
+            onChange={(e) => setUser(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addUser();
+              }
+            }}
+          />
+          <datalist id="bestnode-usernames">
+            {suggestions.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+          <Button type="button" variant="outline" onClick={addUser} disabled={!user.trim()}>
+            Add
+          </Button>
+        </div>
+      </div>
+    </fieldset>
   );
 }

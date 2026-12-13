@@ -1,5 +1,7 @@
 package ch.fahsel.bestnode.server.live;
 
+import ch.fahsel.bestnode.server.account.Account;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import ch.fahsel.bestnode.server.tournament.TournamentDirector;
 import ch.fahsel.bestnode.server.tournament.TournamentEvent;
 import ch.fahsel.bestnode.server.tournament.TournamentEvents;
@@ -36,8 +38,9 @@ public class LiveTournamentController {
 	}
 
 	@GetMapping(path = "/api/tournaments/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-	public Mono<ResponseEntity<Flux<ServerSentEvent<Object>>>> events(@PathVariable UUID id) {
-		return director.view(id)
+	public Mono<ResponseEntity<Flux<ServerSentEvent<Object>>>> events(@AuthenticationPrincipal Account account,
+			@PathVariable UUID id) {
+		return director.view(id, account)
 			.map(found -> ResponseEntity.ok()
 				.contentType(MediaType.TEXT_EVENT_STREAM)
 				.body(LiveController.withHeartbeat(stream(id), properties.heartbeat())))

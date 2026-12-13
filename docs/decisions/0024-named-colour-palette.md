@@ -1,4 +1,4 @@
-# 0023: One named colour palette for the web UI
+# 0024: One named colour palette for the web UI
 
 - **Status:** accepted
 - **Date:** 2026-12-13
@@ -39,4 +39,4 @@ Dark theme, 1700×1080, Stockfish 16 with MultiPV 3.
 
 | Black to move | White to move |
 |---|---|
-| ![](0023/dark-black-to-move.png) | ![](0023/dark-white-to-move.png) |
+| ![](0024/dark-black-to-move.png) | ![](0024/dark-white-to-move.png) |

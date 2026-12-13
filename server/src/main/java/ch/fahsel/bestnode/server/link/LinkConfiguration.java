@@ -1,8 +1,6 @@
 package ch.fahsel.bestnode.server.link;
 
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.reactive.HandlerMapping;
@@ -14,23 +12,18 @@ import org.springframework.web.reactive.socket.server.upgrade.ReactorNettyReques
 import reactor.netty.http.server.WebsocketServerSpec;
 
 /**
- * The endpoint {@code /ws/client} and its frame limit; warns when no client could connect.
+ * The endpoint {@code /ws/client} and its frame limit; {@code bestnode.clients} is checked to be gone (F05).
  */
 @Configuration(proxyBeanMethods = false)
 class LinkConfiguration implements WebFluxConfigurer {
-
-	private static final Logger LOG = LoggerFactory.getLogger(LinkConfiguration.class);
 
 	/** The path clients connect to. */
 	static final String PATH = "/ws/client";
 
 	private final LinkProperties properties;
 
-	LinkConfiguration(LinkProperties properties, ClientsProperties clients) {
+	LinkConfiguration(LinkProperties properties, ClientsProperties retired) {
 		this.properties = properties;
-		if (!properties.open() && clients.clients().isEmpty()) {
-			LOG.warn("No client can connect: bestnode.clients is empty and bestnode.link.open is false");
-		}
 	}
 
 	@Bean

@@ -144,10 +144,34 @@ export interface GameListEntry {
 // Tournaments, as `tournament` writes them (see docs/features/04-tournaments/spec.md).
 
 export type Format = 'round-robin' | 'double-round-robin';
-export type Access = 'open' | 'closed';
 /** When the games of a round may start (F11). */
 export type RoundMode = 'round-by-round' | 'available-opponents';
 export type TournamentStatus = 'registering' | 'running' | 'finished' | 'cancelled';
+
+export type Visibility = 'public' | 'users' | 'participants';
+
+/** An engine of a client: `client` is `username/client`. */
+export interface EngineRef {
+  client: string;
+  engine: string;
+}
+
+/** One place in a tournament: one of the owner's engines, or a user who fills it with one of theirs (F05). */
+export interface Slot {
+  /** Given by the server; absent in a new slot of the form. */
+  id?: string;
+  engine?: EngineRef;
+  user?: string;
+}
+
+/** A user's request for one more slot (F05). */
+export interface SlotRequest {
+  id: string;
+  user: string;
+  client: string;
+  engine: string;
+  requestedAt: string;
+}
 
 export interface TournamentSettings {
   name: string;
@@ -156,9 +180,12 @@ export interface TournamentSettings {
   incrementMs: number;
   multiPv: number;
   ponder: boolean;
-  access: Access;
-  allowedClients: string[];
-  maxEntrants?: number | null;
+  /** Who may see it, its games and their streams (F05). */
+  visibility: Visibility;
+  /** The owner's engines and the invited users (F05). */
+  slots: Slot[];
+  /** How many slots any signed-in user may fill, one engine each (F05). */
+  openSlots: number;
   startFens: string[];
   /** Round by round or available opponents (F11); null in settings stored before F11, which mean available opponents. */
   roundMode?: RoundMode | null;
@@ -179,6 +206,8 @@ export interface EntryView {
   connected: boolean;
   /** Since when the entry's engine is away while it has games to play; only shown (F12). */
   absentSince?: string | null;
+  /** The slot it fills: a slot's id, `open`, or null for an entry from before F05. */
+  slot?: string | null;
 }
 
 export type PairingStatus = 'pending' | 'playing' | 'played' | 'forfeit' | 'bye' | 'aborted' | 'interrupted';
@@ -244,6 +273,10 @@ export interface TournamentView {
   entries: EntryView[];
   games: Pairing[];
   standings: Standings;
+  /** The owner's username; null for a tournament only admins change (F05). */
+  owner?: string | null;
+  /** The users' open requests for one more slot (F05). */
+  requests: SlotRequest[];
 }
 
 export interface TournamentSummary {
@@ -256,6 +289,9 @@ export interface TournamentSummary {
   entries: number;
   gamesPlayed: number;
   games: number;
+  owner?: string | null;
+  /** Whether the viewer has an empty user slot in it. */
+  invited: boolean;
 }
 
 export interface StatusView {
@@ -279,8 +315,8 @@ export interface EngineView {
 }
 
 export interface ClientView {
+  /** `username/client`. */
   name: string;
-  signIn: 'token' | 'name';
   connected: boolean;
   /** Null before the client reported its engines. */
   limits?: Limits | null;
@@ -292,4 +328,48 @@ export interface Failure {
   status: number;
   field?: string | null;
   reason: string;
+}
+
+/** The site as a guest sees it (F05). */
+export interface Site {
+  name: string;
+  yolo: boolean;
+  registrationOpen: boolean;
+  guestSpectating: boolean;
+}
+
+/** The signed-in user; in yolo mode the one built-in admin. */
+export interface Account {
+  username: string;
+  email?: string | null;
+  admin: boolean;
+  yolo: boolean;
+}
+
+/** One of the user's clients on the account page. */
+export interface AccountClient {
+  name: string;
+  /** `username/client`. */
+  fullName: string;
+  /** The token's last four characters. */
+  tokenHint: string;
+  createdAt: string;
+  lastSeenAt?: string | null;
+  /** The engines the client reported last, as the protocol has them. */
+  engines?: { name: string; idName?: string | null }[] | null;
+}
+
+/** A token, shown once. */
+export interface NewToken {
+  name: string;
+  token: string;
+}
+
+/** A device authorization waiting for the user's approval. */
+export interface PendingAuthorization {
+  userCode: string;
+  proposedName: string;
+  name: string;
+  software?: string | null;
+  expiresAt: string;
 }

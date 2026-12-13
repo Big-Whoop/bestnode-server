@@ -1,5 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import static ch.fahsel.bestnode.server.account.Account.YOLO;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.fahsel.bestnode.protocol.Color;
@@ -35,8 +37,7 @@ class RoundModesTests {
 
 	private final AtomicInteger ids = new AtomicInteger();
 
-	private final Tournaments tournaments = new Tournaments(List.of(), PROPERTIES, Set.of(),
-			() -> new UUID(0, ids.incrementAndGet()), new Effects());
+	private final Tournaments tournaments = new Tournaments(List.of(), PROPERTIES, () -> new UUID(0, ids.incrementAndGet()), new Effects());
 
 	private final Clients clients = new Clients();
 
@@ -47,22 +48,21 @@ class RoundModesTests {
 		assertThat(settings("new", null).withDefaults(PROPERTIES).roundMode()).isEqualTo(RoundMode.ROUND_BY_ROUND);
 		assertThat(settings("new", RoundMode.AVAILABLE_OPPONENTS).withDefaults(PROPERTIES).roundMode())
 			.isEqualTo(RoundMode.AVAILABLE_OPPONENTS);
-		var stored = new TournamentSettings("old", Format.ROUND_ROBIN, 60_000L, 1_000L, 1, false, Access.OPEN, List.of(),
-				null, List.of(), null);
+		var stored = new TournamentSettings("old", Format.ROUND_ROBIN, 60_000L, 1_000L, 1, false, null, null, 64, List.of(), null);
 		assertThat(stored.roundByRound()).as("stored before F11").isFalse();
 	}
 
 	@Test
 	void theModeCanBeChangedOnlyBeforeTheStart() {
 		tournaments.lobby(clients.connect("a", "b").lobby(), T0);
-		UUID id = view(tournaments.create(settings("t", null), T0)).id();
+		UUID id = view(tournaments.create(settings("t", null), YOLO, T0)).id();
 
-		assertThat(view(tournaments.update(id, settings("t", RoundMode.AVAILABLE_OPPONENTS), T0)).settings()
+		assertThat(view(tournaments.update(id, settings("t", RoundMode.AVAILABLE_OPPONENTS), YOLO, T0)).settings()
 			.roundMode()).isEqualTo(RoundMode.AVAILABLE_OPPONENTS);
-		tournaments.enter(id, "a", "engine", T0);
-		tournaments.enter(id, "b", "engine", T0);
-		tournaments.start(id, T0);
-		assertThat(tournaments.update(id, settings("t", RoundMode.ROUND_BY_ROUND), T0).failure().status())
+		tournaments.enter(id, YOLO, null, "a", "engine", T0);
+		tournaments.enter(id, YOLO, null, "b", "engine", T0);
+		tournaments.start(id, YOLO, T0);
+		assertThat(tournaments.update(id, settings("t", RoundMode.ROUND_BY_ROUND), YOLO, T0).failure().status())
 			.isEqualTo(409);
 	}
 
@@ -173,13 +173,13 @@ class RoundModesTests {
 			.connect("z", DEFAULTS, engines("z", 1))
 			.connect("w", DEFAULTS, engines("w", 1))
 			.lobby(), T0);
-		UUID id = view(tournaments.create(settings("t", RoundMode.ROUND_BY_ROUND), T0)).id();
+		UUID id = view(tournaments.create(settings("t", RoundMode.ROUND_BY_ROUND), YOLO, T0)).id();
 		for (String entrant : List.of("box/e1", "x/e1", "box/e2", "y/e1", "z/e1", "w/e1")) {
 			String[] parts = entrant.split("/");
-			assertThat(tournaments.enter(id, parts[0], parts[1], T0).failure()).isNull();
+			assertThat(tournaments.enter(id, YOLO, null, parts[0], parts[1], T0).failure()).isNull();
 		}
 
-		boolean[] ahead = playToTheEnd(id, tournaments.start(id, T0));
+		boolean[] ahead = playToTheEnd(id, tournaments.start(id, YOLO, T0));
 
 		assertThat(ahead[0]).as("a game of a later round started").isFalse();
 		assertThat(view(tournaments.view(id)).status()).isEqualTo(TournamentStatus.FINISHED);
@@ -193,13 +193,13 @@ class RoundModesTests {
 			.connect("z", DEFAULTS, engines("z", 1))
 			.connect("w", DEFAULTS, engines("w", 1))
 			.lobby(), T0);
-		UUID id = view(tournaments.create(settings("t", RoundMode.AVAILABLE_OPPONENTS), T0)).id();
+		UUID id = view(tournaments.create(settings("t", RoundMode.AVAILABLE_OPPONENTS), YOLO, T0)).id();
 		for (String entrant : List.of("box/e1", "x/e1", "box/e2", "y/e1", "z/e1", "w/e1")) {
 			String[] parts = entrant.split("/");
-			tournaments.enter(id, parts[0], parts[1], T0);
+			tournaments.enter(id, YOLO, null, parts[0], parts[1], T0);
 		}
 
-		boolean[] ahead = playToTheEnd(id, tournaments.start(id, T0));
+		boolean[] ahead = playToTheEnd(id, tournaments.start(id, YOLO, T0));
 
 		assertThat(ahead[0]).isTrue();
 		assertThat(view(tournaments.view(id)).status()).isEqualTo(TournamentStatus.FINISHED);
@@ -209,7 +209,7 @@ class RoundModesTests {
 	void roundByRoundContinuesAfterARestartWithTheRoundItWasIn() {
 		var entries = new ArrayList<Entry>();
 		for (String client : List.of("a", "b", "c", "d")) {
-			entries.add(new Entry(client, "engine", client + " 1.0", entries.size() + 1, Entry.Status.ACTIVE, null, null, T0));
+			entries.add(new Entry(client, "engine", client + " 1.0", entries.size() + 1, Entry.Status.ACTIVE, null, null, T0, null));
 		}
 		TournamentSettings settings = settings("t", RoundMode.ROUND_BY_ROUND).withDefaults(PROPERTIES);
 		List<Pairing> pairings = new ArrayList<>();
@@ -223,7 +223,7 @@ class RoundModesTests {
 		}
 		UUID id = UUID.randomUUID();
 		var stored = new Tournament(id, settings, TournamentStatus.RUNNING, T0, T0, null, entries, pairings);
-		var restarted = new Tournaments(List.of(stored), PROPERTIES, Set.of(), UUID::randomUUID, new Effects());
+		var restarted = new Tournaments(List.of(stored), PROPERTIES, UUID::randomUUID, new Effects());
 
 		Effects connected = restarted.lobby(new Clients().connect("a", "b", "c", "d").lobby(), T0);
 
@@ -241,11 +241,11 @@ class RoundModesTests {
 			.filter(setup -> setup.white().client().equals("a") || setup.black().client().equals("a"))
 			.findFirst()
 			.orElseThrow();
-		UUID other = view(tournaments.create(settings("other", RoundMode.AVAILABLE_OPPONENTS), T0)).id();
+		UUID other = view(tournaments.create(settings("other", RoundMode.AVAILABLE_OPPONENTS), YOLO, T0)).id();
 		String partner = ad.white().client().equals("a") ? ad.black().client() : ad.white().client();
-		tournaments.enter(other, "a", "engine", T0);
-		tournaments.enter(other, partner, "engine", T0);
-		assertThat(tournaments.start(other, T0).launches).as("both engines play in the first").isEmpty();
+		tournaments.enter(other, YOLO, null, "a", "engine", T0);
+		tournaments.enter(other, YOLO, null, partner, "engine", T0);
+		assertThat(tournaments.start(other, YOLO, T0).launches).as("both engines play in the first").isEmpty();
 
 		Effects ended = tournaments.gameEnded(played(ad), T0);
 
@@ -285,11 +285,11 @@ class RoundModesTests {
 	}
 
 	private UUID started(RoundMode mode, String... clients) {
-		UUID id = view(tournaments.create(settings("t", mode), T0)).id();
+		UUID id = view(tournaments.create(settings("t", mode), YOLO, T0)).id();
 		for (String client : clients) {
-			assertThat(tournaments.enter(id, client, "engine", T0).failure()).isNull();
+			assertThat(tournaments.enter(id, YOLO, null, client, "engine", T0).failure()).isNull();
 		}
-		lastStart = tournaments.start(id, T0);
+		lastStart = tournaments.start(id, YOLO, T0);
 		assertThat(lastStart.failure()).isNull();
 		return id;
 	}
@@ -303,7 +303,7 @@ class RoundModesTests {
 	}
 
 	private static TournamentSettings settings(String name, RoundMode mode) {
-		return new TournamentSettings(name, Format.ROUND_ROBIN, null, null, null, null, null, null, null, null, mode);
+		return new TournamentSettings(name, Format.ROUND_ROBIN, null, null, null, null, null, null, 64, null, mode);
 	}
 
 	private static EngineDescription[] engines(String client, int count) {

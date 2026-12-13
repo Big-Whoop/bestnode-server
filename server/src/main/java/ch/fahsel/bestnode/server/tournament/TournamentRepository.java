@@ -49,7 +49,8 @@ class TournamentRepository {
 	/** Every tournament with its entries and schedule. */
 	Mono<List<Tournament>> load() {
 		Mono<Map<UUID, List<Entry>>> entries = database.sql("""
-				select tournament_id, client, engine, engine_id_name, number, status, withdrawn_reason, withdrawn_at, entered_at
+				select tournament_id, client, engine, engine_id_name, number, status, withdrawn_reason, withdrawn_at, entered_at,
+				    slot
 				from tournament_entry
 				""").map(row -> Map.entry(row.get("tournament_id", UUID.class), entry(row))).all().collect(
 				HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
@@ -59,19 +60,32 @@ class TournamentRepository {
 				from tournament_game
 				""").map(row -> Map.entry(row.get("tournament_id", UUID.class), pairing(row))).all().collect(
 				HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
-		Flux<Row> rows = database
-			.sql("select id, settings::text as settings, status, created_at, started_at, ended_at from tournament")
+		Mono<Map<UUID, List<SlotRequest>>> requests = database.sql("""
+				select id, tournament_id, username, client, engine, requested_at from tournament_request order by requested_at
+				""").map(row -> Map.entry(row.get("tournament_id", UUID.class),
+				new SlotRequest(row.get("id", UUID.class), row.get("username", String.class), row.get("client", String.class),
+						row.get("engine", String.class), row.get("requested_at", Instant.class))))
+			.all()
+			.collect(HashMap::new,
+					(map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
+		Flux<Row> rows = database.sql("""
+				select t.id, t.settings::text as settings, t.status, t.created_at, t.started_at, t.ended_at, t.owner_id,
+				    u.username as owner
+				from tournament t left join app_user u on u.id = t.owner_id
+				""")
 			.map(row -> new Row(row.get("id", UUID.class),
 					json.readValue(row.get("settings", String.class), TournamentSettings.class),
 					TournamentStatus.of(row.get("status", String.class)), row.get("created_at", Instant.class),
-					row.get("started_at", Instant.class), row.get("ended_at", Instant.class)))
+					row.get("started_at", Instant.class), row.get("ended_at", Instant.class),
+					row.get("owner_id", UUID.class), row.get("owner", String.class)))
 			.all();
-		return Mono.zip(rows.collectList(), entries, pairings)
+		return Mono.zip(rows.collectList(), entries, pairings, requests)
 			.map(all -> all.getT1()
 				.stream()
 				.map(row -> new Tournament(row.id(), row.settings(), row.status(), row.createdAt(), row.startedAt(),
 						row.endedAt(), all.getT2().getOrDefault(row.id(), List.of()),
-						all.getT3().getOrDefault(row.id(), List.of())))
+						all.getT3().getOrDefault(row.id(), List.of()), row.ownerId(), row.owner(),
+						all.getT4().getOrDefault(row.id(), List.of())))
 				.toList());
 	}
 
@@ -106,6 +120,14 @@ class TournamentRepository {
 				Flux.fromIterable(pairings).concatMap(pairing -> savePairing(id, pairing)).then();
 			case Effects.SaveGame(var game) -> games.save(game);
 			case Effects.ForgetRunningGame(UUID gameId) -> running.forget(gameId);
+			case Effects.SaveRequest(UUID id, SlotRequest request) -> database.sql("""
+					insert into tournament_request (id, tournament_id, username, client, engine, requested_at)
+					values (:id, :tournament, :username, :client, :engine, :at)
+					""").bind("id", request.id()).bind("tournament", id).bind("username", request.user())
+				.bind("client", request.client()).bind("engine", request.engine()).bind("at", request.requestedAt())
+				.then();
+			case Effects.DeleteRequest(UUID requestId) ->
+				database.sql("delete from tournament_request where id = :id").bind("id", requestId).then();
 			case Effects.DeleteTournament(UUID id) ->
 				database.sql("delete from tournament where id = :id").bind("id", id).then();
 		};
@@ -113,8 +135,8 @@ class TournamentRepository {
 
 	private Mono<Void> saveTournament(Tournament tournament) {
 		var spec = database.sql("""
-				insert into tournament (id, name, settings, status, created_at, started_at, ended_at)
-				values (:id, :name, cast(:settings as jsonb), :status, :createdAt, :startedAt, :endedAt)
+				insert into tournament (id, name, settings, status, created_at, started_at, ended_at, owner_id)
+				values (:id, :name, cast(:settings as jsonb), :status, :createdAt, :startedAt, :endedAt, :ownerId)
 				on conflict (id) do update set name = excluded.name, settings = excluded.settings, status = excluded.status,
 				    started_at = excluded.started_at, ended_at = excluded.ended_at
 				""")
@@ -125,15 +147,16 @@ class TournamentRepository {
 			.bind("createdAt", tournament.createdAt());
 		spec = instant(spec, "startedAt", tournament.startedAt());
 		spec = instant(spec, "endedAt", tournament.endedAt());
+		spec = tournament.ownerId() == null ? spec.bindNull("ownerId", UUID.class) : spec.bind("ownerId", tournament.ownerId());
 		return spec.then();
 	}
 
 	private Mono<Void> saveEntry(UUID id, Entry entry) {
 		var spec = database.sql("""
 				insert into tournament_entry (tournament_id, entrant, client, engine, engine_id_name, number, status,
-				    withdrawn_reason, withdrawn_at, entered_at)
+				    withdrawn_reason, withdrawn_at, entered_at, slot)
 				values (:id, :entrant, :client, :engine, :engineIdName, :number, :status, :withdrawnReason, :withdrawnAt,
-				    :enteredAt)
+				    :enteredAt, :slot)
 				on conflict (tournament_id, entrant) do update set status = excluded.status,
 				    withdrawn_reason = excluded.withdrawn_reason, withdrawn_at = excluded.withdrawn_at
 				""")
@@ -147,6 +170,7 @@ class TournamentRepository {
 		spec = text(spec, "engineIdName", entry.engineIdName());
 		spec = text(spec, "withdrawnReason", entry.withdrawnReason());
 		spec = instant(spec, "withdrawnAt", entry.withdrawnAt());
+		spec = text(spec, "slot", entry.slot());
 		return spec.then();
 	}
 
@@ -212,7 +236,7 @@ class TournamentRepository {
 				row.get("engine_id_name", String.class),
 				row.get("number", Integer.class), Entry.Status.of(row.get("status", String.class)),
 				row.get("withdrawn_reason", String.class), row.get("withdrawn_at", Instant.class),
-				row.get("entered_at", Instant.class));
+				row.get("entered_at", Instant.class), row.get("slot", String.class));
 	}
 
 	private static Pairing pairing(Readable row) {
@@ -247,6 +271,6 @@ class TournamentRepository {
 	}
 
 	private record Row(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
-			Instant startedAt, Instant endedAt) {
+			Instant startedAt, Instant endedAt, UUID ownerId, String owner) {
 	}
 }

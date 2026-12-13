@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.server.account.Account;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -18,9 +19,20 @@ import java.util.function.UnaryOperator;
  * @param endedAt when it finished or was cancelled, or {@code null}
  * @param entries the entries in the order they entered
  * @param pairings the schedule in playing order, empty before the start
+ * @param ownerId the user who created it, or {@code null} for one from before F05 or from yolo mode, which only
+ *        admins change
+ * @param owner the owner's username, or {@code null}
+ * @param requests the users' requests for one more slot, while registering (F05)
  */
 public record Tournament(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
-		Instant startedAt, Instant endedAt, List<Entry> entries, List<Pairing> pairings) {
+		Instant startedAt, Instant endedAt, List<Entry> entries, List<Pairing> pairings, UUID ownerId, String owner,
+		List<SlotRequest> requests) {
+
+	/** A tournament without owner and requests, as before F05. */
+	Tournament(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt, Instant startedAt,
+			Instant endedAt, List<Entry> entries, List<Pairing> pairings) {
+		this(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, null, null, List.of());
+	}
 
 	static final Comparator<Pairing> PLAYING_ORDER = Comparator.comparingInt(Pairing::round)
 		.thenComparingInt(Pairing::board)
@@ -29,6 +41,44 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 	public Tournament {
 		entries = entries.stream().sorted(Comparator.comparingInt(Entry::number)).toList();
 		pairings = pairings.stream().sorted(PLAYING_ORDER).toList();
+		requests = requests == null ? List.of() : List.copyOf(requests);
+	}
+
+	/** Whether the account owns it; tournaments without an owner belong to the admins alone. */
+	boolean ownedBy(Account account) {
+		return account != null && ownerId != null && ownerId.equals(account.id());
+	}
+
+	/** Whether the account may change, start, cancel and delete it: its owner or an admin. */
+	boolean managedBy(Account account) {
+		return account != null && (account.admin() || ownedBy(account));
+	}
+
+	/** Whether the user has an engine entered, or is invited to a user slot. */
+	boolean participant(String username) {
+		return entries.stream().anyMatch(entry -> username.equals(entry.user()))
+				|| settings.slots().stream().anyMatch(slot -> username.equals(slot.user()));
+	}
+
+	/** Whether the user has a slot: a user slot they are invited to, or an open slot they took. */
+	boolean hasSlot(String username) {
+		return settings.slots().stream().anyMatch(slot -> username.equals(slot.user()))
+				|| entries.stream().anyMatch(entry -> entry.open() && username.equals(entry.user()));
+	}
+
+	/** The active entry that fills a slot, by the slot's id. */
+	Optional<Entry> filling(String slotId) {
+		return entries.stream().filter(entry -> slotId.equals(entry.slot())).findFirst();
+	}
+
+	/** The entries in open slots. */
+	List<Entry> openEntries() {
+		return entries.stream().filter(Entry::open).toList();
+	}
+
+	Tournament withRequests(List<SlotRequest> newRequests) {
+		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner,
+				newRequests);
 	}
 
 	/** The entry of an entrant ({@link Entry#id()}). */
@@ -46,19 +96,19 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 	}
 
 	Tournament withSettings(TournamentSettings newSettings) {
-		return new Tournament(id, newSettings, status, createdAt, startedAt, endedAt, entries, pairings);
+		return new Tournament(id, newSettings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner, requests);
 	}
 
 	Tournament withStatus(TournamentStatus newStatus, Instant started, Instant ended) {
-		return new Tournament(id, settings, newStatus, createdAt, started, ended, entries, pairings);
+		return new Tournament(id, settings, newStatus, createdAt, started, ended, entries, pairings, ownerId, owner, requests);
 	}
 
 	Tournament withEntries(List<Entry> newEntries) {
-		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, newEntries, pairings);
+		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, newEntries, pairings, ownerId, owner, requests);
 	}
 
 	Tournament withPairings(List<Pairing> newPairings) {
-		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, newPairings);
+		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, newPairings, ownerId, owner, requests);
 	}
 
 	Tournament withEntry(String entrant, UnaryOperator<Entry> change) {

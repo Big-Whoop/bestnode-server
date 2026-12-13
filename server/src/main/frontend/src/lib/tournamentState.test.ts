@@ -10,6 +10,10 @@ import {
   reduceTournament,
   rounds,
   whyNotEnter,
+  wayIn,
+  emptySlotsOf,
+  freeOpenSlots,
+  userOf,
   type TournamentState,
 } from './tournamentState';
 import type { ClientView, EngineView, Pairing, TournamentSettings, TournamentView } from './types';
@@ -26,11 +30,12 @@ const view: TournamentView = {
     incrementMs: 1_000,
     multiPv: 3,
     ponder: true,
-    access: 'closed',
-    allowedClients: ['a', 'b', 'c'],
-    maxEntrants: 3,
+    visibility: 'public',
+    slots: [],
+    openSlots: 3,
     startFens: [],
   },
+  requests: [],
   status: 'registering',
   createdAt: '2026-12-12T10:00:00Z',
   entries: [{ id: 'a/sf', client: 'a', engine: 'sf', number: 1, status: 'active', connected: true }],
@@ -59,7 +64,6 @@ const engine = (changes: Partial<EngineView> = {}): EngineView => ({
 
 const client = (name: string, changes: Partial<ClientView> = {}): ClientView => ({
   name,
-  signIn: 'token',
   connected: true,
   limits: { loaded: 2, busy: 1 },
   engines: [engine()],
@@ -129,20 +133,41 @@ describe('tournament state', () => {
     expect(whyNotEnter(client('b'), sf, view)).toBeNull();
     expect(whyNotEnter(client('a'), sf, view)).toBe('already entered');
     expect(whyNotEnter(client('b', { connected: false }), sf, view)).toBe('not connected');
-    expect(whyNotEnter(client('x'), sf, view)).toBe('not allowed in this closed tournament');
     expect(whyNotEnter(client('b'), engine({ multiPvMax: 2 }), view)).toBe('lacks MultiPV ≥ 3');
     expect(whyNotEnter(client('b'), engine({ multiPvMax: null }), view)).toBe('lacks MultiPV');
     expect(whyNotEnter(client('b'), engine({ ponder: false }), view)).toBe('lacks Ponder');
-    const full = {
-      ...view,
-      entries: [
-        ...view.entries,
-        { id: 'c/sf', client: 'c', engine: 'sf', number: 2, status: 'active' as const, connected: true },
-        { id: 'd/sf', client: 'd', engine: 'sf', number: 3, status: 'active' as const, connected: true },
-      ],
-    };
-    expect(whyNotEnter(client('b'), sf, full)).toBe('the tournament is full');
     expect(whyNotEnter(client('b'), sf, { ...view, status: 'running' })).toBe('entries are closed');
+  });
+
+  it('finds the way in for a user: their empty slot, a free open slot, or asking', () => {
+    const me = { username: 'bob', admin: false, yolo: false };
+    const slotted: TournamentView = {
+      ...view,
+      settings: { ...view.settings, openSlots: 1, slots: [{ id: 's1', user: 'bob' }, { id: 's2', engine: { client: 'alice/box', engine: 'sf' } }] },
+      entries: [{ id: 'alice/box/sf', client: 'alice/box', engine: 'sf', number: 1, status: 'active', connected: true, slot: 's2' }],
+    };
+    expect(wayIn(slotted, null)).toEqual({ kind: 'none', reason: 'sign in to enter' });
+    expect(wayIn(slotted, me)).toEqual({ kind: 'enter', slot: 's1' });
+    const filled = {
+      ...slotted,
+      entries: [...slotted.entries, { id: 'bob/pc/sf', client: 'bob/pc', engine: 'sf', number: 2, status: 'active' as const, connected: true, slot: 's1' }],
+    };
+    expect(emptySlotsOf(filled, 'bob')).toEqual([]);
+    expect(wayIn(filled, me)).toEqual({ kind: 'enter', slot: 'open' });
+    const open = {
+      ...filled,
+      entries: [...filled.entries, { id: 'bob/pc/lc0', client: 'bob/pc', engine: 'lc0', number: 3, status: 'active' as const, connected: true, slot: 'open' }],
+    };
+    expect(freeOpenSlots(open)).toBe(0);
+    expect(wayIn(open, me)).toEqual({ kind: 'ask' });
+    expect(wayIn(open, { ...me, username: 'carol' })).toEqual({ kind: 'none', reason: 'no open slot is free' });
+    expect(wayIn({ ...slotted, settings: { ...slotted.settings, openSlots: 0 } }, { ...me, username: 'carol' })).toEqual({
+      kind: 'none',
+      reason: 'no open slot is free',
+    });
+    expect(wayIn(slotted, { username: 'yolo', admin: true, yolo: true })).toEqual({ kind: 'enter', slot: 's1' });
+    expect(wayIn({ ...slotted, status: 'running' }, me)).toEqual({ kind: 'none', reason: 'entries are closed' });
+    expect(userOf('bob/pc')).toBe('bob');
   });
 
   it('lets a second engine of a client enter only when its limits let them meet', () => {

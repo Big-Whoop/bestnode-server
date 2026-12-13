@@ -114,7 +114,7 @@ class RestartTests {
 	private static UUID startedTournament(WebTestClient http, String name) {
 		Map<String, Object> created = http.post()
 			.uri("/api/tournaments")
-			.bodyValue(Map.of("name", name, "initialMs", 60_000, "incrementMs", 0))
+			.bodyValue(Map.of("name", name, "initialMs", 60_000, "incrementMs", 0, "openSlots", 2))
 			.exchange()
 			.expectStatus()
 			.isCreated()
@@ -124,7 +124,7 @@ class RestartTests {
 			.getResponseBody();
 		UUID id = UUID.fromString((String) created.get("id"));
 		for (String client : List.of("one", "two")) {
-			http.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", client, "engine", client))
+			http.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", "yolo/" + client, "engine", client))
 				.exchange().expectStatus().isOk();
 		}
 		http.post().uri("/api/tournaments/{id}/start", id).exchange().expectStatus().isOk();
@@ -160,14 +160,20 @@ class RestartTests {
 	private static ConfigurableApplicationContext start(Map<String, Object> database) {
 		Map<String, Object> properties = new HashMap<>(database);
 		properties.put("server.port", 0);
-		properties.put("bestnode.link.open", true);
+		properties.put("bestnode.account.yolo", true);
 		properties.put("bestnode.link.ping-interval", "200ms");
 		String[] args = properties.entrySet().stream().map(e -> "--" + e.getKey() + "=" + e.getValue()).toArray(String[]::new);
 		return new SpringApplicationBuilder(BestNodeServerApplication.class).run(args);
 	}
 
 	private static WebTestClient http(ConfigurableApplicationContext context) {
-		return WebTestClient.bindToServer().baseUrl("http://localhost:" + port(context)).responseTimeout(WAIT).build();
+		// yolo mode: everyone is the admin, but the CSRF cookie and header are needed as from the web UI (F05)
+		return WebTestClient.bindToServer()
+			.baseUrl("http://localhost:" + port(context))
+			.responseTimeout(WAIT)
+			.defaultCookie("XSRF-TOKEN", "restart")
+			.defaultHeader("X-XSRF-TOKEN", "restart")
+			.build();
 	}
 
 	private static URI uri(ConfigurableApplicationContext context) {

@@ -15,9 +15,13 @@ import java.time.Instant;
  * @param withdrawnReason why it was withdrawn, or {@code null}
  * @param withdrawnAt when, or {@code null}
  * @param enteredAt when it entered
+ * @param slot the slot it fills: a slot's id, {@link #OPEN}, or {@code null} for an entry from before F05
  */
 public record Entry(String client, String engine, String engineIdName, int number, Status status, String withdrawnReason,
-		Instant withdrawnAt, Instant enteredAt) {
+		Instant withdrawnAt, Instant enteredAt, String slot) {
+
+	/** The slot of an entry in one of the open slots. */
+	public static final String OPEN = "open";
 
 	/**
 	 * The entrant: {@code <client>/<engine>}, or the client alone for an entry not bound to an engine. Pairings
@@ -31,16 +35,25 @@ public record Entry(String client, String engine, String engineIdName, int numbe
 		return engine == null ? client : client + "/" + engine;
 	}
 
+	/** The user whose engine it is, or {@code null} for an entry from before F05. */
+	String user() {
+		return ch.fahsel.bestnode.server.account.Account.userOf(client);
+	}
+
+	boolean open() {
+		return OPEN.equals(slot);
+	}
+
 	boolean active() {
 		return status == Status.ACTIVE;
 	}
 
 	Entry withdrawn(String reason, Instant at) {
-		return new Entry(client, engine, engineIdName, number, Status.WITHDRAWN, reason, at, enteredAt);
+		return new Entry(client, engine, engineIdName, number, Status.WITHDRAWN, reason, at, enteredAt, slot);
 	}
 
 	Entry bound(String boundEngine) {
-		return new Entry(client, boundEngine, engineIdName, number, status, withdrawnReason, withdrawnAt, enteredAt);
+		return new Entry(client, boundEngine, engineIdName, number, status, withdrawnReason, withdrawnAt, enteredAt, slot);
 	}
 
 	/** Whether the entry still plays. */

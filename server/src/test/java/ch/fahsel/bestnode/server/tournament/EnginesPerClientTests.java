@@ -1,5 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import static ch.fahsel.bestnode.server.account.Account.YOLO;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.fahsel.bestnode.protocol.EngineDescription;
@@ -31,8 +33,7 @@ class EnginesPerClientTests {
 
 	private final AtomicInteger ids = new AtomicInteger();
 
-	private final Tournaments tournaments = new Tournaments(List.of(), PROPERTIES, Set.of(),
-			() -> new UUID(0, ids.incrementAndGet()), new Effects());
+	private final Tournaments tournaments = new Tournaments(List.of(), PROPERTIES, () -> new UUID(0, ids.incrementAndGet()), new Effects());
 
 	private final Clients clients = new Clients();
 
@@ -67,7 +68,7 @@ class EnginesPerClientTests {
 		enter(id, "other", "e1");
 		enter(id, "box", "e2");
 
-		Effects changed = tournaments.update(id, settings("t", true), T0);
+		Effects changed = tournaments.update(id, settings("t", true), YOLO, T0);
 
 		assertThat(view(changed).entries()).extracting(EntryView::id).containsExactly("box/e1", "other/e1");
 		assertThat(changed.events).anyMatch(event -> event.data() instanceof EntryView entry
@@ -83,7 +84,7 @@ class EnginesPerClientTests {
 		enter(id, "box", "e2");
 		enter(id, "box", "e3");
 		enter(id, "other", "e1");
-		tournaments.start(id, T0);
+		tournaments.start(id, YOLO, T0);
 
 		// e2 is no longer announced; the limits now let no two engines of box meet.
 		lobby(clients.connect("box", new Limits(1, 1), Fakes.engine("e1", "box e1", 500, true),
@@ -112,7 +113,7 @@ class EnginesPerClientTests {
 			assertThat(enter(id, parts[0], parts[1]).failure()).isNull();
 		}
 
-		Map<String, Integer> most = playToTheEnd(id, tournaments.start(id, T0));
+		Map<String, Integer> most = playToTheEnd(id, tournaments.start(id, YOLO, T0));
 
 		TournamentView view = view(tournaments.view(id));
 		assertThat(view.status()).isEqualTo(TournamentStatus.FINISHED);
@@ -132,7 +133,7 @@ class EnginesPerClientTests {
 			enter(id, parts[0], parts[1]);
 		}
 
-		Map<String, Integer> most = playToTheEnd(id, tournaments.start(id, T0));
+		Map<String, Integer> most = playToTheEnd(id, tournaments.start(id, YOLO, T0));
 
 		assertThat(view(tournaments.view(id)).status()).isEqualTo(TournamentStatus.FINISHED);
 		assertThat(most.get("box")).isEqualTo(2);
@@ -150,8 +151,8 @@ class EnginesPerClientTests {
 		enter(second, "box", "e2");
 		enter(second, "y", "e1");
 
-		Effects one = tournaments.start(first, T0);
-		Effects other = tournaments.start(second, T0);
+		Effects one = tournaments.start(first, YOLO, T0);
+		Effects other = tournaments.start(second, YOLO, T0);
 
 		assertThat(one.launches).hasSize(1);
 		assertThat(other.launches).as("box is busy with the first tournament").isEmpty();
@@ -170,7 +171,7 @@ class EnginesPerClientTests {
 		enter(id, "x", "e1");
 		enter(id, "y", "e1");
 
-		Map<String, Integer> most = playToTheEnd(id, tournaments.start(id, T0));
+		Map<String, Integer> most = playToTheEnd(id, tournaments.start(id, YOLO, T0));
 
 		assertThat(most.get("old")).isEqualTo(1);
 		assertThat(view(tournaments.view(id)).status()).isEqualTo(TournamentStatus.FINISHED);
@@ -180,14 +181,14 @@ class EnginesPerClientTests {
 	void bindsAnEntryFromBeforeToTheOnlyEngineOrTheOneWithItsIdName() {
 		UUID id = UUID.randomUUID();
 		Tournament stored = new Tournament(id, settings("old", false).withDefaults(PROPERTIES), TournamentStatus.RUNNING, T0, T0, null,
-				List.of(new Entry("solo", null, "solo 1.0", 1, Entry.Status.ACTIVE, null, null, T0),
-						new Entry("multi", null, "Engine B", 2, Entry.Status.ACTIVE, null, null, T0),
-						new Entry("lost", null, "Gone 1.0", 3, Entry.Status.ACTIVE, null, null, T0),
-						new Entry("other", "e1", "other e1", 4, Entry.Status.ACTIVE, null, null, T0)),
+				List.of(new Entry("solo", null, "solo 1.0", 1, Entry.Status.ACTIVE, null, null, T0, null),
+						new Entry("multi", null, "Engine B", 2, Entry.Status.ACTIVE, null, null, T0, null),
+						new Entry("lost", null, "Gone 1.0", 3, Entry.Status.ACTIVE, null, null, T0, null),
+						new Entry("other", "e1", "other e1", 4, Entry.Status.ACTIVE, null, null, T0, null)),
 				List.of(new Pairing(1, 1, 1, "solo", "multi", Notation.START_FEN, Pairing.Status.PENDING, null, null, null),
 						new Pairing(1, 2, 1, "lost", "other/e1", Notation.START_FEN, Pairing.Status.PENDING, null, null,
 								null)));
-		var after = new Tournaments(List.of(stored), PROPERTIES, Set.of(), UUID::randomUUID, new Effects());
+		var after = new Tournaments(List.of(stored), PROPERTIES, UUID::randomUUID, new Effects());
 
 		Effects connected = after.lobby(new Clients().connect("solo", Fakes.engine("sf", "solo 1.0", 500, true))
 			.connect("multi", DEFAULTS, Fakes.engine("a", "Engine A", 500, true), Fakes.engine("b", "Engine B", 500, true))
@@ -235,11 +236,11 @@ class EnginesPerClientTests {
 	}
 
 	private Effects enter(UUID id, String client, String engine) {
-		return tournaments.enter(id, client, engine, T0);
+		return tournaments.enter(id, YOLO, null, client, engine, T0);
 	}
 
 	private UUID create(String name, boolean ponder) {
-		return view(tournaments.create(settings(name, ponder), T0)).id();
+		return view(tournaments.create(settings(name, ponder), YOLO, T0)).id();
 	}
 
 	private void lobby(Clients changed) {
@@ -247,7 +248,7 @@ class EnginesPerClientTests {
 	}
 
 	private static TournamentSettings settings(String name, boolean ponder) {
-		return new TournamentSettings(name, null, null, null, null, ponder, null, null, null, null, RoundMode.AVAILABLE_OPPONENTS);
+		return new TournamentSettings(name, null, null, null, null, ponder, null, null, 64, null, RoundMode.AVAILABLE_OPPONENTS);
 	}
 
 	private static FinishedGame played(GameSetup setup) {

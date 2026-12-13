@@ -37,6 +37,8 @@ final class Connection {
 
 	private final String client;
 
+	private final UUID clientId;
+
 	private final Sinks.Many<Message> outbound;
 
 	private final RoundTrips roundTrips;
@@ -53,9 +55,10 @@ final class Connection {
 
 	private final int maxEngines;
 
-	Connection(String client, Sinks.Many<Message> outbound, RoundTrips roundTrips, ClientRegistry registry,
-			int maxEngines) {
+	Connection(String client, UUID clientId, Sinks.Many<Message> outbound, RoundTrips roundTrips,
+			ClientRegistry registry, int maxEngines) {
 		this.client = client;
+		this.clientId = clientId;
 		this.outbound = outbound;
 		this.roundTrips = roundTrips;
 		this.registry = registry;
@@ -64,6 +67,11 @@ final class Connection {
 
 	String client() {
 		return client;
+	}
+
+	/** The client's id in the database, or {@code null} in yolo mode. */
+	UUID clientId() {
+		return clientId;
 	}
 
 	RoundTrips roundTrips() {

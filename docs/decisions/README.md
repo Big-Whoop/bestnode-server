@@ -16,7 +16,7 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0005](0005-websocket-protocol.md) | One outbound WebSocket per client with JSON messages | accepted, extended by 0015 and 0016 |
 | [0006](0006-sse-and-arrow-throttling.md) | Spectators over SSE, with throttled engine output | accepted, extended by 0016 |
 | [0007](0007-chesslib.md) | chesslib for chess rules | accepted |
-| [0008](0008-postgres-r2dbc-flyway-accounts.md) | PostgreSQL with R2DBC and Flyway; own registration | accepted |
+| [0008](0008-postgres-r2dbc-flyway-accounts.md) | PostgreSQL with R2DBC and Flyway; own registration | accepted, amended by 0023 |
 | [0009](0009-frontend.md) | React web UI with chessground | accepted, charts and arrows superseded by 0017 |
 | [0010](0010-hosting-compose-only.md) | The repositories ship an image and a Compose proposal, nothing more | accepted |
 | [0011](0011-feature-process.md) | Spec-driven features with one human gate | accepted |
@@ -25,10 +25,11 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0014](0014-lag-compensation.md) | Lag compensation from measured round trips | accepted, amended by 0022 |
 | [0015](0015-seat-messages.md) | The message set of F02: seats, ready and pong | accepted |
 | [0016](0016-tournament-protocol-and-stream.md) | Tournaments in the protocol and on the stream | accepted, one engine per client superseded by 0019 |
-| [0017](0017-game-page-graph-and-arrows.md) | The game page's graph and arrows as in enginetournament | accepted, arrow colours amended by 0023 |
+| [0017](0017-game-page-graph-and-arrows.md) | The game page's graph and arrows as in enginetournament | accepted, arrow colours amended by 0024 |
 | [0018](0018-wdl-in-the-protocol.md) | Win, draw and loss chances in the protocol | accepted |
 | [0019](0019-engines-per-client-limits.md) | Several engines per client, within limits the client declares | accepted |
 | [0020](0020-protocol-on-the-homelab-nexus.md) | The protocol artifact on Peter's Nexus until Maven Central | accepted |
 | [0021](0021-interrupted-games.md) | Interrupted games: replacement games, the 5 % window and reconnecting | accepted, the window, Resume and overtime superseded by 0022 |
 | [0022](0022-disconnects-on-the-clock.md) | Disconnects on the clock and the tolerance budget | accepted |
-| [0023](0023-named-colour-palette.md) | One named colour palette for the web UI | accepted |
+| [0023](0023-accounts-on-spring-security.md) | Accounts on Spring Security, sessions in PostgreSQL, device authorization for clients | accepted |
+| [0024](0024-named-colour-palette.md) | One named colour palette for the web UI | accepted |

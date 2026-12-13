@@ -1,11 +1,16 @@
 package ch.fahsel.bestnode.server.link;
 
+import ch.fahsel.bestnode.protocol.Engines;
 import ch.fahsel.bestnode.protocol.Hello;
 import ch.fahsel.bestnode.protocol.Message;
 import ch.fahsel.bestnode.protocol.Ping;
 import ch.fahsel.bestnode.protocol.ProtocolVersion;
 import ch.fahsel.bestnode.protocol.Version;
+import ch.fahsel.bestnode.server.account.Account;
+import ch.fahsel.bestnode.server.account.AccountProperties;
+import ch.fahsel.bestnode.server.account.ClientAccounts;
 import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,16 +36,19 @@ class ClientSocketHandler implements WebSocketHandler {
 
 	private final LinkProperties properties;
 
-	private final ClientsProperties clients;
+	private final ClientAccounts clients;
+
+	private final AccountProperties accounts;
 
 	private final ClientRegistry registry;
 
 	private final MessageCodec codec;
 
-	ClientSocketHandler(LinkProperties properties, ClientsProperties clients, ClientRegistry registry,
-			MessageCodec codec) {
+	ClientSocketHandler(LinkProperties properties, ClientAccounts clients, AccountProperties accounts,
+			ClientRegistry registry, MessageCodec codec) {
 		this.properties = properties;
 		this.clients = clients;
+		this.accounts = accounts;
 		this.registry = registry;
 		this.codec = codec;
 	}
@@ -58,18 +66,20 @@ class ClientSocketHandler implements WebSocketHandler {
 			Mono<Void> receiving = session.receive()
 				.map(WebSocketMessage::getPayloadAsText)
 				.timestamp()
-				.concatMap(frame -> Mono.<Void>fromRunnable(() -> {
+				.concatMap(frame -> Mono.defer(() -> {
 					Message message = codec.decode(frame.getT2());
 					Connection connection = signedIn.get();
 					if (connection == null) {
-						connection = signIn(message, outbound);
-						signedIn.set(connection);
-						connection.send(new Hello(Version.current(), SOFTWARE, null, null));
-						connected.tryEmitValue(connection);
+						return signIn(message, outbound).flatMap(signed -> {
+							signedIn.set(signed);
+							// the name the client plays under, username/client (F05)
+							signed.send(new Hello(Version.current(), SOFTWARE, signed.client(), null));
+							connected.tryEmitValue(signed);
+							return seen(signed, null);
+						});
 					}
-					else {
-						connection.receive(message, frame.getT1());
-					}
+					connection.receive(message, frame.getT1());
+					return message instanceof Engines engines ? seen(connection, engines.engines()) : Mono.<Void>empty();
 				}).onErrorResume(LinkRefusal.class, refusal -> refuse(session, refusal)))
 				.then()
 				.onErrorResume(LinkRefusal.class, refusal -> Mono.empty())
@@ -128,40 +138,67 @@ class ClientSocketHandler implements WebSocketHandler {
 			.takeUntilOther(connection.gone());
 	}
 
-	/** The client's name: from its token, or on an open server from {@code hello.name}. */
-	private String identify(Hello hello) {
-		if (hello.token() != null) {
-			return clients.clientWithToken(hello.token())
-				.orElseThrow(() -> new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "unknown token"));
+	/**
+	 * The client: by its token, as {@code username/client}; in yolo mode by {@code hello.name} alone, as
+	 * {@code yolo/name} (F05).
+	 */
+	private Mono<Identity> identify(Hello hello) {
+		if (accounts.yolo()) {
+			if (hello.token() != null) {
+				return Mono.error(new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "this server runs in yolo mode and has no tokens"));
+			}
+			String name = hello.name();
+			if (name == null || name.isBlank() || !Connection.printable(name) || name.contains("/")) {
+				return Mono.error(new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN,
+						"a name of at most 100 printable characters without / is needed"));
+			}
+			return Mono.just(new Identity(null, Account.YOLO.username() + "/" + name));
 		}
-		if (!properties.open()) {
-			throw new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "this server needs a token");
+		if (hello.token() == null || hello.token().isBlank()) {
+			return Mono.error(new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "this server needs a token"));
 		}
-		String name = hello.name();
-		if (name == null || name.isBlank() || !Connection.printable(name) || name.contains("/")) {
-			throw new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "a name of at most 100 printable characters without / is needed");
-		}
-		if (clients.has(name)) {
-			throw new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "the name " + name + " needs its token");
-		}
-		return name;
+		return clients.byToken(hello.token())
+			.filter(client -> !client.refused())
+			.map(client -> new Identity(client.id(), client.name()))
+			.switchIfEmpty(Mono.error(new LinkRefusal(LinkRefusal.UNKNOWN_TOKEN, "unknown token")));
 	}
 
-	private Connection signIn(Message first, Sinks.Many<Message> outbound) {
+	/** Notes that the client connected or reported its engines; a failure only costs the note. */
+	private Mono<Void> seen(Connection connection, Object engines) {
+		if (connection.clientId() == null) {
+			return Mono.empty();
+		}
+		return clients.seen(connection.clientId(), engines).onErrorResume(error -> {
+			LOG.warn("Could not note that client {} was seen: {}", connection.client(), error.getMessage());
+			return Mono.empty();
+		});
+	}
+
+	private Mono<Connection> signIn(Message first, Sinks.Many<Message> outbound) {
 		if (!(first instanceof Hello hello)) {
-			throw new LinkRefusal(LinkRefusal.MALFORMED, "the first message must be hello");
+			return Mono.error(new LinkRefusal(LinkRefusal.MALFORMED, "the first message must be hello"));
 		}
 		if (hello.protocol() == null || !ProtocolVersion.isCompatible(hello.protocol().major())) {
-			throw new LinkRefusal(LinkRefusal.INCOMPATIBLE_VERSION, "protocol major version "
+			return Mono.error(new LinkRefusal(LinkRefusal.INCOMPATIBLE_VERSION, "protocol major version "
 					+ (hello.protocol() == null ? "missing" : hello.protocol().major()) + ", server speaks "
-					+ ProtocolVersion.MAJOR);
+					+ ProtocolVersion.MAJOR));
 		}
-		String client = identify(hello);
-		var connection = new Connection(client, outbound, new RoundTrips(properties.rttSamples()), registry,
-				properties.maxEnginesPerClient());
-		registry.register(connection);
-		LOG.info("Client {} connected with {}, protocol {}.{}", client, hello.software(), hello.protocol().major(),
-				hello.protocol().minor());
-		return connection;
+		return identify(hello).map(identity -> {
+			var connection = new Connection(identity.client(), identity.clientId(), outbound,
+					new RoundTrips(properties.rttSamples()), registry, properties.maxEnginesPerClient());
+			registry.register(connection);
+			LOG.info("Client {} connected with {}, protocol {}.{}", identity.client(), hello.software(),
+					hello.protocol().major(), hello.protocol().minor());
+			return connection;
+		});
+	}
+
+	/**
+	 * Who connected.
+	 *
+	 * @param clientId the client's id, or {@code null} in yolo mode
+	 * @param client {@code username/client}
+	 */
+	private record Identity(UUID clientId, String client) {
 	}
 }

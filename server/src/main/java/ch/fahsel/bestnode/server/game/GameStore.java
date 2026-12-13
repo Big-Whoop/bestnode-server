@@ -7,6 +7,10 @@ import io.r2dbc.spi.Readable;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.function.Function;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
@@ -127,7 +131,22 @@ public class GameStore {
 
 	/** One page of the stored games of a tournament, or of all games without one, newest first. */
 	public Flux<GameSummary> games(UUID tournamentId, int page, int size) {
-		String where = tournamentId == null ? "" : " where g.tournament_id = :tournamentId";
+		return games(tournamentId, null, page, size);
+	}
+
+	/**
+	 * One page of the stored games of a tournament, or of all games without one, newest first, of the tournaments in
+	 * {@code visible} only, unless it is {@code null} (F05).
+	 */
+	public Flux<GameSummary> games(UUID tournamentId, Collection<UUID> visible, int page, int size) {
+		List<String> conditions = new ArrayList<>();
+		if (tournamentId != null) {
+			conditions.add("g.tournament_id = :tournamentId");
+		}
+		if (visible != null) {
+			conditions.add("g.tournament_id = any(:visible)");
+		}
+		String where = conditions.isEmpty() ? "" : " where " + String.join(" and ", conditions);
 		DatabaseClient.GenericExecuteSpec select = database
 			.sql("select " + SUMMARY_COLUMNS + " from game g" + where
 					+ " order by g.started_at desc, g.id limit :size offset :offset")
@@ -136,7 +155,18 @@ public class GameStore {
 		if (tournamentId != null) {
 			select = select.bind("tournamentId", tournamentId);
 		}
+		if (visible != null) {
+			select = select.bind("visible", visible.toArray(UUID[]::new));
+		}
 		return select.map(GameStore::summary).all();
+	}
+
+	/** The tournament a stored game belongs to, if the game is known and has one. */
+	public Mono<Optional<UUID>> tournamentOf(UUID gameId) {
+		return database.sql("select tournament_id from game where id = :id")
+			.bind("id", gameId)
+			.map(row -> Optional.ofNullable(row.get("tournament_id", UUID.class)))
+			.one();
 	}
 
 	/** A stored game with its moves, or empty. */

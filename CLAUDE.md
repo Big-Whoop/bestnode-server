@@ -37,7 +37,7 @@ everything else is a branch of the stream it belongs to, or is returned to WebFl
 **Conventions.** Constructor injection only; configuration through `@ConfigurationProperties` records named
 `*Properties`, never `@Value`; host names and URLs only in configuration; no deprecated API; no generic
 exceptions; no `System.out`; loggers are `private static final Logger LOG`; test classes end in `Tests`;
-no `@Disabled`; in the web UI only the named colours of the palette in `index.css` (ADR 0023): a new colour
+no `@Disabled`; in the web UI only the named colours of the palette in `index.css` (ADR 0024): a new colour
 needs a reason in its pull request (checked by `palette.test.ts`).
 
 All of the above are ArchUnit rules except "state lives in the subscription", "host names and URLs only in

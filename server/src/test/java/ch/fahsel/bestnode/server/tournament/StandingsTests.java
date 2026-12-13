@@ -130,7 +130,7 @@ class StandingsTests {
 		for (int i = 0; i < entrants.size(); i++) {
 			String[] parts = entrants.get(i).split("/", 2);
 			entries.add(new Entry(parts[0], parts.length > 1 ? parts[1] : null, null, i + 1, Entry.Status.ACTIVE, null, null,
-					T0));
+					T0, null));
 		}
 		List<Pairing> numbered = new ArrayList<>();
 		for (int i = 0; i < games.length; i++) {

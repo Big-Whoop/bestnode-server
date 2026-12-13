@@ -29,6 +29,16 @@ class UiRoutes {
 			.GET("/tournaments/new", page)
 			.GET("/tournaments/{id}", page)
 			.GET("/tournaments/{id}/edit", page)
+			.GET("/tournaments/{id}/clone", page)
+			// accounts (F05)
+			.GET("/sign-in", page)
+			.GET("/register", page)
+			.GET("/confirm", page)
+			.GET("/password-forgotten", page)
+			.GET("/reset", page)
+			.GET("/account", page)
+			.GET("/connect", page)
+			.GET("/site-settings", page)
 			.build();
 	}
 }
