@@ -45,3 +45,4 @@ numbers in merged specs stay valid.
 | F10 | Client web UI | The client starts offline and is set up and connected from a local web UI on port 8357: engines with their UCI options, servers, limits, status. Built after F09. |
 | F11 | Round modes | A tournament plays round by round (a round starts when the round before is done) or with available opponents (today's greedy schedule); progress shown per round. |
 | F12 | Disconnects on the clock | A lost connection costs only the engine's own clock: games go on and due games start without it, no absence withdrawal; a 5 % tolerance budget per side for late moves. Replaces F04's absence and F06's client interruption. |
+| F13 | Initial admin | On an empty database the server creates `admin` with a random password in the log and asks for a new password and an e-mail address at the first sign-in; replaces F05's bootstrap account. |
