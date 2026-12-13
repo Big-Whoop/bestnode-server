@@ -67,6 +67,23 @@ class RoundModesTests {
 	}
 
 	@Test
+	void ratedChangesOnlyWhenAnEditSaysSoAndOnlyBeforeTheStart() {
+		tournaments.lobby(clients.connect("a", "b").lobby(), T0);
+		UUID id = view(tournaments.create(settings("r", null), YOLO, T0)).id();
+		var unrated = new TournamentSettings("r", Format.ROUND_ROBIN, null, null, null, null, null, null, 64, null, null,
+				null, null, null, null, null, null, null, null, null, false);
+
+		assertThat(view(tournaments.update(id, unrated, YOLO, T0)).settings().rated()).isFalse();
+		assertThat(view(tournaments.update(id, settings("r", null), YOLO, T0)).settings().rated())
+			.as("an edit without a word on it keeps it")
+			.isFalse();
+		tournaments.enter(id, YOLO, null, "a", "engine", T0);
+		tournaments.enter(id, YOLO, null, "b", "engine", T0);
+		tournaments.start(id, YOLO, T0);
+		assertThat(tournaments.update(id, settings("r", null), YOLO, T0).failure().status()).isEqualTo(409);
+	}
+
+	@Test
 	void roundByRoundStartsTheNextRoundWhenEveryGameOfTheRoundHasEnded() {
 		tournaments.lobby(clients.connect("a", "b", "c", "d").lobby(), T0);
 		UUID id = started(RoundMode.ROUND_BY_ROUND, "a", "b", "c", "d");

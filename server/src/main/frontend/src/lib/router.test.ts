@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gameId, route } from './router';
+import { gameId, rankingsPath, route, setupPath } from './router';
 
 describe('router', () => {
   it('reads the game id from the path', () => {
@@ -24,5 +24,19 @@ describe('router', () => {
     expect(route('/site-settings/')).toEqual({ page: 'siteSettings' });
     expect(route('/opening-books')).toEqual({ page: 'books' });
     expect(route('/constructor')).toEqual({ page: 'games' });
+  });
+
+  it('finds the rankings and the setup pages (F18)', () => {
+    expect(route('/rankings')).toEqual({ page: 'rankings', variant: 'standard', tab: 'setups' });
+    expect(route('/rankings/chess960')).toEqual({ page: 'rankings', variant: 'chess960', tab: 'setups' });
+    expect(route('/rankings/standard/users')).toEqual({ page: 'rankings', variant: 'standard', tab: 'users' });
+    expect(route('/rankings/standard/setups/peter/ryzen%209/sf%2017')).toEqual({ page: 'setup', variant: 'standard', setup: 'peter/ryzen 9/sf 17' });
+    expect(route('/rankings/shogi')).toEqual({ page: 'games' });
+    expect(route('/rankings/standard/setups/a/b%/c')).toEqual({ page: 'games' });
+    expect(setupPath('chess960', 'peter/ryzen 9/sf')).toBe('/rankings/chess960/setups/peter/ryzen%209/sf');
+    expect(route(setupPath('chess960', 'a/b/c'))).toEqual({ page: 'setup', variant: 'chess960', setup: 'a/b/c' });
+    expect(rankingsPath('standard')).toBe('/rankings');
+    expect(rankingsPath('chess960')).toBe('/rankings/chess960');
+    expect(rankingsPath('chess960', 'users')).toBe('/rankings/chess960/users');
   });
 });

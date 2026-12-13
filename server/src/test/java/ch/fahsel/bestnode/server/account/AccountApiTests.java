@@ -364,6 +364,31 @@ class AccountApiTests {
 	}
 
 	@Test
+	void aClientDescribesItsMachineForTheRankings() {
+		TestAccounts.user(database, "racer");
+		WebTestClient http = TestAccounts.http(port, database, "racer");
+		http.post().uri("/api/account/clients").bodyValue(Map.of("name", "ryzen")).exchange().expectStatus().isCreated();
+
+		http.put().uri("/api/account/clients/ryzen/machine").bodyValue(Map.of("machine", "  Ryzen 9 9950X, 64 GB ")).exchange()
+			.expectStatus().isNoContent();
+		http.get().uri("/api/account/clients").exchange().expectBody().jsonPath("$[0].machine").isEqualTo("Ryzen 9 9950X, 64 GB");
+		http.put().uri("/api/account/clients/ryzen/machine").bodyValue(Map.of("machine", "x".repeat(101))).exchange()
+			.expectStatus().isBadRequest();
+		http.put().uri("/api/account/clients/laptop/machine").bodyValue(Map.of("machine", "x")).exchange()
+			.expectStatus().isNotFound();
+		http.put().uri("/api/account/clients/ryzen/machine").bodyValue(Map.of("machine", " ")).exchange()
+			.expectStatus().isNoContent();
+		http.get().uri("/api/account/clients").exchange().expectBody().jsonPath("$[0].machine").doesNotExist();
+
+		http.get().uri("/api/rankings/standard").exchange().expectStatus().isOk().expectBody()
+			.jsonPath("$.variant").isEqualTo("standard")
+			.jsonPath("$.setups").isArray()
+			.jsonPath("$.users").isArray();
+		http.get().uri("/api/rankings/shogi").exchange().expectStatus().isNotFound();
+		http.get().uri("/api/rankings/standard/setups/racer/ryzen/sf").exchange().expectStatus().isNotFound();
+	}
+
+	@Test
 	void aClientIsAuthorizedThroughTheBrowserAndGetsItsTokenOnce() {
 		WebTestClient client = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).responseTimeout(WAIT).build();
 		Map<String, Object> started = client.post().uri("/api/client-authorizations")

@@ -68,6 +68,23 @@ class TournamentRepositoryTests {
 			.containsExactly(org.assertj.core.groups.Tuple.tuple("1.1.1", "a"), org.assertj.core.groups.Tuple.tuple("1.1.2", "b"));
 	}
 
+	@Test
+	void newTournamentsAreRatedUnlessTheySayOtherwiseAndOldOnesAreNot() {
+		String stored = """
+				{"name":"Old","format":"round-robin","initialMs":60000,"incrementMs":1000,"multiPv":1,"ponder":false}""";
+
+		TournamentSettings old = json.readValue(stored, TournamentSettings.class);
+		TournamentSettings created = json.readValue(stored.replace("}", ",\"roundMode\":\"round-by-round\"}"),
+				TournamentSettings.class).withDefaults(new TournamentProperties(64, 10_000));
+		TournamentSettings unrated = json.readValue(stored.replace("}", ",\"rated\":false}"), TournamentSettings.class)
+			.withDefaults(new TournamentProperties(64, 10_000));
+
+		assertThat(old.countsForRankings()).as("stored before F18").isFalse();
+		assertThat(created.countsForRankings()).isTrue();
+		assertThat(json.writeValueAsString(created)).contains("\"rated\":true");
+		assertThat(unrated.countsForRankings()).isFalse();
+	}
+
 	@DynamicPropertySource
 	static void database(DynamicPropertyRegistry registry) {
 		EmbeddedDatabase.register(registry);

@@ -273,6 +273,8 @@ export interface TournamentSettings {
   /** Games per entry at once (F20): 0 for automatic (half the cores of each engine's machine, 1 to 4), or a number;
    *  absent in settings stored before F20, which mean 1. */
   maxParallel?: number | null;
+  /** Whether its games count for the rankings (F18); absent or null in settings stored before, which are not rated. */
+  rated?: boolean | null;
 }
 
 export type PositionsPer = 'round' | 'encounter';
@@ -529,6 +531,8 @@ export interface AccountClient {
   lastSeenAt?: string | null;
   /** The engines the client reported last, as the protocol has them. */
   engines?: { name: string; idName?: string | null }[] | null;
+  /** What its machine is, shown in the rankings next to its setups (F18); absent when not described. */
+  machine?: string | null;
 }
 
 /** A token, shown once. */
@@ -544,4 +548,70 @@ export interface PendingAuthorization {
   name: string;
   software?: string | null;
   expiresAt: string;
+}
+
+/** A setup in a ranking (F18): one engine of one client of one user. */
+export interface SetupRow {
+  /** From 1; null for a setup not connected to the largest group. */
+  place: number | null;
+  /** `<user>/<client>/<engine>`. */
+  setup: string;
+  user: string;
+  client: string;
+  engine: string;
+  /** The client's machine, as its user describes it. */
+  machine?: string | null;
+  /** The engine's `id name` in its last game. */
+  lastIdName?: string | null;
+  /** Relative to the listed setups' mean; null when not connected. */
+  elo: number | null;
+  /** Half the width of the 95 % interval; null when not connected. */
+  eloError: number | null;
+  games: number;
+  /** Score in its games, 0 to 1. */
+  score: number;
+  /** Fewer than 20 games in the window. */
+  provisional: boolean;
+  connected: boolean;
+  lastPlayed: string;
+}
+
+/** A user in a ranking, by their best setup (F18). */
+export interface UserRow {
+  place: number;
+  user: string;
+  setup: string;
+  elo: number | null;
+  eloError: number | null;
+  provisional: boolean;
+}
+
+/** The ranking of one variant (F18); `computedAt` is null before the first computation. */
+export interface RankingView {
+  variant: Variant;
+  computedAt: string | null;
+  from: string | null;
+  to: string | null;
+  setups: SetupRow[];
+  users: UserRow[];
+}
+
+/** A setup's rating on one day. */
+export interface HistoryPoint {
+  day: string;
+  elo: number;
+  error: number;
+  games: number;
+}
+
+/** A setup's page (F18). */
+export interface SetupView {
+  variant: Variant;
+  /** Its row in the ranking; null when it has no game in the window. */
+  setup: SetupRow | null;
+  history: HistoryPoint[];
+  idNames: { idName: string | null; first: string; last: string; games: number }[];
+  tournaments: { id: string; name: string; games: number; points: number }[];
+  /** Rated tournaments it played that the viewer may not see. */
+  otherTournaments: number;
 }

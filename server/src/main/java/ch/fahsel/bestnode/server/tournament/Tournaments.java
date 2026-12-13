@@ -186,7 +186,8 @@ final class Tournaments {
 		Integer storedParallel = tournament.settings().maxParallel();
 		TournamentSettings asked = requested.maxParallel() != null ? requested
 				: requested.withMaxParallel(storedParallel == null ? 1 : storedParallel);
-		TournamentSettings settings = named(withSlotIds(asked.withDefaults(properties), tournament.settings().slots()),
+		TournamentSettings settings = named(withSlotIds(asked.ratedAs(tournament.settings()).withDefaults(properties),
+				tournament.settings().slots()),
 				book);
 		Optional<Failure> problem = settings.problem(properties)
 			.or(() -> bookProblem(settings, book, tournament.ownerId()))
