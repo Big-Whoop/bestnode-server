@@ -190,6 +190,31 @@ export function scoreChart(view: GameView): ScoreChart {
   return chart;
 }
 
+/** The graph's first limit, its step and its last limit in centipawns (Peter, 2026-12-13). */
+export const GRAPH_LIMIT_START = 100;
+export const GRAPH_LIMIT_STEP = 100;
+export const GRAPH_LIMIT_MAX = 1000;
+/** How close a point may come to the limit before the graph adds a step. */
+export const GRAPH_LIMIT_MARGIN = 20;
+
+/**
+ * How far the graph's axis reaches to either side: ±100 centipawns, and another 100 whenever a point comes
+ * closer than 20 to the limit, up to ±1000, so that small swings are readable and big ones still fit.
+ */
+export function graphLimit(chart: ScoreChart): number {
+  let largest = 0;
+  for (const value of [...chart.white, ...chart.black]) {
+    if (value != null) {
+      largest = Math.max(largest, Math.abs(value));
+    }
+  }
+  let limit = GRAPH_LIMIT_START;
+  while (limit < GRAPH_LIMIT_MAX && limit - largest < GRAPH_LIMIT_MARGIN) {
+    limit += GRAPH_LIMIT_STEP;
+  }
+  return limit;
+}
+
 /** How many lines the engines' boxes keep room for: the most any analysis of the game had, at least one. */
 export function lineSlots(view: GameView): number {
   let most = Math.max(1, view.analysis?.lines.length ?? 0, view.ponder?.analysis.lines.length ?? 0);

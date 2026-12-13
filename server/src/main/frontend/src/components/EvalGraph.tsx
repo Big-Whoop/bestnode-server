@@ -11,7 +11,7 @@ import {
   Tooltip,
 } from 'chart.js';
 import { useEffect, useRef } from 'react';
-import type { ScoreChart } from '@/lib/gameState';
+import { graphLimit, type ScoreChart } from '@/lib/gameState';
 import { cn } from '@/lib/utils';
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Filler, Tooltip);
@@ -19,6 +19,19 @@ Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryS
 /** A colour of the palette or the theme (index.css); the series are the pieces' colours (enginetournament's GameScore). */
 function themeColor(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+/**
+ * The value axis's ticks. Lying, every 100 centipawns as enginetournament's axis had, every 200 once the
+ * axis reaches beyond ±500. Upright there is room for five only: the limits, their halves and zero.
+ */
+function valueTicks(limit: number, vertical: boolean): number[] {
+  const step = vertical ? limit / 2 : limit > 500 ? 200 : 100;
+  const ticks: number[] = [];
+  for (let value = -limit; value <= limit; value += step) {
+    ticks.push(value);
+  }
+  return ticks;
 }
 
 /** A vertical line at the shown move. */
@@ -52,9 +65,10 @@ function shownMarker(shown: { current: number | null }, vertical: boolean): Plug
 
 /**
  * Each engine's evaluation of its moves from White's view, configured as enginetournament's GameScore: a
- * Chart.js line per side, filled to zero in the side's colour, -500 to 500 centipawns. A click goes to the
- * move of the nearest point. `vertical` turns it by 90°: moves downwards, White's advantage to the right;
- * it then fills its host's height, else it has a fixed height.
+ * Chart.js line per side, filled to zero in the side's colour. The axis starts at ±100 centipawns and grows
+ * in steps of 100 up to ±1000 as the evaluations need it (`graphLimit`). A click goes to the move of the
+ * nearest point. `vertical` turns it by 90°: moves downwards, White's advantage to the left, as White's bar
+ * is on the left; it then fills its host's height, else it has a fixed height.
  */
 export function EvalGraph({
   chart,
@@ -85,11 +99,19 @@ export function EvalGraph({
     const whiteSeries = themeColor('--series-white');
     const blackSeries = themeColor('--series-black');
     const moves = { ticks: { color: text }, grid: { color: grid }, display: true };
+    const limit = graphLimit(data.current);
     const value = {
-      min: -500,
-      max: 500,
-      // lying, a tick every 100 centipawns as enginetournament's axis had; upright there is no room for them
-      ticks: vertical ? { color: text } : { color: text, stepSize: 100, autoSkip: false },
+      min: -limit,
+      max: limit,
+      // upright White's advantage goes left, to White's bar
+      reverse: vertical,
+      ticks: { color: text, autoSkip: false },
+      // Chart.js takes a step size only as a hint; the ticks are set here so that they are exactly these
+      // (in the axis's order, so that the reversed axis keeps room for its outer labels)
+      afterBuildTicks: (scale: { min: number; ticks: { value: number }[] }) => {
+        const ticks = valueTicks(-scale.min, vertical).map((tick) => ({ value: tick }));
+        scale.ticks = vertical ? ticks.reverse() : ticks;
+      },
       display: true,
       grid: {
         lineWidth: 1,
@@ -167,8 +189,14 @@ export function EvalGraph({
     created.data.labels = chart.moves;
     created.data.datasets[0].data = chart.white;
     created.data.datasets[1].data = chart.black;
+    const limit = graphLimit(chart);
+    const value = created.options.scales?.[vertical ? 'x' : 'y'];
+    if (value && value.max !== limit) {
+      value.min = -limit;
+      value.max = limit;
+    }
     created.update();
-  }, [chart]);
+  }, [chart, vertical]);
 
   useEffect(() => {
     instance.current?.draw();
