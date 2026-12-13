@@ -1,0 +1,362 @@
+/** The most cycles a tournament may play (F17). */
+export const MAX_CYCLES = 100;
+/** The most games a tournament may schedule by default (`bestnode.tournament.max-games`, F17). */
+export const MAX_GAMES = 10_000;
+/** The rules' fields when they are off: the values a rule starts with when it is switched on by hand. */
+const rulesOff = {
+    drawOn: false,
+    drawFromMove: '34',
+    drawMoves: '8',
+    drawWithin: '0.20',
+    drawQuietOnly: false,
+    winOn: false,
+    winMoves: '3',
+    winMargin: '6.00',
+    // switched on by hand, both engines must agree: one engine's misjudgement alone does not lose it a game
+    winBothAgree: true,
+    limitOn: false,
+    maxMoves: '200',
+};
+/** The adjudication fields of a preset: Fishtest's rules, or TCEC's of Season 20. */
+export function preset(form, which) {
+    if (which === 'fishtest') {
+        return {
+            ...form,
+            ...rulesOff,
+            drawOn: true,
+            winOn: true,
+            winBothAgree: false,
+        };
+    }
+    return {
+        ...form,
+        ...rulesOff,
+        drawOn: true,
+        drawFromMove: '35',
+        drawMoves: '5',
+        drawWithin: '0.15',
+        drawQuietOnly: true,
+    };
+}
+/** The adjudication fields of stored rules. */
+function rulesForm(rules) {
+    return {
+        ...rulesOff,
+        ...(rules?.draw && {
+            drawOn: true,
+            drawFromMove: String(rules.draw.fromMove),
+            drawMoves: String(rules.draw.moves),
+            drawWithin: (rules.draw.withinCp / 100).toFixed(2),
+            drawQuietOnly: rules.draw.quietOnly,
+        }),
+        ...(rules?.win && {
+            winOn: true,
+            winMoves: String(rules.win.moves),
+            winMargin: (rules.win.atLeastCp / 100).toFixed(2),
+            winBothAgree: rules.win.bothAgree,
+        }),
+        ...(rules?.maxMoves != null && { limitOn: true, maxMoves: String(rules.maxMoves) }),
+    };
+}
+/** The book fields without a book. */
+const booksOff = {
+    source: 'positions',
+    book: '',
+    bookOrder: 'sequential',
+    bookStart: '1',
+    bookPlies: '',
+};
+/** The book fields of stored settings. */
+function booksForm(openings) {
+    if (!openings) {
+        return booksOff;
+    }
+    return {
+        source: 'book',
+        book: openings.book,
+        bookOrder: openings.order ?? 'sequential',
+        bookStart: String(openings.start ?? 1),
+        bookPlies: openings.plies != null ? String(openings.plies) : '',
+    };
+}
+export const emptyForm = {
+    name: '',
+    format: 'round-robin',
+    gamesPerEncounter: 1,
+    cycles: '1',
+    roundMode: 'round-by-round',
+    seconds: '60',
+    incrementMs: '1000',
+    multiPv: '1',
+    ponder: false,
+    followWaitSeconds: 20,
+    visibility: 'public',
+    slots: [],
+    openSlots: '0',
+    variant: 'standard',
+    startFens: '',
+    ...booksOff,
+    positionsPer: 'round',
+    ...rulesOff,
+};
+/**
+ * The form of a tournament's settings; `clone` drops the slots' ids (the clone's slots are new) and the engine slots
+ * of someone else's engines, since only the owner's own engines go into engine slots.
+ */
+export function formOf(settings, clone) {
+    const slots = clone
+        ? settings.slots
+            .filter((slot) => slot.user != null || clone.owner == null || slot.engine?.client.startsWith(`${clone.owner}/`))
+            .map(({ engine, user, challenger }) => ({ ...(engine ? { engine } : { user }), ...(challenger && { challenger }) }))
+        : settings.slots;
+    return {
+        name: settings.name,
+        format: settings.format,
+        gamesPerEncounter: settings.gamesPerEncounter ?? 1,
+        cycles: String(settings.cycles ?? 1),
+        roundMode: settings.roundMode ?? 'available-opponents',
+        seconds: String(settings.initialMs / 1000),
+        incrementMs: String(settings.incrementMs),
+        multiPv: String(settings.multiPv),
+        ponder: settings.ponder,
+        followWaitSeconds: settings.followWaitSeconds ?? 20,
+        visibility: settings.visibility ?? 'public',
+        slots,
+        openSlots: String(settings.openSlots ?? 0),
+        variant: settings.variant ?? 'standard',
+        startFens: settings.chess960Positions?.length ? settings.chess960Positions.join(', ') : settings.startFens.join('\n'),
+        ...booksForm(settings.openings),
+        positionsPer: settings.positionsPer ?? 'round',
+        ...rulesForm(settings.adjudication),
+    };
+}
+const FEN = /^[1-8pnbrqkPNBRQK]+(\/[1-8pnbrqkPNBRQK]+){7} [wb] (-|[KQkq]{1,4}) (-|[a-h][36]) \d+ \d+$/;
+/** A FEN with Chess960 castling rights: KQkq, or the rook files (X-FEN and Shredder-FEN). */
+const FEN_960 = /^[1-8pnbrqkPNBRQK]+(\/[1-8pnbrqkPNBRQK]+){7} [wb] (-|(?=[KQA-Hkqa-h])[KQA-H]{0,2}[kqa-h]{0,2}) (-|[a-h][36]) \d+ \d+$/;
+const NUMBERS = /^\d+([\s,]+\d+)*$/;
+/** The start positions field: Chess960 numbers, or FENs one per line. */
+function positionsOf(form) {
+    const text = form.startFens.trim();
+    if (form.variant === 'chess960' && NUMBERS.test(text)) {
+        const numbers = text.split(/[\s,]+/).map(Number);
+        const bad = numbers.find((n) => n > 959);
+        if (bad != null) {
+            return { startFens: [], chess960Positions: [], problem: `not a Chess960 number (0–959): ${bad}` };
+        }
+        return numbers.length > 100
+            ? { startFens: [], chess960Positions: [], problem: 'at most 100 positions' }
+            : { startFens: [], chess960Positions: numbers };
+    }
+    const startFens = text
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line !== '');
+    const bad = startFens.find((fen) => !(form.variant === 'chess960' ? FEN_960 : FEN).test(fen));
+    return { startFens, chess960Positions: [], problem: bad ? `not a FEN: ${bad}` : undefined };
+}
+/** The settings of a form, or the problems by field, checked as the server checks them. */
+export function settingsOf(form) {
+    const problems = {};
+    const number = (text) => (text.trim() === '' ? NaN : Number(text));
+    const name = form.name.trim();
+    if (name.length < 1 || name.length > 80) {
+        problems.name = 'between 1 and 80 characters';
+    }
+    const initialMs = Math.round(number(form.seconds) * 1000);
+    if (!(initialMs >= 1_000 && initialMs <= 6 * 3_600_000)) {
+        problems.seconds = 'between 1 and 21600 s';
+    }
+    const incrementMs = Math.round(number(form.incrementMs));
+    if (!(incrementMs >= 0 && incrementMs <= 60_000)) {
+        problems.incrementMs = 'between 0 and 60000 ms';
+    }
+    const multiPv = number(form.multiPv);
+    if (!(Number.isInteger(multiPv) && multiPv >= 1 && multiPv <= 8)) {
+        problems.multiPv = 'between 1 and 8';
+    }
+    const openSlots = form.openSlots.trim() === '' ? 0 : number(form.openSlots);
+    if (!(Number.isInteger(openSlots) && openSlots >= 0 && openSlots <= 64)) {
+        problems.openSlots = 'between 0 and 64';
+    }
+    else if (form.slots.length + openSlots > 64) {
+        problems.openSlots = `at most 64 slots in all, ${form.slots.length} listed`;
+    }
+    const gauntlet = form.format === 'gauntlet';
+    const slots = form.slots
+        .map((slot) => (slot.user != null ? { ...slot, user: slot.user.trim() } : slot))
+        .filter((slot) => slot.engine != null || (slot.user != null && slot.user !== ''))
+        // a round robin has no challengers (F17)
+        .map(({ challenger, ...slot }) => (gauntlet && challenger ? { ...slot, challenger: true } : slot));
+    if (gauntlet && openSlots === 0 && slots.length > 0 && slots.every((slot) => 'challenger' in slot)) {
+        problems.slots = 'a gauntlet needs engines in the field: leave a slot unmarked, or open slots';
+    }
+    const cycles = number(form.cycles);
+    if (!(Number.isInteger(cycles) && cycles >= 1 && cycles <= MAX_CYCLES)) {
+        problems.cycles = `between 1 and ${MAX_CYCLES}`;
+    }
+    const fromBook = form.source === 'book';
+    const { startFens, chess960Positions, problem } = fromBook ? { startFens: [], chess960Positions: [] } : positionsOf(form);
+    if (problem) {
+        problems.startFens = problem;
+    }
+    const openings = fromBook ? openingsOf(form, problems) : null;
+    const adjudication = rulesOf(form, problems);
+    if (Object.keys(problems).length > 0) {
+        return { problems };
+    }
+    return {
+        problems,
+        settings: {
+            name,
+            format: form.format,
+            gamesPerEncounter: form.gamesPerEncounter,
+            cycles,
+            roundMode: form.roundMode,
+            initialMs,
+            incrementMs,
+            multiPv,
+            ponder: form.ponder,
+            followWaitSeconds: form.followWaitSeconds,
+            visibility: form.visibility,
+            slots,
+            openSlots,
+            startFens,
+            variant: form.variant,
+            chess960Positions,
+            ...(adjudication && { adjudication }),
+            ...(openings && { openings }),
+            positionsPer: form.positionsPer,
+        },
+    };
+}
+/** The opening book of a form (F19); problems go into `problems`. */
+function openingsOf(form, problems) {
+    if (form.book === '') {
+        problems.book = 'choose a book';
+    }
+    const openings = { book: form.book, order: form.bookOrder };
+    if (form.bookOrder === 'sequential') {
+        const start = form.bookStart.trim() === '' ? 1 : Number(form.bookStart);
+        if (!(Number.isInteger(start) && start >= 1)) {
+            problems.bookStart = 'a line number from 1';
+        }
+        openings.start = start;
+    }
+    if (form.bookPlies.trim() !== '') {
+        const plies = Number(form.bookPlies);
+        if (!(Number.isInteger(plies) && plies >= 1 && plies <= 100)) {
+            problems.bookPlies = 'between 1 and 100, or empty for the whole line';
+        }
+        openings.plies = plies;
+    }
+    return openings;
+}
+/** The books a tournament of this variant may use: the user's own first, then the shared ones, each by name. */
+export function choosableBooks(books, variant) {
+    return books
+        .filter((book) => book.variant === variant)
+        .sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name));
+}
+/** The adjudication rules of a form, null when none is on; problems go into `problems`. */
+function rulesOf(form, problems) {
+    const whole = (text, field, min, max) => {
+        const value = text.trim() === '' ? NaN : Number(text);
+        if (!(Number.isInteger(value) && value >= min && value <= max)) {
+            problems[field] = `between ${min} and ${max}`;
+        }
+        return value;
+    };
+    const cp = (text, field, min, max) => {
+        const value = text.trim() === '' ? NaN : Math.round(Number(text) * 100);
+        if (!(value >= min && value <= max)) {
+            problems[field] = `between ${(min / 100).toFixed(2)} and ${(max / 100).toFixed(2)}`;
+        }
+        return value;
+    };
+    const rules = {};
+    if (form.drawOn) {
+        rules.draw = {
+            fromMove: whole(form.drawFromMove, 'drawFromMove', 1, 500),
+            moves: whole(form.drawMoves, 'drawMoves', 1, 100),
+            withinCp: cp(form.drawWithin, 'drawWithin', 0, 500),
+            quietOnly: form.drawQuietOnly,
+        };
+    }
+    if (form.winOn) {
+        rules.win = {
+            moves: whole(form.winMoves, 'winMoves', 1, 100),
+            atLeastCp: cp(form.winMargin, 'winMargin', 100, 10_000),
+            bothAgree: form.winBothAgree,
+        };
+    }
+    if (form.limitOn) {
+        rules.maxMoves = whole(form.maxMoves, 'maxMoves', 20, 1000);
+    }
+    return rules.draw || rules.win || rules.maxMoves != null ? rules : null;
+}
+/**
+ * What an engine lacks for the form's MultiPV, Ponder and variant, in the server's words (its `Capabilities`), or null
+ * when it can play.
+ */
+export function engineLack(engine, form) {
+    const multiPv = Number(form.multiPv);
+    if (Number.isInteger(multiPv) && multiPv >= 2) {
+        if (engine.multiPvMax == null) {
+            return 'the engine has no MultiPV option';
+        }
+        if (engine.multiPvMax < multiPv) {
+            return `the engine offers MultiPV up to ${engine.multiPvMax}, the tournament needs ${multiPv}`;
+        }
+    }
+    if (form.ponder && !engine.ponder) {
+        return 'the engine has no Ponder option';
+    }
+    if (form.variant === 'chess960' && !engine.chess960) {
+        return 'the engine has no UCI_Chess960 option, or its client is too old';
+    }
+    return null;
+}
+/** A lack in a few words, for the engine picker: "no MultiPV", "MultiPV up to 2", "no Ponder", "no Chess960". */
+export function lackLabel(lack) {
+    const upTo = /MultiPV up to (\d+)/.exec(lack);
+    if (upTo) {
+        return `MultiPV up to ${upTo[1]}`;
+    }
+    return lack.includes('UCI_Chess960') ? 'no Chess960' : lack.replace(/^the engine has (no \w+) option$/, '$1');
+}
+/**
+ * What each listed engine slot's engine lacks, by `client/engine`, for the engines its client announces now; a slot
+ * whose engine is not announced is the server's to judge.
+ */
+export function slotLacks(form, clients) {
+    const lacks = new Map();
+    for (const slot of form.slots) {
+        const engine = slot.engine && clients.find((client) => client.name === slot.engine.client)?.engines.find((each) => each.name === slot.engine.engine);
+        const lack = engine ? engineLack(engine, form) : null;
+        if (lack) {
+            lacks.set(`${slot.engine.client}/${slot.engine.engine}`, lack);
+        }
+    }
+    return lacks;
+}
+/** The form field of a server field. */
+export function formField(field) {
+    const fields = {
+        initialMs: 'seconds',
+        chess960Positions: 'startFens',
+        'adjudication.draw.fromMove': 'drawFromMove',
+        'adjudication.draw.moves': 'drawMoves',
+        'adjudication.draw.withinCp': 'drawWithin',
+        'adjudication.win.moves': 'winMoves',
+        'adjudication.win.atLeastCp': 'winMargin',
+        'adjudication.maxMoves': 'maxMoves',
+        openings: 'book',
+        'openings.book': 'book',
+        'openings.start': 'bookStart',
+        'openings.plies': 'bookPlies',
+    };
+    if (field?.startsWith('slots')) {
+        return 'slots';
+    }
+    return field ? (fields[field] ?? field) : null;
+}

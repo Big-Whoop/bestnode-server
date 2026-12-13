@@ -76,9 +76,9 @@ export function inverted(results: string[]): string[] {
 
 /**
  * A crosstable cell (F17): up to two games each result as before (`1 ½`); more as the score, `7½/12`, with
- * `+5 =5 −2` as its title.
+ * `+5 =5 −2` below it.
  */
-export function crossCell(results: string[]): { text: string; title?: string } {
+export function crossCell(results: string[]): { text: string; detail?: string } {
   if (results.length <= 2) {
     return { text: results.join(' ') };
   }
@@ -88,7 +88,7 @@ export function crossCell(results: string[]): { text: string; title?: string } {
   const wins = results.filter((result) => result === '1' || result === '+').length;
   const draws = results.filter((result) => result === '½').length;
   const losses = results.length - wins - draws;
-  return { text: `${score}/${results.length}`, title: `+${wins} =${draws} −${losses}` };
+  return { text: `${score}/${results.length}`, detail: `+${wins} =${draws} −${losses}` };
 }
 
 /** The entrants of a gauntlet's challenger slots (F17), in entry order; none in a round robin. */

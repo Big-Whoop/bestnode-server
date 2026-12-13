@@ -32,8 +32,8 @@ describe('schedule (F17)', () => {
 
   it('shows results up to two games, then the score with wins, draws and losses', () => {
     expect(crossCell(['1', '½'])).toEqual({ text: '1 ½' });
-    expect(crossCell(['1', '1', '½', '0', '+', '½'])).toEqual({ text: '4/6', title: '+3 =2 −1' });
-    expect(crossCell(['½', '0', '0'])).toEqual({ text: '½/3', title: '+0 =1 −2' });
+    expect(crossCell(['1', '1', '½', '0', '+', '½'])).toEqual({ text: '4/6', detail: '+3 =2 −1' });
+    expect(crossCell(['½', '0', '0'])).toEqual({ text: '½/3', detail: '+0 =1 −2' });
     expect(inverted(['1', '½', '0', '+', '−'])).toEqual(['0', '½', '1', '−', '+']);
   });
 

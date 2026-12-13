@@ -1,0 +1,227 @@
+import { shortNames } from './names';
+import { pawns } from './adjudication';
+/** The value of a target in the dropdown. */
+export function keyOf(target) {
+    return target.kind === 'engine' ? `engine:${target.entrant}` : target.kind;
+}
+/** The target of a dropdown value; null for none. */
+export function targetOf(key) {
+    if (key === 'next' || key === 'any') {
+        return { kind: key };
+    }
+    if (key.startsWith('engine:') && key.length > 'engine:'.length) {
+        return { kind: 'engine', entrant: key.slice('engine:'.length) };
+    }
+    return null;
+}
+/** A game still to be played or being played; an interrupted game continues in a replacement (F06). */
+const open = (game) => game.status === 'pending' || game.status === 'playing' || game.status === 'interrupted';
+const involves = (game, entrant) => game.white === entrant || game.black === entrant;
+/**
+ * Whether a target has a game left besides the one on screen: "next" a game not started yet (an interrupted
+ * game continues, it does not start fresh), "any" any other
+ * open game, an engine an open game of its own. Targets without one are greyed out.
+ */
+export function hasGames(view, current, target) {
+    if (view.status === 'registering') {
+        // Before the start every game is still to come: any target fits but an engine that is out.
+        return target.kind !== 'engine' || view.entries.some((entry) => entry.id === target.entrant && entry.status === 'active');
+    }
+    const others = view.games.filter((game) => open(game) && game.gameId !== current);
+    switch (target.kind) {
+        case 'next':
+            return others.some((game) => game.status === 'pending');
+        case 'any':
+            return others.length > 0;
+        case 'engine':
+            return others.some((game) => involves(game, target.entrant));
+    }
+}
+/** Whether the game on screen is over for following: it is no longer being played in the tournament. */
+export function ended(view, current) {
+    return !view.games.some((game) => game.status === 'playing' && game.gameId === current);
+}
+/** The games being played, other than the one on screen, in round, board and game order. */
+export function playingIds(view, current) {
+    return view.games
+        .filter((game) => game.status === 'playing' && game.gameId && game.gameId !== current)
+        .sort((a, b) => a.round - b.round || a.board - b.board || a.game - b.game)
+        .map((game) => game.gameId);
+}
+/**
+ * The next step of following, given the tournament and the game on screen:
+ * - `stop` once the tournament no longer runs, or the game on screen has ended and the target has no game left;
+ *   with `notice` when the page saw the game on screen being played, so that it tells why following ends;
+ * - `wait` while the game on screen is played, while no game fits yet, or when the page never saw the game on
+ *   screen being played and the target was not chosen on it; with the follow to keep (`seen` kept up to
+ *   date while the game on screen is played);
+ * - `go` to a game: for "next" one that started fresh after the game on screen ended (not the replacement of
+ *   an interrupted game), for "any" the first other game being played, for an engine its game being played.
+ */
+export function step(view, current, follow) {
+    // On the tournament's page there is no game to see being played: what plays now is not new for "next".
+    const fresh = current === TOURNAMENT_PAGE ? playingIds(view, current) : null;
+    const waiting = follow.from === current ? follow : { ...follow, from: current, seen: fresh, to: null };
+    if (view.status === 'registering') {
+        // Chosen before the start: the first fitting game is new.
+        return { action: 'wait', follow: { ...waiting, seen: waiting.seen ?? [] } };
+    }
+    if (view.status !== 'running') {
+        return { action: 'stop', notice: waiting.seen != null };
+    }
+    const playing = playingIds(view, current);
+    if (!ended(view, current)) {
+        return { action: 'wait', follow: { ...waiting, seen: playing } };
+    }
+    const { seen } = waiting;
+    if (seen == null) {
+        return { action: 'wait', follow: waiting };
+    }
+    const { target } = follow;
+    const byId = (id) => view.games.find((game) => game.gameId === id);
+    const order = (a, b) => {
+        const [x, y] = [byId(a), byId(b)];
+        return x.round - y.round || x.board - y.board || x.game - y.game;
+    };
+    const next = target.kind === 'next'
+        ? // The first by round, board and game, so that "next" from the start always opens 1.1.1.
+            [...playing].sort(order).find((id) => !seen.includes(id) && !byId(id).resume)
+        : target.kind === 'any'
+            ? playing[0]
+            : playing.find((id) => involves(byId(id), target.entrant));
+    if (next) {
+        return { action: 'go', gameId: next };
+    }
+    return hasGames(view, current, target) ? { action: 'wait', follow: waiting } : { action: 'stop', notice: true };
+}
+/**
+ * How far the OK button of the countdown has moved from its own colours (0) to Unfollow's (1), `elapsed` seconds
+ * into a countdown of `total`: it swings to and fro once in 5 s, and over the last 5 s it speeds up evenly to once
+ * a second, so that it catches the eye even when one does not look at it.
+ */
+export function pulse(elapsed, total) {
+    const t = Math.min(Math.max(elapsed, 0), total);
+    const ramp = Math.min(5, total);
+    const late = Math.max(0, t - (total - ramp));
+    // The phase is the integral of the frequency: 1/5 per second, then rising evenly to 1 over the ramp.
+    const phase = t / 5 + (ramp > 0 ? ((1 - 1 / 5) * late * late) / (2 * ramp) : 0);
+    return (1 - Math.cos(2 * Math.PI * phase)) / 2;
+}
+/** The page that follows: a game's (its id), or the tournament's own (`TOURNAMENT_PAGE`), which has no game on screen. */
+export const TOURNAMENT_PAGE = '';
+/**
+ * Seconds the dialog counts down before it opens the game it follows into: the tournament's wait for followers
+ * less 5 s, so that the page is there before the game gives up waiting, and at least 10 s to read it.
+ */
+export function countdownSeconds(view) {
+    return Math.max(10, (view.settings.followWaitSeconds ?? 20) - 5);
+}
+/**
+ * An entrant as the follow dialogs name it: its engine's own name when no other entry has the same, else its short
+ * name in the tournament.
+ */
+export function entrantName(view, entrant) {
+    const idName = view.entries.find((candidate) => candidate.id === entrant)?.engineIdName;
+    const unique = idName && view.entries.filter((candidate) => candidate.engineIdName === idName).length === 1;
+    return unique ? idName : shortNames(view.entries.map((candidate) => candidate.id))(entrant);
+}
+/** The side to move after the game's moves. */
+function sideToMove(game) {
+    const first = game.header.startFen.split(' ')[1] === 'b' ? 'black' : 'white';
+    return game.moves.length % 2 === 0 ? first : first === 'white' ? 'black' : 'white';
+}
+const other = (color) => (color === 'white' ? 'black' : 'white');
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+/**
+ * How a game ended, in a sentence: "White wins on time after black's clock ran out.", "Drawn after black stalemates
+ * white." Without the game's end, empty.
+ */
+export function endSentence(game) {
+    const end = game.end;
+    if (!end) {
+        return '';
+    }
+    const why = end.reason ?? end.termination;
+    if (end.interrupted) {
+        return `Interrupted: ${why}. A replacement game continues it.`;
+    }
+    if (!end.result) {
+        return `Not counted: ${why}.`;
+    }
+    const winner = end.result === '1-0' ? 'white' : end.result === '0-1' ? 'black' : null;
+    const verdict = winner ? `${capital(winner)} wins` : 'Drawn';
+    const mover = sideToMove(game);
+    if (end.termination === 'time forfeit') {
+        const flagged = winner ? other(winner) : mover;
+        const cannotMate = winner ? '' : `, and ${other(flagged)} cannot mate`;
+        return `${verdict} on time after ${flagged}'s clock ran out${cannotMate}.`;
+    }
+    if (end.termination === 'adjudication') {
+        return adjudicationSentence(verdict, winner, game.header.adjudication, why);
+    }
+    switch (end.reason) {
+        case 'checkmate':
+            return `${verdict} after ${other(mover)} mates ${mover}.`;
+        case 'stalemate':
+            return `${verdict} after ${other(mover)} stalemates ${mover}.`;
+        case 'threefold repetition':
+            return `${verdict} by threefold repetition.`;
+        case 'fifty-move rule':
+            return `${verdict} by the 50-move rule.`;
+        case 'insufficient material':
+            return `${verdict}: neither side can mate any more.`;
+        default:
+            return `${verdict}: ${why}.`;
+    }
+}
+/** Why the adjudication rules (F15) ended a game, in the words of the rule of the game's tournament. */
+function adjudicationSentence(verdict, winner, rules, why) {
+    if (why.startsWith('draw rule:') && rules?.draw) {
+        return `${verdict} by adjudication: both engines saw the position within ±${pawns(rules.draw.withinCp)} for ${rules.draw.moves} move${rules.draw.moves === 1 ? '' : 's'}.`;
+    }
+    if (why.startsWith('win rule:') && rules?.win && winner) {
+        const moves = `${rules.win.moves} move${rules.win.moves === 1 ? '' : 's'}`;
+        return rules.win.bothAgree
+            ? `${verdict} by adjudication: both engines saw ${capital(winner)} ${pawns(rules.win.atLeastCp)} or more ahead for ${moves}.`
+            : `${verdict} by adjudication: ${other(winner)}'s engine saw itself ${pawns(rules.win.atLeastCp)} or more behind for ${moves}.`;
+    }
+    if (why.startsWith('move limit:') && rules?.maxMoves != null) {
+        return `${verdict} by adjudication: the game reached the move limit of ${rules.maxMoves} moves.`;
+    }
+    return `${verdict} by adjudication: ${why}.`;
+}
+/** What the page waits for, below the line of the dialog once the game on screen has ended. */
+export function waitingText(view, target) {
+    switch (target.kind) {
+        case 'engine':
+            return `You are following ${entrantName(view, target.entrant)} into the next game as soon as it starts…`;
+        case 'next':
+            return 'You are following into the next game as soon as it starts…';
+        case 'any':
+            return 'You are following into the next game being played as soon as there is one…';
+    }
+}
+/** The game the page is about to go to, below the line of the dialog. */
+export function goingText(view, target, game) {
+    const label = `${game.round}.${game.board}.${game.game}`;
+    if (target.kind === 'engine' && (game.white === target.entrant || game.black === target.entrant)) {
+        const color = game.white === target.entrant ? 'white' : 'black';
+        const opponent = color === 'white' ? game.black : game.white;
+        return `You are now following ${entrantName(view, target.entrant)} playing ${color} against ${entrantName(view, opponent ?? '')} in game ${label}.`;
+    }
+    return `You are now following game ${label}, ${entrantName(view, game.white ?? '')} against ${entrantName(view, game.black ?? '')}.`;
+}
+/** Why following has ended, below the line of the dialog. */
+export function stoppedText(view, target) {
+    if (view.status !== 'running') {
+        return 'The tournament has ended, and with it your follow.';
+    }
+    switch (target.kind) {
+        case 'engine':
+            return `${entrantName(view, target.entrant)} has no more games in this tournament, so your follow has ended.`;
+        case 'next':
+            return 'No more games start in this tournament, so your follow has ended.';
+        case 'any':
+            return 'No more games are played in this tournament, so your follow has ended.';
+    }
+}

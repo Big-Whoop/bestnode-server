@@ -241,9 +241,9 @@ function EntryStandings({
                             <td
                               key={column}
                               className="hidden px-2 py-1.5 text-center align-top whitespace-nowrap @3xl:table-cell"
-                              title={cell?.title}
                             >
                               {column === entrant ? <span className="text-muted-foreground">×</span> : cell?.text}
+                              {cell?.detail && <div className="text-xs text-muted-foreground">{cell.detail}</div>}
                             </td>
                           );
                         })}

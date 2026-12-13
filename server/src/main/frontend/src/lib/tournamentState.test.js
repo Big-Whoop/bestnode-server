@@ -1,0 +1,217 @@
+import { describe, expect, it } from 'vitest';
+import { progressOf, liveGameOf, allowedActions, formatPoints, limitsText, gameResult, labelOf, initialTournamentState, reduceTournament, rounds, whyNotEnter, wayIn, emptySlotsOf, freeOpenSlots, userOf, } from './tournamentState';
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const view = {
+    id: 't1',
+    version: 3,
+    settings: {
+        name: 'Cup',
+        format: 'round-robin',
+        initialMs: 60_000,
+        incrementMs: 1_000,
+        multiPv: 3,
+        ponder: true,
+        visibility: 'public',
+        slots: [],
+        openSlots: 3,
+        startFens: [],
+    },
+    requests: [],
+    status: 'registering',
+    createdAt: '2026-12-12T10:00:00Z',
+    entries: [{ id: 'a/sf', client: 'a', engine: 'sf', number: 1, status: 'active', connected: true }],
+    games: [],
+    standings: { standings: [], crosstable: [] },
+};
+const game = (round, board, status, outcome) => ({
+    round,
+    board,
+    game: 1,
+    white: 'a',
+    black: 'b',
+    startFen: START,
+    status,
+    outcome,
+});
+const engine = (changes = {}) => ({
+    name: 'sf',
+    idName: 'Stockfish',
+    multiPvMax: 500,
+    ponder: true,
+    ...changes,
+});
+const client = (name, changes = {}) => ({
+    name,
+    connected: true,
+    limits: { loaded: 2, busy: 1 },
+    engines: [engine()],
+    ...changes,
+});
+const loaded = reduceTournament(initialTournamentState, { type: 'snapshot', view });
+describe('tournament state', () => {
+    it('applies entries, settings, status, pairings, games and standings in version order', () => {
+        let state = reduceTournament(loaded, {
+            type: 'entry',
+            version: 4,
+            entry: { id: 'b/sf', client: 'b', engine: 'sf', number: 2, status: 'active', connected: true },
+        });
+        expect(state.view.entries.map((entry) => entry.id)).toEqual(['a/sf', 'b/sf']);
+        state = reduceTournament(state, {
+            type: 'entry',
+            version: 5,
+            entry: { id: 'a/sf', client: 'a', engine: 'sf', number: 1, status: 'removed', withdrawnReason: 'engine changed', connected: true },
+        });
+        expect(state.view.entries.map((entry) => entry.id)).toEqual(['b/sf']);
+        state = reduceTournament(state, { type: 'settings', version: 6, settings: { ...view.settings, name: 'Cup 2' } });
+        expect(state.view.settings.name).toBe('Cup 2');
+        state = reduceTournament(state, { type: 'status', version: 7, status: { status: 'running', startedAt: 'x' } });
+        expect(state.view.status).toBe('running');
+        state = reduceTournament(state, { type: 'pairing', version: 8, games: [game(1, 1, 'pending'), game(1, 2, 'pending')] });
+        state = reduceTournament(state, { type: 'gameStarted', version: 9, game: { ...game(1, 2, 'playing'), gameId: 'g' } });
+        expect(state.view.games.map((g) => g.status)).toEqual(['pending', 'playing']);
+        state = reduceTournament(state, { type: 'result', version: 10, game: game(1, 2, 'played', '1-0') });
+        state = reduceTournament(state, {
+            type: 'standings',
+            version: 11,
+            standings: {
+                standings: [
+                    { place: 1, shared: false, entrant: 'a/sf', points: 1, sonnebornBerger: 0, wins: 1, played: 1, withdrawn: false },
+                ],
+                crosstable: [],
+            },
+        });
+        expect(state.view.games[1].outcome).toBe('1-0');
+        expect(state.view.standings.standings[0].entrant).toBe('a/sf');
+        expect(state.view.version).toBe(11);
+    });
+    it('ignores events the snapshot already contains and remembers a deletion', () => {
+        const stale = reduceTournament(loaded, { type: 'settings', version: 3, settings: { ...view.settings, name: 'old' } });
+        expect(stale).toBe(loaded);
+        expect(reduceTournament(loaded, { type: 'deleted' }).deleted).toBe(true);
+    });
+    it('allows the actions of each status', () => {
+        expect(allowedActions('registering', 1)).not.toContain('start');
+        expect(allowedActions('registering', 2)).toEqual(['enter', 'remove', 'edit', 'delete', 'start']);
+        expect(allowedActions('running', 4)).toEqual(['withdraw', 'cancel']);
+        expect(allowedActions('finished', 4)).toEqual([]);
+        expect(allowedActions('cancelled', 4)).toEqual([]);
+    });
+    it('says why an engine of a client cannot enter', () => {
+        const sf = engine();
+        expect(whyNotEnter(client('b'), sf, view)).toBeNull();
+        expect(whyNotEnter(client('a'), sf, view)).toBe('already entered');
+        expect(whyNotEnter(client('b', { connected: false }), sf, view)).toBe('not connected');
+        expect(whyNotEnter(client('b'), engine({ multiPvMax: 2 }), view)).toBe('lacks MultiPV ≥ 3');
+        expect(whyNotEnter(client('b'), engine({ multiPvMax: null }), view)).toBe('lacks MultiPV');
+        expect(whyNotEnter(client('b'), engine({ ponder: false }), view)).toBe('lacks Ponder');
+        expect(whyNotEnter(client('b'), sf, { ...view, status: 'running' })).toBe('entries are closed');
+    });
+    it('finds the way in for a user: their empty slot, a free open slot, or asking', () => {
+        const me = { username: 'bob', admin: false, yolo: false };
+        const slotted = {
+            ...view,
+            settings: { ...view.settings, openSlots: 1, slots: [{ id: 's1', user: 'bob' }, { id: 's2', engine: { client: 'alice/box', engine: 'sf' } }] },
+            entries: [{ id: 'alice/box/sf', client: 'alice/box', engine: 'sf', number: 1, status: 'active', connected: true, slot: 's2' }],
+        };
+        expect(wayIn(slotted, null)).toEqual({ kind: 'none', reason: 'sign in to enter' });
+        expect(wayIn(slotted, me)).toEqual({ kind: 'enter', slot: 's1' });
+        const filled = {
+            ...slotted,
+            entries: [...slotted.entries, { id: 'bob/pc/sf', client: 'bob/pc', engine: 'sf', number: 2, status: 'active', connected: true, slot: 's1' }],
+        };
+        expect(emptySlotsOf(filled, 'bob')).toEqual([]);
+        expect(wayIn(filled, me)).toEqual({ kind: 'enter', slot: 'open' });
+        const open = {
+            ...filled,
+            entries: [...filled.entries, { id: 'bob/pc/lc0', client: 'bob/pc', engine: 'lc0', number: 3, status: 'active', connected: true, slot: 'open' }],
+        };
+        expect(freeOpenSlots(open)).toBe(0);
+        expect(wayIn(open, me)).toEqual({ kind: 'ask' });
+        expect(wayIn(open, { ...me, username: 'carol' })).toEqual({ kind: 'none', reason: 'no open slot is free' });
+        expect(wayIn({ ...slotted, settings: { ...slotted.settings, openSlots: 0 } }, { ...me, username: 'carol' })).toEqual({
+            kind: 'none',
+            reason: 'no open slot is free',
+        });
+        expect(wayIn(slotted, { username: 'yolo', admin: true, yolo: true })).toEqual({ kind: 'enter', slot: 's1' });
+        expect(wayIn({ ...slotted, status: 'running' }, me)).toEqual({ kind: 'none', reason: 'entries are closed' });
+        expect(userOf('bob/pc')).toBe('bob');
+    });
+    it('lets a second engine of a client enter only when its limits let them meet', () => {
+        const lc0 = engine({ name: 'lc0', idName: 'Lc0' });
+        const plain = { ...view, settings: { ...view.settings, ponder: false } };
+        expect(whyNotEnter(client('a'), lc0, plain)).toBeNull();
+        expect(whyNotEnter(client('a', { limits: { loaded: 1, busy: 1 } }), lc0, plain)).toBe('a allows only 1 loaded engine, so two of its engines cannot meet');
+        expect(whyNotEnter(client('a'), lc0, view)).toBe('a allows only 1 busy engine, so two of its engines cannot meet with pondering');
+        expect(whyNotEnter(client('a', { limits: { loaded: 2, busy: 2 } }), lc0, view)).toBeNull();
+        expect(limitsText({ loaded: 2, busy: 1 })).toBe('2 loaded, 1 busy');
+    });
+    it('shows results, rounds and points', () => {
+        expect(gameResult(game(1, 1, 'played', '1/2-1/2'))).toBe('1/2-1/2');
+        expect(gameResult(game(1, 1, 'forfeit', '1-0'))).toBe('+/−');
+        expect(gameResult(game(1, 1, 'forfeit', '0-0'))).toBe('−/−');
+        expect(gameResult(game(1, 1, 'pending'))).toBe('');
+        expect(rounds([game(2, 1, 'pending'), game(1, 2, 'pending'), game(1, 1, 'pending')]).map((r) => r.round)).toEqual([1, 2]);
+        // seven entries: one sits out each round, twice in a double round robin
+        const bye = { ...game(1, 1, 'bye'), white: 'c', black: null };
+        const first = rounds([bye, { ...bye, game: 2 }, game(1, 2, 'pending'), { ...game(1, 2, 'pending'), game: 2 }])[0];
+        expect(first.games.map(labelOf)).toEqual(['1.2.1', '1.2.2']);
+        expect(first.sittingOut).toEqual(['c']);
+        expect(rounds([game(1, 1, 'pending')])[0].sittingOut).toEqual([]);
+        expect(formatPoints(1.5)).toBe('1½');
+        expect(formatPoints(0.5)).toBe('½');
+        expect(formatPoints(2)).toBe('2');
+    });
+});
+describe('live tournament on the game page', () => {
+    const game = (round, status, white, black, gameId = null) => ({
+        round,
+        board: 1,
+        game: 1,
+        white,
+        black,
+        startFen: 'startpos',
+        status,
+        gameId,
+    });
+    it('counts completed, running and pending games by round and in all, byes left out (F11)', () => {
+        // Peter's example: eight entries, rounds 2, 4 and 5 running at once.
+        const games = [];
+        const statuses = {
+            1: ['played', 'played', 'forfeit', 'played'],
+            2: ['playing', 'pending', 'played', 'pending'],
+            3: ['pending', 'pending', 'pending', 'pending'],
+            4: ['pending', 'pending', 'playing', 'playing'],
+            5: ['pending', 'pending', 'pending', 'playing'],
+            6: ['pending', 'pending', 'pending', 'pending'],
+            7: ['pending', 'pending', 'played', 'pending'],
+        };
+        for (const [round, list] of Object.entries(statuses)) {
+            list.forEach((status) => games.push(game(Number(round), status, 'a', 'b')));
+        }
+        const settings = { roundMode: 'available-opponents' };
+        const available = progressOf({ games, settings, status: 'running' });
+        expect(available.total).toEqual({ completed: 6, running: 4, pending: 18 });
+        expect(available.rounds[1]).toEqual({ round: 2, completed: 1, running: 1, pending: 2 });
+        expect(available.released).toBeNull();
+        const byRound = progressOf({
+            games: [game(1, 'played', 'a', 'b'), game(1, 'bye', 'c', ''), game(2, 'playing', 'a', 'c'), game(2, 'interrupted', 'b', 'd'), game(3, 'pending', 'a', 'd')],
+            settings: { ...settings, roundMode: 'round-by-round' },
+            status: 'running',
+        });
+        expect(byRound.rounds[0]).toEqual({ round: 1, completed: 1, running: 0, pending: 0 });
+        expect(byRound.released).toEqual({ round: 2, completed: 0, running: 1, pending: 1 });
+        expect(progressOf({ games, settings: { ...settings, roundMode: null }, status: 'running' }).released).toBeNull();
+    });
+    it('finds the game an entry is playing now', () => {
+        const games = [game(1, 'played', 'a', 'b', 'g1'), game(2, 'playing', 'b', 'c', 'g2')];
+        expect(liveGameOf(games, 'c')).toBe('g2');
+        expect(liveGameOf(games, 'a')).toBeNull();
+    });
+});
+describe('interrupted pairings', () => {
+    const resume = { fen: START, whiteMs: 30_000, blackMs: 20_000, by: null, reason: 'the server restarted', ready: true };
+    const interrupted = { ...game(2, 1, 'interrupted'), gameId: 'part', resume };
+    it('words a game the server interrupted, which continues by itself', () => {
+        expect(gameResult(interrupted)).toBe('interrupted');
+    });
+});

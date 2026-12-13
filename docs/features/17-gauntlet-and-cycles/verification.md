@@ -44,4 +44,4 @@ round by round: 18 games in 9 rounds, rounds 4 to 6 with colours swapped, played
 Screenshots (in [`screenshots/`](screenshots/)): `form-gauntlet-light.png` (size line "1 challenger × 3 field ·
 6 games per cycle · 18 games"), `running-wide-light.png`, `running-wide-dark.png`, `running-phone.png` (rounds by
 cycle, who sits out, two standings groups), `finished-wide-light.png`, `finished-wide-dark.png`,
-`finished-phone.png` (finished cycles folded, crosstable cells as scores).
+`finished-phone.png` (finished cycles folded, crosstable cells as score with "+w =d −l" below).
