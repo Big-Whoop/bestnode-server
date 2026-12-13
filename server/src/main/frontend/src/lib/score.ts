@@ -77,3 +77,20 @@ export function formatWdl(score: Score | null | undefined, mover: Color): string
   const { win, draw, loss } = whiteView(score, mover).wdl!;
   return `wdl ${win} ${draw} ${loss}`;
 }
+
+/** `1.2k`, `3.4M`, `5.6G` or `–`. */
+export function count(value: number | null | undefined): string {
+  if (value == null) {
+    return '–';
+  }
+  if (value >= 1_000_000_000) {
+    return `${(value / 1_000_000_000).toFixed(1)}G`;
+  }
+  if (value >= 1_000_000) {
+    return `${(value / 1_000_000).toFixed(1)}M`;
+  }
+  if (value >= 1_000) {
+    return `${(value / 1_000).toFixed(1)}k`;
+  }
+  return String(value);
+}
