@@ -177,7 +177,7 @@ body {
  * their rows need (--lines-h, set by the page): any less and the page is taller than the window and scrolls too.
  */
 .game-layout {
-  --board-chrome: calc(9.125rem + var(--lines-h, 1.875rem));
+  --board-chrome: calc(9.125rem + var(--lines-h, 1.5rem));
   --strip: 13rem;
   --wide-min: 22rem;
 }

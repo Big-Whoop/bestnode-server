@@ -7,7 +7,7 @@ import { LiveTournament } from '@/components/LiveTournament';
 import { MoveList } from '@/components/MoveList';
 import { MoveNavigation } from '@/components/MoveNavigation';
 import { PanelSwitch } from '@/components/PanelSwitch';
-import { EngineLines, PlayerBar, type StatsLayout } from '@/components/PlayerBar';
+import { EngineLines, linesHeight, PlayerBar } from '@/components/PlayerBar';
 import { Card, CardContent } from '@/components/ui/card';
 import { useGameStream } from '@/lib/api';
 import { type ArrowMode, arrowOptions, arrows, storedArrowMode } from '@/lib/arrows';
@@ -27,9 +27,6 @@ import { useMediaQuery } from '@/lib/useToggle';
  * the board's options on top, then the moves with the buttons to step through them and the evaluation graph:
  * compact a short move list and the graph turned upright, wide the full move list and the graph lying.
  */
-/** How the engine's numbers sit in the players' bars; two variants to choose from. */
-const STATS_LAYOUT: StatsLayout = 'rows';
-
 export function GamePage({ id }: { id: string }) {
   const [state, select] = useGameStream(id);
   const [orientation, setOrientation] = useState<Color>('white');
@@ -132,7 +129,6 @@ export function GamePage({ id }: { id: string }) {
       clocksAt={state.clocksAt}
       analysis={panelAnalysis(state, color)}
       ponder={shownPonder(state, color)}
-      statsLayout={STATS_LAYOUT}
     />
   );
   const engine = (color: Color) => (
@@ -164,7 +160,7 @@ export function GamePage({ id }: { id: string }) {
       data-tournament={tournamentId ? 'yes' : 'no'}
       style={
         {
-          '--lines-h': `calc(${lineRows(slots)} * 1.25rem + 0.625rem)`,
+          '--lines-h': linesHeight(lineRows(slots)),
           ...(stackHeight ? { '--stack-h': `${stackHeight}px` } : {}),
         } as CSSProperties
       }
