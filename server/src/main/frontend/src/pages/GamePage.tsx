@@ -19,12 +19,8 @@ import type { Color } from '@/lib/types';
 import { useKeptScroll } from '@/lib/useKeptScroll';
 import { useMediaQuery } from '@/lib/useToggle';
 
-/**
- * The narrowest board column that holds both players' bars side by side: per bar a 10rem name column (longer
- * names are cut), the engine figures, the clock, the gaps and padding (about 14.75rem), and the gap between the
- * bars. Below it the bars stack, so the names are never cut shorter. Matches the @[50rem] classes.
- */
-const SIDE_BY_SIDE_REM = 50;
+/** Desktop windows too narrow for the middle and the tournament column beside the board column (index.css). */
+const FOLDED = '(min-width: 1024px) and (max-width: 1451.98px)';
 
 /**
  * One game. The board as large as the window allows, with the players' bars side by side above it (White left,
@@ -51,23 +47,17 @@ export function GamePage({ id }: { id: string }) {
   const [wide, setWide] = useState<'moves' | 'tournament'>('tournament');
   const view = state.view;
   const large = useMediaQuery('(min-width: 1024px)');
+  const folded = useMediaQuery(FOLDED);
   const boardColumn = useRef<HTMLDivElement>(null);
   const [stackHeight, setStackHeight] = useState<number | null>(null);
-  const [barsStacked, setBarsStacked] = useState(false);
 
-  // The middle and the tournament column are as high as the players' bars and the board between them. Below
-  // SIDE_BY_SIDE_REM the bars and the lines stack (the @[50rem] classes), and the board leaves room for both.
+  // The middle and the tournament column are as high as the players' bars and the board between them.
   useEffect(() => {
     const element = boardColumn.current;
     if (!element) {
       return undefined;
     }
-    const observer = new ResizeObserver(() => {
-      const box = element.getBoundingClientRect();
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      setStackHeight(box.height);
-      setBarsStacked(box.width < SIDE_BY_SIDE_REM * rem);
-    });
+    const observer = new ResizeObserver(() => setStackHeight(element.getBoundingClientRect().height));
     observer.observe(element);
     return () => observer.disconnect();
   }, [view != null]);
@@ -80,10 +70,11 @@ export function GamePage({ id }: { id: string }) {
   const ply = shownPly(state);
   const follows = following(state);
 
-  // Stepping back shows the moves wide, back to live the tournament; the switch bar swaps them by hand.
+  // Stepping back shows the moves wide, back to live the tournament; the switch bar swaps them by hand. Where
+  // only one of them fits (folded), the moves show until the switch bar is used.
   useEffect(() => {
-    setWide(follows ? 'tournament' : 'moves');
-  }, [follows]);
+    setWide(follows && !folded ? 'tournament' : 'moves');
+  }, [follows, folded]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -174,16 +165,13 @@ export function GamePage({ id }: { id: string }) {
       data-tournament={tournamentId ? 'yes' : 'no'}
       style={
         {
-          '--bars-h': barsStacked ? 'calc(2 * 4.125rem + 0.5rem)' : '4.125rem',
-          '--lines-h': barsStacked
-            ? `calc(2 * ${linesHeight(lineRows(slots))} + 0.5rem)`
-            : linesHeight(lineRows(slots)),
+          '--lines-h': linesHeight(lineRows(slots)),
           ...(stackHeight ? { '--stack-h': `${stackHeight}px` } : {}),
         } as CSSProperties
       }
     >
       <div ref={boardColumn} className="board-column @container mx-auto flex w-full min-w-0 flex-col gap-2">
-        <div className="flex shrink-0 flex-col gap-2 @[50rem]:flex-row">
+        <div className="flex shrink-0 flex-col gap-2 lg:flex-row">
           {bar('white')}
           {bar('black')}
         </div>
@@ -195,7 +183,7 @@ export function GamePage({ id }: { id: string }) {
           lastMove={position.lastMove}
           arrows={shown}
         />
-        <div className="flex shrink-0 flex-col gap-2 @[50rem]:flex-row">
+        <div className="flex shrink-0 flex-col gap-2 lg:flex-row">
           {engine('white')}
           {engine('black')}
         </div>
