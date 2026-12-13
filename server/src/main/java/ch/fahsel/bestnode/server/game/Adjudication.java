@@ -7,6 +7,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 /**
  * The adjudication rules of a game (F15, ADR 0027): each is {@code null} when it is off.
  *
+ * Each rule's numbers are {@code null} only in a request that left them out, which the tournament settings refuse.
+ *
  * @param draw the draw rule
  * @param win the win rule
  * @param maxMoves the move limit: the game is drawn after Black's move with this number
@@ -38,7 +40,11 @@ public record Adjudication(DrawRule draw, WinRule win, Integer maxMoves) {
 	 * @param withinCp level means a score from −withinCp to +withinCp
 	 * @param quietOnly those moves must also contain no capture and no pawn move
 	 */
-	public record DrawRule(int fromMove, int moves, int withinCp, boolean quietOnly) {
+	public record DrawRule(Integer fromMove, Integer moves, Integer withinCp, Boolean quietOnly) {
+
+		public DrawRule {
+			quietOnly = quietOnly != null && quietOnly;
+		}
 	}
 
 	/**
@@ -49,6 +55,10 @@ public record Adjudication(DrawRule draw, WinRule win, Integer maxMoves) {
 	 * @param atLeastCp the margin
 	 * @param bothAgree whether the winning engine must agree
 	 */
-	public record WinRule(int moves, int atLeastCp, boolean bothAgree) {
+	public record WinRule(Integer moves, Integer atLeastCp, Boolean bothAgree) {
+
+		public WinRule {
+			bothAgree = bothAgree != null && bothAgree;
+		}
 	}
 }

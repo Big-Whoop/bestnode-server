@@ -117,6 +117,9 @@ class TournamentApiTests {
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Short draws", "adjudication",
 					Map.of("draw", Map.of("fromMove", 34, "moves", 0, "withinCp", 20, "quietOnly", false)))).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("adjudication.draw.moves");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Vague draws", "adjudication",
+					Map.of("draw", Map.of("fromMove", 34, "moves", 8)))).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("adjudication.draw.withinCp");
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Long games", "adjudication",
 					Map.of("maxMoves", 5))).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("adjudication.maxMoves");

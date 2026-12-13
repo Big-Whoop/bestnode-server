@@ -198,22 +198,22 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	private static Optional<Failure> adjudicationProblem(Adjudication rules) {
 		Adjudication.DrawRule draw = rules.draw();
 		if (draw != null) {
-			if (draw.fromMove() < 1 || draw.fromMove() > 500) {
+			if (draw.fromMove() == null || draw.fromMove() < 1 || draw.fromMove() > 500) {
 				return Optional.of(Failure.invalid("adjudication.draw.fromMove", "between 1 and 500"));
 			}
-			if (draw.moves() < 1 || draw.moves() > 100) {
+			if (draw.moves() == null || draw.moves() < 1 || draw.moves() > 100) {
 				return Optional.of(Failure.invalid("adjudication.draw.moves", "between 1 and 100"));
 			}
-			if (draw.withinCp() < 0 || draw.withinCp() > 500) {
+			if (draw.withinCp() == null || draw.withinCp() < 0 || draw.withinCp() > 500) {
 				return Optional.of(Failure.invalid("adjudication.draw.withinCp", "between 0 and 500 centipawns"));
 			}
 		}
 		Adjudication.WinRule win = rules.win();
 		if (win != null) {
-			if (win.moves() < 1 || win.moves() > 100) {
+			if (win.moves() == null || win.moves() < 1 || win.moves() > 100) {
 				return Optional.of(Failure.invalid("adjudication.win.moves", "between 1 and 100"));
 			}
-			if (win.atLeastCp() < 100 || win.atLeastCp() > 10_000) {
+			if (win.atLeastCp() == null || win.atLeastCp() < 100 || win.atLeastCp() > 10_000) {
 				return Optional.of(Failure.invalid("adjudication.win.atLeastCp", "between 100 and 10000 centipawns"));
 			}
 		}

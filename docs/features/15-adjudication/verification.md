@@ -3,13 +3,15 @@
 - **Pull requests:** server from branch `claude/project-thread-aceprz` (link in its description); the client only
   takes protocol 0.9.0 in a pull request of its own once the server PR has published it.
 - **Built by:** Claude (the F15 spec thread).
-- **Reviewed by:** see the pull request.
+- **Reviewed by:** a second Claude agent: no blockers. Fixed after the review: a running game now stores its rules
+  (`running_game.adjudication`), so that its interrupted part keeps them after a restart; a rule with a number left
+  out is refused with that field instead of reading it as 0; the deviations below are named.
 
 ## Acceptance criteria
 
 | # | Criterion | Checked by | Result |
 |---|---|---|---|
-| 1 | Rules on and off round-trip, ranges refused with the field, old settings adjudicate nothing | `TournamentApiTests#playsARoundRobinOfFourToTheEndAndShowsItLive` (`adjudication.draw.moves`, `adjudication.maxMoves` refused; the Fishtest rules come back as sent); old settings have `adjudication` null, which `GameSetup` reads as none (`ArbiterAdjudicationTests#aGameWithoutRulesIsNotAdjudicated`) | pass |
+| 1 | Rules on and off round-trip, ranges refused with the field, old settings adjudicate nothing | `TournamentApiTests#playsARoundRobinOfFourToTheEndAndShowsItLive` (`adjudication.draw.moves`, a missing `adjudication.draw.withinCp`, `adjudication.maxMoves` refused; the Fishtest rules come back as sent); old settings have `adjudication` null, which `GameSetup` reads as none (`ArbiterAdjudicationTests#aGameWithoutRulesIsNotAdjudicated`) | pass |
 | 2 | Draw rule: ends drawn with `adjudication`; a score outside, a missing score or a mate before the run is complete prevents it | `ArbiterAdjudicationTests#theDrawRuleEndsTheGameWithTerminationAdjudication`, `#aMoveWithoutAScoreKeepsTheDrawRuleFromEndingTheGame`; shared cases "draw rule: one score outside the window", "… without a score", "… a mate score breaks the run" | pass |
 | 3 | `quietOnly`: a capture or pawn move in the run prevents it | shared cases "draw rule quiet only: …" (3 cases) | pass |
 | 4 | Not before `fromMove`; ends on the first move from `fromMove` on | shared cases "draw rule waits for fromMove", "draw rule holds on the first move at fromMove (white's)" | pass |
@@ -18,7 +20,7 @@
 | 7 | Move limit after Black's move, from a start position with a move number above 1 | `ArbiterAdjudicationTests#theMoveLimitCountsTheMoveNumbersOfTheStartPosition` (start at move 30, limit 31); shared cases "move limit …" | pass |
 | 8 | The rules of chess first | `ArbiterAdjudicationTests#theRulesOfChessComeFirst` (the move limit holds on the very move that mates: `checkmate`, `normal`) | pass |
 | 9 | 0.9 clients get `adjudication`, older ones `normal` with the same reason | `ConnectionTests`; `MessageJsonTests` round-trips the new value; by hand the clients (0.9) logged `0-1 (adjudication, win rule: …)` | pass |
-| 10 | A replacement game counts from its own first move | by construction: the plies live in the arbiter of each game part and start empty; the rules see a start position's move number only (criterion 7 shows a game from move 30) | pass |
+| 10 | A replacement game counts from its own first move | by construction: the plies live in the arbiter of each game part and start empty; the rules see a start position's move number only (criterion 7 shows a game from move 30). `InterruptedGamesStorageTests#anInterruptedGameKeepsItsAdjudicationRulesAndItsReplacementGetsThem`: the running game keeps its rules over a restart, the stored interrupted part and the replacement game have them | pass |
 | 11 | Standings count adjudicated games as played, not forfeited | an adjudicated game ends as `PLAYED` like any other; by hand the standings showed the adjudicated wins as wins (1, ½, 0; no `+`/`−`) | pass |
 | 12 | PGN `Termination "adjudication"` and the comment | `PgnTests#namesTheRuleOfAnAdjudicatedGame`, `GameStoreTests#storesTheAdjudicationRulesAndTheTerminationAdjudication`; by hand: the tournament PGN has `{Adjudicated: draw rule, both engines within ±0.30 for 4 moves} 1/2-1/2` | pass |
 | 13 | Presets, pawns in the form, rules on the tournament page | `tournamentForm.test.ts` ("adjudication in the tournament form"), screenshots 01 and 02 | pass |
@@ -45,6 +47,12 @@ win rule (client-b lost both, after both engines agreed), one drawn by the draw 
 - The adjudication line spans the whole info box (label and counts in one line, wrapping between counts), because
   in the value column alone it took four lines.
 - The win count shows the side on its way to win, `Win 2/3 (white)`.
+- The move limit holds from Black's move numbered `maxMoves` on (`>=`), so a game from a start position already
+  past the limit is drawn after Black's first move instead of never; server and web UI do the same.
+- The shared cases are given as plies, with each move's "quiet" already decided; that a Chess960 castle is quiet is
+  checked where the plies are made, by `ArbiterAdjudicationTests` (Java) and `adjudication.test.ts` (chessops),
+  rather than through the JSON file as criterion 15 says.
+- The Adjudication section of the form sits below MultiPV and Ponder, after the clock, where it has the full width.
 
 ## Notes for later features
 
