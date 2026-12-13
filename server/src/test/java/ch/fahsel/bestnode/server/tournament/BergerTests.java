@@ -98,6 +98,23 @@ class BergerTests {
 		assertThat(pairing.label()).isEqualTo("1.2.2");
 	}
 
+	@Test
+	void numbersTheByesBoardLastSoThatTheGamesStartAtBoardOne() {
+		List<Pairing> pairings = Berger.pairings(players(7), settings(Format.DOUBLE_ROUND_ROBIN, List.of()));
+
+		for (int round = 1; round <= 7; round++) {
+			int r = round;
+			List<Pairing> games = pairings.stream().filter(pairing -> pairing.round() == r).toList();
+			assertThat(games).extracting(Pairing::label)
+				.containsExactly(r + ".1.1", r + ".1.2", r + ".2.1", r + ".2.2", r + ".3.1", r + ".3.2", r + ".4.1", r + ".4.2");
+			assertThat(games.subList(0, 6)).noneMatch(Pairing::bye);
+			assertThat(games.subList(6, 8)).allMatch(Pairing::bye);
+		}
+		// the pairings are the table's: the first board of round 1 is the bye's, its second board plays first
+		assertThat(pairings.getFirst().white()).isEqualTo("p2");
+		assertThat(pairings.getFirst().black()).isEqualTo("p7");
+	}
+
 	static TournamentSettings settings(Format format, List<String> startFens) {
 		return new TournamentSettings("t", format, null, null, null, null, null, null, 64, startFens, RoundMode.AVAILABLE_OPPONENTS)
 			.withDefaults(new TournamentProperties(64));
