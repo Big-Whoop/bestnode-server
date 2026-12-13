@@ -19,7 +19,7 @@ import type { Color } from '@/lib/types';
 import { useKeptScroll } from '@/lib/useKeptScroll';
 import { useMediaQuery } from '@/lib/useToggle';
 
-/** Desktop windows too narrow for the middle and the tournament column beside the board column (index.css). */
+/** Desktop windows too narrow for a wide middle or tournament column beside the board column (index.css). */
 const FOLDED = '(min-width: 1024px) and (max-width: 1451.98px)';
 
 /**
@@ -70,11 +70,10 @@ export function GamePage({ id }: { id: string }) {
   const ply = shownPly(state);
   const follows = following(state);
 
-  // Stepping back shows the moves wide, back to live the tournament; the switch bar swaps them by hand. Where
-  // only one of them fits (folded), the moves show until the switch bar is used.
+  // Stepping back shows the moves wide, back to live the tournament; the switch bar swaps them by hand.
   useEffect(() => {
-    setWide(follows && !folded ? 'tournament' : 'moves');
-  }, [follows, folded]);
+    setWide(follows ? 'tournament' : 'moves');
+  }, [follows]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -112,7 +111,8 @@ export function GamePage({ id }: { id: string }) {
   const nameOf = (color: Color) => shortName(entrantOf(header[color]));
   const tournamentId = header.tournamentId;
   const shownWide = tournamentId ? wide : 'moves';
-  const middleWide = shownWide === 'moves' || !large;
+  // Where the window is too narrow for one wide column beside the board column (folded), both are compact.
+  const middleWide = !large || !tournamentId || (shownWide === 'moves' && !folded);
 
   const title = !tournamentId && (
     <div className="min-w-0">
@@ -235,7 +235,7 @@ export function GamePage({ id }: { id: string }) {
             <PanelSwitch wide={shownWide} onSwap={() => setWide(shownWide === 'moves' ? 'tournament' : 'moves')} />
           </div>
           <div ref={tournamentColumn} className="game-tournament flex min-w-0 flex-col gap-3">
-            <LiveTournament id={tournamentId} current={id} wide={shownWide === 'tournament'} onDetails={() => setWide('tournament')} />
+            <LiveTournament id={tournamentId} current={id} wide={shownWide === 'tournament' && !folded} onDetails={folded ? undefined : () => setWide('tournament')} />
           </div>
         </>
       )}
