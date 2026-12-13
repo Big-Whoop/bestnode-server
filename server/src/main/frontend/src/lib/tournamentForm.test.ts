@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choosableBooks, emptyForm, engineLack, formField, lackLabel, formOf, preset, settingsOf, slotLacks } from './tournamentForm';
+import { choosableBooks, emptyForm, engineLack, formField, lackLabel, formOf, preset, settingsOf, slotLacks, tablebasesOn } from './tournamentForm';
 import type { ClientView, EngineView, TournamentSettings } from './types';
 
 describe('tournament form', () => {
@@ -205,6 +205,36 @@ describe('adjudication in the tournament form (F15)', () => {
     const form = formOf(settings);
 
     expect([form.drawOn, form.drawWithin, form.drawQuietOnly, form.winOn, form.limitOn]).toEqual([true, '0.15', true, false, false]);
+  });
+});
+
+describe('tablebases in the tournament form (F16)', () => {
+  it('switches on with the pieces the server has, all verdicts and the 50-move rule observed', () => {
+    const before = { ...emptyForm, name: 'x', tablebasePieces: '3', tablebaseResults: 'draws' as const, tablebaseIgnore50: true };
+    expect(settingsOf(tablebasesOn(before, 5)).settings!.adjudication).toEqual({
+      tablebase: { maxPieces: 5, results: 'all', ignore50: false },
+    });
+  });
+
+  it('is part of the TCEC preset when the server has tables, and of Fishtest never', () => {
+    expect(settingsOf(preset({ ...emptyForm, name: 'x' }, 'tcec', 6)).settings!.adjudication!.tablebase).toEqual({
+      maxPieces: 6,
+      results: 'all',
+      ignore50: false,
+    });
+    expect(settingsOf(preset({ ...emptyForm, name: 'x' }, 'tcec', 0)).settings!.adjudication!.tablebase).toBeUndefined();
+    expect(settingsOf(preset({ ...emptyForm, name: 'x' }, 'fishtest', 6)).settings!.adjudication!.tablebase).toBeUndefined();
+  });
+
+  it('checks the pieces, maps the field and shows stored rules', () => {
+    const { problems } = settingsOf({ ...emptyForm, name: 'x', tablebaseOn: true, tablebasePieces: '8' });
+    expect(problems).toEqual({ tablebasePieces: 'between 3 and 7' });
+    expect(formField('adjudication.tablebase.maxPieces')).toBe('tablebasePieces');
+
+    const settings = settingsOf({ ...emptyForm, name: 'x', tablebaseOn: true, tablebasePieces: '4', tablebaseResults: 'draws', tablebaseIgnore50: true })
+      .settings!;
+    const form = formOf(settings);
+    expect([form.tablebaseOn, form.tablebasePieces, form.tablebaseResults, form.tablebaseIgnore50]).toEqual([true, '4', 'draws', true]);
   });
 });
 

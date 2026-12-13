@@ -134,6 +134,13 @@ class TournamentApiTests {
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Long games", "adjudication",
 					Map.of("maxMoves", 5))).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("adjudication.maxMoves");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Endgames", "adjudication",
+					Map.of("tablebase", Map.of("maxPieces", 9)))).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("adjudication.tablebase.maxPieces");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Endgames", "adjudication",
+					Map.of("tablebase", Map.of("maxPieces", 5)))).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("adjudication.tablebase.maxPieces")
+				.jsonPath("$.reason").isEqualTo("this server has no tablebases");
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Fishtest rules", "adjudication",
 					Map.of("draw", Map.of("fromMove", 34, "moves", 8, "withinCp", 20, "quietOnly", false), "win",
 							Map.of("moves", 3, "atLeastCp", 600, "bothAgree", false)))).exchange()

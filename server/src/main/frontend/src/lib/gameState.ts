@@ -317,6 +317,11 @@ export function endReason(end: GameEnd | null | undefined): string {
   if (end.termination === 'time forfeit') {
     return 'Clock';
   }
+  // F16: "tablebase: KQvK, win for white" is "Tablebase KQvK"
+  const table = /^tablebase: (\w+),/.exec(end.reason ?? '');
+  if (table) {
+    return `Tablebase ${table[1]}`;
+  }
   // F15: "draw rule: both engines within ±0.20 for 8 moves" is "Draw rule"
   const rule = ADJUDICATION_RULES.find((name) => end.reason?.startsWith(`${name}:`));
   if (rule) {

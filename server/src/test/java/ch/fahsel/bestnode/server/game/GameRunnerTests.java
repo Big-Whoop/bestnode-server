@@ -13,6 +13,11 @@ import ch.fahsel.bestnode.protocol.Result;
 import ch.fahsel.bestnode.protocol.Stop;
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.protocol.TimeControl;
+import ch.fahsel.bestnode.protocol.Variant;
+import ch.fahsel.bestnode.server.reactive.BlockingEdge;
+import ch.fahsel.bestnode.server.tablebase.TablebaseProperties;
+import ch.fahsel.bestnode.server.tablebase.Tablebases;
+import ch.fahsel.bestnode.server.tablebase.TestTables;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -30,13 +35,17 @@ class GameRunnerTests {
 
 	private final FakeSeat black = new FakeSeat();
 
+	private static final BlockingEdge EDGE = new BlockingEdge();
+
+	private static final Tablebases NO_TABLES = new Tablebases(new TablebaseProperties(List.of(), 7), EDGE);
+
 	private final GameEvents events = new GameEvents();
 
 	private final FakeDirectory directory = new FakeDirectory();
 
 	private final GameRunner runner = new GameRunner(
 			new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30)), events, directory, GameJournal.NONE,
-			StartGate.NONE);
+			StartGate.NONE, NO_TABLES, EDGE);
 
 	private final GameSetup setup = new GameSetup(GAME, 1,
 			new TestPlayer("w", new TestPlayer("w", "one").engine(), (game, color) -> white),
@@ -174,7 +183,7 @@ class GameRunnerTests {
 	void theFirstGoWaitsForTheStartGate() {
 		Sinks.Empty<Void> followersThere = Sinks.empty();
 		var held = new GameRunner(new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30)), events,
-				directory, GameJournal.NONE, (game, wait) -> followersThere.asMono());
+				directory, GameJournal.NONE, (game, wait) -> followersThere.asMono(), NO_TABLES, EDGE);
 
 		StepVerifier.withVirtualTime(() -> held.play(setup, Mono.never(), Duration.ofSeconds(20)))
 			.then(this::bothReady)
@@ -184,6 +193,33 @@ class GameRunnerTests {
 			.then(() -> assertThat(white.last()).isEqualTo(new Go(GAME, Color.WHITE, List.of(), 60_000, 60_000, 1_000, 1_000)))
 			.thenCancel()
 			.verify();
+	}
+
+	@Test
+	void aMoveOfAGameWithTablebasesGoesToTheArbiterOnAVirtualThread() {
+		var tables = new Tablebases(new TablebaseProperties(List.of(TestTables.directory()), 7), EDGE);
+		// listed first, so that the game subscribes to its seats at once
+		StepVerifier.create(tables.pieces()).expectNext(3).verifyComplete();
+		var withTables = new GameRunner(new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30)), events,
+				directory, GameJournal.NONE, StartGate.NONE, tables, EDGE);
+		var rules = new Adjudication(null, null, null,
+				new Adjudication.TablebaseRule(5, Adjudication.Results.ALL, false));
+		var game = new GameSetup(GAME, UUID.randomUUID(), "Cup", "1.1.1", setup.white(), setup.black(),
+				"4k3/8/8/8/8/8/3r4/3QK3 w - - 5 1", new TimeControl(60_000, 1_000), 1, false, null, null, null,
+				Variant.STANDARD, rules, null);
+
+		StepVerifier.create(withTables.play(game))
+			.then(this::bothReady)
+			.then(() -> white.client(new BestMove(GAME, Color.WHITE, "d1d2", 100)))
+			.assertNext(finished -> {
+				assertThat(finished.result()).isEqualTo(Result.WHITE_WINS);
+				assertThat(finished.termination()).isEqualTo(Termination.ADJUDICATION);
+				assertThat(finished.reason()).isEqualTo("tablebase: KQvK, win for white");
+			})
+			.verifyComplete();
+		assertThat(white.last()).isInstanceOf(End.class);
+		assertThat(white.sentFromVirtualThread.getLast()).isTrue();
+		assertThat(white.sentFromVirtualThread.getFirst()).isFalse();
 	}
 
 	private void bothReady() {

@@ -1,6 +1,6 @@
 # F16: Tablebase adjudication
 
-- **Status:** draft, approved when this pull request is merged
+- **Status:** approved
 - **Repositories:** server only (the spec lives here). The protocol already has `Termination.ADJUDICATION` from
   F15; the client does not change.
 - **Builds on:** F15 (adjudication settings, the arbiter's checks, `adjudication` termination, end sentences, the
@@ -63,7 +63,7 @@ bestnode:
     max-pieces: 7            # optional cap below what the files allow, 3 to 7
 ```
 
-Environment form: `BESTNODE_TABLEBASES_SYZYGYPATHS_0=/syzygy/3-4-5` and so on, as Spring binds lists. Only the
+Environment form: `BESTNODE_SYZYGY_PATHS=/syzygy/3-4-5,/syzygy/6` (comma-separated; `application.yml` maps it). Only the
 WDL files are read. Sizes of the WDL files alone, for the operator's planning (chessprogramming.org): 3 to 5
 pieces 378 MiB, 6 pieces 67.8 GiB, 7 pieces 8.5 TiB. With DTZ the sets are 939 MiB, 149 GiB and 16.7 TiB; the
 server needs none of the DTZ part. The tables are memory-mapped: the operating system keeps the parts in use in
@@ -156,9 +156,9 @@ As F15: `End` with termination `adjudication` (`normal` for clients of an older 
 specifies), `GameEnded`, standings as an ordinary win or draw.
 
 - `reason`: `tablebase: KRPvKR, win for white` or `tablebase: KRvKB, draw`, with `, 50-move rule ignored` when
-  the verdict came from a cursed win or blessed loss under `ignore50`, and `, cursed win` (or `, blessed loss`)
-  when the 50-move rule turned a tablebase win into the draw.
-- PGN: `[Termination "adjudication"]` and `{Adjudicated: tablebase, KRPvKR win for white}` before the result.
+  the verdict came from a cursed win or blessed loss under `ignore50`, and `draw, cursed win for white` when the
+  50-move rule turned a tablebase win (for White, from either side's cursed win or blessed loss) into the draw.
+- PGN: `[Termination "adjudication"]` and `{Adjudicated: tablebase, KRPvKR, win for white}` before the result.
 
 ### Web UI
 
@@ -237,19 +237,14 @@ set, and are skipped otherwise by an assumption, not by `@Disabled`. The Syzygy 
 
 ## Open questions
 
-1. **Tables missing later.** A tournament asks for 6 pieces, and the server restarts with only 5. Recommendation:
-   play on, probe up to 5, show a warning on the tournament page (as above). Alternative: do not start new
-   games of that tournament until the tables are back.
-2. **Incomplete sets.** Recommendation: use only the largest complete level (as above). Alternative: probe every
-   table that is there, which gives more adjudications with a partial 6-piece download but makes the rule depend
-   on which files happen to be present.
-3. **TCEC preset.** Recommendation: it switches tablebases on with the server's available pieces, wins and draws,
-   50-move rule observed, since TCEC adjudicates by tablebase; on a server without tables it leaves the rule off.
-4. **Live tablebase verdict in the info box.** The browser cannot probe, so a line *Tablebase: win for White* would
-   need a new field per move from the server. It would show only when a position is in the tables but not
-   decided (counter above 0, or the verdict filtered out by `results`). Recommendation: not in F16; a later
-   feature if wanted.
-5. **Test tables in the repository.** Recommendation: a handful of 3- and 4-piece WDL files (well under 1 MiB in
-   all) in the test resources, plus the full-set cases when `BESTNODE_TEST_SYZYGY` is set (for example on the
-   llmb runners, if a set is mounted there). Alternative: download the tables in CI, which needs network access
-   to a mirror.
+None. Peter approved the spec by merging it on 2026-12-13 without answering the questions, so the
+recommendations hold:
+
+1. **Tables missing later:** play on, probe up to the pieces the server has, warning on the tournament page.
+2. **Incomplete sets:** only the largest complete level is used.
+3. **TCEC preset:** switches tablebases on with the server's pieces, wins and draws, 50-move rule observed; off on
+   a server without tables.
+4. **Live tablebase verdict in the info box:** not in F16 (the info box names the rule, *Tablebases ≤5*, without a
+   verdict).
+5. **Test tables:** eight small 3- and 4-piece WDL files (about 300 KB) in the test resources, the full-set cases
+   when `BESTNODE_TEST_SYZYGY` is set.

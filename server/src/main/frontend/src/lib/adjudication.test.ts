@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import casesText from '../../../../test/resources/adjudication-cases.json?raw';
-import { MATE, moveScore, pliesOf, progress, verdict, type Ply } from './adjudication';
+import { MATE, moveScore, pliesOf, progress, rulesText, tablebaseWarning, verdict, type Ply } from './adjudication';
 import { positions } from './positions';
 import type { Adjudication, Color, MoveView } from './types';
 
@@ -102,5 +102,26 @@ describe('progress for the info box', () => {
 
     expect(progress({ draw: rules.draw }, plies, '8/8/8/8/8/8/8/K1k5 b - - 0 45').draw).toEqual({ count: 5, of: 8 });
     expect(progress(null, plies, '8/8/8/8/8/8/8/K1k5 b - - 0 45')).toEqual({ fifty: 0 });
+  });
+});
+
+describe('tablebases on the tournament page (F16)', () => {
+  it('names the rule in one line', () => {
+    expect(rulesText({ tablebase: { maxPieces: 6, results: 'all', ignore50: false } })).toEqual(['Tablebases: up to 6 pieces, wins and draws']);
+    expect(rulesText({ tablebase: { maxPieces: 5, results: 'draws', ignore50: true } })).toEqual([
+      'Tablebases: up to 5 pieces, only draws, 50-move rule ignored',
+    ]);
+  });
+
+  it('warns when the server has fewer pieces than the rule asks for', () => {
+    const rules: Adjudication = { tablebase: { maxPieces: 6, results: 'all', ignore50: false } };
+
+    expect(tablebaseWarning(rules, 6)).toBeNull();
+    expect(tablebaseWarning(rules, null)).toBeNull();
+    expect(tablebaseWarning({}, 0)).toBeNull();
+    expect(tablebaseWarning(rules, 5)).toBe(
+      'Tablebases are available only up to 5 pieces on this server; positions with 6 pieces are played out.',
+    );
+    expect(tablebaseWarning(rules, 0)).toBe('This server has no tablebases now; positions are played out.');
   });
 });

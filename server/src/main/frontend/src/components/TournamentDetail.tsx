@@ -6,7 +6,7 @@ import { Rounds } from '@/components/TournamentParts';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, usePolled } from '@/lib/api';
-import { rulesText } from '@/lib/adjudication';
+import { rulesText, tablebaseWarning } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
 import { openingsText, positionsPerText } from '@/lib/openings';
 import { engineDetailsText, entryParallelText, gamesRunning, maxParallelText, parallelChoices } from '@/lib/parallel';
@@ -61,6 +61,8 @@ export function Settings({ view }: { view: TournamentView }) {
     maxParallelText(settings),
   ].filter(Boolean);
   const rules = rulesText(settings.adjudication);
+  const { site } = useSession();
+  const warning = tablebaseWarning(settings.adjudication, site?.tablebasePieces);
   return (
     <>
       <p className="text-muted-foreground text-xs">{items.join(' · ')}</p>
@@ -69,6 +71,11 @@ export function Settings({ view }: { view: TournamentView }) {
           {rule}
         </p>
       ))}
+      {warning && (
+        <p className="text-warning text-xs" data-tablebase-warning>
+          {warning}
+        </p>
+      )}
     </>
   );
 }

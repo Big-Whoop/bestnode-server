@@ -5,6 +5,8 @@ import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.account.UserDirectory;
 import ch.fahsel.bestnode.server.book.Book;
 import ch.fahsel.bestnode.server.book.Books;
+import ch.fahsel.bestnode.server.game.Adjudication;
+import ch.fahsel.bestnode.server.tablebase.Tablebases;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.List;
@@ -51,13 +53,16 @@ public class TournamentController {
 
 	private final Books books;
 
+	private final Tablebases tablebases;
+
 	TournamentController(TournamentDirector director, TournamentRepository repository, UserDirectory users,
-			AccessProperties access, Books books) {
+			AccessProperties access, Books books, Tablebases tablebases) {
 		this.director = director;
 		this.repository = repository;
 		this.users = users;
 		this.access = access;
 		this.books = books;
+		this.tablebases = tablebases;
 	}
 
 	/** The signed-in user's own connected clients and their engines. */
@@ -86,7 +91,8 @@ public class TournamentController {
 	@PostMapping("/tournaments")
 	public Mono<ResponseEntity<Object>> create(@AuthenticationPrincipal Account account,
 			@RequestBody TournamentSettings settings) {
-		return knownUsers(settings).switchIfEmpty(Mono.defer(() -> book(settings).flatMap(book -> answer(
+		return knownUsers(settings).switchIfEmpty(Mono.defer(() -> tablebaseRefusal(settings)))
+			.switchIfEmpty(Mono.defer(() -> book(settings).flatMap(book -> answer(
 				tournaments -> tournaments.create(settings, account, Instant.now(), book.orElse(null)), HttpStatus.CREATED))));
 	}
 
@@ -98,7 +104,8 @@ public class TournamentController {
 	@PutMapping("/tournaments/{id}")
 	public Mono<ResponseEntity<Object>> update(@AuthenticationPrincipal Account account, @PathVariable UUID id,
 			@RequestBody TournamentSettings settings) {
-		return knownUsers(settings).switchIfEmpty(Mono.defer(() -> book(settings).flatMap(book -> answer(
+		return knownUsers(settings).switchIfEmpty(Mono.defer(() -> tablebaseRefusal(settings)))
+			.switchIfEmpty(Mono.defer(() -> book(settings).flatMap(book -> answer(
 				tournaments -> tournaments.update(id, settings, account, Instant.now(), book.orElse(null)), HttpStatus.OK))));
 	}
 
@@ -272,6 +279,22 @@ public class TournamentController {
 			.flatMap(unknown -> unknown.isEmpty() ? Mono.empty()
 					: Mono.just(ResponseEntity.badRequest()
 						.body((Object) Failure.invalid("slots", "no such user: " + String.join(", ", unknown)))));
+	}
+
+	/**
+	 * A refusal when the settings ask for more tablebase pieces than this server has (F16); the range itself is checked
+	 * with the other settings.
+	 */
+	private Mono<ResponseEntity<Object>> tablebaseRefusal(TournamentSettings settings) {
+		Adjudication.TablebaseRule rule = settings.adjudication() == null ? null : settings.adjudication().tablebase();
+		if (rule == null || rule.maxPieces() == null) {
+			return Mono.empty();
+		}
+		return tablebases.pieces()
+			.filter(pieces -> rule.maxPieces() > pieces)
+			.map(pieces -> ResponseEntity.badRequest()
+				.body((Object) Failure.invalid("adjudication.tablebase.maxPieces", pieces == 0
+						? "this server has no tablebases" : "this server has tablebases up to " + pieces + " pieces")));
 	}
 
 	private static Optional<ResponseEntity<Object>> invalid(String client, String engine) {

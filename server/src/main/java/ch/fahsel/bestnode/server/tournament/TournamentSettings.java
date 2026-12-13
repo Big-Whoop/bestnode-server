@@ -437,6 +437,10 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		if (maxMoves != null && (maxMoves < 20 || maxMoves > 1_000)) {
 			return Optional.of(Failure.invalid("adjudication.maxMoves", "between 20 and 1000"));
 		}
+		Adjudication.TablebaseRule tablebase = rules.tablebase();
+		if (tablebase != null && (tablebase.maxPieces() == null || tablebase.maxPieces() < 3 || tablebase.maxPieces() > 7)) {
+			return Optional.of(Failure.invalid("adjudication.tablebase.maxPieces", "between 3 and 7"));
+		}
 		return Optional.empty();
 	}
 

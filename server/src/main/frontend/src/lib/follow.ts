@@ -230,10 +230,28 @@ function adjudicationSentence(verdict: string, winner: Color | null, rules: Adju
       ? `${verdict} by adjudication: both engines saw ${capital(winner)} ${pawns(rules.win.atLeastCp)} or more ahead for ${moves}.`
       : `${verdict} by adjudication: ${other(winner)}'s engine saw itself ${pawns(rules.win.atLeastCp)} or more behind for ${moves}.`;
   }
+  const table = /^tablebase: (\w+), (.*)$/.exec(why);
+  if (table) {
+    return `${verdict} by adjudication: ${tableSentence(table[1], table[2])}.`;
+  }
   if (why.startsWith('move limit:') && rules?.maxMoves != null) {
     return `${verdict} by adjudication: the game reached the move limit of ${rules.maxMoves} moves.`;
   }
   return `${verdict} by adjudication: ${why}.`;
+}
+
+/** What the tables (`material`, such as KRvKB) showed, from the server's verdict such as "draw, cursed win for white". */
+function tableSentence(material: string, verdict: string): string {
+  const shows = `the tablebase shows the position (${material}) as`;
+  const win = /^win for (white|black)(, 50-move rule ignored)?$/.exec(verdict);
+  if (win) {
+    return `${shows} won for ${capital(win[1] as Color)}${win[2] ? ', the 50-move rule ignored' : ''}`;
+  }
+  const cursed = /^draw, cursed win for (white|black)$/.exec(verdict);
+  if (cursed) {
+    return `${shows} won for ${capital(cursed[1] as Color)}, but not within the 50-move rule`;
+  }
+  return verdict === 'draw' ? `${shows} drawn` : `tablebase, ${material}, ${verdict}`;
 }
 
 /** What the page waits for, below the line of the dialog once the game on screen has ended. */

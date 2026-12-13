@@ -1,6 +1,6 @@
 # 0028: Syzygy tablebase adjudication with a Java port of Fathom
 
-- **Status:** proposed (F16)
+- **Status:** accepted
 - **Date:** 2026-12-13
 - **Decided by:** Peter (merging the F16 spec)
 

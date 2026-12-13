@@ -199,5 +199,25 @@ export function rulesText(rules: Adjudication | null | undefined): string[] {
   if (rules?.maxMoves != null) {
     lines.push(`Move limit: ${rules.maxMoves} moves`);
   }
+  if (rules?.tablebase) {
+    const { maxPieces, results, ignore50 } = rules.tablebase;
+    const ends = { all: 'wins and draws', decisive: 'only wins', draws: 'only draws' }[results ?? 'all'];
+    lines.push(`Tablebases: up to ${maxPieces} pieces, ${ends}${ignore50 ? ', 50-move rule ignored' : ''}`);
+  }
   return lines;
+}
+
+/**
+ * The warning for a tournament whose tablebase rule asks for more pieces than the server has now (F16): its games
+ * play on and are adjudicated with the tables there are, or not at all; null when nothing is missing or the site is
+ * not known yet.
+ */
+export function tablebaseWarning(rules: Adjudication | null | undefined, serverPieces: number | null | undefined): string | null {
+  const wanted = rules?.tablebase?.maxPieces;
+  if (wanted == null || serverPieces == null || serverPieces >= wanted) {
+    return null;
+  }
+  return serverPieces === 0
+    ? 'This server has no tablebases now; positions are played out.'
+    : `Tablebases are available only up to ${serverPieces} pieces on this server; positions with ${serverPieces + 1} pieces are played out.`;
 }
