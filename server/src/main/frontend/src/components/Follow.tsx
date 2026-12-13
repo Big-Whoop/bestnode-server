@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { type Follow, type FollowTarget, ended, hasGames, keyOf, step, targetOf } from '@/lib/follow';
+import { type Follow, type FollowTarget, ended, hasGames, keyOf, playingIds, step, targetOf } from '@/lib/follow';
 import { shortNames } from '@/lib/names';
 import { navigate } from '@/lib/router';
 import type { TournamentView } from '@/lib/types';
@@ -18,7 +18,7 @@ function load(tournament: string): Follow | null {
 /**
  * The follow choice of a tournament, kept in the tab's session storage so that it outlasts the game page it
  * was made on, and the step it takes: once the game on screen is over it goes to the game the choice points
- * to, and it ends with the tournament.
+ * to, and it ends with the tournament or when the choice has no game left.
  */
 export function useFollow(
   tournament: string,
@@ -48,7 +48,10 @@ export function useFollow(
       save(next.follow);
     }
   }, [view, current, follow]);
-  return [follow, (target) => save(target ? { target, from: current, seen: null } : null)];
+  // A target chosen here counts from now, also on a game that has already ended.
+  const choose = (target: FollowTarget | null) =>
+    save(target && view ? { target, from: current, seen: playingIds(view, current) } : null);
+  return [follow, choose];
 }
 
 const select =
@@ -77,7 +80,7 @@ export function FollowSelect({
       {label}
     </option>
   );
-  const waiting = follow && running && ended(view, current);
+  const waiting = follow && running && follow.from === current && follow.seen != null && ended(view, current);
   return (
     <label className="flex min-w-0 items-center gap-2 text-sm">
       <span className="text-muted-foreground shrink-0">Follow</span>

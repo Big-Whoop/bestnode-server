@@ -8,8 +8,10 @@ export type FollowTarget = { kind: 'next' } | { kind: 'any' } | { kind: 'engine'
 
 /**
  * A follow choice as the game page keeps it: the target; the game it waits on to end (`from`); and which
- * other games were being played when that game was last seen being played (`seen`), so that "next" takes
- * only a game that starts afterwards, even one that started with the same update that ended `from`.
+ * other games were being played when that game was last seen being played, or when the target was chosen
+ * (`seen`), so that "next" takes only a game that starts afterwards, even one that started with the same
+ * update that ended `from`. `seen` is null until then: a page opened on a game that has already ended,
+ * by the Back button or from the rounds, does not move on its own.
  */
 export interface Follow {
   target: FollowTarget;
@@ -39,14 +41,15 @@ const open = (game: Pairing) => game.status === 'pending' || game.status === 'pl
 const involves = (game: Pairing, entrant: string) => game.white === entrant || game.black === entrant;
 
 /**
- * Whether a target has a game left besides the one on screen: "next" a game not started yet, "any" any other
+ * Whether a target has a game left besides the one on screen: "next" a game not started yet (an interrupted
+ * game continues, it does not start fresh), "any" any other
  * open game, an engine an open game of its own. Targets without one are greyed out.
  */
 export function hasGames(view: TournamentView, current: string, target: FollowTarget): boolean {
   const others = view.games.filter((game) => open(game) && game.gameId !== current);
   switch (target.kind) {
     case 'next':
-      return others.some((game) => game.status !== 'playing');
+      return others.some((game) => game.status === 'pending');
     case 'any':
       return others.length > 0;
     case 'engine':
@@ -69,11 +72,12 @@ export function playingIds(view: TournamentView, current: string): string[] {
 
 /**
  * The next step of following, given the tournament and the game on screen:
- * - `stop` once the tournament no longer runs;
- * - `wait` while the game on screen is played or no game fits yet, with the follow to keep (`seen` kept
- *   up to date while the game on screen is played, taken when it had ended if it never was);
- * - `go` to a game: for "next" one that started after the game on screen ended, for "any" the first other
- *   game being played, for an engine its game being played.
+ * - `stop` once the tournament no longer runs, or the game on screen has ended and the target has no game left;
+ * - `wait` while the game on screen is played, while no game fits yet, or when the page never saw the game on
+ *   screen being played and the target was not chosen on it; with the follow to keep (`seen` kept up to
+ *   date while the game on screen is played);
+ * - `go` to a game: for "next" one that started fresh after the game on screen ended (not the replacement of
+ *   an interrupted game), for "any" the first other game being played, for an engine its game being played.
  */
 export function step(
   view: TournamentView,
@@ -88,14 +92,20 @@ export function step(
   if (!ended(view, current)) {
     return { action: 'wait', follow: { ...waiting, seen: playing } };
   }
-  const seen = waiting.seen ?? playing;
+  const { seen } = waiting;
+  if (seen == null) {
+    return { action: 'wait', follow: waiting };
+  }
   const { target } = follow;
   const byId = (id: string) => view.games.find((game) => game.gameId === id)!;
   const next =
     target.kind === 'next'
-      ? playing.find((id) => !seen.includes(id))
+      ? playing.find((id) => !seen.includes(id) && !byId(id).resume)
       : target.kind === 'any'
         ? playing[0]
         : playing.find((id) => involves(byId(id), target.entrant));
-  return next ? { action: 'go', gameId: next } : { action: 'wait', follow: { ...waiting, seen } };
+  if (next) {
+    return { action: 'go', gameId: next };
+  }
+  return hasGames(view, current, target) ? { action: 'wait', follow: waiting } : { action: 'stop' };
 }
