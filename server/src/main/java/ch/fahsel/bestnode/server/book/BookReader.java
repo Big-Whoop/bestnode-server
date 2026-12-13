@@ -96,7 +96,7 @@ final class BookReader {
 			return Optional.of(Read.skipped(line, "move counters that are no numbers"));
 		}
 		String fen = String.join(" ", parts[0], parts[1], parts[2], parts[3], halfMoves, fullMove);
-		if (!Position.playable(fen, variant)) {
+		if (!Position.playable(fen, variant) || !castlesInPlace(fen, variant)) {
 			return Optional.of(Read.skipped(line, "not a playable " + describe(variant) + " position"));
 		}
 		String name = operations.containsKey("id") ? operations.get("id") : operations.get("c0");
@@ -166,7 +166,7 @@ final class BookReader {
 		catch (IllegalArgumentException e) {
 			return Optional.of(Read.skipped(line, "its FEN is not a " + describe(variant) + " position"));
 		}
-		if (!Position.playable(fen, variant)) {
+		if (!Position.playable(fen, variant) || !castlesInPlace(fen, variant)) {
 			return Optional.of(Read.skipped(line, "its FEN is not a playable " + describe(variant) + " position"));
 		}
 		List<String> moves = new ArrayList<>();
@@ -190,6 +190,48 @@ final class BookReader {
 			name = tags.get("ECO");
 		}
 		return Optional.of(Read.of(line, new Candidate(fen, moves, name(name))));
+	}
+
+	/**
+	 * Whether a standard position's castling rights fit its pieces: each right needs the king on e1 or e8 and the rook
+	 * in its corner. A Chess960 arrangement is not a standard position; Chess960 positions are checked by
+	 * {@link Position}.
+	 */
+	static boolean castlesInPlace(String fen, Variant variant) {
+		if (variant != Variant.STANDARD) {
+			return true;
+		}
+		String[] fields = fen.split(" ");
+		String[] ranks = fields[0].split("/");
+		String castles = fields[2];
+		return ranks.length == 8 && castles.chars().allMatch(right -> switch (right) {
+			case '-' -> true;
+			case 'K' -> at(ranks[7], 4) == 'K' && at(ranks[7], 7) == 'R';
+			case 'Q' -> at(ranks[7], 4) == 'K' && at(ranks[7], 0) == 'R';
+			case 'k' -> at(ranks[0], 4) == 'k' && at(ranks[0], 7) == 'r';
+			case 'q' -> at(ranks[0], 4) == 'k' && at(ranks[0], 0) == 'r';
+			default -> false;
+		});
+	}
+
+	/** The piece on a file of a FEN rank, or a space for an empty square. */
+	private static char at(String rank, int file) {
+		int square = 0;
+		for (char c : rank.toCharArray()) {
+			if (Character.isDigit(c)) {
+				square += c - '0';
+			}
+			else {
+				if (square == file) {
+					return c;
+				}
+				square++;
+			}
+			if (square > file) {
+				return ' ';
+			}
+		}
+		return ' ';
 	}
 
 	/** The variant a PGN {@code Variant} tag names, if BestNode knows it. */
@@ -252,7 +294,7 @@ final class BookReader {
 	private static void add(List<String> tokens, StringBuilder token, int depth) {
 		String text = MOVE_NUMBER.matcher(token.toString()).replaceFirst("");
 		token.setLength(0);
-		if (depth > 0 || text.isEmpty() || text.startsWith("$") || text.equals("*") || text.equals("1-0")
+		if (depth > 0 || text.isEmpty() || text.startsWith("$") || text.matches("[!?]+") || text.equals("*") || text.equals("1-0")
 				|| text.equals("0-1") || text.equals("1/2-1/2")) {
 			return;
 		}
