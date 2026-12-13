@@ -80,14 +80,14 @@ export function PlayerBar({
       data-turn={running || undefined}
     >
       <div className={cn('flex min-w-0 shrink flex-col justify-between', mirrored && '@[30rem]:text-right')}>
-        <div className={cn('flex items-center gap-2 font-medium', mirrored && '@[30rem]:flex-row-reverse')}>
+        <div className={cn('flex min-w-0 items-center gap-2 font-medium', mirrored && '@[30rem]:flex-row-reverse')}>
           <span
             className={cn(
               'inline-block h-3 w-3 shrink-0 rounded-full border border-border',
               color === 'white' ? 'bg-[var(--bar-white-background)]' : 'bg-[var(--bar-black-background)]',
             )}
           />
-          <span className="[text-box:trim-both_cap_alphabetic] overflow-x-clip overflow-y-visible text-ellipsis whitespace-nowrap" title={entrantOf(competitor)}>
+          <span className="[text-box:trim-both_cap_alphabetic] min-w-0 overflow-x-clip overflow-y-visible text-ellipsis whitespace-nowrap" title={entrantOf(competitor)}>
             {name}
           </span>
         </div>
@@ -116,7 +116,8 @@ export function PlayerBar({
           </span>
         ))}
       </div>
-      <div className="flex-1" />
+      {/* Keeps the engine figures at least 10px off the clock: longer names are cut instead. */}
+      <div className="min-w-2.5 flex-1" />
       <div className={cn('flex shrink-0 flex-col items-end', mirrored && '@[30rem]:items-start')}>
         <div
           className={cn(
