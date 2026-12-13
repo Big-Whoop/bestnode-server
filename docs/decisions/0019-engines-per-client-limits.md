@@ -1,6 +1,6 @@
 # 0019: Several engines per client, within limits the client declares
 
-- **Status:** accepted
+- **Status:** accepted; amended by [0032](0032-parallel-games-per-engine.md) (an entry may play several games at once; empty limits default to busy = physical cores / 2 between 1 and 4, loaded = busy + 1)
 - **Date:** 2026-12-12
 - **Decided by:** Peter (F09 spec)
 - **Supersedes:** "one engine per client" in ADR 0016

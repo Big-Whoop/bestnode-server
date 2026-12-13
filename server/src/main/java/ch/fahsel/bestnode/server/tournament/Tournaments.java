@@ -7,10 +7,12 @@ import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.server.game.AwayPlayer;
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.server.game.FinishedGame;
+import ch.fahsel.bestnode.server.game.GameEvent;
 import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.game.Interruption;
 import ch.fahsel.bestnode.server.game.Lobby;
+import ch.fahsel.bestnode.server.game.MachineLoad;
 import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.RunningGame;
 import java.security.SecureRandom;
@@ -59,6 +61,12 @@ final class Tournaments {
 
 	private Lobby lobby = EmptyLobby.INSTANCE;
 
+	/** The machine load of each running game (F20), at this moment and its peak, by game. */
+	private final Map<UUID, Loads> loads = new HashMap<>();
+
+	/** The peak load of an interrupted game, for the replacement game that continues it (F20). */
+	private final Map<Pairing.Key, MachineLoad> carriedLoads = new HashMap<>();
+
 	/**
 	 * @param loaded the tournaments from the database; a game that was being played when the server stopped
 	 *        is played again
@@ -104,7 +112,8 @@ final class Tournaments {
 				// A replacement game lost before its first write continues from the same position again.
 				Pairing changed = game == null ? pairing.replacing() ? again(tournament, pairing, null)
 						: again(tournament, pairing)
-						: interrupted(tournament, pairing, game.interrupted("the server stopped", now), restart);
+						: interrupted(tournament, pairing, game.interrupted("the server stopped", now), restart,
+								MachineLoad.UNKNOWN);
 				interrupted.add(changed);
 				LOG.info("Tournament {}: game {} was interrupted by a restart, {}", tournament.settings().name(),
 						pairing.label(), switch (changed.status()) {
@@ -218,6 +227,39 @@ final class Tournaments {
 			.distinct()
 			.toList()
 			.forEach(client -> fitLimits(effects, id, client, now));
+		return effects.reply(view(tournaments.get(id)));
+	}
+
+	/**
+	 * Changes how many games each entry may play at once (F20), also while the tournament runs: lowering it starts no
+	 * games beyond the new value and stops none.
+	 */
+	Effects maxParallel(UUID id, Integer value, Account actor, Instant now) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		Optional<Failure> denied = manageable(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		if (tournament.status() != TournamentStatus.REGISTERING && tournament.status() != TournamentStatus.RUNNING) {
+			return effects.fail(Failure.conflict("the tournament is over"));
+		}
+		if (value == null) {
+			return effects.fail(Failure.invalid("maxParallel", "a number"));
+		}
+		Optional<Failure> problem = TournamentSettings.maxParallelProblem(value, properties);
+		if (problem.isPresent()) {
+			return effects.fail(problem.get());
+		}
+		TournamentSettings settings = tournament.settings().withMaxParallel(value);
+		Tournament changed = tournament.withSettings(settings);
+		tournaments.put(id, changed);
+		effects.writes.add(new Effects.SaveTournament(changed));
+		event(effects, id, TournamentEvent.SETTINGS, settings);
+		changed.entries().forEach(entry -> event(effects, id, TournamentEvent.ENTRY, entryView(changed, entry)));
+		LOG.info("Tournament {} lets each entry play {} games at once", settings.name(),
+				value == TournamentSettings.AUTO_PARALLEL ? "auto" : value);
+		schedule(effects, now);
 		return effects.reply(view(tournaments.get(id)));
 	}
 
@@ -628,7 +670,8 @@ final class Tournaments {
 						.stream()
 						.map(player -> new EngineView(player.engine().name(), player.engine().idName(),
 								Capabilities.multiPvMax(player.engine()), Capabilities.ponders(player.engine()),
-								Capabilities.chess960(player.engine()) && player.knowsVariants()))
+								Capabilities.chess960(player.engine()) && player.knowsVariants(), player.engine().parallel(),
+								player.engine().threads(), player.engine().hashMb()))
 						.toList()))
 			.toList();
 		return new Effects().reply(clients);
@@ -694,6 +737,7 @@ final class Tournaments {
 		Tournament tournament = tournaments.get(game.setup().tournamentId());
 		Pairing pairing = tournament == null ? null
 				: tournament.pairings().stream().filter(candidate -> gameId.equals(candidate.gameId())).findFirst().orElse(null);
+		MachineLoad peak = Optional.ofNullable(loads.remove(gameId)).map(Loads::peak).orElse(MachineLoad.UNKNOWN);
 		if (pairing == null) {
 			LOG.warn("Game {} ended but belongs to no tournament game", gameId);
 			return effects;
@@ -706,7 +750,8 @@ final class Tournaments {
 			ended = pairing.with(Pairing.Status.ABORTED, null, game.termination().pgn(), null);
 		}
 		else if (game.interrupted()) {
-			ended = interrupted(tournament, pairing, game, effects);
+			ended = interrupted(tournament, pairing, game, effects, peak);
+			carriedLoads.put(pairing.key(), peak);
 			LOG.info("Tournament {}: game {} was interrupted after {} moves ({}), {}", name, pairing.label(),
 					game.moves().size(), game.reason(), ended.status() == Pairing.Status.FORFEIT
 							? "forfeited for a withdrawn entry" : "continued by a replacement game");
@@ -718,7 +763,7 @@ final class Tournaments {
 		}
 		else {
 			ended = pairing.with(Pairing.Status.PLAYED, Outcome.of(game.result()), game.termination().pgn(), gameId);
-			effects.writes.add(new Effects.SaveGame(game));
+			effects.writes.add(new Effects.SaveGame(game, peak));
 			LOG.info("Tournament {}: game {} {} - {} ended {}", name, pairing.label(), pairing.white(), pairing.black(),
 					ended.outcome().value());
 		}
@@ -742,11 +787,12 @@ final class Tournaments {
 	 * interrupted half-move. A game with moves is stored as an interrupted part. A pairing with a withdrawn entrant is
 	 * forfeited instead.
 	 */
-	private static Pairing interrupted(Tournament tournament, Pairing pairing, FinishedGame game, Effects effects) {
+	private static Pairing interrupted(Tournament tournament, Pairing pairing, FinishedGame game, Effects effects,
+			MachineLoad load) {
 		Interruption at = game.interruption();
 		UUID part = game.setup().continues();
 		if (!game.moves().isEmpty()) {
-			effects.writes.add(new Effects.SaveGame(game));
+			effects.writes.add(new Effects.SaveGame(game, load));
 			part = game.setup().id();
 		}
 		effects.writes.add(new Effects.ForgetRunningGame(game.setup().id()));
@@ -1110,8 +1156,9 @@ final class Tournaments {
 	 * (ADR 0019): first the replacement games of interrupted games in every tournament (F06), then the pending
 	 * games, tournaments in the order they started, games in playing order; round by round only those of the
 	 * released round (F11). Then the pending games that are due although one engine is away (F12): they start
-	 * without it, and its clock runs. An engine plays one game at a time across all tournaments. Nothing starts
-	 * while the server stops.
+	 * without it, and its clock runs. An engine is free while it plays fewer games than its tournament allows its
+	 * entry and fewer than it allows itself across all tournaments (F20, ADR 0032). Then the machine load of every
+	 * running game is brought up to date. Nothing starts while the server stops.
 	 */
 	private void schedule(Effects effects, Instant now) {
 		// e.g. after a restart that forfeited the last interrupted game of a withdrawn entry
@@ -1120,20 +1167,17 @@ final class Tournaments {
 			return;
 		}
 		var usage = new Usage(client -> lobby.limits(client).orElse(Limits.ONE_GAME));
-		Set<String> playing = new HashSet<>();
+		var counts = new GameCounts();
 		for (Tournament tournament : tournaments.values()) {
 			for (Pairing pairing : tournament.pairings()) {
 				if (pairing.status() != Pairing.Status.PLAYING) {
 					continue;
 				}
-				playing.add(pairing.white());
-				playing.add(pairing.black());
+				counts.add(tournament.id(), pairing.white());
+				counts.add(tournament.id(), pairing.black());
 				// An engine that is away costs its client nothing (F12).
-				String white = tournament.entry(pairing.white()).filter(entry -> player(entry).isPresent())
-					.map(Entry::client).orElse(null);
-				String black = tournament.entry(pairing.black()).filter(entry -> player(entry).isPresent())
-					.map(Entry::client).orElse(null);
-				usage.add(white, black, tournament.settings().ponder());
+				usage.add(presentClient(tournament, pairing.white()), presentClient(tournament, pairing.black()),
+						tournament.settings().ponder());
 			}
 		}
 		List<UUID> running = tournaments.values()
@@ -1142,17 +1186,55 @@ final class Tournaments {
 			.sorted(Comparator.comparing(Tournament::startedAt))
 			.map(Tournament::id)
 			.toList();
-		running.forEach(id -> startGames(effects, id, Pairing::resumable, false, usage, playing));
+		running.forEach(id -> startGames(effects, id, Pairing::resumable, false, usage, counts));
 		// Round by round, only the released round's games start (F11); its replacement games are always released.
 		for (UUID id : running) {
 			Tournament tournament = tournaments.get(id);
 			int upTo = tournament.settings().roundByRound() ? tournament.releasedRound() : Integer.MAX_VALUE;
 			startGames(effects, id, pairing -> pairing.status() == Pairing.Status.PENDING && pairing.round() <= upTo,
-					false, usage, playing);
+					false, usage, counts);
 		}
 		for (UUID id : running) {
-			startWithoutAway(effects, id, usage, playing);
+			startWithoutAway(effects, id, usage, counts);
 		}
+		updateLoads(effects, usage);
+	}
+
+	/** The client of an entrant whose engine is connected, or {@code null} while it is away (F12). */
+	private String presentClient(Tournament tournament, String entrant) {
+		return tournament.entry(entrant).filter(entry -> player(entry).isPresent()).map(Entry::client).orElse(null);
+	}
+
+	/**
+	 * Brings the machine load of every running game up to date (F20): for each side whose engine is connected, the
+	 * busy engines of its client over all running games. A change is told to the game's spectators.
+	 */
+	private void updateLoads(Effects effects, Usage usage) {
+		Set<UUID> runningGames = new HashSet<>();
+		for (Tournament tournament : tournaments.values()) {
+			for (Pairing pairing : tournament.pairings()) {
+				if (pairing.status() != Pairing.Status.PLAYING || pairing.gameId() == null) {
+					continue;
+				}
+				runningGames.add(pairing.gameId());
+				String white = presentClient(tournament, pairing.white());
+				String black = presentClient(tournament, pairing.black());
+				var current = new MachineLoad(white == null ? null : usage.busy(white),
+						black == null ? null : usage.busy(black));
+				Loads before = loads.get(pairing.gameId());
+				MachineLoad peak = before == null ? current : before.peak().max(current);
+				var after = new Loads(current, peak);
+				if (!after.equals(before)) {
+					loads.put(pairing.gameId(), after);
+					effects.loads.add(new GameEvent.LoadChanged(pairing.gameId(), current, peak));
+				}
+			}
+		}
+		loads.keySet().retainAll(runningGames);
+	}
+
+	/** A game's machine load now and its peak (F20). */
+	private record Loads(MachineLoad now, MachineLoad peak) {
 	}
 
 	/**
@@ -1161,7 +1243,7 @@ final class Tournaments {
 	 * that it could play with a present opponent. The present engine must be free and within its client's limits;
 	 * the away engine does not count against its client's. When both are away, the game waits.
 	 */
-	private void startWithoutAway(Effects effects, UUID id, Usage usage, Set<String> playing) {
+	private void startWithoutAway(Effects effects, UUID id, Usage usage, GameCounts counts) {
 		Tournament tournament = tournaments.get(id);
 		boolean roundByRound = tournament.settings().roundByRound();
 		int upTo = roundByRound ? tournament.releasedRound() : Integer.MAX_VALUE;
@@ -1176,7 +1258,7 @@ final class Tournaments {
 			}
 			String present = whiteHere ? pairing.white() : pairing.black();
 			return roundByRound || nothingElseFor(tournament, present, pairing);
-		}, true, usage, playing);
+		}, true, usage, counts);
 	}
 
 	/** Whether an entrant's engine is connected. */
@@ -1198,13 +1280,12 @@ final class Tournaments {
 	 * {@code withAway} also those whose engine is away, without it (F12).
 	 */
 	private void startGames(Effects effects, UUID id, Predicate<Pairing> which, boolean withAway, Usage usage,
-			Set<String> playing) {
+			GameCounts counts) {
 		Tournament tournament = tournaments.get(id);
 		TournamentSettings settings = tournament.settings();
 		List<Pairing> started = new ArrayList<>();
 		for (Pairing pairing : tournament.pairings()) {
-			if (!which.test(pairing) || playing.contains(pairing.white()) || playing.contains(pairing.black())
-					|| !active(tournament, pairing)) {
+			if (!which.test(pairing) || !active(tournament, pairing)) {
 				continue;
 			}
 			Entry whiteEntry = tournament.entry(pairing.white()).orElseThrow();
@@ -1218,7 +1299,8 @@ final class Tournaments {
 				white = white.or(() -> awayPlayer(whiteEntry));
 				black = black.or(() -> awayPlayer(blackEntry));
 			}
-			if (white.isEmpty() || black.isEmpty() || !usage.fits(whiteClient, blackClient, settings.ponder())) {
+			if (white.isEmpty() || black.isEmpty() || !free(tournament, whiteEntry, counts)
+					|| !free(tournament, blackEntry, counts) || !usage.fits(whiteClient, blackClient, settings.ponder())) {
 				continue;
 			}
 			UUID gameId = ids.get();
@@ -1233,9 +1315,14 @@ final class Tournaments {
 							pairing.opening());
 			effects.launches.add(new Effects.Launch(setup, settings.followWait()));
 			started.add(pairing.with(Pairing.Status.PLAYING, null, null, gameId));
-			playing.add(pairing.white());
-			playing.add(pairing.black());
+			counts.add(id, pairing.white());
+			counts.add(id, pairing.black());
 			usage.add(whiteClient, blackClient, settings.ponder());
+			if (resume != null) {
+				// A replacement game keeps the peak of the part it continues (F20).
+				Optional.ofNullable(carriedLoads.remove(pairing.key()))
+					.ifPresent(peak -> loads.put(gameId, new Loads(MachineLoad.UNKNOWN, peak)));
+			}
 		}
 		if (started.isEmpty()) {
 			return;
@@ -1254,6 +1341,35 @@ final class Tournaments {
 						.anyMatch(before -> before.key().equals(pairing.key()) && before.status() == Pairing.Status.INTERRUPTED)
 								? ", a replacement game" : "");
 		}
+	}
+
+	/**
+	 * Whether an entry may start one more game (F20): fewer games in this tournament than it allows the entry, half
+	 * the cores of the entry's machine between 1 and 4 for {@code auto}, and fewer across all tournaments than the
+	 * engine allows itself. An engine that is away plays one game at a time without it, so that it does not find
+	 * several clocks running when it comes back.
+	 */
+	private boolean free(Tournament tournament, Entry entry, GameCounts counts) {
+		Optional<Player> player = player(entry);
+		if (player.isEmpty()) {
+			return counts.free(tournament.id(), entry.id(), 1, 1);
+		}
+		int cores = lobby.limits(entry.client()).orElse(Limits.ONE_GAME).coresOrDefault();
+		Integer own = player.get().engine().parallel();
+		return counts.free(tournament.id(), entry.id(), tournament.settings().maxParallelFor(cores),
+				own == null ? Integer.MAX_VALUE : own);
+	}
+
+	/** The most games the entry may play at once in its tournament, for its view (F20); 1 while its engine is away. */
+	private int maxParallel(Tournament tournament, Entry entry) {
+		Optional<Player> player = player(entry);
+		if (player.isEmpty()) {
+			return 1;
+		}
+		int cores = lobby.limits(entry.client()).orElse(Limits.ONE_GAME).coresOrDefault();
+		int cap = tournament.settings().maxParallelFor(cores);
+		Integer own = player.get().engine().parallel();
+		return own == null ? cap : Math.min(cap, own);
 	}
 
 	// Views
@@ -1295,7 +1411,7 @@ final class Tournaments {
 	private EntryView entryView(Tournament tournament, Entry entry) {
 		return new EntryView(entry.id(), entry.client(), entry.engine(), entry.number(), entry.engineIdName(),
 				entry.status().value(), entry.withdrawnReason(), entry.withdrawnAt(), player(entry).isPresent(),
-				absentSince.get(new EntryKey(tournament.id(), entry.id())), entry.slot());
+				absentSince.get(new EntryKey(tournament.id(), entry.id())), entry.slot(), maxParallel(tournament, entry));
 	}
 
 	private static StatusView status(Tournament tournament) {

@@ -116,7 +116,9 @@ class LinkTests {
 					.mapToObj(i -> new EngineDescription("e" + i, "E", "tests", List.of()))
 					.toList()),
 				new Engines(List.of(a), new Limits(0, 1)), new Engines(List.of(a), new Limits(1, 0)),
-				new Engines(List.of(a), new Limits(1, 2)));
+				new Engines(List.of(a), new Limits(1, 2)), new Engines(List.of(a), new Limits(2, 1, 0)),
+				new Engines(List.of(new EngineDescription("p", "P", "tests", List.of(), 0, null, null))),
+				new Engines(List.of(new EngineDescription("p", "P", "tests", List.of(), 65, null, null))));
 		for (Engines engines : refused) {
 			try (var client = TestClient.connect(uri())) {
 				client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));

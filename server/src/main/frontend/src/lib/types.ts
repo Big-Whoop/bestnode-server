@@ -175,6 +175,20 @@ export interface GameView {
   ponder?: PonderView | null;
   end?: GameEnd | null;
   away?: AwayView[] | null;
+  /** How busy each side's machine is and was (F20); absent from servers before F20. */
+  load?: LoadView | null;
+}
+
+/** How many engines searched at once on each side's machine, this game's included (F20); null where unknown. */
+export interface MachineLoad {
+  white?: number | null;
+  black?: number | null;
+}
+
+/** The machine load now, while the game runs, and the most since it started (F20): the `load` event. */
+export interface LoadView {
+  now: MachineLoad;
+  peak: MachineLoad;
 }
 
 export interface GameListEntry {
@@ -183,6 +197,8 @@ export interface GameListEntry {
   moves: number;
   toMove?: Color | null;
   end?: GameEnd | null;
+  /** The most engines that searched at once on each side's machine so far (F20). */
+  load?: MachineLoad | null;
 }
 
 // Tournaments, as `tournament` writes them (see docs/features/04-tournaments/spec.md).
@@ -247,6 +263,9 @@ export interface TournamentSettings {
   openings?: Openings | null;
   /** Whether all boards of a round share a position or each pairing has its own (F19); absent means round. */
   positionsPer?: PositionsPer | null;
+  /** Games per entry at once (F20): 0 for automatic (half the cores of each engine's machine, 1 to 4), or a number;
+   *  absent in settings stored before F20, which mean 1. */
+  maxParallel?: number | null;
 }
 
 export type PositionsPer = 'round' | 'encounter';
@@ -315,6 +334,8 @@ export interface EntryView {
   absentSince?: string | null;
   /** The slot it fills: a slot's id, `open`, or null for an entry from before F05. */
   slot?: string | null;
+  /** How many games it may play at once in this tournament (F20); absent from servers before F20, which mean 1. */
+  maxParallel?: number | null;
 }
 
 export type PairingStatus = 'pending' | 'playing' | 'played' | 'forfeit' | 'bye' | 'aborted' | 'interrupted';
@@ -414,6 +435,8 @@ export interface StatusView {
 export interface Limits {
   loaded: number;
   busy: number;
+  /** The machine's physical cores (F20); absent from older clients. */
+  cores?: number | null;
 }
 
 /** An engine a connected client announces. */
@@ -424,6 +447,11 @@ export interface EngineView {
   ponder: boolean;
   /** Whether it can play Chess960: it has UCI_Chess960 and its client speaks protocol 0.8 (F14). */
   chess960?: boolean;
+  /** How many games it may play at once; absent when its owner set no cap of its own (F20). */
+  parallel?: number | null;
+  /** Its `Threads` and `Hash` (MB), as its client sets them (F20). */
+  threads?: number | null;
+  hashMb?: number | null;
 }
 
 export interface ClientView {

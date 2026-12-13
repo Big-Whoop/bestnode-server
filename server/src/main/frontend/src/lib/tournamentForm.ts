@@ -11,6 +11,8 @@ export interface TournamentForm {
   ponder: boolean;
   /** Seconds a game waits for its followers: 0, or 10 to 30. */
   followWaitSeconds: number;
+  /** Games per engine at once (F20): 0 for automatic, or a number. */
+  maxParallel: number;
   visibility: TournamentSettings['visibility'];
   /** The owner's engines and the invited users, in order; a slot keeps its id so that its entry stays. */
   slots: Slot[];
@@ -136,6 +138,7 @@ export const emptyForm: TournamentForm = {
   multiPv: '1',
   ponder: false,
   followWaitSeconds: 20,
+  maxParallel: 0,
   visibility: 'public',
   slots: [],
   openSlots: '0',
@@ -165,6 +168,7 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     multiPv: String(settings.multiPv),
     ponder: settings.ponder,
     followWaitSeconds: settings.followWaitSeconds ?? 20,
+    maxParallel: settings.maxParallel ?? 1,
     visibility: settings.visibility ?? 'public',
     slots,
     openSlots: String(settings.openSlots ?? 0),
@@ -252,6 +256,7 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       multiPv,
       ponder: form.ponder,
       followWaitSeconds: form.followWaitSeconds,
+      maxParallel: form.maxParallel,
       visibility: form.visibility,
       slots,
       openSlots,

@@ -6,6 +6,7 @@ import ch.fahsel.bestnode.server.book.BookUse;
 import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.account.ClientUse;
 import ch.fahsel.bestnode.server.game.FinishedGame;
+import ch.fahsel.bestnode.server.game.GameEvents;
 import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.game.Lobby;
@@ -63,10 +64,14 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 
 	private final AccessProperties access;
 
+	private final GameEvents gameEvents;
+
 	private Disposable running;
 
 	TournamentDirector(TournamentRepository repository, PlayerDirectory directory, GameRunner runner,
-			TournamentEvents events, TournamentProperties properties, ShutdownProperties shutdown, AccessProperties access) {
+			TournamentEvents events, TournamentProperties properties, ShutdownProperties shutdown, AccessProperties access,
+			GameEvents gameEvents) {
+		this.gameEvents = gameEvents;
 		this.repository = repository;
 		this.directory = directory;
 		this.runner = runner;
@@ -248,6 +253,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 		});
 		return written.then(Mono.fromRunnable(() -> {
 			effects.events.forEach(events::publish);
+			effects.loads.forEach(gameEvents::publishLoad);
 			for (Effects.Launch launch : effects.launches) {
 				Sinks.One<GameRunner.Abort> abort = Sinks.one();
 				aborts.put(launch.setup().id(), abort);

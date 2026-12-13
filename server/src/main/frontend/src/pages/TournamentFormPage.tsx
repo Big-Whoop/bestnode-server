@@ -4,6 +4,7 @@ import { Link } from '@/components/Link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { booksApi, RequestFailed, tournamentsApi, usePolled } from '@/lib/api';
+import { PARALLEL_CHOICES, parallelChoiceText, roundByRoundHint } from '@/lib/parallel';
 import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
 import {
@@ -173,6 +174,21 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
               {[10, 15, 20, 25, 30].map((seconds) => (
                 <option key={seconds} value={seconds}>
                   {seconds} s
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Games per engine at once"
+            hint={
+              roundByRoundHint(form.roundMode, form.maxParallel) ??
+              'Engines play up to this many games at the same time if their owner allows it. Parallel games cost an engine speed: see each game\'s machine load.'
+            }
+          >
+            <select className={input} value={form.maxParallel} onChange={(e) => set('maxParallel', Number(e.target.value))}>
+              {PARALLEL_CHOICES.map((choice) => (
+                <option key={choice} value={choice}>
+                  {parallelChoiceText(choice)}
                 </option>
               ))}
             </select>

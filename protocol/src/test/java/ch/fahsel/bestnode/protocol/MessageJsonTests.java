@@ -116,12 +116,50 @@ class MessageJsonTests {
 	}
 
 	@Test
+	void carriesParallelGamesThreadsHashAndCores() {
+		var engines = new Engines(List.of(new EngineDescription("sf", "Stockfish 17", null, List.of(), 6, 1L, 256L),
+				new EngineDescription("lc0", "Lc0", null, List.of())), new Limits(5, 4, 16));
+
+		String written = json.writeValueAsString(engines);
+
+		assertThat(written).contains("\"parallel\":6", "\"threads\":1", "\"hashMb\":256", "\"cores\":16")
+			.doesNotContain("\"parallel\":null");
+		assertThat(json.readValue(written, Message.class)).isEqualTo(engines);
+	}
+
+	@Test
+	void readsEnginesOfZeroNineWithoutParallelGamesOrCores() {
+		Message engines = json.readValue("{\"type\":\"engines\",\"engines\":[{\"name\":\"sf\",\"idName\":\"SF\","
+				+ "\"options\":[]}],\"limits\":{\"loaded\":2,\"busy\":1}}", Message.class);
+
+		assertThat(engines).isInstanceOfSatisfying(Engines.class, read -> {
+			assertThat(read.engines().getFirst().parallel()).isNull();
+			assertThat(read.engines().getFirst().threads()).isNull();
+			assertThat(read.limitsOrDefault().cores()).isNull();
+			assertThat(read.limitsOrDefault().coresOrDefault()).isEqualTo(Limits.UNKNOWN_CORES);
+		});
+	}
+
+	@Test
+	void choosesHalfTheCoresBetweenOneAndFour() {
+		assertThat(Limits.automatic(1)).isEqualTo(1);
+		assertThat(Limits.automatic(2)).isEqualTo(1);
+		assertThat(Limits.automatic(3)).isEqualTo(1);
+		assertThat(Limits.automatic(4)).isEqualTo(2);
+		assertThat(Limits.automatic(6)).isEqualTo(3);
+		assertThat(Limits.automatic(8)).isEqualTo(4);
+		assertThat(Limits.automatic(16)).isEqualTo(4);
+	}
+
+	@Test
 	void checksTheRangeOfLimits() {
 		assertThat(new Limits(2, 1).valid()).isTrue();
 		assertThat(new Limits(1, 1).valid()).isTrue();
 		assertThat(new Limits(0, 1).valid()).isFalse();
 		assertThat(new Limits(1, 0).valid()).isFalse();
 		assertThat(new Limits(1, 2).valid()).isFalse();
+		assertThat(new Limits(2, 1, 0).valid()).isFalse();
+		assertThat(new Limits(2, 1, 16).valid()).isTrue();
 	}
 
 	@Test

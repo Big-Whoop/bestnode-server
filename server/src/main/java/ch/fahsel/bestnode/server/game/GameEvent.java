@@ -114,4 +114,14 @@ public sealed interface GameEvent {
 	 */
 	record GameInterrupted(UUID gameId, Interruption interruption, String reason) implements GameEvent {
 	}
+
+	/**
+	 * The machine load of the game's sides changed (F20).
+	 *
+	 * @param gameId the game
+	 * @param now the load at this moment
+	 * @param peak the highest load since the game started
+	 */
+	record LoadChanged(UUID gameId, MachineLoad now, MachineLoad peak) implements GameEvent {
+	}
 }
