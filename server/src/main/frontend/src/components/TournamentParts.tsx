@@ -7,7 +7,7 @@ import type { Pairing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 /**
- * A game of a round, a link to it once it runs; `current` marks the game on screen, `name` shortens the
+ * A game of a round between two entries (byes are shown apart, see {@link Rounds}), a link to it once it runs; `current` marks the game on screen, `name` shortens the
  * entrants (the whole names are in the tooltip).
  */
 export function GameRow({
@@ -53,7 +53,7 @@ export function GameRow({
   return <div className="flex">{row}</div>;
 }
 
-/** Every round's games, linked, the PGN download once a game is played. */
+/** Every round's games, linked, then who sits the round out; the PGN download once a game is played. */
 export function Rounds({ view, current, single = false }: { view: TournamentView; current?: string; single?: boolean }) {
   if (view.games.length === 0) {
     return null;
