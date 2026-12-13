@@ -29,6 +29,8 @@ export interface TournamentForm {
   /** The owner's engines and the invited users, in order; a slot keeps its id so that its entry stays. */
   slots: Slot[];
   openSlots: string;
+  /** Whether free open slots and invited users' empty slots are filled with auto-join engines at the start (F21). */
+  autoJoin: boolean;
   variant: Variant;
   /** FENs one per line; in Chess960 also position numbers, separated by commas or one per line. */
   startFens: string;
@@ -187,6 +189,7 @@ export const emptyForm: TournamentForm = {
   visibility: 'public',
   slots: [],
   openSlots: '0',
+  autoJoin: true,
   variant: 'standard',
   startFens: '',
   ...booksOff,
@@ -221,6 +224,7 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     visibility: settings.visibility ?? 'public',
     slots,
     openSlots: String(settings.openSlots ?? 0),
+    autoJoin: settings.autoJoin ?? false,
     variant: settings.variant ?? 'standard',
     startFens: settings.chess960Positions?.length ? settings.chess960Positions.join(', ') : settings.startFens.join('\n'),
     ...booksForm(settings.openings),
@@ -322,6 +326,7 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       visibility: form.visibility,
       slots,
       openSlots,
+      autoJoin: form.autoJoin,
       startFens,
       variant: form.variant,
       chess960Positions,
@@ -330,6 +335,16 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       positionsPer: form.positionsPer,
     },
   };
+}
+
+/** Whether the form has slots that auto-join could fill at the start: open slots or invited users (F21). */
+export function autoJoinFillable(form: TournamentForm): boolean {
+  const open = Number(form.openSlots);
+  // a gauntlet's challenger slots are never filled by auto-join (F17)
+  return (
+    (Number.isFinite(open) && open > 0) ||
+    form.slots.some((slot) => slot.user != null && !(form.format === 'gauntlet' && slot.challenger))
+  );
 }
 
 /** The opening book of a form (F19); problems go into `problems`. */

@@ -16,9 +16,16 @@ import java.time.Instant;
  * @param withdrawnAt when, or {@code null}
  * @param enteredAt when it entered
  * @param slot the slot it fills: a slot's id, {@link #OPEN}, or {@code null} for an entry from before F05
+ * @param auto whether the engine joined by itself at the start (F21)
  */
 public record Entry(String client, String engine, String engineIdName, int number, Status status, String withdrawnReason,
-		Instant withdrawnAt, Instant enteredAt, String slot) {
+		Instant withdrawnAt, Instant enteredAt, String slot, boolean auto) {
+
+	/** An entry made by hand. */
+	public Entry(String client, String engine, String engineIdName, int number, Status status, String withdrawnReason,
+			Instant withdrawnAt, Instant enteredAt, String slot) {
+		this(client, engine, engineIdName, number, status, withdrawnReason, withdrawnAt, enteredAt, slot, false);
+	}
 
 	/** The slot of an entry in one of the open slots. */
 	public static final String OPEN = "open";
@@ -49,11 +56,12 @@ public record Entry(String client, String engine, String engineIdName, int numbe
 	}
 
 	Entry withdrawn(String reason, Instant at) {
-		return new Entry(client, engine, engineIdName, number, Status.WITHDRAWN, reason, at, enteredAt, slot);
+		return new Entry(client, engine, engineIdName, number, Status.WITHDRAWN, reason, at, enteredAt, slot, auto);
 	}
 
 	Entry bound(String boundEngine) {
-		return new Entry(client, boundEngine, engineIdName, number, status, withdrawnReason, withdrawnAt, enteredAt, slot);
+		return new Entry(client, boundEngine, engineIdName, number, status, withdrawnReason, withdrawnAt, enteredAt, slot,
+				auto);
 	}
 
 	/** Whether the entry still plays. */

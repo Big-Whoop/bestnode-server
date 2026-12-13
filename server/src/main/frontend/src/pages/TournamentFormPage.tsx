@@ -8,6 +8,7 @@ import { parallelChoices, parallelChoiceText, roundByRoundHint } from '@/lib/par
 import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
 import {
+  autoJoinFillable,
   choosableBooks,
   emptyForm,
   engineLack,
@@ -272,6 +273,26 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
           <div className="sm:col-span-2">
             <Slots form={form} clients={clients ?? []} problem={problems.slots} onChange={(slots) => set('slots', slots)} />
             <Size form={form} />
+          </div>
+          <div className="sm:col-span-2">
+            <label className={cn('flex items-start gap-2 text-sm', !autoJoinFillable(form) && 'text-muted-foreground')}>
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={form.autoJoin}
+                disabled={!autoJoinFillable(form)}
+                onChange={(e) => set('autoJoin', e.target.checked)}
+                data-auto-join
+              />
+              <span>
+                <span className="font-medium">Fill free slots with auto-join engines at the start</span>
+                <span className="block text-muted-foreground text-xs">
+                  {autoJoinFillable(form)
+                    ? "Engines whose owners let them join matching tournaments by themselves take the open slots still free, and invited users' empty slots, when you start."
+                    : 'No open or invited slots'}
+                </span>
+              </span>
+            </label>
           </div>
           <div className="sm:col-span-2">
             <Positions form={form} books={books ?? []} problems={problems} set={set} setForm={setForm} />

@@ -29,6 +29,9 @@ export function TournamentRow({ tournament }: { tournament: TournamentSummary })
         {settings.ponder ? ' · Ponder' : ''}
         {settings.visibility && settings.visibility !== 'public' ? ` · ${settings.visibility} only` : ''}
         {settings.openSlots > 0 ? ` · ${settings.openSlots} open` : ''}
+        {tournament.status === 'registering' && settings.autoJoin && (settings.openSlots > 0 || settings.slots.some((slot) => slot.user))
+          ? ' · auto-join'
+          : ''}
         {tournament.owner ? ` · by ${tournament.owner}` : ''}
       </span>
       <span className="text-right tabular-nums">

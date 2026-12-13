@@ -1,5 +1,6 @@
 import type {
   Account,
+  Candidate,
   ClientView,
   EngineView,
   EntryView,
@@ -30,6 +31,7 @@ export type TournamentAction =
   | { type: 'result'; game: Pairing; version: number }
   | { type: 'standings'; standings: Standings; version: number }
   | { type: 'requests'; requests: SlotRequest[]; version: number }
+  | { type: 'candidates'; candidates: Candidate[]; version: number }
   | { type: 'deleted' }
   | { type: 'error'; message: string };
 
@@ -81,6 +83,8 @@ export function reduceTournament(state: TournamentState, action: TournamentActio
       return { ...state, view: { ...next, standings: action.standings } };
     case 'requests':
       return { ...state, view: { ...next, requests: action.requests } };
+    case 'candidates':
+      return { ...state, view: { ...next, autoJoinCandidates: action.candidates } };
   }
 }
 
@@ -184,6 +188,76 @@ export function wayIn(view: TournamentView, account: Account | null): Way {
     return { kind: 'ask' };
   }
   return { kind: 'none', reason: 'no open slot is free' };
+}
+
+/** What auto-join brings when a registering tournament starts now (F21). */
+export interface AutoJoinPreview {
+  /** The engines that match now. */
+  engines: number;
+  /** Their users. */
+  users: number;
+  /** The open slots no entry fills yet. */
+  openSlots: number;
+  /** The invited users' slots no entry fills yet. */
+  invitedSlots: number;
+  /** How many engines would join: one per invited slot whose user has an engine, one per user for the open slots. */
+  joining: number;
+}
+
+/** What auto-join would bring at the start, or null when the tournament does not fill slots that way. */
+export function autoJoinPreview(view: TournamentView): AutoJoinPreview | null {
+  if (view.status !== 'registering' || !view.settings.autoJoin) {
+    return null;
+  }
+  const candidates = view.autoJoinCandidates ?? [];
+  const perUser = new Map<string, number>();
+  candidates.forEach((candidate) => perUser.set(candidate.user, (perUser.get(candidate.user) ?? 0) + 1));
+  // an engine that joins by itself never fills a gauntlet's challenger slot (F17)
+  const gauntlet = view.settings.format === 'gauntlet';
+  const invited = view.settings.slots.filter(
+    (slot) =>
+      slot.user != null &&
+      !(gauntlet && slot.challenger) &&
+      !view.entries.some((entry) => entry.slot === slot.id && entry.status === 'active'),
+  );
+  const openSlots = freeOpenSlots(view);
+  let joining = 0;
+  const filledInvited = new Set<string>();
+  const left = new Map(perUser);
+  for (const slot of invited) {
+    const engines = left.get(slot.user!) ?? 0;
+    if (engines > 0) {
+      left.set(slot.user!, engines - 1);
+      filledInvited.add(slot.user!);
+      joining++;
+    }
+  }
+  const withEntry = new Set(view.entries.filter((entry) => entry.status === 'active').map((entry) => autoJoinUserOf(entry.client)));
+  const openUsers = [...perUser.keys()].filter((user) => !withEntry.has(user) && !filledInvited.has(user)).length;
+  joining += Math.min(openSlots, openUsers);
+  return { engines: candidates.length, users: perUser.size, openSlots, invitedSlots: invited.length, joining };
+}
+
+/** Who a client counts as for auto-join: its user, in yolo mode the client itself (F21). */
+function autoJoinUserOf(client: string): string {
+  const user = userOf(client);
+  return user === client || user === 'yolo' ? client : user;
+}
+
+/** The auto-join line of a registering tournament (F21). */
+export function autoJoinText(preview: AutoJoinPreview): string {
+  const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  const slots = [
+    preview.openSlots > 0 ? `${preview.openSlots} free open slot${preview.openSlots === 1 ? '' : 's'}` : null,
+    preview.invitedSlots > 0 ? `${preview.invitedSlots} invited slot${preview.invitedSlots === 1 ? '' : 's'}` : null,
+  ].filter(Boolean);
+  if (slots.length === 0) {
+    return 'Auto-join: no free open or invited slot to fill.';
+  }
+  const matching =
+    preview.engines === 0 ? 'no engine matches now' : `${plural(preview.engines, 'engine')} of ${plural(preview.users, 'user')} match now`;
+  const verb = preview.openSlots + preview.invitedSlots === 1 ? 'is' : 'are';
+  return `Auto-join: ${matching}. Up to ${slots.join(' and ')} ${verb} filled from them when the tournament starts.`;
 }
 
 /** How a client's limits read: `2 loaded, 1 busy`. */

@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.protocol.AutoJoin;
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.book.Book;
@@ -57,6 +58,9 @@ final class Tournaments {
 
 	/** Since when an entry of a running tournament is away, by tournament and entrant; only shown (F12). */
 	private final Map<EntryKey, Instant> absentSince = new HashMap<>();
+
+	/** The auto-join candidates last sent on each registering tournament's stream (F21). */
+	private final Map<UUID, List<Candidate>> shownCandidates = new HashMap<>();
 
 	/** Whether the server is stopping: no game starts any more, and no entry is withdrawn (F06). */
 	private boolean stopping;
@@ -164,6 +168,7 @@ final class Tournaments {
 		effects.writes.add(new Effects.SaveTournament(tournament));
 		LOG.info("Tournament {} created by {} ({})", settings.name(), actor.username(), tournament.id());
 		fillEngineSlots(effects, tournament.id(), now);
+		refreshCandidates(effects);
 		return effects.reply(view(tournaments.get(tournament.id())));
 	}
 
@@ -184,8 +189,11 @@ final class Tournaments {
 		}
 		// an edit that leaves out maxParallel keeps the stored one; settings from before F20 keep one game at a time
 		Integer storedParallel = tournament.settings().maxParallel();
-		TournamentSettings asked = requested.maxParallel() != null ? requested
+		TournamentSettings parallel = requested.maxParallel() != null ? requested
 				: requested.withMaxParallel(storedParallel == null ? 1 : storedParallel);
+		// and one that leaves out autoJoin keeps it as stored, off for settings from before F21
+		TournamentSettings asked = parallel.autoJoin() != null ? parallel
+				: parallel.withAutoJoin(tournament.settings().autoJoins());
 		TournamentSettings settings = named(withSlotIds(asked.ratedAs(tournament.settings()).withDefaults(properties),
 				tournament.settings().slots()),
 				book);
@@ -234,6 +242,7 @@ final class Tournaments {
 			.distinct()
 			.toList()
 			.forEach(client -> fitLimits(effects, id, client, now));
+		refreshCandidates(effects);
 		return effects.reply(view(tournaments.get(id)));
 	}
 
@@ -284,6 +293,7 @@ final class Tournaments {
 		effects.writes.add(new Effects.DeleteTournament(id));
 		event(effects, id, TournamentEvent.DELETED, id);
 		versions.remove(id);
+		shownCandidates.remove(id);
 		LOG.info("Tournament {} deleted", tournament.settings().name());
 		return effects.reply(id);
 	}
@@ -333,6 +343,7 @@ final class Tournaments {
 			return effects.fail(Failure.refused(refusal.get()));
 		}
 		addEntry(effects, id, client, engine, slotId, now);
+		refreshCandidates(effects);
 		return effects.reply(view(tournaments.get(id)));
 	}
 
@@ -372,6 +383,7 @@ final class Tournaments {
 				return effects.fail(Failure.conflict("the tournament is over"));
 			}
 		}
+		refreshCandidates(effects);
 		return effects.reply(view(tournaments.get(id)));
 	}
 
@@ -437,6 +449,7 @@ final class Tournaments {
 		changeSlots(effects, id, append(tournament.settings().slots(), slot), tournament.settings().openSlots());
 		removeRequest(effects, id, requestId);
 		addEntry(effects, id, request.get().client(), request.get().engine(), slot.id(), now);
+		refreshCandidates(effects);
 		return effects.reply(view(tournaments.get(id)));
 	}
 
@@ -477,6 +490,7 @@ final class Tournaments {
 			return effects.fail(Failure.unknown("an empty slot for you"));
 		}
 		changeSlots(effects, id, kept, tournament.settings().openSlots());
+		refreshCandidates(effects);
 		return effects.reply(view(tournaments.get(id)));
 	}
 
@@ -493,11 +507,16 @@ final class Tournaments {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
 		if (manageable(tournament, actor).isPresent() || tournament.status() != TournamentStatus.REGISTERING
-				|| tournament.settings().openings() == null || tournament.entries().size() < 2) {
+				|| tournament.settings().openings() == null) {
+			return effects.reply(null);
+		}
+		// the engines that join by themselves count too (F21); how many join does not depend on the draw's seed
+		int entries = tournament.entries().size() + joining(tournament, 0).size();
+		if (entries < 2) {
 			return effects.reply(null);
 		}
 		TournamentSettings settings = tournament.settings();
-		return effects.reply(new BookPlan(settings.openings(), positionCount(tournament)));
+		return effects.reply(new BookPlan(settings.openings(), positionCount(tournament, entries)));
 	}
 
 	/** The books of tournaments that have not started yet, with their names (F19). */
@@ -525,15 +544,19 @@ final class Tournaments {
 		if (tournament.status() != TournamentStatus.REGISTERING) {
 			return effects.fail(Failure.conflict("the tournament has already started"));
 		}
-		if (tournament.entries().size() < 2) {
+		// The engines that join by themselves (F21) are drawn first and entered only once nothing stops the start.
+		long seed = new SecureRandom().nextLong();
+		List<AutoJoins.Taken> joining = joining(tournament, seed);
+		int entryCount = tournament.entries().size() + joining.size();
+		if (entryCount < 2) {
 			return effects.fail(Failure.conflict("a tournament needs at least 2 entries to start"));
 		}
-		Optional<Failure> unplayable = unplayable(tournament);
+		Optional<Failure> unplayable = unplayable(tournament, entryCount);
 		if (unplayable.isPresent()) {
 			return effects.fail(unplayable.get());
 		}
-		if (tournament.settings().openings() != null
-				&& (plan == null || !plan.equals(new BookPlan(tournament.settings().openings(), positionCount(tournament))))) {
+		if (tournament.settings().openings() != null && (plan == null
+				|| !plan.equals(new BookPlan(tournament.settings().openings(), positionCount(tournament, entryCount))))) {
 			// the settings or the entries changed while the openings were read
 			return effects.fail(Failure.conflict("the tournament changed while it was starting; start it again"));
 		}
@@ -551,9 +574,11 @@ final class Tournaments {
 						+ "; an owner runs one tournament at a time"));
 			}
 		}
+		join(effects, tournament, joining, seed, now);
+		Tournament joined = tournaments.get(id);
 		// Empty slots are dropped and open requests declined (F05).
-		changeSlots(effects, id, tournament.settings().slots().stream()
-			.filter(slot -> tournament.filling(slot.id()).isPresent()).toList(), tournament.openEntries().size());
+		changeSlots(effects, id, joined.settings().slots().stream()
+			.filter(slot -> joined.filling(slot.id()).isPresent()).toList(), joined.openEntries().size());
 		tournament.requests().forEach(request -> removeRequest(effects, id, request.id()));
 		Tournament current = tournaments.get(id);
 		List<String> entrants = current.entries().stream().map(Entry::id).toList();
@@ -572,22 +597,24 @@ final class Tournaments {
 			checkPresence(effects, started, entry, now);
 		}
 		schedule(effects, now);
+		refreshCandidates(effects);
 		return effects.reply(view(tournaments.get(id)));
 	}
 
-	/** How many position numbers the tournament's entries make (F19, F17). */
-	private static int positionCount(Tournament tournament) {
-		return Schedule.positionCount(tournament.entries().size(), tournament.challengers().size(),
-				tournament.settings());
+	/**
+	 * How many position numbers the tournament's entries make (F19, F17), with {@code entrants} entries: those it has
+	 * and those that join by themselves at the start (F21), which are never challengers.
+	 */
+	private static int positionCount(Tournament tournament, int entrants) {
+		return Schedule.positionCount(entrants, tournament.challengers().size(), tournament.settings());
 	}
 
 	/**
 	 * Why the entries cannot be scheduled (F17): a gauntlet without a challenger or without a field, or more games than
 	 * a tournament may have.
 	 */
-	private Optional<Failure> unplayable(Tournament tournament) {
+	private Optional<Failure> unplayable(Tournament tournament, int entrants) {
 		TournamentSettings settings = tournament.settings();
-		int entrants = tournament.entries().size();
 		int challengers = tournament.challengers().size();
 		if (settings.gauntlet() && (challengers == 0 || challengers == entrants)) {
 			return Optional.of(Failure.conflict("a gauntlet needs at least one challenger and one other engine"));
@@ -627,6 +654,7 @@ final class Tournaments {
 		absentSince.keySet().removeIf(key -> key.tournamentId().equals(id));
 		event(effects, id, TournamentEvent.STATUS, status(cancelled));
 		LOG.info("Tournament {} cancelled", tournament.settings().name());
+		refreshCandidates(effects);
 		return effects.reply(view(cancelled));
 	}
 
@@ -769,6 +797,7 @@ final class Tournaments {
 			reported.forEach(client -> fitLimits(effects, id, client, now));
 		}
 		schedule(effects, now);
+		refreshCandidates(effects);
 		return effects;
 	}
 
@@ -821,6 +850,7 @@ final class Tournaments {
 		}
 		finishIfComplete(effects, tournament.id(), now);
 		schedule(effects, now);
+		refreshCandidates(effects);
 		return effects;
 	}
 
@@ -933,14 +963,138 @@ final class Tournaments {
 	}
 
 	private void addEntry(Effects effects, UUID id, String client, String engine, String slot, Instant now) {
+		addEntry(effects, id, client, engine, slot, now, false);
+	}
+
+	private void addEntry(Effects effects, UUID id, String client, String engine, String slot, Instant now,
+			boolean auto) {
 		Tournament tournament = tournaments.get(id);
 		Player player = lobby.player(client, engine).orElseThrow();
 		int number = tournament.entries().stream().mapToInt(Entry::number).max().orElse(0) + 1;
-		var entry = new Entry(client, engine, player.engine().idName(), number, Entry.Status.ACTIVE, null, null, now, slot);
+		var entry = new Entry(client, engine, player.engine().idName(), number, Entry.Status.ACTIVE, null, null, now, slot,
+				auto);
 		tournaments.put(id, tournament.withEntries(append(tournament.entries(), entry)));
 		effects.writes.add(new Effects.SaveEntry(id, entry));
 		event(effects, id, TournamentEvent.ENTRY, entryView(tournaments.get(id), entry));
-		LOG.info("Tournament {}: {} entered with {}", tournament.settings().name(), entry.id(), entry.engineIdName());
+		LOG.info("Tournament {}: {} {} with {}", tournament.settings().name(), entry.id(),
+				auto ? "joined by itself" : "entered", entry.engineIdName());
+	}
+
+	// Auto-join (F21, ADR 0033)
+
+	/**
+	 * The connected engines that would join the tournament by themselves if it started now: their criteria fit, they
+	 * could enter (connected, capable, within their client's limits), their user could fill a slot (an empty user slot
+	 * of theirs, or a free open slot while they have no entry), and they joined fewer running tournaments by themselves
+	 * than they allow. Sorted by user, client and engine.
+	 */
+	private List<Candidate> candidates(Tournament tournament) {
+		TournamentSettings settings = tournament.settings();
+		if (tournament.status() != TournamentStatus.REGISTERING || !settings.autoJoins()) {
+			return List.of();
+		}
+		Set<String> emptySlotUsers = emptyUserSlots(tournament).stream().map(Slot::user).collect(Collectors.toSet());
+		boolean openFree = tournament.openEntries().size() < settings.openSlots();
+		if (emptySlotUsers.isEmpty() && !openFree) {
+			return List.of();
+		}
+		Set<String> usersWithEntry = usersWithEntry(tournament);
+		List<Candidate> found = new ArrayList<>();
+		for (String client : new TreeSet<>(lobby.clients())) {
+			String user = AutoJoins.userOf(client);
+			// an invited user slot is filled only by its own user (F05)
+			boolean invited = emptySlotUsers.contains(user);
+			if (!invited && !(openFree && !usersWithEntry.contains(user))) {
+				continue;
+			}
+			for (Player player : lobby.players(client)) {
+				AutoJoin criteria = player.engine().autoJoin();
+				if (criteria == null
+						|| AutoJoins.mismatch(criteria, settings, tournament.owner()).isPresent()
+						|| autoJoined(client, player.engine().name()) >= criteria.tournamentsAtOnce()
+						|| whyNot(tournament, client, player.engine().name()).isPresent()) {
+					continue;
+				}
+				found.add(new Candidate(user, client, player.engine().name(), player.engine().idName()));
+			}
+		}
+		found.sort(Comparator.comparing(Candidate::user).thenComparing(Candidate::client).thenComparing(Candidate::engine));
+		return found;
+	}
+
+	/** The user slots no entry fills yet, in their order. */
+	private static List<Slot> emptyUserSlots(Tournament tournament) {
+		// an engine that joins by itself is never a gauntlet's challenger (F17)
+		return tournament.settings().slots().stream()
+			.filter(slot -> slot.forUser() && !(tournament.settings().gauntlet() && slot.isChallenger())
+					&& tournament.filling(slot.id()).isEmpty())
+			.toList();
+	}
+
+	/** The users who have an entry in the tournament, as auto-join counts them. */
+	private static Set<String> usersWithEntry(Tournament tournament) {
+		return tournament.activeEntries().stream().map(entry -> AutoJoins.userOf(entry.client())).collect(Collectors.toSet());
+	}
+
+	/** The running tournaments in which this engine is active by auto-join. */
+	private int autoJoined(String client, String engine) {
+		String entrant = Entry.id(client, engine);
+		return (int) tournaments.values()
+			.stream()
+			.filter(tournament -> tournament.status() == TournamentStatus.RUNNING)
+			.filter(tournament -> tournament.entry(entrant).filter(entry -> entry.auto() && entry.active()).isPresent())
+			.count();
+	}
+
+	/** Draws the engines that join the tournament at its start, with the slots they fill. */
+	private List<AutoJoins.Taken> joining(Tournament tournament, long seed) {
+		List<Candidate> candidates = candidates(tournament);
+		if (candidates.isEmpty()) {
+			return List.of();
+		}
+		List<Slot> slots = emptyUserSlots(tournament);
+		boolean ponder = tournament.settings().ponder();
+		return AutoJoins.draw(candidates, slots,
+				Math.max(0, tournament.settings().openSlots() - tournament.openEntries().size()),
+				usersWithEntry(tournament), (candidate, taken) -> {
+					String client = candidate.client();
+					boolean another = !tournament.activeEntriesOf(client).isEmpty()
+							|| taken.stream().anyMatch(each -> each.candidate().client().equals(client));
+					return !another || lobby.limits(client)
+						.map(limits -> Usage.whyOwnEnginesCannotMeet(client, limits, ponder) == null)
+						.orElse(false);
+				}, seed);
+	}
+
+	/** Enters the engines drawn at the start and logs the draw. */
+	private void join(Effects effects, Tournament tournament, List<AutoJoins.Taken> joining, long seed, Instant now) {
+		if (!tournament.settings().autoJoins()) {
+			return;
+		}
+		joining.forEach(taken -> addEntry(effects, tournament.id(), taken.candidate().client(), taken.candidate().engine(),
+				taken.slot(), now, true));
+		Set<Candidate> taken = joining.stream().map(AutoJoins.Taken::candidate).collect(Collectors.toSet());
+		List<String> left = candidates(tournament).stream().filter(candidate -> !taken.contains(candidate))
+			.map(Candidate::entrant).toList();
+		LOG.info("Tournament {}: auto-join draw with seed {} took {} and left out {}", tournament.settings().name(), seed,
+				joining.stream().map(each -> each.candidate().entrant() + " (" + each.slot() + ")").toList(), left);
+	}
+
+	/** Sends the candidates of every tournament whose candidates changed since they were last sent. */
+	private void refreshCandidates(Effects effects) {
+		shownCandidates.keySet().removeIf(id -> !tournaments.containsKey(id)
+				|| tournaments.get(id).status() != TournamentStatus.REGISTERING);
+		for (Tournament tournament : tournaments.values()) {
+			if (tournament.status() != TournamentStatus.REGISTERING) {
+				continue;
+			}
+			List<Candidate> now = candidates(tournament);
+			List<Candidate> before = shownCandidates.getOrDefault(tournament.id(), List.of());
+			if (!now.equals(before)) {
+				shownCandidates.put(tournament.id(), now);
+				event(effects, tournament.id(), TournamentEvent.CANDIDATES, now);
+			}
+		}
 	}
 
 	private void changeSlots(Effects effects, UUID id, List<Slot> slots, int openSlots) {
@@ -1431,7 +1585,7 @@ final class Tournaments {
 				tournament.status(), tournament.createdAt(), tournament.startedAt(), tournament.endedAt(),
 				tournament.entries().stream().map(entry -> entryView(tournament, entry)).toList(),
 				shown(tournament, tournament.pairings()), Standings.of(tournament), tournament.owner(),
-				tournament.requests(), tournament.roundsPerCycle());
+				tournament.requests(), tournament.roundsPerCycle(), candidates(tournament));
 	}
 
 	/**
@@ -1471,7 +1625,8 @@ final class Tournaments {
 	private EntryView entryView(Tournament tournament, Entry entry) {
 		return new EntryView(entry.id(), entry.client(), entry.engine(), entry.number(), entry.engineIdName(),
 				entry.status().value(), entry.withdrawnReason(), entry.withdrawnAt(), player(entry).isPresent(),
-				absentSince.get(new EntryKey(tournament.id(), entry.id())), entry.slot(), maxParallel(tournament, entry));
+				absentSince.get(new EntryKey(tournament.id(), entry.id())), entry.slot(), maxParallel(tournament, entry),
+				entry.auto());
 	}
 
 	private static StatusView status(Tournament tournament) {

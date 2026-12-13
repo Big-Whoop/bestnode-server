@@ -51,7 +51,7 @@ class TournamentRepository {
 	Mono<List<Tournament>> load() {
 		Mono<Map<UUID, List<Entry>>> entries = database.sql("""
 				select tournament_id, client, engine, engine_id_name, number, status, withdrawn_reason, withdrawn_at, entered_at,
-				    slot
+				    slot, auto
 				from tournament_entry
 				""").map(row -> Map.entry(row.get("tournament_id", UUID.class), entry(row))).all().collect(
 				HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
@@ -156,9 +156,9 @@ class TournamentRepository {
 	private Mono<Void> saveEntry(UUID id, Entry entry) {
 		var spec = database.sql("""
 				insert into tournament_entry (tournament_id, entrant, client, engine, engine_id_name, number, status,
-				    withdrawn_reason, withdrawn_at, entered_at, slot)
+				    withdrawn_reason, withdrawn_at, entered_at, slot, auto)
 				values (:id, :entrant, :client, :engine, :engineIdName, :number, :status, :withdrawnReason, :withdrawnAt,
-				    :enteredAt, :slot)
+				    :enteredAt, :slot, :auto)
 				on conflict (tournament_id, entrant) do update set status = excluded.status,
 				    withdrawn_reason = excluded.withdrawn_reason, withdrawn_at = excluded.withdrawn_at
 				""")
@@ -167,7 +167,8 @@ class TournamentRepository {
 			.bind("client", entry.client())
 			.bind("number", entry.number())
 			.bind("status", entry.status().value())
-			.bind("enteredAt", entry.enteredAt());
+			.bind("enteredAt", entry.enteredAt())
+			.bind("auto", entry.auto());
 		spec = text(spec, "engine", entry.engine());
 		spec = text(spec, "engineIdName", entry.engineIdName());
 		spec = text(spec, "withdrawnReason", entry.withdrawnReason());
@@ -240,7 +241,8 @@ class TournamentRepository {
 				row.get("engine_id_name", String.class),
 				row.get("number", Integer.class), Entry.Status.of(row.get("status", String.class)),
 				row.get("withdrawn_reason", String.class), row.get("withdrawn_at", Instant.class),
-				row.get("entered_at", Instant.class), row.get("slot", String.class));
+				row.get("entered_at", Instant.class), row.get("slot", String.class),
+				row.get("auto", Boolean.class));
 	}
 
 	private Pairing pairing(Readable row) {

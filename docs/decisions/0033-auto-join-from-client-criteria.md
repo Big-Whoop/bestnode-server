@@ -1,6 +1,6 @@
 # 0033: Engines join matching tournaments by themselves, from criteria in the client
 
-- **Status:** accepted when the F21 spec is merged
+- **Status:** accepted (F21 spec merged 2026-12-13)
 - **Date:** 2026-12-13
 - **Decided by:** Peter (merging the F21 spec)
 - **Replaces:** F04's decision "Clients are entered from the UI, not from the client's configuration"

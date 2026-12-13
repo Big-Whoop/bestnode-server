@@ -16,7 +16,17 @@ import { formatElo, formatError, formatPercent } from '@/lib/elo';
 import { navigate } from '@/lib/router';
 import { detailOf, partsOf, shortNames } from '@/lib/names';
 import { manages, useSession } from '@/lib/session';
-import { allowedActions, emptySlotsOf, formatPoints, limitsText, userOf, wayIn, whyNotEnter } from '@/lib/tournamentState';
+import {
+  allowedActions,
+  autoJoinPreview,
+  autoJoinText,
+  emptySlotsOf,
+  formatPoints,
+  limitsText,
+  userOf,
+  wayIn,
+  whyNotEnter,
+} from '@/lib/tournamentState';
 import type { EntryView, Standing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -55,6 +65,7 @@ export function Settings({ view }: { view: TournamentView }) {
     (settings.followWaitSeconds ?? 20) === 0 ? 'No wait for followers' : `Waits ${settings.followWaitSeconds ?? 20} s for followers`,
     VISIBILITIES[settings.visibility ?? 'public'],
     slotsText(settings.slots.length, settings.openSlots ?? 0),
+    settings.autoJoin ? 'Auto-join on' : 'Auto-join off',
     view.owner ? `by ${view.owner}` : null,
     settings.openings ? openingsText(settings.openings) : positionsText(settings),
     positionsPerText(settings),
@@ -119,7 +130,7 @@ function EntryStandings({
 }) {
   const { account } = useSession();
   const owner = manages(account, view.owner);
-  const actions = allowedActions(view.status, view.entries.length);
+  const actions = allowedActions(view.status, startingEntries(view));
   const mayLeave = (entry: EntryView) => owner || (account != null && userOf(entry.client) === account.username);
   const { crosstable } = view.standings;
   const rows = entryRows(view);
@@ -239,6 +250,15 @@ function EntryStandings({
                         <span className={cn('font-medium', standing?.withdrawn && 'text-muted-foreground line-through')} title={entrant}>
                           {name(entrant)}
                         </span>
+                        {entry?.auto && (
+                          <span
+                            className="rounded border border-border px-1 text-[10px] font-semibold text-muted-foreground uppercase"
+                            title="Joined by itself at the start: its owner lets it join matching tournaments."
+                            data-auto
+                          >
+                            auto
+                          </span>
+                        )}
                         {playing && liveLinks && (
                           <Link
                             href={`/games/${encodeURIComponent(playing.gameId!)}`}
@@ -387,6 +407,44 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
   );
 }
 
+/** The entries a start would have now: those entered and those auto-join would bring (F21). */
+function startingEntries(view: TournamentView): number {
+  return view.entries.length + (autoJoinPreview(view)?.joining ?? 0);
+}
+
+/** While registering with auto-join on: how many engines match now and which slots they would fill (F21). */
+function AutoJoinCandidates({ view }: { view: TournamentView }) {
+  const [open, setOpen] = useState(false);
+  const preview = autoJoinPreview(view);
+  if (!preview) {
+    return null;
+  }
+  const candidates = view.autoJoinCandidates ?? [];
+  return (
+    <CardContent className="text-muted-foreground text-sm" data-auto-join>
+      <span>{autoJoinText(preview)}</span>
+      {candidates.length > 0 && (
+        <button type="button" className="ml-2 text-foreground underline-offset-2 hover:underline" onClick={() => setOpen(!open)}>
+          {open ? 'Hide' : 'Show'}
+        </button>
+      )}
+      {open && candidates.length > 0 && (
+        <ul className="mt-2 divide-y divide-border">
+          {candidates.map((candidate) => (
+            <li key={`${candidate.client}/${candidate.engine}`} className="flex flex-wrap gap-x-3 py-1">
+              <span className="font-medium text-foreground">{candidate.user}</span>
+              <span>{candidate.idName ?? candidate.engine}</span>
+              <span>
+                {candidate.client}/{candidate.engine}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </CardContent>
+  );
+}
+
 /** The open requests: all of them with Accept and Decline for the owner, a user's own with Take back. */
 function Requests({ view, act }: { view: TournamentView; act: (run: () => Promise<unknown>) => void }) {
   const { account } = useSession();
@@ -464,7 +522,7 @@ export function TournamentDetail({
   };
   const { account } = useSession();
   const owner = manages(account, view.owner);
-  const actions = allowedActions(view.status, view.entries.length).filter(
+  const actions = allowedActions(view.status, startingEntries(view)).filter(
     (action) => owner || action === 'enter' || action === 'remove' || action === 'withdraw',
   );
   const invitations = account && !account.yolo && view.status === 'registering' ? emptySlotsOf(view, account.username) : [];
@@ -547,7 +605,8 @@ export function TournamentDetail({
         {(failure || error) && (
           <CardContent className="text-sm text-danger">{failure ?? error}</CardContent>
         )}
-        {view.status === 'registering' && view.entries.length < 2 && owner && (
+        <AutoJoinCandidates view={view} />
+        {view.status === 'registering' && startingEntries(view) < 2 && owner && (
           <CardContent className="text-muted-foreground text-sm">The tournament can start with two entries.</CardContent>
         )}
         {invitations.length > 0 && (

@@ -38,4 +38,7 @@ public record TournamentEvent(UUID tournamentId, long version, String type, Obje
 
 	/** The tournament was deleted; the data is its id. */
 	public static final String DELETED = "deleted";
+
+	/** The engines that would join by themselves if the tournament started now (F21): a list of {@link Candidate}. */
+	public static final String CANDIDATES = "candidates";
 }

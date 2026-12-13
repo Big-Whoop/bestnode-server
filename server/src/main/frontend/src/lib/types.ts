@@ -286,6 +286,8 @@ export interface TournamentSettings {
   maxParallel?: number | null;
   /** Whether its games count for the rankings (F18); absent or null in settings stored before, which are not rated. */
   rated?: boolean | null;
+  /** Whether free open slots and invited users' empty slots are filled with auto-join engines at the start (F21); absent: no. */
+  autoJoin?: boolean | null;
 }
 
 export type PositionsPer = 'round' | 'encounter';
@@ -356,6 +358,16 @@ export interface EntryView {
   slot?: string | null;
   /** How many games it may play at once in this tournament (F20); absent from servers before F20, which mean 1. */
   maxParallel?: number | null;
+  /** Whether the engine joined by itself at the start (F21). */
+  auto?: boolean;
+}
+
+/** A connected engine that would join the tournament by itself if it started now (F21). */
+export interface Candidate {
+  user: string;
+  client: string;
+  engine: string;
+  idName?: string | null;
 }
 
 export type PairingStatus = 'pending' | 'playing' | 'played' | 'forfeit' | 'bye' | 'aborted' | 'interrupted';
@@ -449,6 +461,8 @@ export interface TournamentView {
   requests: SlotRequest[];
   /** The rounds of one cycle (F17); 0 before the start. */
   roundsPerCycle?: number;
+  /** The engines that would join by themselves if it started now (F21); empty unless registering with auto-join on. */
+  autoJoinCandidates?: Candidate[];
 }
 
 export interface TournamentSummary {
