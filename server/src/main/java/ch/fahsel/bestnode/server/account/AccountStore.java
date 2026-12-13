@@ -61,7 +61,7 @@ class AccountStore {
 		String pattern = prefix.toLowerCase().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
 		return database.sql("""
 				select username from app_user
-				where lower(username) like :pattern and confirmed_at is not null and not disabled
+				where lower(username) like :pattern and confirmed_at is not null and not disabled and not must_set_up
 				order by username limit :limit
 				""").bind("pattern", pattern).bind("limit", limit).map(row -> row.get("username", String.class)).all();
 	}
@@ -94,15 +94,20 @@ class AccountStore {
 			.one();
 	}
 
-	/** Finishes the initial admin's setup: its username, address and password, and the address counts as confirmed. */
-	Mono<Void> completeSetup(UUID id, String username, String email, String passwordHash, Instant now) {
+	/**
+	 * Finishes the initial admin's setup: its username, address and password, and the address counts as confirmed;
+	 * whether it was still to be set up, so that of two setups at the same time only one counts.
+	 */
+	Mono<Boolean> completeSetup(UUID id, String username, String email, String passwordHash, Instant now) {
 		return database.sql("""
 				update app_user set username = :username, email = :email, password_hash = :hash,
 				    confirmed_at = coalesce(confirmed_at, :now), must_set_up = false
 				where id = :id and must_set_up
 				""").bind("id", id).bind("username", username).bind("email", email).bind("hash", passwordHash)
 			.bind("now", now)
-			.then();
+			.fetch()
+			.rowsUpdated()
+			.map(rows -> rows > 0);
 	}
 
 	Mono<Void> confirm(UUID id, Instant at) {

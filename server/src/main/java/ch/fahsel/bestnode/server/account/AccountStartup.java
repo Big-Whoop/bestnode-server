@@ -94,7 +94,12 @@ class AccountStartup implements SmartLifecycle {
 				return Flux.empty();
 			});
 		}
-		return initialAdmin().thenMany(Flux.interval(Duration.ZERO, CLEAN_UP_EVERY).concatMap(tick -> cleanUp()));
+		// a fresh server without its admin is of no use, and the operator should see why
+		return initialAdmin().onErrorResume(error -> {
+			LOG.error("The initial admin could not be created: {}", error.getMessage(), error);
+			exit.exit(1);
+			return Mono.empty();
+		}).thenMany(Flux.interval(Duration.ZERO, CLEAN_UP_EVERY).concatMap(tick -> cleanUp()));
 	}
 
 	/**

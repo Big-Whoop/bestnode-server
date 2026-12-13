@@ -324,10 +324,12 @@ class AccountService {
 					.flatMap(hash -> store.completeSetup(user.id(), name, address, hash, Instant.now()))
 					.onErrorMap(DataIntegrityViolationException.class,
 							error -> Refusal.conflict("username", "this username or e-mail address is taken"))
+					.flatMap(done -> done ? Mono.<Void>empty()
+							: Mono.error(Refusal.conflict(null, "this account is set up already")))
 					.then(store.deleteSessions(user.id(), sessionId))
 					.then(store.userById(user.id()))
 					.doOnNext(done -> LOG.info("The initial admin is set up as {}", done.username()))
-					.flatMap(done -> mailer.send(address, "your admin account is set up", """
+					.flatMap(done -> mailer.send(done.email(), "your admin account is set up", """
 							Your admin account %s on %s is set up with this e-mail address.
 							Sign in here:
 							%s""".formatted(done.username(), site.siteName(), site.link("/sign-in")))

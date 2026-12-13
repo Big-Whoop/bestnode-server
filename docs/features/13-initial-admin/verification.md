@@ -2,7 +2,10 @@
 
 - **Pull request:** server, from branch `claude/project-thread-2qa05y` (link in the PR description).
 - **Built by:** Claude (dev-server thread; started from the spec thread's unfinished patch).
-- **Reviewed by:** a second Claude agent (see the PR).
+- **Reviewed by:** a second Claude agent: no blockers. Fixed after the review: of two setups at the same time only
+  one counts (the other answers `409` before ending sessions or mailing, and the mail goes to the stored address); a
+  failure while creating the initial admin stops the server with the reason instead of silently ending the daily
+  clean-up; the admin is left out of the username search until its setup.
 
 ## Acceptance criteria
 
