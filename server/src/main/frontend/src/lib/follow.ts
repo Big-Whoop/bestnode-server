@@ -114,10 +114,14 @@ export function step(
   return hasGames(view, current, target) ? { action: 'wait', follow: waiting } : { action: 'stop', notice: true };
 }
 
-/** An entrant as the follow dialogs name it: its engine's own name, else its short name in the tournament. */
+/**
+ * An entrant as the follow dialogs name it: its engine's own name when no other entry has the same, else its short
+ * name in the tournament.
+ */
 export function entrantName(view: TournamentView, entrant: string): string {
-  const entry = view.entries.find((candidate) => candidate.id === entrant);
-  return entry?.engineIdName || shortNames(view.entries.map((candidate) => candidate.id))(entrant);
+  const idName = view.entries.find((candidate) => candidate.id === entrant)?.engineIdName;
+  const unique = idName && view.entries.filter((candidate) => candidate.engineIdName === idName).length === 1;
+  return unique ? idName : shortNames(view.entries.map((candidate) => candidate.id))(entrant);
 }
 
 /** The side to move after the game's moves. */

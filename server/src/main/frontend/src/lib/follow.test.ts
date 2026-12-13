@@ -160,5 +160,7 @@ describe('follow', () => {
     expect(goingText(view, { kind: 'next' }, view.games[1])).toBe('You are now following game 3.2.1, Coda 0.9.4 against Stockfish 16.');
     expect(stoppedText(view, { kind: 'engine', entrant: 'c/pc' })).toBe('Plentychess 7 has no more games in this tournament, so your follow has ended.');
     expect(stoppedText({ ...view, status: 'finished' }, sf)).toBe('The tournament has ended, and with it your follow.');
+    const twins = { ...view, entries: view.entries.map((entry) => ({ ...entry, engineIdName: 'Stockfish 16' })) };
+    expect(waitingText(twins, sf)).toBe('You are following sf into the next game as soon as it starts…');
   });
 });

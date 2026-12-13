@@ -206,6 +206,8 @@ function Modal({ label, onCancel, children }: { label: string; onCancel: () => v
     const element = dialog.current;
     if (element && !element.open) {
       element.showModal();
+      // showModal focuses the first button; Enter should mean the default one.
+      element.querySelector<HTMLButtonElement>('[data-default]')?.focus();
     }
     return () => element?.close();
   }, []);
@@ -279,7 +281,7 @@ function Going({ control, view, to }: { control: FollowControl; view: Tournament
         <Button variant="outline" onClick={control.unfollow} title="Stay on this game and follow no more">
           Unfollow ({left})
         </Button>
-        <Button onClick={control.ok} autoFocus>
+        <Button onClick={control.ok} data-default>
           OK
         </Button>
       </div>
@@ -309,7 +311,7 @@ export function FollowDialogs({ control, view }: { control: FollowControl; view:
                 <Button variant="outline" onClick={control.unfollow}>
                   Unfollow
                 </Button>
-                <Button onClick={control.ok} autoFocus>
+                <Button onClick={control.ok} data-default>
                   OK
                 </Button>
               </div>
@@ -320,7 +322,7 @@ export function FollowDialogs({ control, view }: { control: FollowControl; view:
             <>
               <p>{stoppedText(view, dialog.target)}</p>
               <div className="flex justify-end">
-                <Button onClick={control.ok} autoFocus>
+                <Button onClick={control.ok} data-default>
                   OK
                 </Button>
               </div>
@@ -333,7 +335,7 @@ export function FollowDialogs({ control, view }: { control: FollowControl; view:
           <h2 className="font-semibold">End your follow?</h2>
           <p>You are following games of this tournament. Going to another page ends your follow.</p>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={leaving.stay} autoFocus>
+            <Button variant="outline" onClick={leaving.stay} data-default>
               Cancel
             </Button>
             <Button onClick={leaving.leave}>OK</Button>
