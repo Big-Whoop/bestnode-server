@@ -1,4 +1,4 @@
-# 0029: Syzygy tablebase adjudication with a Java port of Fathom
+# 0028: Syzygy tablebase adjudication with a Java port of Fathom
 
 - **Status:** proposed (F16)
 - **Date:** 2026-12-13
