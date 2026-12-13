@@ -4,7 +4,8 @@
 - **Date:** 2026-12-13
 - **Decided by:** Peter (palette review in the project thread, dark theme; the light theme is still to be
   reviewed)
-- **Amends:** [0017](0017-game-page-graph-and-arrows.md) (the arrows take the palette's green, blue and red)
+- **Amends:** [0017](0017-game-page-graph-and-arrows.md) (the arrows take the palette's green, blue and red) and
+  the F11 spec (`docs/features/11-round-modes/spec.md`: the clock under 10 s no longer turns red)
 
 ## Context
 

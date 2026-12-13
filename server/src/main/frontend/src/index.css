@@ -47,7 +47,6 @@
   --amber-56: #ae5c00;
   --amber-80: #faab3f;
   --red-53: #c51e21;
-  --red-58: #d73431;
   --red-72: #fd7468;
   --series-white: #ffffff;
   --series-black: #1a1818;
@@ -76,8 +75,6 @@
   --color-info-foreground: var(--mist-99);
   --color-warning: var(--amber-56);
   --color-danger: var(--red-53);
-  --color-danger-strong: var(--red-53);
-  --color-danger-foreground: var(--mist-99);
   --color-track: var(--slate-88);
 }
 
@@ -126,8 +123,6 @@
     --color-info-foreground: var(--mist-99);
     --color-warning: var(--amber-80);
     --color-danger: var(--red-72);
-    --color-danger-strong: var(--red-58);
-    --color-danger-foreground: var(--mist-99);
     --color-track: var(--slate-40);
     --board-light: var(--blue-56);
     --board-dark: var(--slate-27); /* the cards' background */
