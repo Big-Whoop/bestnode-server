@@ -32,7 +32,7 @@ public class GameStore {
 			g.id, g.tournament_id, g.event, g.round, g.white_client, g.white_engine, g.white_engine_id_name, g.black_client, g.black_engine,
 			g.black_engine_id_name, g.start_fen, g.initial_ms, g.increment_ms, g.started_at, g.ended_at, g.result,
 			g.termination, (select count(*) from game_move m where m.game_id = g.id) as moves, g.start_white_ms,
-			g.start_black_ms, g.continues, g.reason, g.variant, g.adjudication::text as adjudication,
+			g.start_black_ms, g.continues, g.reason, g.variant, g.adjudication::text as adjudication, g.opening::text as opening,
 			(select c.id from game c where c.continues = g.id limit 1) as continued_by
 			""";
 
@@ -61,10 +61,11 @@ public class GameStore {
 		DatabaseClient.GenericExecuteSpec insert = database.sql("""
 				insert into game (id, tournament_id, event, round, white_client, white_engine, white_engine_id_name, black_client, black_engine,
 				    black_engine_id_name, start_fen, initial_ms, increment_ms, started_at, ended_at, result, termination, pgn,
-				    continues, start_white_ms, start_black_ms, reason, variant, adjudication)
+				    continues, start_white_ms, start_black_ms, reason, variant, adjudication, opening)
 				values (:id, :tournamentId, :event, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :blackClient, :blackEngine,
 				    :blackEngineIdName, :startFen, :initialMs, :incrementMs, :startedAt, :endedAt, :result, :termination, :pgn,
-				    :continues, :startWhiteMs, :startBlackMs, :reason, :variant, cast(:adjudication as jsonb))
+				    :continues, :startWhiteMs, :startBlackMs, :reason, :variant, cast(:adjudication as jsonb),
+				    cast(:opening as jsonb))
 				""")
 			.bind("id", setup.id())
 			.bind("round", setup.round())
@@ -87,6 +88,7 @@ public class GameStore {
 		insert = nullable(insert, "reason", game.reason());
 		insert = nullable(insert, "adjudication",
 				setup.adjudication().none() ? null : json.writeValueAsString(setup.adjudication()));
+		insert = nullable(insert, "opening", setup.opening() == null ? null : json.writeValueAsString(setup.opening()));
 		insert = setup.continues() == null ? insert.bindNull("continues", UUID.class)
 				: insert.bind("continues", setup.continues());
 		insert = number(insert, "startWhiteMs", setup.whiteStartMs());
@@ -101,9 +103,9 @@ public class GameStore {
 	private Mono<Long> insertMove(UUID gameId, int ply, PlayedMove move) {
 		DatabaseClient.GenericExecuteSpec insert = database.sql("""
 				insert into game_move (game_id, ply, uci, san, think_ms, clock_ms, lag_credit_ms, tolerance_ms, credit_ms,
-				    analysis)
+				    analysis, book)
 				values (:gameId, :ply, :uci, :san, :thinkMs, :clockMs, :lagCreditMs, :toleranceMs, :creditMs,
-				    cast(:analysis as jsonb))
+				    cast(:analysis as jsonb), :book)
 				""")
 			.bind("gameId", gameId)
 			.bind("ply", ply)
@@ -113,7 +115,8 @@ public class GameStore {
 			.bind("clockMs", move.clockAfterMs())
 			.bind("lagCreditMs", move.lagCreditMs())
 			.bind("toleranceMs", move.toleranceMs())
-			.bind("creditMs", move.creditMs());
+			.bind("creditMs", move.creditMs())
+			.bind("book", move.book());
 		insert = nullable(insert, "analysis",
 				move.analysis() == null ? null : json.writeValueAsString(move.analysis()));
 		return insert.fetch().rowsUpdated();
@@ -181,7 +184,7 @@ public class GameStore {
 			.map(this::summary)
 			.one();
 		Flux<PlayedMove> moves = database.sql("""
-				select uci, san, think_ms, clock_ms, lag_credit_ms, tolerance_ms, credit_ms, analysis::text as analysis
+				select uci, san, think_ms, clock_ms, lag_credit_ms, tolerance_ms, credit_ms, analysis::text as analysis, book
 				from game_move where game_id = :id order by ply
 				""")
 			.bind("id", id)
@@ -203,11 +206,12 @@ public class GameStore {
 		return new PlayedMove(row.get("uci", String.class), row.get("san", String.class),
 				row.get("clock_ms", Long.class), row.get("think_ms", Long.class), row.get("lag_credit_ms", Long.class),
 				analysis == null ? null : json.readValue(analysis, Analysis.class), row.get("tolerance_ms", Long.class),
-				row.get("credit_ms", Long.class));
+				row.get("credit_ms", Long.class), Boolean.TRUE.equals(row.get("book", Boolean.class)));
 	}
 
 	private GameSummary summary(Readable row) {
 		String adjudication = row.get("adjudication", String.class);
+		String opening = row.get("opening", String.class);
 		var header = new GameHeader(row.get("id", UUID.class), row.get("tournament_id", UUID.class),
 				row.get("event", String.class), row.get("round", String.class),
 				new Competitor(row.get("white_client", String.class), row.get("white_engine", String.class),
@@ -219,7 +223,8 @@ public class GameStore {
 				row.get("started_at", Instant.class), row.get("start_white_ms", Long.class),
 				row.get("start_black_ms", Long.class), row.get("continues", UUID.class),
 				Variant.of(row.get("variant", String.class)).orElseThrow(),
-				adjudication == null ? null : json.readValue(adjudication, Adjudication.class));
+				adjudication == null ? null : json.readValue(adjudication, Adjudication.class),
+				opening == null ? null : json.readValue(opening, Opening.class));
 		String result = row.get("result", String.class);
 		return new GameSummary(header, result == null ? null : byPgn(Result.values(), Result::pgn, result),
 				byPgn(Termination.values(), Termination::pgn, row.get("termination", String.class)),

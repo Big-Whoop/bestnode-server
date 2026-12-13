@@ -125,6 +125,16 @@ describe('game state', () => {
     expect(scoreChart(view)).toEqual({ moves: [1], white: [10], black: [-20], whitePly: [1], blackPly: [2] });
   });
 
+  it('starts the graph at the first engine move after the book (F19)', () => {
+    const book = (ply: number, uci: string) => ({ ...move(ply, uci, false), analysis: null, book: true });
+    const engine = (ply: number, uci: string) => ({ ...move(ply, uci, false), analysis: analysis(ply, ply % 2 === 1 ? 'white' : 'black', 30) });
+    const fromBook = { ...view, moves: [book(1, 'e2e4'), book(2, 'c7c5'), book(3, 'g1f3'), engine(4, 'd7d6'), engine(5, 'd2d4')] };
+    const chart = scoreChart(fromBook);
+    expect(chart.moves).toEqual([2, 3]);
+    expect(chart.whitePly).toEqual([null, 5]);
+    expect(chart.blackPly).toEqual([4, null]);
+  });
+
   it('shows the ponder analysis of the side that just moved until the next move', () => {
     const ponder = { color: 'black' as const, move: 'g1f3', san: 'Nf3', analysis: analysis(3, 'black', -20) };
     const pondering = reduce(live, { type: 'ponder', ponder });

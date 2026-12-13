@@ -6,6 +6,11 @@ spring:
   threads:
     virtual:
       enabled: true
+  # Uploads (opening books, F19): a part is stored on disk while it is read, at most as big as a book may be
+  webflux:
+    multipart:
+      max-parts: 8
+      max-disk-usage-per-part: ${bestnode.books.max-upload-bytes:100MB}
   # The database; host names belong to the deployment, so these are placeholders to override.
   r2dbc:
     url: ${BESTNODE_DATABASE_R2DBC_URL:r2dbc:postgresql://localhost:5432/bestnode}
@@ -50,8 +55,7 @@ bestnode:
     heartbeat: 30s                 # comment on idle spectator streams, for proxies
     subscriber-buffer: 256         # move/clocks/gameEnded events a spectator may lag behind
     finished-retention: 1m         # a finished game stays in memory this long
-    follow:                        # a game waits for the spectators following into it (ADR 0025)
-      max-wait: 10s                # at most this long before its first go
+    follow:                        # a game waits for its followers as long as its tournament says (ADR 0025)
       grace: 5s                    # a tab still counts this long after its last stream closed
   tournament:
     max-entrants: 64               # the most slots and entries of a tournament

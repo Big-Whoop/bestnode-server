@@ -6,6 +6,7 @@ import { ConnectPage } from '@/pages/ConnectPage';
 import { GameListPage } from '@/pages/GameListPage';
 import { GamePage } from '@/pages/GamePage';
 import { SiteSettingsPage } from '@/pages/SiteSettingsPage';
+import { BooksPage } from '@/pages/BooksPage';
 import { TournamentFormPage } from '@/pages/TournamentFormPage';
 import { TournamentListPage } from '@/pages/TournamentListPage';
 import { TournamentPage } from '@/pages/TournamentPage';
@@ -57,6 +58,8 @@ function Page({ path }: { path: string }) {
       return <ConnectPage key={window.location.search} />;
     case 'siteSettings':
       return <SiteSettingsPage />;
+    case 'books':
+      return <BooksPage />;
     default:
       return <GameListPage />;
   }
@@ -84,11 +87,17 @@ function UserMenu() {
   }
   if (site?.yolo) {
     return (
-      <span
-        className="rounded bg-warning px-2 py-0.5 text-xs font-semibold text-card uppercase"
-        title="No accounts: everyone who reaches this site is the admin, and clients connect with a name only"
-      >
-        yolo mode
+      <span className="flex items-center gap-3 text-sm">
+        {/* yolo mode has no menu: its one page of the user's own is linked here (F19) */}
+        <Link href="/opening-books" className="text-muted-foreground hover:text-foreground">
+          Opening books
+        </Link>
+        <span
+          className="rounded bg-warning px-2 py-0.5 text-xs font-semibold text-card uppercase"
+          title="No accounts: everyone who reaches this site is the admin, and clients connect with a name only"
+        >
+          yolo mode
+        </span>
       </span>
     );
   }
@@ -117,6 +126,11 @@ function UserMenu() {
           {!account.setupRequired && (
             <Link href="/account" className={item}>
               Account
+            </Link>
+          )}
+          {!account.setupRequired && (
+            <Link href="/opening-books" className={item}>
+              Opening books
             </Link>
           )}
           {account.admin && (

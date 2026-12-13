@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * The moves in SAN; a click shows the position after the move. Detailed with each mover's score and depth,
- * compact as a narrow strip of move pairs.
+ * compact as a narrow strip of move pairs. Book moves (F19) stand in the muted colour, marked "book".
  */
 export function MoveList({
   moves,
@@ -50,13 +50,18 @@ export function MoveList({
             ref={move.ply === shownPly ? active : undefined}
             type="button"
             onClick={() => onSelect(move.ply)}
+            title={move.book ? 'Book move' : undefined}
+            data-book={move.book ? '' : undefined}
             className={cn(
               'flex min-w-0 items-baseline justify-between gap-1 rounded px-1 text-left whitespace-nowrap hover:bg-muted',
+              // a book move (F19): played by the server from the opening, without a clock or a score
+              move.book && 'text-muted-foreground italic',
               move.ply === shownPly && 'bg-primary/15 font-semibold',
             )}
           >
             <span>{move.san}</span>
-            {best && !compact && (
+            {move.book && !compact && <span className="text-muted-foreground text-xs">book</span>}
+            {best && !move.book && !compact && (
               <span className="text-muted-foreground text-xs tabular-nums">
                 {formatScore(best.score, move.analysis!.color)}
                 {best.depth != null && `/${best.depth}`}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyForm, engineLack, formField, lackLabel, formOf, preset, settingsOf, slotLacks } from './tournamentForm';
+import { choosableBooks, emptyForm, engineLack, formField, lackLabel, formOf, preset, settingsOf, slotLacks } from './tournamentForm';
 import type { ClientView, EngineView, TournamentSettings } from './types';
 
 describe('tournament form', () => {
@@ -194,5 +194,53 @@ describe('adjudication in the tournament form (F15)', () => {
     const form = formOf(settings);
 
     expect([form.drawOn, form.drawWithin, form.drawQuietOnly, form.winOn, form.limitOn]).toEqual([true, '0.15', true, false, false]);
+  });
+});
+
+describe('opening books in the tournament form (F19)', () => {
+  const book = { id: 'b1', name: 'UHO', format: 'epd', variant: 'standard', openings: 10, skipped: 0, owner: 'alice', shared: false, uploadedAt: '', mine: true } as const;
+
+  it('sends the book instead of start positions, with its order and plies', () => {
+    const { settings, problems } = settingsOf({
+      ...emptyForm,
+      name: 'Book cup',
+      startFens: 'ignored',
+      source: 'book',
+      book: 'b1',
+      bookOrder: 'random',
+      bookStart: '4',
+      bookPlies: '16',
+      positionsPer: 'encounter',
+    });
+
+    expect(problems).toEqual({});
+    expect(settings).toMatchObject({ startFens: [], chess960Positions: [], openings: { book: 'b1', order: 'random', plies: 16 }, positionsPer: 'encounter' });
+    expect(settings!.openings).not.toHaveProperty('start');
+    const form = formOf({ ...settings!, openings: { ...settings!.openings!, bookName: 'UHO' } });
+    expect([form.source, form.book, form.bookOrder, form.bookPlies, form.positionsPer]).toEqual(['book', 'b1', 'random', '16', 'encounter']);
+  });
+
+  it('checks the book fields and maps the server fields', () => {
+    const { problems } = settingsOf({ ...emptyForm, name: 'x', source: 'book', bookStart: '0', bookPlies: '101' });
+
+    expect(problems).toEqual({ book: 'choose a book', bookStart: 'a line number from 1', bookPlies: 'between 1 and 100, or empty for the whole line' });
+    expect(formField('openings.start')).toBe('bookStart');
+    expect(formField('openings')).toBe('book');
+  });
+
+  it('reads settings stored before F19 as without a book and per round', () => {
+    const form = formOf(settingsOf({ ...emptyForm, name: 'x' }).settings!);
+    expect([form.source, form.positionsPer]).toEqual(['positions', 'round']);
+    expect(settingsOf({ ...emptyForm, name: 'x' }).settings).not.toHaveProperty('openings');
+  });
+
+  it('offers the books of the variant, own ones first', () => {
+    const books = [
+      { ...book, id: 's', name: 'A shared', mine: false, shared: true },
+      { ...book, id: 'c', name: 'Fischer', variant: 'chess960' as const },
+      { ...book, id: 'm', name: 'Z mine' },
+    ];
+    expect(choosableBooks(books, 'standard').map((each) => each.id)).toEqual(['m', 's']);
+    expect(choosableBooks(books, 'chess960').map((each) => each.id)).toEqual(['c']);
   });
 });

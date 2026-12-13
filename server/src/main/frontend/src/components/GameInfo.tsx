@@ -5,6 +5,7 @@ import { Switch } from '@/components/ui/switch';
 import { ARROW_MODES, type ArrowMode } from '@/lib/arrows';
 import { formatDuration, formatTimeControl } from '@/lib/clock';
 import { chess960Label, numberOf } from '@/lib/chess960';
+import { afterBook, openingLabel } from '@/lib/openings';
 import { endReason, endText, gameDurationMs, isStandardStart, statusText } from '@/lib/gameState';
 import type { Color, GameView } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -83,6 +84,22 @@ export function GameInfo({
   const pgn = view.status === 'finished' && (view.end?.result || view.end?.interrupted);
   const rows: { label: string; value: ReactNode; title?: string }[] = [
     { label: 'Mode', value: <Mode fen={header.startFen} chess960={header.variant === 'chess960'} orientation={orientation} /> },
+    ...(header.opening
+      ? [
+          {
+            label: 'Opening',
+            value: (
+              <span data-opening>
+                {openingLabel(header.opening)}{' '}
+                {/* a replacement game starts after the book, from where the interrupted game stood (F06) */}
+                {!header.continues && (
+                  <StartPosition fen={afterBook(header.startFen, header.opening)} orientation={orientation} title={openingLabel(header.opening)} />
+                )}
+              </span>
+            ),
+          },
+        ]
+      : []),
     {
       label: 'Status',
       value: (

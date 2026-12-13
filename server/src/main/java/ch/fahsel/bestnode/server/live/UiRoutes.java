@@ -39,6 +39,8 @@ class UiRoutes {
 			.GET("/account", page)
 			.GET("/connect", page)
 			.GET("/site-settings", page)
+			// opening books (F19)
+			.GET("/opening-books", page)
 			.build();
 	}
 }

@@ -22,6 +22,7 @@ describe('router', () => {
     expect(route('/password-forgotten')).toEqual({ page: 'passwordForgotten' });
     expect(route('/connect')).toEqual({ page: 'connect' });
     expect(route('/site-settings/')).toEqual({ page: 'siteSettings' });
+    expect(route('/opening-books')).toEqual({ page: 'books' });
     expect(route('/constructor')).toEqual({ page: 'games' });
   });
 });

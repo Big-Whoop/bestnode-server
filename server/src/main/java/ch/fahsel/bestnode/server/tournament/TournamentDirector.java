@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.server.account.AccessProperties;
+import ch.fahsel.bestnode.server.book.BookUse;
 import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.account.ClientUse;
 import ch.fahsel.bestnode.server.game.FinishedGame;
@@ -36,7 +37,7 @@ import reactor.core.publisher.Sinks;
  * {@code link} closes the clients.
  */
 @Component
-public class TournamentDirector implements SmartLifecycle, ClientUse {
+public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 
 	private static final Logger LOG = LoggerFactory.getLogger(TournamentDirector.class);
 
@@ -150,6 +151,13 @@ public class TournamentDirector implements SmartLifecycle, ClientUse {
 		return ask(tournaments -> tournaments.inUse(client)).map(effects -> Boolean.TRUE.equals(effects.reply()));
 	}
 
+	@Override
+	@SuppressWarnings("unchecked")
+	public Mono<Map<UUID, List<String>>> unstartedUses() {
+		return ask(Tournaments::bookUses).map(effects -> effects.reply() instanceof Map<?, ?> uses
+				? (Map<UUID, List<String>>) uses : Map.of());
+	}
+
 	/** Hands a request to the tournaments; the effects come back once they are carried out. */
 	Mono<Effects> ask(Function<Tournaments, Effects> request) {
 		return Mono.defer(() -> {
@@ -172,7 +180,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse {
 			Map<UUID, Sinks.One<GameRunner.Abort>> aborts = new HashMap<>();
 			var stopping = new Stopping();
 			Flux<Input> ended = launches.asFlux()
-				.flatMap(game -> runner.play(game.setup(), game.abort().asMono())
+				.flatMap(game -> runner.play(game.setup(), game.abort().asMono(), game.followWait())
 					.onErrorResume(error -> {
 						LOG.error("Game {} failed: {}", game.setup().id(), error.getMessage(), error);
 						return Mono.just(notPlayed(game.setup(), error.getMessage()));
@@ -243,7 +251,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse {
 			for (Effects.Launch launch : effects.launches) {
 				Sinks.One<GameRunner.Abort> abort = Sinks.one();
 				aborts.put(launch.setup().id(), abort);
-				launches.tryEmitNext(new Running(launch.setup(), abort));
+				launches.tryEmitNext(new Running(launch.setup(), abort, launch.followWait()));
 			}
 			for (Effects.AbortGame stop : effects.aborts) {
 				Optional.ofNullable(aborts.get(stop.gameId())).ifPresent(abort -> abort.tryEmitValue(stop.abort()));
@@ -260,7 +268,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse {
 	}
 
 	/** A game being played and the way to stop it. */
-	private record Running(GameSetup setup, Sinks.One<GameRunner.Abort> abort) {
+	private record Running(GameSetup setup, Sinks.One<GameRunner.Abort> abort, Duration followWait) {
 	}
 
 	/**

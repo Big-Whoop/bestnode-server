@@ -3,6 +3,9 @@ package ch.fahsel.bestnode.server.tournament;
 import ch.fahsel.bestnode.server.account.AccessProperties;
 import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.account.UserDirectory;
+import ch.fahsel.bestnode.server.book.Book;
+import ch.fahsel.bestnode.server.book.Books;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -46,12 +49,15 @@ public class TournamentController {
 
 	private final AccessProperties access;
 
+	private final Books books;
+
 	TournamentController(TournamentDirector director, TournamentRepository repository, UserDirectory users,
-			AccessProperties access) {
+			AccessProperties access, Books books) {
 		this.director = director;
 		this.repository = repository;
 		this.users = users;
 		this.access = access;
+		this.books = books;
 	}
 
 	/** The signed-in user's own connected clients and their engines. */
@@ -80,8 +86,8 @@ public class TournamentController {
 	@PostMapping("/tournaments")
 	public Mono<ResponseEntity<Object>> create(@AuthenticationPrincipal Account account,
 			@RequestBody TournamentSettings settings) {
-		return knownUsers(settings).switchIfEmpty(Mono.defer(
-				() -> answer(tournaments -> tournaments.create(settings, account, Instant.now()), HttpStatus.CREATED)));
+		return knownUsers(settings).switchIfEmpty(Mono.defer(() -> book(settings).flatMap(book -> answer(
+				tournaments -> tournaments.create(settings, account, Instant.now(), book.orElse(null)), HttpStatus.CREATED))));
 	}
 
 	@GetMapping("/tournaments/{id}")
@@ -92,8 +98,8 @@ public class TournamentController {
 	@PutMapping("/tournaments/{id}")
 	public Mono<ResponseEntity<Object>> update(@AuthenticationPrincipal Account account, @PathVariable UUID id,
 			@RequestBody TournamentSettings settings) {
-		return knownUsers(settings).switchIfEmpty(Mono.defer(
-				() -> answer(tournaments -> tournaments.update(id, settings, account, Instant.now()), HttpStatus.OK)));
+		return knownUsers(settings).switchIfEmpty(Mono.defer(() -> book(settings).flatMap(book -> answer(
+				tournaments -> tournaments.update(id, settings, account, Instant.now(), book.orElse(null)), HttpStatus.OK))));
 	}
 
 	@DeleteMapping("/tournaments/{id}")
@@ -101,9 +107,36 @@ public class TournamentController {
 		return answer(tournaments -> tournaments.delete(id, account), HttpStatus.NO_CONTENT);
 	}
 
+	/**
+	 * Starts a tournament. One with an opening book (F19) has its openings read first, for as many position numbers as
+	 * its entries make; should its settings or entries change in between, the start is refused (409).
+	 */
 	@PostMapping("/tournaments/{id}/start")
 	public Mono<ResponseEntity<Object>> start(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
-		return answer(tournaments -> tournaments.start(id, account, Instant.now()), HttpStatus.OK);
+		return director.ask(tournaments -> tournaments.bookPlan(id, account))
+			.flatMap(effects -> effects.reply() instanceof Tournaments.BookPlan plan
+					? openings(plan).flatMap(book -> answer(
+							tournaments -> tournaments.start(id, account, Instant.now(), plan, book), HttpStatus.OK))
+					: answer(tournaments -> tournaments.start(id, account, Instant.now()), HttpStatus.OK));
+	}
+
+	/** The start positions a tournament's book gives its position numbers; empty when the book cannot be read. */
+	private Mono<List<StartPosition>> openings(Tournaments.BookPlan plan) {
+		Openings openings = plan.openings();
+		return books.book(openings.book())
+			.filter(book -> book.openings() > 0)
+			.flatMap(book -> books
+				.openings(book.id(), BookDraw.numbers(openings, book.openings(), plan.positions(), new SecureRandom()))
+				.map(chosen -> chosen.stream().map(opening -> BookDraw.start(opening, openings, book.name())).toList()))
+			.defaultIfEmpty(List.of());
+	}
+
+	/** The book the settings name (F19), if they name one and it exists. */
+	private Mono<Optional<Book>> book(TournamentSettings settings) {
+		if (settings.openings() == null || settings.openings().book() == null) {
+			return Mono.just(Optional.empty());
+		}
+		return books.book(settings.openings().book()).map(Optional::of).defaultIfEmpty(Optional.empty());
 	}
 
 	@PostMapping("/tournaments/{id}/cancel")

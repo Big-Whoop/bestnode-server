@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.server.game.GameStore;
+import ch.fahsel.bestnode.server.game.Opening;
 import ch.fahsel.bestnode.server.game.RunningGame;
 import ch.fahsel.bestnode.server.game.RunningGameStore;
 import io.r2dbc.spi.Readable;
@@ -56,7 +57,8 @@ class TournamentRepository {
 				HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
 		Mono<Map<UUID, List<Pairing>>> pairings = database.sql("""
 				select tournament_id, round, board, game, white, black, start_fen, status, outcome, termination, game_id,
-				    resume_fen, resume_white_ms, resume_black_ms, interrupted_by, interruption, resume_ready
+				    resume_fen, resume_white_ms, resume_black_ms, interrupted_by, interruption, resume_ready,
+				    opening::text as opening
 				from tournament_game
 				""").map(row -> Map.entry(row.get("tournament_id", UUID.class), pairing(row))).all().collect(
 				HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
@@ -201,9 +203,10 @@ class TournamentRepository {
 		var spec = database.sql("""
 				insert into tournament_game (tournament_id, round, board, game, white, black, start_fen, status, outcome,
 				    termination, game_id, resume_fen, resume_white_ms, resume_black_ms, interrupted_by, interruption,
-				    resume_ready)
+				    resume_ready, opening)
 				values (:id, :round, :board, :game, :white, :black, :startFen, :status, :outcome, :termination, :gameId,
-				    :resumeFen, :resumeWhiteMs, :resumeBlackMs, :interruptedBy, :interruption, :resumeReady)
+				    :resumeFen, :resumeWhiteMs, :resumeBlackMs, :interruptedBy, :interruption, :resumeReady,
+				    cast(:opening as jsonb))
 				on conflict (tournament_id, round, board, game) do update set status = excluded.status,
 				    outcome = excluded.outcome, termination = excluded.termination, game_id = excluded.game_id,
 				    resume_fen = excluded.resume_fen, resume_white_ms = excluded.resume_white_ms,
@@ -228,6 +231,7 @@ class TournamentRepository {
 		spec = text(spec, "interruptedBy", resume == null ? null : resume.by());
 		spec = text(spec, "interruption", resume == null ? null : resume.reason());
 		spec = spec.bind("resumeReady", resume != null && resume.ready());
+		spec = text(spec, "opening", pairing.opening() == null ? null : json.writeValueAsString(pairing.opening()));
 		return spec.then();
 	}
 
@@ -239,12 +243,14 @@ class TournamentRepository {
 				row.get("entered_at", Instant.class), row.get("slot", String.class));
 	}
 
-	private static Pairing pairing(Readable row) {
+	private Pairing pairing(Readable row) {
+		String opening = row.get("opening", String.class);
 		return new Pairing(row.get("round", Integer.class), row.get("board", Integer.class),
 				row.get("game", Integer.class), row.get("white", String.class), row.get("black", String.class),
 				row.get("start_fen", String.class), Pairing.Status.of(row.get("status", String.class)),
 				Outcome.of(row.get("outcome", String.class)), row.get("termination", String.class),
-				row.get("game_id", UUID.class), resume(row));
+				row.get("game_id", UUID.class), resume(row),
+				opening == null ? null : json.readValue(opening, Opening.class));
 	}
 
 	private static Pairing.Resume resume(Readable row) {
