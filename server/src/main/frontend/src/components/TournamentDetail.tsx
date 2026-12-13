@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Link } from '@/components/Link';
 import { RoundProgress } from '@/components/RoundProgress';
 import { Rounds } from '@/components/TournamentParts';
@@ -250,18 +250,21 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
  * A tournament's detail view: name, settings, status and actions; entries and standings in one list; entering
  * a client while it registers; the rounds. The tournament page shows it, and the game page in its wide
  * tournament column (`single`: one column, rounds first and the only way to another game, `current` marks the
- * game on screen).
+ * game on screen, `follow` the follow dropdown).
  */
 export function TournamentDetail({
   view,
   error,
   current,
   single = false,
+  follow,
 }: {
   view: TournamentView;
   error?: string | null;
   current?: string;
   single?: boolean;
+  /** The game page's follow dropdown, shown under the progress. */
+  follow?: ReactNode;
 }) {
   const [failure, setFailure] = useState<string | null>(null);
   const id = view.id;
@@ -325,6 +328,7 @@ export function TournamentDetail({
             <RoundProgress view={view} />
           </CardContent>
         )}
+        {follow && <CardContent className="max-w-md">{follow}</CardContent>}
         {(failure || error) && (
           <CardContent className="text-sm text-red-700 dark:text-red-400">{failure ?? error}</CardContent>
         )}

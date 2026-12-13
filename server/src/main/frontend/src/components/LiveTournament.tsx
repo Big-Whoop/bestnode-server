@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FollowSelect, useFollow } from '@/components/Follow';
 import { Link } from '@/components/Link';
 import { RoundProgress } from '@/components/RoundProgress';
 import { FORMATS, TournamentDetail } from '@/components/TournamentDetail';
@@ -117,8 +118,9 @@ function CompactStandings({ view, current }: { view: TournamentView; current: st
 }
 
 /**
- * The game's tournament, live, in one column. Wide: the tournament's detail view. Compact: name, format, time
- * control, MultiPV and Ponder; the progress by round (F11) with a button for the detail view; a box per game being
+ * The game's tournament, live, in one column, with the follow dropdown that switches to another game of it
+ * once the game on screen has ended. Wide: the tournament's detail view. Compact: name, format, time
+ * control, MultiPV and Ponder, and the follow dropdown; the progress by round (F11) with a button for the detail view; a box per game being
  * played, with its running time and both players (the way to another game); and the standings by place, name
  * and points.
  */
@@ -135,6 +137,7 @@ export function LiveTournament({
 }) {
   const state = useTournamentStream(id);
   const view = state.view;
+  const [follow, setFollow] = useFollow(id, view, current);
   const { data: games } = usePolled(() => fetchGames('running'), wide ? null : 5_000, [wide]);
   const running = games ?? [];
   const [now, setNow] = useState(() => Date.now());
@@ -152,8 +155,9 @@ export function LiveTournament({
       </Card>
     );
   }
+  const followSelect = <FollowSelect view={view} current={current} follow={follow} onChange={setFollow} />;
   if (wide) {
-    return <TournamentDetail view={view} error={state.error} current={current} single />;
+    return <TournamentDetail view={view} error={state.error} current={current} single follow={followSelect} />;
   }
   const active = view.games.filter((game) => game.status === 'playing' && game.gameId);
   const engines = Object.fromEntries(view.entries.map((entry) => [entry.id, entry.engineIdName]));
@@ -161,8 +165,9 @@ export function LiveTournament({
   return (
     <div className="flex flex-col gap-3">
       <Card>
-        <CardContent>
+        <CardContent className="flex flex-col gap-2">
           <Title view={view} />
+          {followSelect}
         </CardContent>
       </Card>
       <Card>
