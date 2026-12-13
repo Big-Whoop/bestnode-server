@@ -76,8 +76,11 @@ position is played once with each colour by each pairing**, which is what makes 
   with a `SecureRandom`, without repeating a number while there are rounds left, and without 518 (the standard
   position, which a Chess960 tournament is not meant for; it can still be listed by hand). The drawn FENs are
   stored in the pairings, which hold the start FEN already, so a restart (F06) keeps them and nothing new is
-  stored. Before the start the settings line says "positions drawn at the start"; after it the rounds list
-  shows each round's number.
+  stored. **A drawn position stays secret until its round's first game starts**: before that the API
+  (`TournamentView` pairings) and the web UI show no start FEN and no number for the round, only "drawn"; the
+  rounds list then shows "#345" from the round's start. So no entrant can prepare, for example by giving its
+  engine a book for the coming positions, which is the point of Chess960. Positions the owner lists by number or
+  FEN are part of the settings and visible like every setting.
 
 A single round robin plays each position with one colour per pairing only. The form therefore preselects
 **double round robin** when Chess960 is chosen (the owner can change it back), with the hint "Double round robin
@@ -185,7 +188,7 @@ ADR 0025 records the variant field, X-FEN and the castling notation.
    back rank that maps back to it, with bishops on opposite colours and the king between the rooks; a FEN that is
    no Chess960 start position has no number.
 3. Drawn positions: a Chess960 tournament with 7 rounds and no positions gets 7 different numbers, none of them
-   518, stored in its pairings; the two games of each pairing in a double round robin have the same start FEN;
+   518, stored in its pairings; the API shows a round's start FEN only once a game of that round has started; the two games of each pairing in a double round robin have the same start FEN;
    after a server restart the pairings keep their positions.
 4. Given positions: with `chess960Positions` [12, 345] round 1 uses #12, round 2 #345, round 3 #12.
 5. The rules layer passes the Chess960 perft numbers of at least ten published positions to depth 4, and the
@@ -220,8 +223,9 @@ ADR 0025 records the variant field, X-FEN and the castling notation.
   MultiPV and Ponder (ADR 0012).
 - **One position per round, both colours by the double round robin.** It needs no new pairing logic: F04 already
   gives a round one start FEN and plays a pairing's two games back to back with colours swapped.
-- **Positions drawn at the start, stored in the pairings.** Nothing new to store; restarts keep them; nobody can
-  know them before the start.
+- **Positions drawn at the start, stored in the pairings, revealed round by round.** Nothing new to store;
+  restarts keep them; nobody sees a round's position before the round starts. This is how human Chess960 events
+  do it too: everyone in a round plays the same position, announced only shortly before the round.
 - **King takes rook on the wire, X-FEN in FENs and PGN** (ADR 0025): unambiguous, it is UCI's own form with
   `UCI_Chess960`, and both chessops and the engines speak it, so only the server's rules layer and nothing on the
   way needs to convert.
