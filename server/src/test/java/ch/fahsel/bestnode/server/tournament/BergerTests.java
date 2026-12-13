@@ -110,7 +110,7 @@ class BergerTests {
 			assertThat(games.subList(0, 6)).noneMatch(Pairing::bye);
 			assertThat(games.subList(6, 8)).allMatch(Pairing::bye);
 		}
-		// the pairings are the table's: the first board of round 1 is the bye's, its second board plays first
+		// the pairings are the table's: its first board in round 1 (p1 against the bye) is numbered last, so p2-p7 is 1.1
 		assertThat(pairings.getFirst().white()).isEqualTo("p2");
 		assertThat(pairings.getFirst().black()).isEqualTo("p7");
 	}
