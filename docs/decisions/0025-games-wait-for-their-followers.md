@@ -36,6 +36,10 @@ countdown, and that a game starts only once everyone following into it is there,
   short wait or none it follows into a game that has already begun.
 - **Following from the tournament's page.** Before the start or while it runs, the tournament's page has the same
   dropdown; it opens the first game its choice points to as soon as that is played, and that game waits for it.
+  Before the start it follows "next" unless the tab unfollowed there, so it opens game 1.1.1 (Peter, 2026-12-13);
+  "next" always takes the first fresh game by round, board and game. This follow asks nothing when leaving the page.
+- **The OK button of the countdown pulses** between its colours and Unfollow's: once in 5 s, speeding up to once a
+  second over the last 5 s, so that it catches the eye.
 
 ## Consequences
 

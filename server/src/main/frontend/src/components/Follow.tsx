@@ -15,6 +15,7 @@ import {
   stoppedText,
   TOURNAMENT_PAGE,
   countdownSeconds,
+  pulse,
   targetOf,
   waitingText,
 } from '@/lib/follow';
@@ -24,6 +25,8 @@ import type { Color, GameResult, GameView, Pairing, TournamentView } from '@/lib
 import { cn } from '@/lib/utils';
 
 const storageKey = (tournament: string) => `bestnode.follow.${tournament}`;
+/** Set once the page unfollowed on a tournament not started yet, so that it does not follow "next" by itself again. */
+const offKey = (tournament: string) => `bestnode.follow.${tournament}.off`;
 
 /**
  * Tells the server what the page follows, so that games wait for it: only once it saw the game on screen being
@@ -93,6 +96,17 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
     }
     setFollow(next);
   };
+  // A tournament not started yet follows "next" from its own page, which opens game 1.1.1 at the start.
+  useEffect(() => {
+    if (
+      !follow &&
+      view?.status === 'registering' &&
+      current === TOURNAMENT_PAGE &&
+      window.sessionStorage.getItem(offKey(tournament)) == null
+    ) {
+      save({ target: { kind: 'next' }, from: current, seen: [], to: null, auto: true });
+    }
+  }, [view?.status, current, follow]);
   useEffect(() => {
     if (!view || !follow) {
       return;
@@ -116,12 +130,14 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
     }
   }, [view, current, follow]);
   const active = follow != null && (view?.status === 'running' || view?.status === 'registering');
+  // A follow the page chose by itself does not hold anyone on the tournament's page.
+  const guarded = active && !(follow.auto && current === TOURNAMENT_PAGE);
   useEffect(() => {
-    if (!active) {
+    if (!guarded) {
       return undefined;
     }
     return guardLeaving((path, leave) => setLeaving({ path, leave }));
-  }, [active]);
+  }, [guarded]);
 
   function go(to: string) {
     // The server keeps waiting for this page at `to` until the page has it open; the next page tells it the rest.
@@ -141,6 +157,11 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
     // A target chosen here counts from now, also on a game that has already ended.
     choose: (target) => {
       setStopped(null);
+      if (target) {
+        window.sessionStorage.removeItem(offKey(tournament));
+      } else {
+        window.sessionStorage.setItem(offKey(tournament), '1');
+      }
       save(target && view ? { target, from: current, seen: playingIds(view, current), to: null } : null);
     },
     dialog,
@@ -153,7 +174,10 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
         setDismissed(current);
       }
     },
-    unfollow: () => save(null),
+    unfollow: () => {
+      window.sessionStorage.setItem(offKey(tournament), '1');
+      save(null);
+    },
     leaving: leaving && {
       leave: () => {
         setLeaving(null);
@@ -267,6 +291,30 @@ function useCountdown(seconds: number, onElapsed: () => void): number {
     return () => window.clearInterval(timer);
   }, [seconds]);
   return left;
+}
+
+/**
+ * Swings the background, text and border of the button `ref` between its own colours and those of an outline
+ * button (Unfollow's) over a countdown of `seconds`, slowly at first and once a second at the end (`pulse`).
+ */
+function usePulse(ref: { current: HTMLButtonElement | null }, seconds: number): void {
+  useEffect(() => {
+    const start = performance.now();
+    let frame = 0;
+    const draw = (now: number) => {
+      const button = ref.current;
+      if (button) {
+        const own = Math.round((1 - pulse((now - start) / 1000, seconds)) * 100);
+        const mix = (mine: string, theirs: string) => `color-mix(in oklab, var(${mine}) ${own}%, var(${theirs}))`;
+        button.style.backgroundColor = mix('--color-primary', '--color-background');
+        button.style.color = mix('--color-primary-foreground', '--color-foreground');
+        button.style.boxShadow = `inset 0 0 0 1px ${mix('--color-primary', '--color-border')}`;
+      }
+      frame = window.requestAnimationFrame(draw);
+    };
+    frame = window.requestAnimationFrame(draw);
+    return () => window.cancelAnimationFrame(frame);
+  }, [seconds]);
 }
 
 /** The followed entrant of a target, if it is an engine. */
@@ -388,7 +436,10 @@ function EndedGame({ view, game, followed }: { view: TournamentView; game: strin
 }
 
 function Going({ control, view, to }: { control: FollowControl; view: TournamentView; to: string }) {
-  const left = useCountdown(countdownSeconds(view), control.ok);
+  const seconds = countdownSeconds(view);
+  const left = useCountdown(seconds, control.ok);
+  const ok = useRef<HTMLButtonElement>(null);
+  usePulse(ok, seconds);
   const game = view.games.find((candidate) => candidate.gameId === to);
   const target = control.follow?.target;
   return (
@@ -403,7 +454,7 @@ function Going({ control, view, to }: { control: FollowControl; view: Tournament
         <Button variant="outline" onClick={control.unfollow} title="Stay on this game and follow no more">
           Unfollow ({left})
         </Button>
-        <Button onClick={control.ok} data-default>
+        <Button ref={ok} className="transition-none" onClick={control.ok} data-default>
           OK
         </Button>
       </div>

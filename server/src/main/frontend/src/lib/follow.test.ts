@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Follow, TOURNAMENT_PAGE, countdownSeconds, endSentence, goingText, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
+import { type Follow, TOURNAMENT_PAGE, countdownSeconds, endSentence, pulse, goingText, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
 import type { Adjudication, GameEnd, GameView, Pairing, PairingStatus, TournamentView } from './types';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -200,6 +200,22 @@ describe('follow', () => {
     const started = tournament([game(1, 'a', 'c', 'playing', 'g1'), game(2, 'b', 'd', 'playing', 'g2')]);
     expect(step(started, TOURNAMENT_PAGE, chosen)).toEqual({ action: 'go', gameId: 'g2' });
     expect(step(started, TOURNAMENT_PAGE, follow({ kind: 'next' }, TOURNAMENT_PAGE, []))).toEqual({ action: 'go', gameId: 'g1' });
+    // "next" opens 1.1.1 whatever order the games are listed in.
+    const listed = tournament([game(2, 'b', 'd', 'playing', 'g2'), game(1, 'a', 'c', 'playing', 'g1')]);
+    expect(step(listed, TOURNAMENT_PAGE, follow({ kind: 'next' }, TOURNAMENT_PAGE, []))).toEqual({ action: 'go', gameId: 'g1' });
+  });
+
+  it('swings the OK button once in 5 s at first and once a second at the end', () => {
+    expect(pulse(0, 15)).toBeCloseTo(0);
+    // Once in 5 s at first: Unfollow's colours at 2.5 s, its own again at 5 s.
+    expect(pulse(2.5, 15)).toBeCloseTo(1);
+    expect(pulse(5, 15)).toBeCloseTo(0);
+    // At the end the frequency is 1 per second: a swing of the last second returns to where it started.
+    const end = 15;
+    const back = (t: number) => pulse(t, end);
+    expect(Math.abs(back(end) - back(end - 1))).toBeLessThan(0.1);
+    expect(back(end - 0.5)).not.toBeCloseTo(back(end), 1);
+    expect(pulse(99, 15)).toBeCloseTo(pulse(15, 15));
   });
 
   it('counts down the wait for followers less 5 s, at least 10 s', () => {
