@@ -246,8 +246,8 @@ class AccountService {
 	}
 
 	/**
-	 * Sets a new password with a reset link: every session ends and a new one starts. A bootstrap account is confirmed
-	 * by it, since the link reached its address.
+	 * Sets a new password with a reset link: every session ends and a new one starts. An unconfirmed account is
+	 * confirmed by it, since the link reached its address.
 	 */
 	Mono<Account> reset(String token, String password, ServerWebExchange exchange) {
 		return accountsOn().then(Mono.defer(() -> {
@@ -286,6 +286,59 @@ class AccountService {
 					.doOnSuccess(done -> LOG.info("Account {} changed its password", user.username()))
 						: Mono.fromRunnable(() -> throttle.record(key, SIGN_IN_WINDOW, Instant.now()))
 							.then(Mono.<Void>error(Refusal.invalid("current", "the current password is wrong")))));
+	}
+
+	// The initial admin (F13)
+
+	/**
+	 * Sets up the initial admin at its first sign-in: username, e-mail address and a new password, checked as at
+	 * registration. The address counts as confirmed, since the operator typed it; if mail works, it gets one mail so
+	 * that a typo shows. The admin's other sessions end.
+	 */
+	Mono<Account> setUp(Account account, UUID sessionId, String username, String email, String password) {
+		return Mono.defer(() -> {
+			String name = username == null ? "" : username.strip();
+			String address = Usernames.normalEmail(email);
+			var invalid = Usernames.invalidUsername(name)
+				.filter(reason -> !name.equals(AccountStartup.INITIAL_ADMIN));
+			if (invalid.isPresent()) {
+				return Mono.error(Refusal.invalid("username", invalid.get()));
+			}
+			if (!Usernames.validEmail(address)) {
+				return Mono.error(Refusal.invalid("email", "an e-mail address"));
+			}
+			return store.userById(account.id())
+				.filter(AccountStore.StoredUser::mustSetUp)
+				.switchIfEmpty(Mono.error(Refusal.conflict(null, "this account is set up already")))
+				.flatMap(user -> passwords.check(password, name, address)
+					.then(passwords.matches(password, user.passwordHash()))
+					.flatMap(same -> same ? Mono.error(Refusal.invalid("password",
+							"choose a password other than the initial one from the log")) : Mono.<Void>empty())
+					.then(store.userByUsername(name).filter(other -> !other.id().equals(user.id())).hasElement())
+					.flatMap(taken -> taken ? Mono.error(Refusal.conflict("username", "this username is taken"))
+							: Mono.<Void>empty())
+					.then(store.userByEmail(address).filter(other -> !other.id().equals(user.id())).hasElement())
+					.flatMap(taken -> taken ? Mono.error(Refusal.conflict("email", "this e-mail address has an account"))
+							: Mono.<Void>empty())
+					.then(passwords.hash(password))
+					.flatMap(hash -> store.completeSetup(user.id(), name, address, hash, Instant.now()))
+					.onErrorMap(DataIntegrityViolationException.class,
+							error -> Refusal.conflict("username", "this username or e-mail address is taken"))
+					.flatMap(done -> done ? Mono.<Void>empty()
+							: Mono.error(Refusal.conflict(null, "this account is set up already")))
+					.then(store.deleteSessions(user.id(), sessionId))
+					.then(store.userById(user.id()))
+					.doOnNext(done -> LOG.info("The initial admin is set up as {}", done.username()))
+					.flatMap(done -> mailer.send(done.email(), "your admin account is set up", """
+							Your admin account %s on %s is set up with this e-mail address.
+							Sign in here:
+							%s""".formatted(done.username(), site.siteName(), site.link("/sign-in")))
+						.onErrorResume(Refusal.class, error -> {
+							LOG.warn("The mail about the admin's setup could not be sent: {}", error.getMessage());
+							return Mono.empty();
+						})
+						.thenReturn(sessions.account(done))));
+		});
 	}
 
 	/** Registration and sign-in exist only with accounts, not in yolo mode. */

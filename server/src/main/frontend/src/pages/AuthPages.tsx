@@ -256,3 +256,54 @@ export function ResetPage() {
     </Panel>
   );
 }
+
+/**
+ * The initial admin's first sign-in (F13): a username, an e-mail address and a new password instead of the one from
+ * the log. Until then the site shows nothing else to it.
+ */
+export function SetupPage() {
+  const { account, refresh } = useSession();
+  const [username, setUsername] = useState(account?.username ?? 'admin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [repeated, setRepeated] = useState('');
+  const submit = useSubmit();
+  const mismatch = repeated !== '' && repeated !== password;
+  return (
+    <Panel title="Set up your account">
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit.run(() => accountApi.setUp(username.trim(), email.trim(), password)).then(async (ok) => {
+            if (ok) {
+              await refresh();
+              navigate('/site-settings');
+            }
+          });
+        }}
+      >
+        <p className="text-sm">
+          You signed in with the initial password from the server&apos;s log. Choose your username, give an e-mail
+          address for password resets and set a password of your own. Until then this account can do nothing else.
+        </p>
+        <Field label="Username" problem={submit.problems.username} hint="admin, or 3 to 32 of a-z, 0-9, _ and -, starting with a letter; everyone sees it">
+          <input className={input} autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} />
+        </Field>
+        <Field label="E-mail address" problem={submit.problems.email} hint="for password resets; it counts as confirmed">
+          <input className={input} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+        <NewPassword value={password} onChange={setPassword} problem={submit.problems.password} label="New password" />
+        <Field label="New password again" problem={mismatch ? 'The two passwords differ.' : undefined}>
+          <input className={input} type="password" autoComplete="new-password" value={repeated} onChange={(e) => setRepeated(e.target.value)} />
+        </Field>
+        <Problem text={submit.failure} />
+        <div>
+          <Button type="submit" disabled={submit.busy || !username || !email || !passwordOk(password) || repeated !== password}>
+            Set up
+          </Button>
+        </div>
+      </form>
+    </Panel>
+  );
+}

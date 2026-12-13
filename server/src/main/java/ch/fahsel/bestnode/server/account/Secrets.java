@@ -4,7 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HexFormat;
 
 /**
@@ -26,6 +28,29 @@ public final class Secrets {
 		byte[] bytes = new byte[32];
 		RANDOM.nextBytes(bytes);
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+	}
+
+	/** Upper-case, lower-case, digits and other characters of initial passwords, without look-alikes. */
+	private static final String[] PASSWORD_CLASSES = { "ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnopqrstuvwxyz",
+			"23456789", "-_.+=!?#%" };
+
+	/**
+	 * The initial admin's password (F13): 24 random characters with at least one of each class, so that it meets the
+	 * password rules.
+	 */
+	static String initialPassword() {
+		var characters = new ArrayList<Character>();
+		for (String characterClass : PASSWORD_CLASSES) {
+			characters.add(characterClass.charAt(RANDOM.nextInt(characterClass.length())));
+		}
+		String all = String.join("", PASSWORD_CLASSES);
+		while (characters.size() < 24) {
+			characters.add(all.charAt(RANDOM.nextInt(all.length())));
+		}
+		Collections.shuffle(characters, RANDOM);
+		var password = new StringBuilder();
+		characters.forEach(password::append);
+		return password.toString();
 	}
 
 	/** A client token: {@code bn_} and 32 random bytes, so that secret scanners recognize it. */

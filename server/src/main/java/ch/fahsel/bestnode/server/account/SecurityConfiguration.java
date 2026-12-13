@@ -2,12 +2,16 @@ package ch.fahsel.bestnode.server.account;
 
 import ch.fahsel.bestnode.server.game.SiteProperties;
 import ch.fahsel.bestnode.server.reactive.BlockingEdge;
+import java.nio.charset.StandardCharsets;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.ReactiveAuthenticationManager;
 import org.springframework.security.authentication.UserDetailsRepositoryReactiveAuthenticationManager;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.config.annotation.method.configuration.EnableReactiveMethodSecurity;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
@@ -20,6 +24,7 @@ import org.springframework.security.web.server.csrf.CookieServerCsrfTokenReposit
 import org.springframework.security.web.server.csrf.CsrfToken;
 import org.springframework.security.web.server.csrf.ServerCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.server.header.ReferrerPolicyServerHttpHeadersWriter.ReferrerPolicy;
+import org.springframework.security.web.server.util.matcher.OrServerWebExchangeMatcher;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
 import org.springframework.web.server.ServerWebExchange;
@@ -47,6 +52,24 @@ class SecurityConfiguration {
 	/** Called by clients, which have neither a cookie nor a session: no CSRF there. */
 	private static final ServerWebExchangeMatcher CLIENT_ENDPOINTS = ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST,
 			"/api/client-authorizations", "/api/client-authorizations/token");
+
+	/**
+	 * What the initial admin may do before its setup (F13): see itself and the site, spectate as a guest may, set
+	 * itself up, sign in and out. Everything else answers 403 with the field {@code setup}.
+	 */
+	private static final ServerWebExchangeMatcher SETUP_ALLOWED = new OrServerWebExchangeMatcher(
+			ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/account", "/api/site", "/api/clients",
+					"/api/games", "/api/games/*", "/api/games/*/events", "/api/games/*/pgn", "/api/tournaments",
+					"/api/tournaments/*", "/api/tournaments/*/events", "/api/tournaments/*/pgn"),
+			ServerWebExchangeMatchers.pathMatchers(HttpMethod.PUT, "/api/account/setup"),
+			ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/session"),
+			ServerWebExchangeMatchers.pathMatchers(HttpMethod.DELETE, "/api/session"));
+
+	private static final ServerWebExchangeMatcher API = ServerWebExchangeMatchers.pathMatchers("/api/**");
+
+	private static final byte[] SETUP_FIRST = """
+			{"status":403,"field":"setup","reason":"choose a new password and give an e-mail address first"}"""
+		.getBytes(StandardCharsets.UTF_8);
 
 	@Bean
 	SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http, Sessions sessions, AccessProperties access,
@@ -77,7 +100,9 @@ class SecurityConfiguration {
 				}
 				exchanges.anyExchange().permitAll();
 			})
-			.addFilterAfter(csrfCookie(), SecurityWebFiltersOrder.CSRF);
+			.addFilterAfter(csrfCookie(), SecurityWebFiltersOrder.CSRF)
+			// before the authorization, so that the admin-only endpoints also answer with the field setup
+			.addFilterBefore(setupGate(), SecurityWebFiltersOrder.AUTHORIZATION);
 		return http.build();
 	}
 
@@ -90,6 +115,29 @@ class SecurityConfiguration {
 			Mono<CsrfToken> token = exchange.getAttribute(CsrfToken.class.getName());
 			return (token == null ? Mono.<CsrfToken>empty() : token).then(chain.filter(exchange));
 		};
+	}
+
+	/**
+	 * Refuses every API request of the initial admin before its setup with {@code 403} and the field {@code setup},
+	 * except those of {@link #SETUP_ALLOWED} (F13).
+	 */
+	private static WebFilter setupGate() {
+		return (exchange, chain) -> ReactiveSecurityContextHolder.getContext()
+			.map(SecurityContext::getAuthentication)
+			.filter(authentication -> authentication instanceof AccountAuthentication account && account.setupRequired())
+			.flatMap(authentication -> API.matches(exchange))
+			.filter(ServerWebExchangeMatcher.MatchResult::isMatch)
+			.flatMap(api -> SETUP_ALLOWED.matches(exchange))
+			.filter(allowed -> !allowed.isMatch())
+			.flatMap(refused -> {
+				var response = exchange.getResponse();
+				response.setStatusCode(HttpStatus.FORBIDDEN);
+				response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+				return response.writeWith(Mono.fromSupplier(() -> response.bufferFactory().wrap(SETUP_FIRST)))
+					.thenReturn(true);
+			})
+			.switchIfEmpty(Mono.defer(() -> chain.filter(exchange).thenReturn(true)))
+			.then();
 	}
 
 	/** Every request that changes something, except the clients' own. */

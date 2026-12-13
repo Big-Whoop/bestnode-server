@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.fahsel.bestnode.server.game.SiteProperties;
 import ch.fahsel.bestnode.server.support.EmbeddedDatabase;
 import ch.fahsel.bestnode.server.support.RecordedExit;
 import ch.fahsel.bestnode.server.support.TestAccounts;
@@ -19,9 +20,8 @@ import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-/** The start-up of accounts: yolo mode refused with users, the bootstrap account, the daily clean-up (F05). */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
-		properties = { "bestnode.account.bootstrap.username=first", "bestnode.account.bootstrap.email=First@Example.org" })
+/** The start-up of accounts: yolo mode refused with users, the daily clean-up (F05). */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ExtendWith(OutputCaptureExtension.class)
 class AccountStartupTests {
 
@@ -34,7 +34,10 @@ class AccountStartupTests {
 	private AccountStore store;
 
 	@Autowired
-	private AccountService accounts;
+	private Passwords passwords;
+
+	@Autowired
+	private SiteProperties site;
 
 	@Autowired
 	private ClientAccounts clients;
@@ -50,30 +53,12 @@ class AccountStartupTests {
 	@Test
 	void yoloModeOnADatabaseWithUsersStopsTheServer(CapturedOutput output) {
 		TestAccounts.user(database, "existing");
-		var yolo = new AccountStartup(store, accounts, clients, properties(true, null), exit);
+		var yolo = new AccountStartup(store, passwords, clients, properties(true), exit, site);
 
 		yolo.work().blockLast(WAIT);
 
 		assertThat(exit.codes()).containsExactly(1);
 		assertThat(output.getAll()).contains("a server with users does not start in yolo mode");
-	}
-
-	@Test
-	void createsTheBootstrapAccountOnceAndMailsItAResetLink() {
-		new AccountStartup(store, accounts, clients,
-				properties(false, new AccountProperties.Bootstrap("first", "First@Example.org")), exit).work()
-			.take(1)
-			.blockLast(WAIT);
-
-		AccountStore.StoredUser first = store.userByUsername("first").block(WAIT);
-		assertThat(first.email()).isEqualTo("first@example.org");
-		assertThat(first.passwordHash()).isNull();
-		Long resets = database.sql("select count(*) as n from user_token where purpose = 'reset' and user_id = :id")
-			.bind("id", first.id())
-			.map(row -> row.get("n", Long.class))
-			.one()
-			.block(WAIT);
-		assertThat(resets).isEqualTo(1);
 	}
 
 	@Test
@@ -88,13 +73,13 @@ class AccountStartupTests {
 				values (:id, 'fresh', 'fresh@example.org', '{argon2@v1}x', :at)
 				""").bind("id", UUID.randomUUID()).bind("at", Instant.now().minus(Duration.ofDays(6))).then().block(WAIT);
 
-		new AccountStartup(store, accounts, clients, properties(false, null), exit).work().take(1).blockLast(WAIT);
+		new AccountStartup(store, passwords, clients, properties(false), exit, site).work().take(1).blockLast(WAIT);
 
 		assertThat(store.userByUsername("stale").blockOptional(WAIT)).isEmpty();
 		assertThat(store.userByUsername("fresh").blockOptional(WAIT)).isPresent();
 	}
 
-	private static AccountProperties properties(boolean yolo, AccountProperties.Bootstrap bootstrap) {
-		return new AccountProperties(yolo, List.of(), bootstrap, 20, false, new AccountProperties.Argon2(16, 32, 19456, 2, 1));
+	static AccountProperties properties(boolean yolo) {
+		return new AccountProperties(yolo, List.of(), null, 20, false, new AccountProperties.Argon2(16, 32, 19456, 2, 1));
 	}
 }

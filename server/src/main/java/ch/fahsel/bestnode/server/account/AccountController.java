@@ -107,12 +107,27 @@ public class AccountController {
 
 	/** The signed-in user, or 401 for a guest; in yolo mode the yolo admin. */
 	@GetMapping("/account")
-	public Mono<ResponseEntity<AccountView>> account(@AuthenticationPrincipal Account account) {
-		if (account == null) {
-			return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
-		}
-		return Mono.just(ResponseEntity.ok(new AccountView(account.username(), account.email(), account.admin(),
-				account.yolo())));
+	public Mono<ResponseEntity<AccountView>> account() {
+		return ReactiveSecurityContextHolder.getContext()
+			.mapNotNull(context -> context.getAuthentication() instanceof AccountAuthentication authentication
+					? authentication : null)
+			.map(authentication -> {
+				Account account = authentication.getPrincipal();
+				return ResponseEntity.ok(new AccountView(account.username(), account.email(), account.admin(),
+						account.yolo(), authentication.setupRequired()));
+			})
+			.defaultIfEmpty(ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
+	}
+
+	/** The initial admin's setup at its first sign-in (F13). */
+	@PutMapping("/account/setup")
+	public Mono<Account> setUp(@RequestBody Setup body) {
+		return accountsOn().then(ReactiveSecurityContextHolder.getContext())
+			.mapNotNull(context -> context.getAuthentication() instanceof AccountAuthentication authentication
+					? authentication : null)
+			.switchIfEmpty(Mono.error(Refusal.unauthorized("sign in first")))
+			.flatMap(authentication -> accounts.setUp(authentication.getPrincipal(), authentication.sessionId(),
+					body.username(), body.email(), body.password()));
 	}
 
 	@DeleteMapping("/account/sessions")
@@ -282,8 +297,18 @@ public class AccountController {
 	 * @param email private
 	 * @param admin whether an admin
 	 * @param yolo whether the site runs in yolo mode
+	 * @param setupRequired whether this is the initial admin, which must set itself up before anything else (F13)
 	 */
-	public record AccountView(String username, String email, boolean admin, boolean yolo) {
+	public record AccountView(String username, String email, boolean admin, boolean yolo, boolean setupRequired) {
+	}
+
+	/** The initial admin's setup (F13). */
+	public record Setup(String username, String email, String password) {
+
+		@Override
+		public String toString() {
+			return "Setup[username=" + username + ", email=" + email + "]";
+		}
 	}
 
 	/** @param connect a device authorization's user code that the confirmation link carries back, or {@code null} */

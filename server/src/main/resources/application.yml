@@ -21,10 +21,8 @@ bestnode:
   site-url: ${BESTNODE_SITE_URL:http://localhost:8080}  # where browsers reach the site, for the links in mails
   account:                         # F05; clients and their tokens are created by the users
     yolo: false                    # true: no sign-in, everyone and every client is one admin; refused with users
-    admins: ${BESTNODE_ADMINS:}    # e-mail addresses, comma-separated
-    # bootstrap:                   # the first account while registration is closed; it gets a password-reset mail
-    #   username: ${BESTNODE_BOOTSTRAP_USERNAME}
-    #   email: ${BESTNODE_BOOTSTRAP_EMAIL}
+    admins: ${BESTNODE_ADMINS:}    # e-mail addresses, comma-separated; on an empty database the server creates
+                                   # the admin "admin" and logs its initial password (F13)
     max-clients: 20
     have-i-been-pwned: true        # check new passwords (only 5 characters of a SHA-1 leave the server)
     argon2:                        # OWASP's minimum; a change needs a new hash id in Passwords

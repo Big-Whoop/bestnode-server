@@ -209,6 +209,8 @@ export const accountApi = {
   signOutEverywhere: () => call<void>('DELETE', '/api/account/sessions'),
   requestReset: (email: string) => call<void>('POST', '/api/account/password-reset', { email }),
   reset: (token: string, password: string) => call<Account>('PUT', '/api/account/password-reset', { token, password }),
+  setUp: (username: string, email: string, password: string) =>
+    call<Account>('PUT', '/api/account/setup', { username, email, password }),
   changePassword: (current: string, password: string) => call<void>('PUT', '/api/account/password', { current, password }),
   clients: () => call<AccountClient[]>('GET', '/api/account/clients'),
   createClient: (name: string) => call<NewToken>('POST', '/api/account/clients', { name }),
