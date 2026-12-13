@@ -11,7 +11,7 @@ import java.util.UUID;
  * @param game the game of the pairing: 1, or 2 in a double round robin
  * @param white the entrant ({@link Entry#id()}) with white, or {@code null} for the bye
  * @param black the entrant with black, or {@code null} for the bye
- * @param startFen the start position
+ * @param startFen the start position; {@code null} where it is shown while a drawn Chess960 position is secret
  * @param status where the game is
  * @param outcome the score once played or forfeited, else {@code null}
  * @param termination how a played game ended, else {@code null}
@@ -42,6 +42,11 @@ public record Pairing(int round, int board, int game, String white, String black
 		return new Pairing(round, board, game, from.equals(white) ? to : white, from.equals(black) ? to : black,
 				startFen, status, outcome, termination, gameId,
 				resume == null || !from.equals(resume.by()) ? resume : resume.by(to));
+	}
+
+	/** The same pairing without its start position, while a drawn position is secret (F14). */
+	Pairing withoutStartFen() {
+		return new Pairing(round, board, game, white, black, null, status, outcome, termination, gameId, resume);
 	}
 
 	boolean bye() {

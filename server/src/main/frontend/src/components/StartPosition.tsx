@@ -8,7 +8,22 @@ import { cn } from '@/lib/utils';
  * size the miniature had, its FEN below with a copy symbol that shows when the FEN is on the clipboard, and an ×
  * to close it at the top right (Escape closes it too).
  */
-export function StartPosition({ fen, orientation }: { fen: string; orientation: Color }) {
+export function StartPosition({
+  fen,
+  orientation,
+  label = 'view',
+  title = 'Start position',
+  bare = false,
+}: {
+  fen: string;
+  orientation: Color;
+  /** The button's text. */
+  label?: string;
+  /** The dialog's heading, such as "Chess960 #12" (F14). */
+  title?: string;
+  /** Without the parentheses around the button. */
+  bare?: boolean;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
   const [open, setOpen] = useState(false);
@@ -27,28 +42,31 @@ export function StartPosition({ fen, orientation }: { fen: string; orientation: 
 
   return (
     <>
-      (
-      <button
-        type="button"
-        className="text-info underline-offset-2 hover:underline"
-        onClick={() => {
-          setOpen(true);
-          setCopied(null);
-          dialog.current?.showModal();
-        }}
-      >
-        view
-      </button>
-      )
+      {/* "(view)" stays on one line */}
+      <span className="whitespace-nowrap">
+        {!bare && '('}
+        <button
+          type="button"
+          className="text-info underline-offset-2 hover:underline"
+          onClick={() => {
+            setOpen(true);
+            setCopied(null);
+            dialog.current?.showModal();
+          }}
+        >
+          {label}
+        </button>
+        {!bare && ')'}
+      </span>
       <dialog
         ref={dialog}
         className="bg-card text-card-foreground m-auto max-w-[90vw] rounded-lg border border-border p-0 shadow-lg backdrop:bg-background/70"
         onClose={() => setOpen(false)}
-        aria-label="Start position"
+        aria-label={title}
       >
         <div className="flex w-[min(18rem,calc(90vw-1.5rem))] flex-col gap-2 p-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Start position</h2>
+            <h2 className="text-sm font-semibold">{title}</h2>
             <button
               type="button"
               className="text-muted-foreground hover:bg-muted hover:text-foreground -mr-1 rounded px-1.5 text-lg leading-6"

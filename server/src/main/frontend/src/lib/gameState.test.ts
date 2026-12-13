@@ -185,6 +185,8 @@ describe('away sides and interrupted games', () => {
     expect(endReason(end('normal', 'checkmate'))).toBe('Mate');
     expect(endReason(end('normal', 'stalemate'))).toBe('Stalemate');
     expect(endReason(end('normal', 'fifty-move rule'))).toBe('50 moves');
+    expect(endReason(end('adjudication', 'draw rule: both engines within ±0.20 for 8 moves'))).toBe('Draw rule');
+    expect(endReason(end('adjudication', 'move limit: 200 moves'))).toBe('Move limit');
     expect(endReason(end('normal', 'threefold repetition'))).toBe('Repeated position');
     expect(endReason(end('normal', 'insufficient material'))).toBe('Insufficient material');
     expect(endReason(end('time forfeit', "white's flag fell"))).toBe('Clock');
