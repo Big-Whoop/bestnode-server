@@ -173,7 +173,10 @@ export function lackLabel(lack: string): string {
   return lack.includes('UCI_Chess960') ? 'no Chess960' : lack.replace(/^the engine has (no \w+) option$/, '$1');
 }
 
-/** What each listed engine slot's engine lacks, by `client/engine`, for the engines whose client is connected. */
+/**
+ * What each listed engine slot's engine lacks, by `client/engine`, for the engines its client announces now; a slot
+ * whose engine is not announced is the server's to judge.
+ */
 export function slotLacks(form: TournamentForm, clients: ClientView[]): Map<string, string> {
   const lacks = new Map<string, string>();
   for (const slot of form.slots) {
