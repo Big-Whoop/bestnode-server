@@ -118,8 +118,9 @@ ADR 0025 records the variant field, X-FEN and the castling notation.
   answers with `end` (like a missing MultiPV), sets `UCI_Chess960` to `true` and sends `position fen <fen> moves
   ...`, never `startpos`. For a standard assign it sets `UCI_Chess960` to `false` when the engine has the option,
   because an engine process may play a Chess960 game and a standard game one after the other (F09).
-- `UCI_Chess960` joins the options set by the tournament (`EngineOptions.SET_BY_THE_TOURNAMENT`): the web UI does
-  not offer it for editing, and a value in the configuration is ignored with a warning in the log.
+- `UCI_Chess960` is handled exactly like `MultiPV`, `Ponder` and `UCI_ShowWDL` today, nothing of its own: it joins
+  `EngineOptions.SET_BY_THE_TOURNAMENT`, so the web UI shows it as set by the tournament and refuses to save it,
+  and `Games.options` sets it from the assign whenever the engine has it, replacing a value in the configuration.
 - The client checks the FEN with the variant's `Notation.isFen` and moves with `Notation.isUciMove` (unchanged:
   king-takes-rook has the same form). The engine's moves are passed to the server unchanged.
 - The engines page of the client's web UI shows "Chess960" among an engine's capabilities when it has the
@@ -200,8 +201,8 @@ ADR 0025 records the variant field, X-FEN and the castling notation.
    MultiPV (ADR 0012).
 8. Client: for a Chess960 assign it sends `setoption name UCI_Chess960 value true` and `position fen ...`; for the
    next standard assign to the same engine process `UCI_Chess960 value false`; for a Chess960 assign to an engine
-   without the option it answers `end`; `UCI_Chess960` in the configuration is ignored with a warning and is not
-   editable in the web UI; the engines page shows the capability.
+   without the option it answers `end`; a `UCI_Chess960` value in the configuration is replaced by the assign's, as
+   for `MultiPV`, and the web UI refuses to save it; the engines page shows the capability.
 9. `Notation.isFen` accepts `KQkq`, `-` and file letters such as `HAha` or `Bb` only for Chess960 and refuses
    them for standard; `MessageJsonTests` read an `assign` with and without `variant`.
 10. A Chess960 game interrupted by a server restart (F06) continues as a replacement game from its position with
