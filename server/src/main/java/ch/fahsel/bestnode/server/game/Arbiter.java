@@ -104,6 +104,9 @@ final class Arbiter {
 
 	private Phase phase = Phase.CREATED;
 
+	/** Whether the first {@code go} waits for {@link Input.Released}: the spectators following into the game. */
+	private boolean held;
+
 	private long goSentAt;
 
 	/** The ply whose clock runs since {@link #goSentAt}, or -1 before the first {@code go}. */
@@ -119,7 +122,17 @@ final class Arbiter {
 	private int engineGoPly = -1;
 
 	Arbiter(GameSetup setup, ArbiterProperties properties, ToLongFunction<Color> roundTripMs, Instant startedAt) {
+		this(setup, properties, roundTripMs, startedAt, false);
+	}
+
+	/**
+	 * An arbiter whose first {@code go}, when {@code held}, waits for {@link Input.Released} as well as for the
+	 * engines.
+	 */
+	Arbiter(GameSetup setup, ArbiterProperties properties, ToLongFunction<Color> roundTripMs, Instant startedAt,
+			boolean held) {
 		this.setup = setup;
+		this.held = held;
 		this.maxLagCompensationMs = properties.maxLagCompensation().toMillis();
 		this.roundTripMs = roundTripMs;
 		this.startedAt = startedAt;
@@ -148,6 +161,7 @@ final class Arbiter {
 			case Input.Returned(Color color) -> returned(color);
 			case Input.Interrupted(String reason) -> interrupt(reason);
 			case Input.ReadyTimedOut timedOut -> readyTimedOut();
+			case Input.Released released -> released(now);
 			case Input.DeadlineReached(int ply) -> ply == moves.size() && phase == Phase.AWAITING_MOVE
 					? flagFell(sideToMove(), true) : Step.NOTHING;
 			case Input.Aborted(Color loser, String reason) -> loser == null
@@ -205,9 +219,18 @@ final class Arbiter {
 		return readyToPlay() ? play(now) : Step.NOTHING;
 	}
 
-	/** Whether every side is ready or away: a side that is away does not hold up the game (F12). */
+	/**
+	 * Whether every side is ready or away, and the game is no longer held for its followers: a side that is away
+	 * does not hold up the game (F12).
+	 */
 	private boolean readyToPlay() {
-		return !ready.isEmpty() && ready.size() + absent.size() >= 2;
+		return !held && !ready.isEmpty() && ready.size() + absent.size() >= 2;
+	}
+
+	/** The game need no longer wait for its followers; it starts if its engines are ready. */
+	private Step released(long now) {
+		held = false;
+		return phase == Phase.AWAITING_READY && readyToPlay() ? play(now) : Step.NOTHING;
 	}
 
 	private Step play(long now) {
@@ -498,6 +521,10 @@ final class Arbiter {
 		List<Color> late = Arrays.stream(Color.values())
 			.filter(color -> !ready.contains(color) && !absent.contains(color))
 			.toList();
+		if (late.isEmpty() && !ready.isEmpty()) {
+			// every engine is ready; the game is held for its followers, which ends by itself
+			return Step.NOTHING;
+		}
 		if (late.size() != 1) {
 			return finish(null, Termination.ABANDONED, "neither engine got ready in time", List.of());
 		}
@@ -625,6 +652,10 @@ final class Arbiter {
 
 		/** The server stops: the game is interrupted where it is, to be continued by a replacement game. */
 		record Interrupted(String reason) implements Input {
+		}
+
+		/** The game need no longer wait for the spectators following into it. */
+		record Released() implements Input {
 		}
 
 		/** {@code ready-timeout} has passed since the start. */
