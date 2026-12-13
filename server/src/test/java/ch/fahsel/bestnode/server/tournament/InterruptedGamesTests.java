@@ -1,5 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import static ch.fahsel.bestnode.server.account.Account.YOLO;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.fahsel.bestnode.protocol.Color;
@@ -33,8 +35,7 @@ class InterruptedGamesTests {
 
 	private final AtomicInteger ids = new AtomicInteger();
 
-	private final Tournaments tournaments = new Tournaments(List.of(), PROPERTIES, Set.of("a", "b", "c"),
-			() -> new UUID(0, ids.incrementAndGet()), new Effects());
+	private final Tournaments tournaments = new Tournaments(List.of(), PROPERTIES, () -> new UUID(0, ids.incrementAndGet()), new Effects());
 
 	private final Clients clients = new Clients();
 
@@ -89,12 +90,12 @@ class InterruptedGamesTests {
 		var settings = BergerTests.settings(Format.ROUND_ROBIN, List.of());
 		var resume = new Pairing.Resume(AFTER_E4, 59_000, 60_000, null, "the server stopped", true);
 		Tournament stored = new Tournament(id, settings, TournamentStatus.RUNNING, T0, T0, null,
-				List.of(new Entry("a", "engine", "a 1.0", 1, Entry.Status.ACTIVE, null, null, T0),
-						new Entry("b", "engine", "b 1.0", 2, Entry.Status.ACTIVE, null, null, T0)),
+				List.of(new Entry("a", "engine", "a 1.0", 1, Entry.Status.ACTIVE, null, null, T0, null),
+						new Entry("b", "engine", "b 1.0", 2, Entry.Status.ACTIVE, null, null, T0, null)),
 				List.of(new Pairing(1, 1, 1, "a/engine", "b/engine", Notation.START_FEN, Pairing.Status.PLAYING, null, null,
 						UUID.randomUUID(), resume)));
 
-		var after = new Tournaments(List.of(stored), List.of(), PROPERTIES, Set.of(), UUID::randomUUID, new Effects(),
+		var after = new Tournaments(List.of(stored), List.of(), PROPERTIES, UUID::randomUUID, new Effects(),
 				T0);
 
 		Effects connected = after.lobby(new Clients().connect("a", "b").lobby(), T0);
@@ -112,13 +113,13 @@ class InterruptedGamesTests {
 		var waiting = new Pairing.Resume(AFTER_E4, 59_000, 60_000, "b/engine", "b's client did not come back in time",
 				false);
 		Tournament stored = new Tournament(id, settings, TournamentStatus.RUNNING, T0, T0, null,
-				List.of(new Entry("a", "engine", "a 1.0", 1, Entry.Status.ACTIVE, null, null, T0),
-						new Entry("b", "engine", "b 1.0", 2, Entry.Status.ACTIVE, null, null, T0)),
+				List.of(new Entry("a", "engine", "a 1.0", 1, Entry.Status.ACTIVE, null, null, T0, null),
+						new Entry("b", "engine", "b 1.0", 2, Entry.Status.ACTIVE, null, null, T0, null)),
 				List.of(new Pairing(1, 1, 1, "a/engine", "b/engine", Notation.START_FEN, Pairing.Status.INTERRUPTED, null,
 						null, part, waiting)));
 		var restart = new Effects();
 
-		var after = new Tournaments(List.of(stored), List.of(), PROPERTIES, Set.of(), UUID::randomUUID, restart, T0);
+		var after = new Tournaments(List.of(stored), List.of(), PROPERTIES, UUID::randomUUID, restart, T0);
 
 		assertThat(restart.writes).singleElement().isInstanceOfSatisfying(Effects.SavePairings.class,
 				save -> assertThat(save.pairings()).singleElement().satisfies(pairing -> {
@@ -155,8 +156,8 @@ class InterruptedGamesTests {
 		UUID gameId = UUID.randomUUID();
 		var settings = BergerTests.settings(Format.ROUND_ROBIN, List.of());
 		Tournament stored = new Tournament(id, settings, TournamentStatus.RUNNING, T0, T0, null,
-				List.of(new Entry("a", "engine", "a 1.0", 1, Entry.Status.ACTIVE, null, null, T0),
-						new Entry("b", "engine", "b 1.0", 2, Entry.Status.ACTIVE, null, null, T0)),
+				List.of(new Entry("a", "engine", "a 1.0", 1, Entry.Status.ACTIVE, null, null, T0, null),
+						new Entry("b", "engine", "b 1.0", 2, Entry.Status.ACTIVE, null, null, T0, null)),
 				List.of(new Pairing(1, 1, 1, "a/engine", "b/engine", Notation.START_FEN, Pairing.Status.PLAYING, null, null,
 						gameId)));
 		var setup = new GameSetup(gameId, id, "t", "1.1.1", new Fakes.FakePlayer("a", Fakes.engine("a 1.0", 0, false), 0),
@@ -168,7 +169,7 @@ class InterruptedGamesTests {
 				Notation.START_FEN, setup.timeControl(), 1, false), T0, Notation.START_FEN, 60_000, 60_000, List.of());
 		var restart = new Effects();
 
-		var after = new Tournaments(List.of(stored), List.of(leftBehind, other), PROPERTIES, Set.of(), UUID::randomUUID,
+		var after = new Tournaments(List.of(stored), List.of(leftBehind, other), PROPERTIES, UUID::randomUUID,
 				restart, T0);
 
 		assertThat(restart.writes).anySatisfy(write -> assertThat(write).isInstanceOfSatisfying(Effects.SaveGame.class,
@@ -185,11 +186,11 @@ class InterruptedGamesTests {
 
 	private UUID started(String... clients) {
 		UUID id = view(tournaments.create(new TournamentSettings("t", Format.ROUND_ROBIN, null, null, null, null, null,
-				null, null, null, RoundMode.AVAILABLE_OPPONENTS), T0)).id();
+				null, 64, null, RoundMode.AVAILABLE_OPPONENTS), YOLO, T0)).id();
 		for (String client : clients) {
-			assertThat(tournaments.enter(id, client, "engine", T0).failure()).isNull();
+			assertThat(tournaments.enter(id, YOLO, null, client, "engine", T0).failure()).isNull();
 		}
-		lastStart = tournaments.start(id, T0);
+		lastStart = tournaments.start(id, YOLO, T0);
 		assertThat(lastStart.failure()).isNull();
 		return id;
 	}

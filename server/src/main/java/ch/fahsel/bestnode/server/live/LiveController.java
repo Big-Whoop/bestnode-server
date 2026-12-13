@@ -11,6 +11,8 @@ import ch.fahsel.bestnode.server.game.StoredGame;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -70,10 +72,14 @@ public class LiveController {
 		if (!running && !finished) {
 			return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "status is running or finished"));
 		}
-		return tournaments.visible(account).flatMap(visible -> {
+		// admins see every game, also one without a tournament
+		Mono<Optional<Set<UUID>>> visibleTournaments = account != null && account.admin() ? Mono.just(Optional.empty())
+				: tournaments.visible(account).map(Optional::of);
+		return visibleTournaments.flatMap(visibleOrAll -> {
+			Set<UUID> visible = visibleOrAll.orElse(null);
 			Flux<GameListEntry> runningGames = running ? Flux.defer(() -> Flux.fromIterable(live.running()))
 				.map(LiveGame::entry)
-				.filter(entry -> visible.contains(entry.header().tournamentId()))
+				.filter(entry -> visible == null || visible.contains(entry.header().tournamentId()))
 				.filter(entry -> tournament == null || tournament.equals(entry.header().tournamentId())) : Flux.empty();
 			Flux<GameListEntry> finishedGames = finished
 					? store.games(tournament, visible, page, size).map(GameListEntry::of) : Flux.empty();

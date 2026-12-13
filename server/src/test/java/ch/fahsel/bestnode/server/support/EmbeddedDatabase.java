@@ -1,5 +1,9 @@
 package ch.fahsel.bestnode.server.support;
 
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -17,11 +21,38 @@ public final class EmbeddedDatabase {
 	}
 
 	public static void register(DynamicPropertyRegistry registry) {
+		register(registry, "postgres");
+	}
+
+	/**
+	 * A database of its own for the tests of accounts, which turn yolo mode off: a server whose database has users
+	 * refuses yolo mode, in which the other tests run (F05).
+	 */
+	public static void registerAccounts(DynamicPropertyRegistry registry) {
+		register(registry, database("accounts"));
+		registry.add("bestnode.account.yolo", () -> false);
+	}
+
+	private static synchronized String database(String name) {
+		try (Connection connection = start().getPostgresDatabase().getConnection();
+				Statement statement = connection.createStatement();
+				ResultSet exists = statement.executeQuery("select 1 from pg_database where datname = '" + name + "'")) {
+			if (!exists.next()) {
+				statement.execute("create database " + name);
+			}
+			return name;
+		}
+		catch (SQLException e) {
+			throw new IllegalStateException("the database " + name + " could not be created", e);
+		}
+	}
+
+	private static void register(DynamicPropertyRegistry registry, String database) {
 		int port = start().getPort();
-		registry.add("spring.r2dbc.url", () -> "r2dbc:postgresql://localhost:" + port + "/postgres");
+		registry.add("spring.r2dbc.url", () -> "r2dbc:postgresql://localhost:" + port + "/" + database);
 		registry.add("spring.r2dbc.username", () -> "postgres");
 		registry.add("spring.r2dbc.password", () -> "postgres");
-		registry.add("spring.flyway.url", () -> "jdbc:postgresql://localhost:" + port + "/postgres");
+		registry.add("spring.flyway.url", () -> "jdbc:postgresql://localhost:" + port + "/" + database);
 		registry.add("spring.flyway.user", () -> "postgres");
 		registry.add("spring.flyway.password", () -> "postgres");
 	}

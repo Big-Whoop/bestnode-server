@@ -15,11 +15,10 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-/** A server with {@code bestnode.link.open}: clients sign in with a name; configured names keep their token. */
+/** A server in yolo mode (F05): clients sign in with a name alone, as {@code yolo/name}; tokens are refused. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = { "bestnode.link.open=true", "bestnode.clients[0].name=one",
-				"bestnode.clients[0].token=" + LinkTests.TOKEN_ONE, "bestnode.link.ping-interval=100ms" })
-class OpenLinkTests {
+		properties = { "bestnode.account.yolo=true", "bestnode.link.ping-interval=100ms" })
+class YoloLinkTests {
 
 	private static final Duration WAIT = Duration.ofSeconds(5);
 
@@ -35,7 +34,7 @@ class OpenLinkTests {
 	void signsInWithANameAlone() {
 		try (var client = TestClient.connect(uri()); var twin = TestClient.connect(uri())) {
 			client.send(new Hello(Version.current(), "test", "laptop", null));
-			client.next(Hello.class, WAIT);
+			assertThat(client.next(Hello.class, WAIT).name()).isEqualTo("yolo/laptop");
 			client.next(Ping.class, WAIT);
 
 			twin.send(new Hello(Version.current(), "test", "laptop", null));
@@ -45,15 +44,15 @@ class OpenLinkTests {
 	}
 
 	@Test
-	void keepsTokensForConfiguredNames() {
-		try (var impostor = TestClient.connect(uri()); var owner = TestClient.connect(uri());
+	void refusesTokensAndNamesThatAreBlankOrHaveASlash() {
+		try (var withToken = TestClient.connect(uri()); var slashed = TestClient.connect(uri());
 				var nameless = TestClient.connect(uri())) {
-			impostor.send(new Hello(Version.current(), "test", "one", null));
-			owner.send(new Hello(Version.current(), "test", null, LinkTests.TOKEN_ONE));
+			withToken.send(new Hello(Version.current(), "test", "one", LinkTests.TOKEN_ONE));
+			slashed.send(new Hello(Version.current(), "test", "peter/laptop", null));
 			nameless.send(new Hello(Version.current(), "test", " ", null));
 
-			assertThat(impostor.closeStatus(WAIT).getCode()).isEqualTo(4001);
-			owner.next(Hello.class, WAIT);
+			assertThat(withToken.closeStatus(WAIT).getCode()).isEqualTo(4001);
+			assertThat(slashed.closeStatus(WAIT).getCode()).isEqualTo(4001);
 			assertThat(nameless.closeStatus(WAIT).getCode()).isEqualTo(4001);
 		}
 	}

@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.link;
 
+import ch.fahsel.bestnode.server.account.ClientRevocations;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.fahsel.bestnode.protocol.Message;
@@ -12,7 +13,7 @@ class ClientRegistryTests {
 
 	private static final Duration WAIT = Duration.ofSeconds(5);
 
-	private final ClientRegistry registry = new ClientRegistry(new ClientsProperties(List.of()));
+	private final ClientRegistry registry = new ClientRegistry(new ClientRevocations());
 
 	@Test
 	void aClientThatSignsInWhileTheServerStopsIsClosedWithServiceRestart() {
@@ -40,7 +41,7 @@ class ClientRegistryTests {
 	}
 
 	private Connection connection(String client) {
-		return new Connection(client, Sinks.many().unicast().<Message>onBackpressureBuffer(), new RoundTrips(5), registry,
+		return new Connection(client, null, Sinks.many().unicast().<Message>onBackpressureBuffer(), new RoundTrips(5), registry,
 				8);
 	}
 }

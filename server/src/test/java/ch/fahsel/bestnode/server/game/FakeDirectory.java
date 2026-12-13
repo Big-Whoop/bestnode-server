@@ -25,11 +25,6 @@ final class FakeDirectory implements PlayerDirectory {
 		return lobbies.asFlux();
 	}
 
-	@Override
-	public Set<String> configuredClients() {
-		return Set.of();
-	}
-
 	synchronized void connect(Player player) {
 		clients.put(player.client(), List.of(player));
 		publish();

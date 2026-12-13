@@ -54,10 +54,9 @@ class InterruptedGamesStorageTests {
 	void aGameWrittenMoveByMoveIsContinuedAfterACrashAndItsPartIsStored() {
 		UUID id = UUID.randomUUID();
 		UUID gameId = UUID.randomUUID();
-		var settings = new TournamentSettings("Crash " + id, Format.ROUND_ROBIN, 60_000L, 0L, 1, false, Access.OPEN,
-				List.of(), null, List.of(), RoundMode.AVAILABLE_OPPONENTS);
-		var a = new Entry("a", "engine", "a 1.0", 1, Entry.Status.ACTIVE, null, null, T0);
-		var b = new Entry("b", "engine", "b 1.0", 2, Entry.Status.ACTIVE, null, null, T0);
+		var settings = new TournamentSettings("Crash " + id, Format.ROUND_ROBIN, 60_000L, 0L, 1, false, null, null, 64, List.of(), RoundMode.AVAILABLE_OPPONENTS);
+		var a = new Entry("a", "engine", "a 1.0", 1, Entry.Status.ACTIVE, null, null, T0, null);
+		var b = new Entry("b", "engine", "b 1.0", 2, Entry.Status.ACTIVE, null, null, T0, null);
 		var playing = new Pairing(1, 1, 1, "a/engine", "b/engine", Notation.START_FEN, Pairing.Status.PLAYING, null, null,
 				gameId);
 		var tournament = new Tournament(id, settings, TournamentStatus.RUNNING, T0, T0, null, List.of(a, b),
@@ -87,7 +86,7 @@ class InterruptedGamesStorageTests {
 
 		var restart = new Effects();
 		var tournaments = new Tournaments(List.of(tournament), List.of(leftBehind),
-				new TournamentProperties(64), Set.of(), UUID::randomUUID, restart, T0);
+				new TournamentProperties(64), UUID::randomUUID, restart, T0);
 		repository.write(restart.writes).block(WAIT);
 
 		assertThat(repository.leftBehind().block(WAIT)).noneMatch(game -> game.setup().id().equals(gameId));
