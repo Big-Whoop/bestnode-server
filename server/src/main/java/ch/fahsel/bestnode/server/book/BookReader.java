@@ -155,7 +155,8 @@ final class BookReader {
 			return Optional.empty();
 		}
 		String tagged = tags.get("Variant");
-		if (tagged != null && !tagged.isBlank() && !variantOf(tagged).equals(Optional.of(variant))) {
+		// lichess writes "From Position" for any game from a FEN: the book's own variant
+		if (tagged != null && !tagged.isBlank() && !fromPosition(tagged) && !variantOf(tagged).equals(Optional.of(variant))) {
 			return Optional.of(Read.skipped(line, "a " + tagged + " game, not " + describe(variant)));
 		}
 		String fen = tags.getOrDefault("FEN", Notation.START_FEN).strip();
@@ -232,6 +233,10 @@ final class BookReader {
 			}
 		}
 		return ' ';
+	}
+
+	private static boolean fromPosition(String tag) {
+		return tag.strip().toLowerCase(Locale.ROOT).replace(" ", "").equals("fromposition");
 	}
 
 	/** The variant a PGN {@code Variant} tag names, if BestNode knows it. */

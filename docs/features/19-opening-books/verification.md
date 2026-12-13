@@ -3,7 +3,7 @@
 - **Pull request:** server from branch `claude/project-thread-ub54os` (link in its description). The protocol and
   the client do not change: book moves reach the engines in `go.moves`.
 - **Built by:** Claude (the F19 spec thread).
-- **Reviewed by:** a second Claude agent (see the pull request).
+- **Reviewed by:** a second Claude agent: one blocker (a compressed upload of one endless line was read whole) and four further findings, all fixed or listed below: lines of packed files are bounded, multipart parts capped on disk, lichess "From Position" games read, a start refuses openings read for changed settings or entries, criterion 3 marked partly. Nits fixed: macOS zips, PGN comments over several lines, plies hidden for EPD books, the colours hint, the admin choosing a third user's book.
 
 ## Acceptance criteria
 
@@ -11,7 +11,7 @@
 |---|---|---|---|
 | 1 | EPD: names, move counters, skipped lines with line numbers, no valid line is a 400 | `BookReaderTests#readsAnEpdLineWithOrWithoutCountersAndItsName`, `#skipsEmptyLinesAndCommentsAndReportsBadLines`; `BookApiTests#uploadsAnEpdBookAndReportsTheSkippedLines` (2 openings, 1 skipped, "line 3"), `#uploadsPgnPlainGzippedAndZippedAndRefusesBadFiles` (`empty.epd` 400) | pass |
 | 2 | PGN: FEN tag, Opening + Variation, comments/NAGs/variations, illegal move at ply n | `BookReaderTests#readsAPgnGamesMainLineAsUciMovesWithItsName`, `#readsCastlesAndPromotionsAndFromAFenTag`, `#stripsCommentsVariationsNagsNumbersAndResults`; `BookApiTests` ("illegal move Ke3 at ply 3" in the report, screenshot `books-light.png`) | pass |
-| 3 | `.gz` and one-file `.zip` read; two-file zip and too large refused; unpacking on `BlockingEdge`; temporary file gone | `BookApiTests#uploadsPgnPlainGzippedAndZippedAndRefusesBadFiles` (gz, zip, two files, 4 KB limit, no `bestnode-book-*` file left after the uploads and refusals). The unpacking runs through `BlockingEdge.blocking`/`blockingFlux`, the only `@SchedulerWrapper`; the ArchUnit rules refuse a blocking call elsewhere. No test reads the thread name | pass (thread by the architecture rules) |
+| 3 | `.gz` and one-file `.zip` read; two-file zip and too large refused; unpacking on `BlockingEdge`; temporary file gone | `BookApiTests#uploadsPgnPlainGzippedAndZippedAndRefusesBadFiles` (gz, zip, two files, a zip from macOS Finder, 4 KB limit, a gzip of one 70 KB line, no `bestnode-book-*` file left after the uploads and refusals); `BooksTests`. Partly: the unpacking runs through `BlockingEdge.blocking`/`blockingFlux` by construction, but no test reads the thread, and no test cancels an upload midway (the temporary file is removed by `Mono.usingWhen`'s cancel branch) | partly, see deviations |
 | 4 | Chess960 books take X-FEN and 960 castles; standard books skip them; the form and API keep the variants apart | `BookReaderTests#readsAChess960GameAndSkipsGamesOfAnotherVariant`, `#skipsEmptyLinesAndCommentsAndReportsBadLines`, `#acceptsCastlingRightsOnlyWithKingAndRookInPlace`; `OpeningBooksTournamentsTests#validatesTheOpeningsAndTheBook` (Chess960 book in a standard tournament: `openings.book`); `tournamentForm.test.ts` "offers the books of the variant" | pass |
 | 5 | Settings: none by default, old settings, clone, each 400 with its field | `OpeningBooksTournamentsTests#validatesTheOpeningsAndTheBook`, `#settingsStoredBeforeF19HaveNoBookAndArePerRound`; `BookApiTests#aBookUsedByATournamentThatHasNotStartedCannotBeDeleted` (someone else's book: `openings.book`); `tournamentForm.test.ts` (round trip of the form) | pass |
 | 6 | Sequential 5 openings from 4 over 7: 4,5,1,2,3,4,5; both games of a pairing share it | `OpeningBooksTournamentsTests#takesOpeningsInOrderOrAtRandomWithoutRepeats`, `#startsWithTheOpeningsReadFromTheBookOnePerRound…` (rounds 1–3 get 4, 5, 1) | pass |
@@ -35,6 +35,16 @@
   arrangement with `KQkq`), which the spec's "playable" check let through.
 - In yolo mode, which has no user menu, "Opening books" is linked next to the yolo badge.
 - A shared book that is not one's own answers 403 to a delete as well as to its lines (it is visible, so not 404).
+- Criterion 3 is not fully tested: no test checks the unpacking thread or a cancelled upload (see the table).
+- The tables are named `opening_book` and `book_opening` (singular, like the other tables), and
+  `book_opening.start_fen` always holds the FEN, also the start position's.
+- The "Positions: per round / per pairing" choice is always shown in the form, not only once a source is chosen.
+- A PGN game tagged `[Variant "From Position"]` (lichess) is read in the book's own variant.
+- A zip's `__MACOSX/` entries and hidden files are passed over.
+- A start that reads the openings refuses (409, "start it again") when the settings or entries changed meanwhile.
+- A tournament may use a book of its owner or a shared one; an admin changing someone else's tournament cannot
+  choose a third user's unshared book.
+- Multipart parts are capped on disk at `max-upload-bytes` (`spring.webflux.multipart.max-disk-usage-per-part`).
 
 ## Local run
 

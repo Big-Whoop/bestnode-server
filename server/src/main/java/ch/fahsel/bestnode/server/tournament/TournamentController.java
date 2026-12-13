@@ -109,14 +109,15 @@ public class TournamentController {
 
 	/**
 	 * Starts a tournament. One with an opening book (F19) has its openings read first, for as many position numbers as
-	 * its entries make; should the entries change in between, a list too short is taken again from its start.
+	 * its entries make; should its settings or entries change in between, the start is refused (409).
 	 */
 	@PostMapping("/tournaments/{id}/start")
 	public Mono<ResponseEntity<Object>> start(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
 		return director.ask(tournaments -> tournaments.bookPlan(id, account))
-			.flatMap(effects -> effects.reply() instanceof Tournaments.BookPlan plan ? openings(plan)
-					: Mono.just(List.<StartPosition>of()))
-			.flatMap(book -> answer(tournaments -> tournaments.start(id, account, Instant.now(), book), HttpStatus.OK));
+			.flatMap(effects -> effects.reply() instanceof Tournaments.BookPlan plan
+					? openings(plan).flatMap(book -> answer(
+							tournaments -> tournaments.start(id, account, Instant.now(), plan, book), HttpStatus.OK))
+					: answer(tournaments -> tournaments.start(id, account, Instant.now()), HttpStatus.OK));
 	}
 
 	/** The start positions a tournament's book gives its position numbers; empty when the book cannot be read. */

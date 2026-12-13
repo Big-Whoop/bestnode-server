@@ -116,6 +116,11 @@ class BookApiTests {
 		refused(owner, "empty.epd", bytes("# nothing\n"), Map.of(), 400, "file");
 		refused(owner, "big.epd", bytes(EPD.repeat(40)), Map.of(), 400, "file");
 		refused(owner, "x.epd", bytes(EPD), Map.of("variant", "atomic"), 400, "variant");
+		// a small archive of one endless line fails at the line limit, not after holding it
+		refused(owner, "endless.epd.gz", gzip(bytes("r".repeat(70 * 1024))), Map.of(), 400, "file");
+		// what macOS Finder adds to a zip is passed over
+		assertThat(book(upload(owner, "finder.zip", zip(Map.of("__MACOSX/._inside.epd", "junk", "inside.epd", EPD,
+				".DS_Store", "junk")), Map.of()))).containsEntry("openings", 2);
 		// the packed files went through a temporary file each, deleted afterwards, also after a refusal
 		assertThat(temporaryFiles()).isEqualTo(tempsBefore);
 	}

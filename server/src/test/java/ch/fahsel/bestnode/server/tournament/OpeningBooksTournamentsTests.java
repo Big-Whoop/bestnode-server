@@ -98,7 +98,7 @@ class OpeningBooksTournamentsTests {
 			.map(number -> BookDraw.start(line(number), plan.openings(), "Book 1-1"))
 			.toList();
 
-		Effects started = tournaments.start(id, OWNER, T0, book);
+		Effects started = tournaments.start(id, OWNER, T0, plan, book);
 
 		assertThat(started.failure()).isNull();
 		Map<Integer, Set<Integer>> openingsByRound = stored(started).stream()
@@ -124,8 +124,25 @@ class OpeningBooksTournamentsTests {
 	void aStartWithoutTheBooksOpeningsIsRefused() {
 		UUID id = entered(settings(new Openings(MINE.id(), null, null, null, null), null, null), MINE, "a", "b");
 
-		assertThat(tournaments.start(id, OWNER, T0, List.of()).failure().status()).isEqualTo(409);
+		var plan = (Tournaments.BookPlan) tournaments.bookPlan(id, OWNER).reply();
+		assertThat(tournaments.start(id, OWNER, T0, plan, List.of()).failure().status()).isEqualTo(409);
+		assertThat(tournaments.start(id, OWNER, T0).failure().status()).as("without the openings read").isEqualTo(409);
 		assertThat(((Map<?, ?>) tournaments.bookUses().reply()).keySet()).isEqualTo(Set.of(MINE.id()));
+	}
+
+	@Test
+	void aStartRefusesOpeningsReadForSettingsOrEntriesThatChangedSince() {
+		UUID id = entered(settings(new Openings(MINE.id(), null, null, null, null), null, null), MINE, "a", "b");
+		var plan = (Tournaments.BookPlan) tournaments.bookPlan(id, OWNER).reply();
+		List<StartPosition> book = List.of(BookDraw.start(line(1), plan.openings(), "B"),
+				BookDraw.start(line(2), plan.openings(), "B"));
+		clients.connect("c");
+		lobby(clients);
+		assertThat(tournaments.enter(id, YOLO, null, "c", "engine", T0).failure()).isNull();
+
+		assertThat(tournaments.start(id, OWNER, T0, plan, book).failure().reason()).contains("changed");
+		var again = (Tournaments.BookPlan) tournaments.bookPlan(id, OWNER).reply();
+		assertThat(again.positions()).isEqualTo(3);
 	}
 
 	@Test

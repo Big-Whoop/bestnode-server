@@ -282,19 +282,25 @@ public class Books {
 		}
 	}
 
+	/** The next file of a zip, past folders and what macOS adds ({@code __MACOSX/}, hidden {@code ._} files). */
 	private static ZipEntry nextFile(ZipInputStream zip) throws IOException {
 		ZipEntry entry = zip.getNextEntry();
-		while (entry != null && entry.isDirectory()) {
+		while (entry != null && (entry.isDirectory() || junk(entry.getName()))) {
 			entry = zip.getNextEntry();
 		}
 		return entry;
+	}
+
+	static boolean junk(String entry) {
+		String file = entry.substring(entry.lastIndexOf('/') + 1);
+		return entry.startsWith("__MACOSX/") || file.startsWith(".");
 	}
 
 	/** The lines of a compressed file, read on a virtual thread, since {@code java.util.zip} reads by blocking. */
 	private Flux<String> unpacked(Path path, boolean zip) {
 		return edge.blockingFlux(Flux.using(() -> Unpacked.open(path, zip), unpacked -> Flux.generate(sink -> {
 			try {
-				String line = unpacked.reader.readLine();
+				String line = unpacked.line();
 				if (line != null) {
 					sink.next(line);
 				}
@@ -419,7 +425,7 @@ public class Books {
 	}
 
 	/** Splits the lines of a PGN file into games: a tag after movetext starts the next one. */
-	private static final class PgnGames {
+	static final class PgnGames {
 
 		private final Variant variant;
 
@@ -428,6 +434,9 @@ public class Books {
 		private int first;
 
 		private boolean movetext;
+
+		/** Whether a {@code {comment}} is open at the end of the line before. */
+		private boolean comment;
 
 		PgnGames(Variant variant) {
 			this.variant = variant;
@@ -438,15 +447,19 @@ public class Books {
 			String text = line.getT2();
 			String stripped = text.strip();
 			List<BookReader.Read> done = List.of();
-			if (stripped.startsWith("[") && movetext) {
+			// a line starting with "[" in a comment that spans lines does not start the next game
+			if (stripped.startsWith("[") && movetext && !comment) {
 				done = finish();
 			}
 			if (lines.isEmpty()) {
 				first = number;
 			}
 			lines.add(text);
-			if (!stripped.isEmpty() && !stripped.startsWith("[")) {
+			if (!stripped.isEmpty() && (comment || !stripped.startsWith("["))) {
 				movetext = true;
+				for (char c : text.toCharArray()) {
+					comment = c == '{' || (comment && c != '}');
+				}
 			}
 			return done;
 		}
@@ -456,12 +469,37 @@ public class Books {
 					: BookReader.pgn(first, List.copyOf(lines), variant).map(List::of).orElse(List.of());
 			lines.clear();
 			movetext = false;
+			comment = false;
 			return read;
 		}
 	}
 
 	/** A compressed file opened for reading lines; the zip itself where there is one. */
 	private record Unpacked(BufferedReader reader, ZipInputStream zip) implements Closeable {
+
+		/**
+		 * The next line, or {@code null} at the end; a line longer than {@link #MAX_LINE} characters fails before it is
+		 * held, so that a small archive of one endless line cannot fill the memory.
+		 */
+		String line() throws IOException {
+			var line = new StringBuilder();
+			int c = reader.read();
+			if (c < 0) {
+				return null;
+			}
+			while (c >= 0 && c != '\n') {
+				if (line.length() >= MAX_LINE) {
+					throw BookException.invalid("file", "a line longer than " + MAX_LINE / 1024 + " KB");
+				}
+				line.append((char) c);
+				c = reader.read();
+			}
+			int last = line.length() - 1;
+			if (last >= 0 && line.charAt(last) == '\r') {
+				line.setLength(last);
+			}
+			return line.toString();
+		}
 
 		static Unpacked open(Path path, boolean zip) throws IOException {
 			InputStream file = Files.newInputStream(path);

@@ -441,9 +441,18 @@ function Positions({
           ) : (
             <span />
           )}
-          <Field label="At most plies" problem={problems.bookPlies} hint="Of each PGN line; empty for the whole line">
-            <input className={input} inputMode="numeric" value={form.bookPlies} onChange={(e) => set('bookPlies', e.target.value)} />
-          </Field>
+          {chosen?.format !== 'epd' ? (
+            <Field label="At most plies" problem={problems.bookPlies} hint="Of each PGN line; empty for the whole line">
+              <input className={input} inputMode="numeric" value={form.bookPlies} onChange={(e) => set('bookPlies', e.target.value)} />
+            </Field>
+          ) : (
+            <span />
+          )}
+          <p className="text-muted-foreground text-xs sm:col-span-3">
+            {form.format === 'double-round-robin'
+              ? 'Two games per pairing play every opening with both colours.'
+              : 'A single round robin plays each opening with one colour only.'}
+          </p>
         </div>
       )}
     </section>

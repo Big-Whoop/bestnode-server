@@ -80,6 +80,12 @@ class BookReaderTests {
 	}
 
 	@Test
+	void takesLichessGamesFromAPositionAsTheBooksVariant() {
+		var lichess = List.of("[Variant \"From Position\"]", "[FEN \"" + Notation.START_FEN + "\"]", "1. e4");
+		assertThat(opening(BookReader.pgn(1, lichess, Variant.STANDARD)).moves()).containsExactly("e2e4");
+	}
+
+	@Test
 	void skipsALineThatEndsTheGame() {
 		assertThat(problem(BookReader.pgn(1, List.of("1. f3 e5 2. g4 Qh4#"), Variant.STANDARD)))
 			.isEqualTo("the line ends the game");

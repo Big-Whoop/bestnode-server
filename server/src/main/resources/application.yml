@@ -6,6 +6,11 @@ spring:
   threads:
     virtual:
       enabled: true
+  # Uploads (opening books, F19): a part is stored on disk while it is read, at most as big as a book may be
+  webflux:
+    multipart:
+      max-parts: 8
+      max-disk-usage-per-part: ${bestnode.books.max-upload-bytes:100MB}
   # The database; host names belong to the deployment, so these are placeholders to override.
   r2dbc:
     url: ${BESTNODE_DATABASE_R2DBC_URL:r2dbc:postgresql://localhost:5432/bestnode}
