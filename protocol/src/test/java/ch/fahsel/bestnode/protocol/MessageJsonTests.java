@@ -44,6 +44,7 @@ class MessageJsonTests {
 				new BestMove(GAME, Color.BLACK, "e7e5", 1_234), new BestMove(GAME, Color.BLACK, "e7e5", 1_234, "g1f3"),
 				new End(GAME, Color.WHITE, null, Termination.ABORTED, "tournament cancelled"), new Stop(GAME, Color.WHITE),
 				new End(GAME, Color.WHITE, Result.DRAW, Termination.TIME_FORFEIT, "white's flag fell"),
+				new End(GAME, Color.BLACK, Result.DRAW, Termination.ADJUDICATION, "move limit: 200 moves"),
 				new End(GAME, Color.BLACK, null, null, "engine exited"), new Ping(7), new Pong(7));
 	}
 

@@ -1,0 +1,1023 @@
+[
+ {
+  "name": "no plies, no verdict",
+  "rules": {
+   "draw": {
+    "fromMove": 34,
+    "moves": 2,
+    "withinCp": 20,
+    "quietOnly": false
+   },
+   "win": {
+    "moves": 3,
+    "atLeastCp": 600,
+    "bothAgree": false
+   },
+   "maxMoves": 20
+  },
+  "plies": [],
+  "verdict": null
+ },
+ {
+  "name": "draw rule holds from fromMove on",
+  "rules": {
+   "draw": {
+    "fromMove": 34,
+    "moves": 2,
+    "withinCp": 20,
+    "quietOnly": false
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 33,
+    "score": 5,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 33,
+    "score": -5,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 34,
+    "score": 10,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 34,
+    "score": 0,
+    "quiet": true
+   }
+  ],
+  "verdict": {
+   "result": "1/2-1/2",
+   "reason": "draw rule: both engines within ±0.20 for 2 moves"
+  }
+ },
+ {
+  "name": "draw rule waits for fromMove",
+  "rules": {
+   "draw": {
+    "fromMove": 34,
+    "moves": 2,
+    "withinCp": 20,
+    "quietOnly": false
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 30,
+    "score": 5,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 30,
+    "score": -5,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 31,
+    "score": 10,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 31,
+    "score": 0,
+    "quiet": true
+   }
+  ],
+  "verdict": null
+ },
+ {
+  "name": "draw rule holds on the first move at fromMove (white's)",
+  "rules": {
+   "draw": {
+    "fromMove": 34,
+    "moves": 2,
+    "withinCp": 20,
+    "quietOnly": false
+   }
+  },
+  "plies": [
+   {
+    "color": "black",
+    "move": 32,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 33,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 33,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 34,
+    "score": 0,
+    "quiet": true
+   }
+  ],
+  "verdict": {
+   "result": "1/2-1/2",
+   "reason": "draw rule: both engines within ±0.20 for 2 moves"
+  }
+ },
+ {
+  "name": "draw rule: the edge of the window counts",
+  "rules": {
+   "draw": {
+    "fromMove": 34,
+    "moves": 2,
+    "withinCp": 20,
+    "quietOnly": false
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 33,
+    "score": 20,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 33,
+    "score": -20,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 34,
+    "score": 20,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 34,
+    "score": -20,
+    "quiet": true
+   }
+  ],
+  "verdict": {
+   "result": "1/2-1/2",
+   "reason": "draw rule: both engines within ±0.20 for 2 moves"
+  }
+ },
+ {
+  "name": "draw rule: one score outside the window",
+  "rules": {
+   "draw": {
+    "fromMove": 34,
+    "moves": 2,
+    "withinCp": 20,
+    "quietOnly": false
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 33,
+    "score": 5,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 33,
+    "score": 21,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 34,
+    "score": 10,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 34,
+    "score": 0,
+    "quiet": true
+   }
+  ],
+  "verdict": null
+ },
+ {
+  "name": "draw rule: one move without a score",
+  "rules": {
+   "draw": {
+    "fromMove": 34,
+    "moves": 2,
+    "withinCp": 20,
+    "quietOnly": false
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 33,
+    "score": 5,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 33,
+    "score": null,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 34,
+    "score": 10,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 34,
+    "score": 0,
+    "quiet": true
+   }
+  ],
+  "verdict": null
+ },
+ {
+  "name": "draw rule: a mate score breaks the run",
+  "rules": {
+   "draw": {
+    "fromMove": 34,
+    "moves": 2,
+    "withinCp": 20,
+    "quietOnly": false
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 33,
+    "score": 5,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 33,
+    "score": 1000000,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 34,
+    "score": 10,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 34,
+    "score": 0,
+    "quiet": true
+   }
+  ],
+  "verdict": null
+ },
+ {
+  "name": "draw rule: too few plies",
+  "rules": {
+   "draw": {
+    "fromMove": 34,
+    "moves": 2,
+    "withinCp": 20,
+    "quietOnly": false
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 34,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 34,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 35,
+    "score": 0,
+    "quiet": true
+   }
+  ],
+  "verdict": null
+ },
+ {
+  "name": "draw rule quiet only: a capture or pawn move breaks the run",
+  "rules": {
+   "draw": {
+    "fromMove": 34,
+    "moves": 2,
+    "withinCp": 20,
+    "quietOnly": true
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 33,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 33,
+    "score": 0,
+    "quiet": false
+   },
+   {
+    "color": "white",
+    "move": 34,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 34,
+    "score": 0,
+    "quiet": true
+   }
+  ],
+  "verdict": null
+ },
+ {
+  "name": "draw rule quiet only: a quiet run (castles included) ends the game",
+  "rules": {
+   "draw": {
+    "fromMove": 34,
+    "moves": 2,
+    "withinCp": 20,
+    "quietOnly": true
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 33,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 33,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 34,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 34,
+    "score": 0,
+    "quiet": true
+   }
+  ],
+  "verdict": {
+   "result": "1/2-1/2",
+   "reason": "draw rule: both engines within ±0.20 for 2 moves, without captures or pawn moves"
+  }
+ },
+ {
+  "name": "draw rule quiet only: a capture before the run does not count",
+  "rules": {
+   "draw": {
+    "fromMove": 34,
+    "moves": 2,
+    "withinCp": 20,
+    "quietOnly": true
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 33,
+    "score": 0,
+    "quiet": false
+   },
+   {
+    "color": "black",
+    "move": 33,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 34,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 34,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 35,
+    "score": 0,
+    "quiet": true
+   }
+  ],
+  "verdict": {
+   "result": "1/2-1/2",
+   "reason": "draw rule: both engines within ±0.20 for 2 moves, without captures or pawn moves"
+  }
+ },
+ {
+  "name": "win rule one-sided: black's engine sees itself lost",
+  "rules": {
+   "win": {
+    "moves": 3,
+    "atLeastCp": 600,
+    "bothAgree": false
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 20,
+    "score": 100,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 20,
+    "score": -600,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 21,
+    "score": 100,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 21,
+    "score": -700,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 22,
+    "score": 100,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 22,
+    "score": -650,
+    "quiet": true
+   }
+  ],
+  "verdict": {
+   "result": "1-0",
+   "reason": "win rule: black's engine at −6.00 or worse for 3 moves"
+  }
+ },
+ {
+  "name": "win rule one-sided: whatever the opponent scores",
+  "rules": {
+   "win": {
+    "moves": 3,
+    "atLeastCp": 600,
+    "bothAgree": false
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 20,
+    "score": -50,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 20,
+    "score": -600,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 21,
+    "score": -50,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 21,
+    "score": -700,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 22,
+    "score": -50,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 22,
+    "score": -650,
+    "quiet": true
+   }
+  ],
+  "verdict": {
+   "result": "1-0",
+   "reason": "win rule: black's engine at −6.00 or worse for 3 moves"
+  }
+ },
+ {
+  "name": "win rule: one move short of the margin",
+  "rules": {
+   "win": {
+    "moves": 3,
+    "atLeastCp": 600,
+    "bothAgree": false
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 20,
+    "score": 100,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 20,
+    "score": -600,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 21,
+    "score": 100,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 21,
+    "score": -599,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 22,
+    "score": 100,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 22,
+    "score": -650,
+    "quiet": true
+   }
+  ],
+  "verdict": null
+ },
+ {
+  "name": "win rule: a move without a score breaks the run",
+  "rules": {
+   "win": {
+    "moves": 3,
+    "atLeastCp": 600,
+    "bothAgree": false
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 20,
+    "score": 100,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 20,
+    "score": -600,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 21,
+    "score": 100,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 21,
+    "score": null,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 22,
+    "score": 100,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 22,
+    "score": -650,
+    "quiet": true
+   }
+  ],
+  "verdict": null
+ },
+ {
+  "name": "win rule: mate against counts",
+  "rules": {
+   "win": {
+    "moves": 3,
+    "atLeastCp": 600,
+    "bothAgree": false
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 20,
+    "score": -800,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 20,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 21,
+    "score": -900,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 21,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 22,
+    "score": -1000000,
+    "quiet": true
+   }
+  ],
+  "verdict": {
+   "result": "0-1",
+   "reason": "win rule: white's engine at −6.00 or worse for 3 moves"
+  }
+ },
+ {
+  "name": "win rule both agree: holds",
+  "rules": {
+   "win": {
+    "moves": 3,
+    "atLeastCp": 600,
+    "bothAgree": true
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 20,
+    "score": 600,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 20,
+    "score": -600,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 21,
+    "score": 700,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 21,
+    "score": -700,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 22,
+    "score": 1000000,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 22,
+    "score": -650,
+    "quiet": true
+   }
+  ],
+  "verdict": {
+   "result": "1-0",
+   "reason": "win rule: black's engine at −6.00 or worse for 3 moves, white's at +6.00 or better"
+  }
+ },
+ {
+  "name": "win rule both agree: the winner disagrees",
+  "rules": {
+   "win": {
+    "moves": 3,
+    "atLeastCp": 600,
+    "bothAgree": true
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 20,
+    "score": 600,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 20,
+    "score": -600,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 21,
+    "score": 500,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 21,
+    "score": -700,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 22,
+    "score": 800,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 22,
+    "score": -650,
+    "quiet": true
+   }
+  ],
+  "verdict": null
+ },
+ {
+  "name": "win rule both agree: decided on the winner's move",
+  "rules": {
+   "win": {
+    "moves": 3,
+    "atLeastCp": 600,
+    "bothAgree": true
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 20,
+    "score": 500,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 20,
+    "score": -600,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 21,
+    "score": 700,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 21,
+    "score": -700,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 22,
+    "score": 800,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 22,
+    "score": -650,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 23,
+    "score": 900,
+    "quiet": true
+   }
+  ],
+  "verdict": {
+   "result": "1-0",
+   "reason": "win rule: black's engine at −6.00 or worse for 3 moves, white's at +6.00 or better"
+  }
+ },
+ {
+  "name": "win rule one move",
+  "rules": {
+   "win": {
+    "moves": 1,
+    "atLeastCp": 100,
+    "bothAgree": false
+   }
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 1,
+    "score": -100,
+    "quiet": true
+   }
+  ],
+  "verdict": {
+   "result": "0-1",
+   "reason": "win rule: white's engine at −1.00 or worse for 1 move"
+  }
+ },
+ {
+  "name": "move limit after black's move",
+  "rules": {
+   "maxMoves": 20
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 19,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 19,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 20,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 20,
+    "score": 0,
+    "quiet": true
+   }
+  ],
+  "verdict": {
+   "result": "1/2-1/2",
+   "reason": "move limit: 20 moves"
+  }
+ },
+ {
+  "name": "move limit not after white's move",
+  "rules": {
+   "maxMoves": 20
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 19,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 19,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 20,
+    "score": 0,
+    "quiet": true
+   }
+  ],
+  "verdict": null
+ },
+ {
+  "name": "move limit without scores",
+  "rules": {
+   "maxMoves": 20
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 20,
+    "score": null,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 20,
+    "score": null,
+    "quiet": true
+   }
+  ],
+  "verdict": {
+   "result": "1/2-1/2",
+   "reason": "move limit: 20 moves"
+  }
+ },
+ {
+  "name": "win rule before the move limit",
+  "rules": {
+   "win": {
+    "moves": 3,
+    "atLeastCp": 600,
+    "bothAgree": false
+   },
+   "maxMoves": 20
+  },
+  "plies": [
+   {
+    "color": "white",
+    "move": 18,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 18,
+    "score": -700,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 19,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 19,
+    "score": -700,
+    "quiet": true
+   },
+   {
+    "color": "white",
+    "move": 20,
+    "score": 0,
+    "quiet": true
+   },
+   {
+    "color": "black",
+    "move": 20,
+    "score": -700,
+    "quiet": true
+   }
+  ],
+  "verdict": {
+   "result": "1-0",
+   "reason": "win rule: black's engine at −6.00 or worse for 3 moves"
+  }
+ }
+]

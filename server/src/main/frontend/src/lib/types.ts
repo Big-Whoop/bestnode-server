@@ -65,6 +65,33 @@ export interface GameHeader {
   blackStartMs?: number | null;
   /** The interrupted game this replacement game continues (F06). */
   continues?: string | null;
+  /** The adjudication rules (F15); absent when none is on. */
+  adjudication?: Adjudication | null;
+}
+
+/** The draw rule (F15): from move `fromMove` on, both engines within ±`withinCp` on their last `moves` moves each. */
+export interface DrawRule {
+  fromMove: number;
+  moves: number;
+  withinCp: number;
+  /** Those moves must also contain no capture and no pawn move (TCEC). */
+  quietOnly: boolean;
+}
+
+/** The win rule (F15): an engine `atLeastCp` or more behind on its last `moves` moves loses. */
+export interface WinRule {
+  moves: number;
+  atLeastCp: number;
+  /** The winning engine must agree on its own last `moves` moves. */
+  bothAgree: boolean;
+}
+
+/** A tournament's adjudication rules (F15); each is absent or null when it is off. */
+export interface Adjudication {
+  draw?: DrawRule | null;
+  win?: WinRule | null;
+  /** The game is drawn after Black's move with this number. */
+  maxMoves?: number | null;
 }
 
 export interface MoveView {
@@ -197,6 +224,8 @@ export interface TournamentSettings {
   chess960Positions?: number[] | null;
   /** Round by round or available opponents (F11); null in settings stored before F11, which mean available opponents. */
   roundMode?: RoundMode | null;
+  /** The adjudication rules (F15); absent when none is on. */
+  adjudication?: Adjudication | null;
 }
 
 export interface EntryView {

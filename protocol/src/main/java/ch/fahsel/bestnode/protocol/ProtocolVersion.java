@@ -10,7 +10,7 @@ public final class ProtocolVersion {
 	public static final int MAJOR = 0;
 
 	/** Raised for an addition an older peer can ignore. */
-	public static final int MINOR = 8;
+	public static final int MINOR = 9;
 
 	private ProtocolVersion() {
 	}

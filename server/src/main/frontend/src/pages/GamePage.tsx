@@ -67,6 +67,7 @@ export function GamePage({ id }: { id: string }) {
     () => (view ? positions(view.header.startFen, view.moves.map((move) => move.uci)) : []),
     [view?.header.startFen, view?.moves],
   );
+  const fens = useMemo(() => all.map((position) => position.fen), [all]);
   const chart = useMemo(() => (view ? scoreChart(view) : null), [view?.moves]);
   const ply = shownPly(state);
   const follows = following(state);
@@ -198,6 +199,8 @@ export function GamePage({ id }: { id: string }) {
           view={view}
           title={title}
           orientation={orientation}
+          fens={fens}
+          ply={ply}
           options={{
             arrows: arrowMode,
             flipped: orientation === 'black',

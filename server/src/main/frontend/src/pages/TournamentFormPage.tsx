@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Field, input, Redirect } from '@/components/Form';
 import { Link } from '@/components/Link';
 import { Button } from '@/components/ui/button';
@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { RequestFailed, tournamentsApi, usePolled } from '@/lib/api';
 import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
-import { emptyForm, formField, formOf, settingsOf, type TournamentForm } from '@/lib/tournamentForm';
+import { emptyForm, engineLack, formField, lackLabel, formOf, preset, settingsOf, slotLacks, type TournamentForm } from '@/lib/tournamentForm';
 import type { ClientView, Slot } from '@/lib/types';
 
 /**
@@ -43,9 +43,13 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
 
   const submit = async () => {
     const { settings, problems: found } = settingsOf(form);
+    const lacks = slotLacks(form, clients ?? []);
+    if (lacks.size > 0 && !found.slots) {
+      found.slots = `${lacks.size === 1 ? 'an engine cannot' : `${lacks.size} engines cannot`} play with these settings; remove ${lacks.size === 1 ? 'it' : 'them'} or change the settings`;
+    }
     setProblems(found);
     setFailure(null);
-    if (!settings) {
+    if (!settings || lacks.size > 0) {
       return;
     }
     setBusy(true);
@@ -149,6 +153,9 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
             <input type="checkbox" checked={form.ponder} onChange={(e) => set('ponder', e.target.checked)} />
             <span className="font-medium">Ponder</span>
           </label>
+          <div className="sm:col-span-2">
+            <AdjudicationSection form={form} problems={problems} set={set} onPreset={(which) => setForm((previous) => preset(previous, which))} />
+          </div>
           <Field label="Who may watch" hint="The tournament, its games and their streams">
             <select className={input} value={form.visibility} onChange={(e) => set('visibility', e.target.value as TournamentForm['visibility'])}>
               <option value="public">Everyone</option>
@@ -164,7 +171,7 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
             <input className={input} type="number" min={0} max={64} value={form.openSlots} onChange={(e) => set('openSlots', e.target.value)} />
           </Field>
           <div className="sm:col-span-2">
-            <Slots slots={form.slots} clients={clients ?? []} chess960={form.variant === 'chess960'} problem={problems.slots} onChange={(slots) => set('slots', slots)} />
+            <Slots form={form} clients={clients ?? []} problem={problems.slots} onChange={(slots) => set('slots', slots)} />
           </div>
           <div className="sm:col-span-2">
             <Field
@@ -197,16 +204,14 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
 
 /** The slots section: the owner's own engines and invited users, each one entry; open slots are only a number. */
 function Slots({
-  slots,
+  form,
   clients,
-  chess960,
   problem,
   onChange,
 }: {
-  slots: Slot[];
+  /** The form: its slots, and its MultiPV, Ponder and variant, which engines that cannot meet are greyed out for. */
+  form: TournamentForm;
   clients: ClientView[];
-  /** Whether the tournament is Chess960: engines that cannot play it are greyed out. */
-  chess960: boolean;
   problem?: string;
   onChange: (slots: Slot[]) => void;
 }) {
@@ -230,9 +235,11 @@ function Slots({
       window.clearTimeout(timer);
     };
   }, [user]);
+  const slots = form.slots;
   const engines = clients.flatMap((client) =>
-    client.engines.map((engine) => ({ client: client.name, engine: engine.name, chess960: engine.chess960 ?? false })),
+    client.engines.map((engine) => ({ client: client.name, engine: engine.name, lack: engineLack(engine, form) })),
   );
+  const lacks = slotLacks(form, clients);
   const free = engines.filter(
     (candidate) => !slots.some((slot) => slot.engine?.client === candidate.client && slot.engine.engine === candidate.engine),
   );
@@ -255,7 +262,12 @@ function Slots({
         {slots.map((slot, index) => (
           <div key={slot.id ?? `new-${index}`} className="flex items-center gap-2 px-2 py-1">
             <span className="text-muted-foreground w-14 text-xs">{slot.engine ? 'engine' : 'user'}</span>
-            <span className="min-w-0 flex-1 truncate">{slot.engine ? `${slot.engine.client}/${slot.engine.engine}` : slot.user}</span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate">{slot.engine ? `${slot.engine.client}/${slot.engine.engine}` : slot.user}</span>
+              {slot.engine && lacks.has(`${slot.engine.client}/${slot.engine.engine}`) && (
+                <span className="text-xs text-danger">{lacks.get(`${slot.engine.client}/${slot.engine.engine}`)}</span>
+              )}
+            </span>
             <Button type="button" variant="ghost" onClick={() => onChange(slots.filter((_, other) => other !== index))}>
               Remove
             </Button>
@@ -281,11 +293,11 @@ function Slots({
               <option
                 key={`${candidate.client}/${candidate.engine}`}
                 value={index}
-                disabled={chess960 && !candidate.chess960}
-                title={chess960 && !candidate.chess960 ? 'the engine has no UCI_Chess960 option, or its client is too old' : undefined}
+                disabled={candidate.lack != null}
+                title={candidate.lack ?? undefined}
               >
                 {candidate.client}/{candidate.engine}
-                {chess960 && !candidate.chess960 ? ' (no Chess960)' : ''}
+                {candidate.lack ? ` (${lackLabel(candidate.lack)})` : ''}
               </option>
             ))}
           </select>
@@ -315,5 +327,82 @@ function Slots({
         </div>
       </div>
     </fieldset>
+  );
+}
+
+type Setter = <K extends keyof TournamentForm>(key: K, value: TournamentForm[K]) => void;
+
+/** One rule of the adjudication section: a switch and, while it is on, its fields. */
+function Rule({ label, on, onChange, children }: { label: string; on: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-border p-2">
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />
+        <span className="font-medium">{label}</span>
+      </label>
+      {on && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{children}</div>}
+    </div>
+  );
+}
+
+/** The adjudication rules (F15): draw rule, win rule and move limit, with the Fishtest and TCEC presets. */
+function AdjudicationSection({
+  form,
+  problems,
+  set,
+  onPreset,
+}: {
+  form: TournamentForm;
+  problems: Record<string, string>;
+  set: Setter;
+  onPreset: (which: 'fishtest' | 'tcec') => void;
+}) {
+  return (
+    <section className="flex flex-col gap-2" data-section="adjudication">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium">Adjudication</span>
+        <span className="text-muted-foreground text-xs">ends decided games early, from the engines&apos; own scores</span>
+        <span className="ml-auto flex gap-2">
+          <Button type="button" variant="outline" className="h-7 px-2" onClick={() => onPreset('fishtest')}>
+            Fishtest
+          </Button>
+          <Button type="button" variant="outline" className="h-7 px-2" onClick={() => onPreset('tcec')}>
+            TCEC
+          </Button>
+        </span>
+      </div>
+      <Rule label="Draw rule: both engines see a level position" on={form.drawOn} onChange={(on) => set('drawOn', on)}>
+        <Field label="From move" problem={problems.drawFromMove}>
+          <input className={input} inputMode="numeric" value={form.drawFromMove} onChange={(e) => set('drawFromMove', e.target.value)} />
+        </Field>
+        <Field label="For moves" problem={problems.drawMoves}>
+          <input className={input} inputMode="numeric" value={form.drawMoves} onChange={(e) => set('drawMoves', e.target.value)} />
+        </Field>
+        <Field label="Within ± (pawns)" problem={problems.drawWithin}>
+          <input className={input} inputMode="decimal" value={form.drawWithin} onChange={(e) => set('drawWithin', e.target.value)} />
+        </Field>
+        <label className="flex items-center gap-2 self-end pb-2 text-sm" title="No capture and no pawn move during those moves (TCEC)">
+          <input type="checkbox" checked={form.drawQuietOnly} onChange={(e) => set('drawQuietOnly', e.target.checked)} />
+          <span>Quiet moves only</span>
+        </label>
+      </Rule>
+      <Rule label="Win rule: an engine sees itself clearly lost" on={form.winOn} onChange={(on) => set('winOn', on)}>
+        <Field label="For moves" problem={problems.winMoves}>
+          <input className={input} inputMode="numeric" value={form.winMoves} onChange={(e) => set('winMoves', e.target.value)} />
+        </Field>
+        <Field label="Behind by (pawns)" problem={problems.winMargin}>
+          <input className={input} inputMode="decimal" value={form.winMargin} onChange={(e) => set('winMargin', e.target.value)} />
+        </Field>
+        <label className="col-span-2 flex items-center gap-2 self-end pb-2 text-sm" title="The winning engine must see itself as far ahead">
+          <input type="checkbox" checked={form.winBothAgree} onChange={(e) => set('winBothAgree', e.target.checked)} />
+          <span>Both engines must agree</span>
+        </label>
+      </Rule>
+      <Rule label="Move limit: a draw after a number of moves" on={form.limitOn} onChange={(on) => set('limitOn', on)}>
+        <Field label="Moves" problem={problems.maxMoves}>
+          <input className={input} inputMode="numeric" value={form.maxMoves} onChange={(e) => set('maxMoves', e.target.value)} />
+        </Field>
+      </Rule>
+    </section>
   );
 }

@@ -3,6 +3,7 @@ package ch.fahsel.bestnode.server.tournament;
 import ch.fahsel.bestnode.protocol.Notation;
 import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.protocol.Variant;
+import ch.fahsel.bestnode.server.game.Adjudication;
 import ch.fahsel.bestnode.server.game.Chess960;
 import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.game.Position;
@@ -37,6 +38,7 @@ import java.util.stream.IntStream;
  * @param variant the rules of every game (F14); settings stored before F14 have none and are standard
  * @param chess960Positions the Chess960 start positions by round, by number; empty in a Chess960 tournament
  *        without {@code startFens} for positions drawn at the start, and always empty in a standard one (F14)
+ * @param adjudication the adjudication rules (F15); {@code null} for none, as in settings stored before F15
  *        <p>
  *        Settings stored before F12 also carry {@code absentTimeoutMs} and {@code overtimeMs}; they are read and
  *        ignored, since being away costs an entry nothing but its clock. Settings stored before F05 carry
@@ -45,7 +47,7 @@ import java.util.stream.IntStream;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
 		Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
-		RoundMode roundMode, Variant variant, List<Integer> chess960Positions) {
+		RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication) {
 
 	static final int MAX_NAME = 80;
 
@@ -63,6 +65,14 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		variant = Variant.orStandard(variant);
 		chess960Positions = chess960Positions == null ? List.of()
 				: chess960Positions.stream().filter(Objects::nonNull).toList();
+	}
+
+	/** Settings without adjudication, as before F15. */
+	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
+			Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
+			RoundMode roundMode, Variant variant, List<Integer> chess960Positions) {
+		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
+				variant, chess960Positions, null);
 	}
 
 	/** Standard settings, as before F14. */
@@ -92,12 +102,13 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 					.map(slot -> slot.user() == null ? slot : new Slot(slot.id(), slot.engine(), slot.user().strip()))
 					.toList(),
 				openSlots == null ? 0 : openSlots, startFens.stream().map(String::strip).filter(fen -> !fen.isEmpty()).toList(),
-				roundMode == null ? RoundMode.ROUND_BY_ROUND : roundMode, variant, chess960Positions);
+				roundMode == null ? RoundMode.ROUND_BY_ROUND : roundMode, variant, chess960Positions,
+				adjudication == null || adjudication.none() ? null : adjudication);
 	}
 
 	TournamentSettings withSlots(List<Slot> newSlots, int newOpenSlots) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, newSlots,
-				newOpenSlots, startFens, roundMode, variant, chess960Positions);
+				newOpenSlots, startFens, roundMode, variant, chess960Positions, adjudication);
 	}
 
 	/** The slot with this id. */
@@ -177,7 +188,40 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		if (variant == Variant.CHESS960 && !chess960Positions.isEmpty() && !startFens.isEmpty()) {
 			problems.add(Failure.invalid("startFens", "either Chess960 positions by number or start FENs, not both"));
 		}
+		if (adjudication != null) {
+			adjudicationProblem(adjudication).ifPresent(problems::add);
+		}
 		return problems.stream().findFirst();
+	}
+
+	/** The first value of the adjudication rules (F15) outside its range, if any. */
+	private static Optional<Failure> adjudicationProblem(Adjudication rules) {
+		Adjudication.DrawRule draw = rules.draw();
+		if (draw != null) {
+			if (draw.fromMove() == null || draw.fromMove() < 1 || draw.fromMove() > 500) {
+				return Optional.of(Failure.invalid("adjudication.draw.fromMove", "between 1 and 500"));
+			}
+			if (draw.moves() == null || draw.moves() < 1 || draw.moves() > 100) {
+				return Optional.of(Failure.invalid("adjudication.draw.moves", "between 1 and 100"));
+			}
+			if (draw.withinCp() == null || draw.withinCp() < 0 || draw.withinCp() > 500) {
+				return Optional.of(Failure.invalid("adjudication.draw.withinCp", "between 0 and 500 centipawns"));
+			}
+		}
+		Adjudication.WinRule win = rules.win();
+		if (win != null) {
+			if (win.moves() == null || win.moves() < 1 || win.moves() > 100) {
+				return Optional.of(Failure.invalid("adjudication.win.moves", "between 1 and 100"));
+			}
+			if (win.atLeastCp() == null || win.atLeastCp() < 100 || win.atLeastCp() > 10_000) {
+				return Optional.of(Failure.invalid("adjudication.win.atLeastCp", "between 100 and 10000 centipawns"));
+			}
+		}
+		Integer maxMoves = rules.maxMoves();
+		if (maxMoves != null && (maxMoves < 20 || maxMoves > 1_000)) {
+			return Optional.of(Failure.invalid("adjudication.maxMoves", "between 20 and 1000"));
+		}
+		return Optional.empty();
 	}
 
 	TimeControl timeControl() {

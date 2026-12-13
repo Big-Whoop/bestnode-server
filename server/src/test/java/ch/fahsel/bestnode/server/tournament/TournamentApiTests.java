@@ -114,6 +114,22 @@ class TournamentApiTests {
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Fischer", "variant", "chess960",
 					"chess960Positions", List.of(1000))).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("chess960Positions");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Short draws", "adjudication",
+					Map.of("draw", Map.of("fromMove", 34, "moves", 0, "withinCp", 20, "quietOnly", false)))).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("adjudication.draw.moves");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Vague draws", "adjudication",
+					Map.of("draw", Map.of("fromMove", 34, "moves", 8)))).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("adjudication.draw.withinCp");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Long games", "adjudication",
+					Map.of("maxMoves", 5))).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("adjudication.maxMoves");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Fishtest rules", "adjudication",
+					Map.of("draw", Map.of("fromMove", 34, "moves", 8, "withinCp", 20, "quietOnly", false), "win",
+							Map.of("moves", 3, "atLeastCp", 600, "bothAgree", false)))).exchange()
+				.expectStatus().isCreated().expectBody()
+				.jsonPath("$.settings.adjudication.draw.fromMove").isEqualTo(34)
+				.jsonPath("$.settings.adjudication.win.atLeastCp").isEqualTo(600)
+				.jsonPath("$.settings.adjudication.maxMoves").doesNotExist();
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Ghosts", "slots", List.of(Map.of("user", "nobody"))))
 				.exchange().expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("slots");
 			Map<String, Object> created = http.post()

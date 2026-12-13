@@ -5,6 +5,7 @@ import { Rounds } from '@/components/TournamentParts';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, usePolled } from '@/lib/api';
+import { rulesText } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
 import { formatTimeControl } from '@/lib/clock';
 import { navigate } from '@/lib/router';
@@ -51,7 +52,17 @@ export function Settings({ view }: { view: TournamentView }) {
     view.owner ? `by ${view.owner}` : null,
     positionsText(settings),
   ].filter(Boolean);
-  return <p className="text-muted-foreground text-xs">{items.join(' · ')}</p>;
+  const rules = rulesText(settings.adjudication);
+  return (
+    <>
+      <p className="text-muted-foreground text-xs">{items.join(' · ')}</p>
+      {rules.map((rule) => (
+        <p key={rule} className="text-muted-foreground text-xs" data-rule>
+          {rule}
+        </p>
+      ))}
+    </>
+  );
 }
 
 
