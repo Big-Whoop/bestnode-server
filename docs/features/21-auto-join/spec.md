@@ -31,7 +31,7 @@ In:
 Not in:
 
 - **A scheduled start** ("starts Friday 20:00"): a tournament still starts when its owner presses Start. A
-  scheduled or recurring start is its own feature (open question 6).
+  scheduled or recurring start is its own feature (Peter, 2026-12-13).
 - **A ranking of users and setups** (Peter, 2026-12-13): its own feature, which will count auto-joined games like
   every other game.
 - Joining a tournament that is already running: pairings are made at the start (F04) and stay.
@@ -70,7 +70,7 @@ bestnode:
 - Auto-join is **opt-in per engine**: an engine without the section, or with `enabled: false`, behaves as today.
 - **Time control** is one range on the estimated time per side, `base + 40 × increment` (the same "average game"
   as F12's tolerance budget): 1+0 is 60 s, 3+2 is 260 s, 60+0.6 is 84 s. One number is what the machine cares
-  about; two ranges for base and increment would exclude 3+2 when one wants "blitz" (open question 4).
+  about; two ranges for base and increment would exclude 3+2 when one wants "blitz".
 - `maxMultiPv` and `ponder` narrow what the capability check of F04/ADR 0012 allows anyway: an engine whose
   `MultiPV` max is 1 never joins a MultiPV 3 tournament, whatever its criteria say.
 - `variants` can only name variants the engine can play (F14: Chess960 needs `UCI_Chess960`); listing `chess960`
@@ -143,10 +143,10 @@ An engine **matches** a tournament when all of these hold:
 When the owner presses Start and `autoJoin` is on, before empty slots are dropped (F05):
 
 1. **Invited users' empty slots:** for each user slot still empty whose user has matching engines, one of them is
-   drawn at random and fills the slot (open question 3).
+   drawn at random and fills the slot.
 2. **Free open slots:** the users who have a matching engine and **no entry yet** in the tournament (one open slot
    per user, F05) are drawn in random order; each takes the next free open slot with one of their matching engines,
-   drawn at random, until the open slots or the users run out (open question 2).
+   drawn at random, until the open slots or the users run out.
 3. Then the start continues as today: empty slots are dropped, the start needs at least two entries (in a gauntlet
    a challenger and a field engine, F17), pairings are made in entry order, auto-joined entries last.
 
@@ -215,7 +215,7 @@ matches can change until the start.
 - **Criteria in the client** (Peter, 2026-12-13): the engine's owner configures what the engine plays where the
   engine is configured; the server only matches. ADR 0033.
 - **Joining happens at the start**, not when a tournament opens: an open slot then stays free for people who enter
-  by hand until the start, and an engine does not sit in a tournament that may never start (open question 1).
+  by hand until the start, and an engine does not sit in a tournament that may never start (Peter, 2026-12-13).
 - **Opt-in on both sides**: the engine's owner turns it on per engine, the tournament owner per tournament.
 - **The F05 rules stay**: one open slot per user, invited slots only for their user, the capability check for every
   entry, at most `max-entrants` entries.
@@ -224,22 +224,13 @@ matches can change until the start.
 
 ## Open questions
 
-Answered by Peter before the spec is approved; empty when approved.
+None. Peter answered all of them on 2026-12-13 with the recommendations:
 
-1. **When do engines join?** (a) at the start, filling what is still free (recommended: hand entries keep priority,
-   no engine waits in a tournament that never starts, the owner sees the candidates beforehand); (b) at once while
-   registering, as soon as a matching tournament exists or a matching engine connects (the field is visible
-   earlier, but bots take the open slots before people can).
-2. **Who gets the slots when more engines match than slots are free?** (a) users drawn at random, then one of their
-   engines at random (recommended: fair between users, which is what a ranking of users needs); (b) first
-   connected; (c) the users who played least recently first.
-3. **Fill invited users' empty slots too?** Recommended yes: the owner invited that user, so their auto-join engine
-   is welcome; otherwise the slot is dropped at the start.
-4. **Time control criterion:** (a) one range on base + 40 × increment (recommended, simple); (b) separate ranges for
-   base and increment.
-5. **Defaults:** `autoJoin` on for new tournaments (recommended, since open slots are meant to be filled), and off per
-   engine until its owner turns it on (recommended).
-6. **Scheduled start:** Peter's words were "when a matching tournament starts". With a manual start the owner still
-   has to be there. Recommended: a separate small feature for a start time (and later recurring tournaments, such as
-   "every evening at 20:00, 3+2, open slots for anyone"), so that auto-join can be built and tried first.
-7. **`owners` filter in the client** (only tournaments of my friends): keep it (recommended, small) or drop it.
+1. ~~When do engines join?~~ **At the start**, filling what is still free; the candidates are shown beforehand.
+2. ~~Who gets the slots when more engines match than free slots?~~ **Users drawn at random**, then one of their
+   engines at random, with the seed logged.
+3. ~~Fill invited users' empty slots too?~~ **Yes**, with that user's own matching engine.
+4. ~~Time control criterion?~~ **One range** on base + 40 × increment.
+5. ~~Defaults?~~ `autoJoin` **on** for new tournaments; **off** per engine until its owner turns it on.
+6. ~~Scheduled start?~~ **A separate feature** (start time, later recurring tournaments).
+7. ~~`owners` filter in the client?~~ **Kept.**
