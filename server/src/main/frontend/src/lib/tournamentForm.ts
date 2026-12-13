@@ -1,9 +1,19 @@
 import type { Adjudication, BookView, ClientView, EngineView, Openings, PositionsPer, Slot, TournamentSettings, Variant } from './types';
 
+/** The most cycles a tournament may play (F17). */
+export const MAX_CYCLES = 100;
+
+/** The most games a tournament may schedule by default (`bestnode.tournament.max-games`, F17). */
+export const MAX_GAMES = 10_000;
+
 /** The form's fields as typed: numbers as text, the time in seconds and the increment in milliseconds. */
 export interface TournamentForm {
   name: string;
   format: TournamentSettings['format'];
+  /** 1, or 2 back to back with colours swapped (F17). */
+  gamesPerEncounter: number;
+  /** How often the schedule is played, 1 to 100 (F17). */
+  cycles: string;
   roundMode: NonNullable<TournamentSettings['roundMode']>;
   seconds: string;
   incrementMs: string;
@@ -130,6 +140,8 @@ function booksForm(openings: Openings | null | undefined) {
 export const emptyForm: TournamentForm = {
   name: '',
   format: 'round-robin',
+  gamesPerEncounter: 1,
+  cycles: '1',
   roundMode: 'round-by-round',
   seconds: '60',
   incrementMs: '1000',
@@ -154,11 +166,13 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
   const slots = clone
     ? settings.slots
         .filter((slot) => slot.user != null || clone.owner == null || slot.engine?.client.startsWith(`${clone.owner}/`))
-        .map(({ engine, user }) => (engine ? { engine } : { user }))
+        .map(({ engine, user, challenger }) => ({ ...(engine ? { engine } : { user }), ...(challenger && { challenger }) }))
     : settings.slots;
   return {
     name: settings.name,
     format: settings.format,
+    gamesPerEncounter: settings.gamesPerEncounter ?? 1,
+    cycles: String(settings.cycles ?? 1),
     roundMode: settings.roundMode ?? 'available-opponents',
     seconds: String(settings.initialMs / 1000),
     incrementMs: String(settings.incrementMs),
@@ -228,9 +242,19 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
   } else if (form.slots.length + openSlots > 64) {
     problems.openSlots = `at most 64 slots in all, ${form.slots.length} listed`;
   }
+  const gauntlet = form.format === 'gauntlet';
   const slots = form.slots
     .map((slot) => (slot.user != null ? { ...slot, user: slot.user.trim() } : slot))
-    .filter((slot) => slot.engine != null || (slot.user != null && slot.user !== ''));
+    .filter((slot) => slot.engine != null || (slot.user != null && slot.user !== ''))
+    // a round robin has no challengers (F17)
+    .map(({ challenger, ...slot }) => (gauntlet && challenger ? { ...slot, challenger: true } : slot));
+  if (gauntlet && openSlots === 0 && slots.length > 0 && slots.every((slot) => 'challenger' in slot)) {
+    problems.slots = 'a gauntlet needs engines in the field: leave a slot unmarked, or open slots';
+  }
+  const cycles = number(form.cycles);
+  if (!(Number.isInteger(cycles) && cycles >= 1 && cycles <= MAX_CYCLES)) {
+    problems.cycles = `between 1 and ${MAX_CYCLES}`;
+  }
   const fromBook = form.source === 'book';
   const { startFens, chess960Positions, problem } = fromBook ? { startFens: [], chess960Positions: [] } : positionsOf(form);
   if (problem) {
@@ -246,6 +270,8 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
     settings: {
       name,
       format: form.format,
+      gamesPerEncounter: form.gamesPerEncounter,
+      cycles,
       roundMode: form.roundMode,
       initialMs,
       incrementMs,

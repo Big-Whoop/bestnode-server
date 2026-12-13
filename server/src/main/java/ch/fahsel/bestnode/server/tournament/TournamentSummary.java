@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -17,7 +18,10 @@ import java.util.UUID;
  * @param games games in the schedule, byes excluded
  * @param owner the owner's username, or {@code null} (F05)
  * @param invited whether the viewer has an empty user slot in it (F05)
+ * @param challengers the challengers of a gauntlet (F17), entrants ({@link Entry#id()}) in entry order; empty
+ *        otherwise
  */
 public record TournamentSummary(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
-		Instant startedAt, Instant endedAt, int entries, int gamesPlayed, int games, String owner, boolean invited) {
+		Instant startedAt, Instant endedAt, int entries, int gamesPlayed, int games, String owner, boolean invited,
+		List<String> challengers) {
 }

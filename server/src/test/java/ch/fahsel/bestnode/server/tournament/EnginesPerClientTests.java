@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 /** Several engines per client within its limits (F09, ADR 0019), on the state machine. */
 class EnginesPerClientTests {
 
-	private static final TournamentProperties PROPERTIES = new TournamentProperties(64);
+	private static final TournamentProperties PROPERTIES = new TournamentProperties(64, 10_000);
 
 	private static final Instant T0 = Instant.parse("2026-12-12T10:00:00Z");
 
