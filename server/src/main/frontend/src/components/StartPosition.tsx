@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
 import { StaticBoard } from '@/components/StaticBoard';
-import { Button } from '@/components/ui/button';
 import type { Color } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
 /**
- * The start position, behind "Start:" in the game's info box: Copy FEN puts the FEN on the clipboard, View as
- * board opens it as a board three times the size the miniature had, with the FEN below it, in a dialog.
+ * "(view)" behind the mode of a game from a FEN: opens the start position in a dialog, as a board three times the
+ * size the miniature had, its FEN below with a copy symbol that shows when the FEN is on the clipboard, and an ×
+ * to close it at the top right (Escape closes it too).
  */
 export function StartPosition({ fen, orientation }: { fen: string; orientation: Color }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -13,7 +14,7 @@ export function StartPosition({ fen, orientation }: { fen: string; orientation: 
   const [open, setOpen] = useState(false);
 
   const copy = () => {
-    // The clipboard is there only in a secure context (https or localhost); without it the dialog shows the FEN.
+    // The clipboard is there only in a secure context (https or localhost); the FEN stays selectable without it.
     if (!navigator.clipboard) {
       setCopied('failed');
       return;
@@ -23,25 +24,22 @@ export function StartPosition({ fen, orientation }: { fen: string; orientation: 
       () => setCopied('failed'),
     );
   };
-  const small = 'h-6 px-2 text-xs';
 
   return (
     <>
-      <span className="flex flex-wrap items-center gap-1">
-        <Button variant="outline" className={small} onClick={copy} onMouseLeave={() => setCopied(null)} title={fen}>
-          {copied === 'yes' ? 'Copied' : copied === 'failed' ? 'Copy failed' : 'Copy FEN'}
-        </Button>
-        <Button
-          variant="outline"
-          className={small}
-          onClick={() => {
-            setOpen(true);
-            dialog.current?.showModal();
-          }}
-        >
-          View as board
-        </Button>
-      </span>
+      (
+      <button
+        type="button"
+        className="text-info underline-offset-2 hover:underline"
+        onClick={() => {
+          setOpen(true);
+          setCopied(null);
+          dialog.current?.showModal();
+        }}
+      >
+        view
+      </button>
+      )
       <dialog
         ref={dialog}
         className="bg-card text-card-foreground m-auto max-w-[90vw] rounded-lg border border-border p-0 shadow-lg backdrop:bg-background/70"
@@ -49,16 +47,54 @@ export function StartPosition({ fen, orientation }: { fen: string; orientation: 
         aria-label="Start position"
       >
         <div className="flex w-[min(18rem,calc(90vw-1.5rem))] flex-col gap-2 p-3">
-          <h2 className="text-sm font-semibold">Start position</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Start position</h2>
+            <button
+              type="button"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground -mr-1 rounded px-1.5 text-lg leading-6"
+              onClick={() => dialog.current?.close()}
+              aria-label="Close"
+              title="Close"
+            >
+              ×
+            </button>
+          </div>
           {open && <StaticBoard fen={fen} orientation={orientation} />}
-          <p className="font-mono text-[11px] leading-4 break-all select-all">{fen}</p>
-          <div className="flex justify-end">
-            <Button className="h-8" onClick={() => dialog.current?.close()} autoFocus>
-              Close
-            </Button>
+          <div className="flex items-start gap-1.5">
+            <p className="min-w-0 flex-1 font-mono text-[11px] leading-4 break-all select-all">{fen}</p>
+            <button
+              type="button"
+              onClick={copy}
+              className={cn(
+                'hover:bg-muted flex shrink-0 items-center gap-1 rounded px-1 text-xs',
+                copied === 'yes' ? 'text-success' : copied === 'failed' ? 'text-danger' : 'text-muted-foreground hover:text-foreground',
+              )}
+              aria-label="Copy FEN"
+              title="Copy FEN"
+            >
+              {copied === 'yes' ? <CheckIcon /> : <CopyIcon />}
+              {copied === 'yes' ? 'Copied' : copied === 'failed' ? 'Copy failed' : null}
+            </button>
           </div>
         </div>
       </dialog>
     </>
+  );
+}
+
+function CopyIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <rect x="5.5" y="5.5" width="8" height="8.5" rx="1.5" />
+      <path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v6A1.5 1.5 0 0 0 4 10.5h.5" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+      <path d="M3 8.5l3 3 7-7" />
+    </svg>
   );
 }

@@ -7,15 +7,16 @@ import { count, formatCp, formatScore, formatWdl } from '@/lib/score';
 import type { Analysis, Clocks, Color, Competitor, PonderView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-/** The most lines a bar shows: two columns of four. */
-const MAX_LINES = 8;
+/** The most lines a bar shows: the main line across the top row, then three rows of two. */
+const MAX_LINES = 7;
 
 /**
- * A side's bar in the colour of its pieces, as high as four rows of text. From the left: its clock (the running
+ * A side's bar in the colour of its pieces, as high as four rows of text. Sizes follow importance: the player
+ * large, the clock larger still, the engine's numbers medium to small, the main line small, the others tiny. From the left: its clock (the running
  * one ticks every 100 ms and its bar pulses gently; below it, while the game runs, the side's tolerance budget,
  * F12), its engine in three rows (short name, the engine's own name, the client), a small box with the best
- * line's score, win/draw/loss chances, speed and depth, and in the rest the lines the engine found, up to four
- * rows in up to two columns, each cut where it overflows. While the engine ponders, its ponder analysis, marked
+ * line's score, win/draw/loss chances, speed and depth, and in the rest the lines the engine found in up to four
+ * rows, each cut where it overflows: the main line across the top, more than three others in two columns. While the engine ponders, its ponder analysis, marked
  * under the clock.
  * Where the bar is narrow (under 30rem, a phone) the lines go to rows of their own below, at most four.
  */
@@ -64,10 +65,10 @@ export function PlayerBar({
       )}
       data-turn={running || undefined}
     >
-      <div className="flex min-w-[7.75rem] shrink-0 flex-col items-center justify-center gap-0.5">
+      <div className="flex min-w-[9rem] shrink-0 flex-col items-center justify-center gap-0.5">
         <div
           className={cn(
-            'rounded-md px-2 py-1 font-mono text-2xl tabular-nums',
+            'rounded-md px-2 py-0.5 font-mono text-3xl leading-9 font-medium tabular-nums',
             running ? 'bg-info-strong text-info-foreground' : 'bg-muted',
           )}
           aria-label={`${color} clock`}
@@ -89,11 +90,11 @@ export function PlayerBar({
           </span>
         )}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col justify-center @[30rem]:max-w-36">
-        <div className="flex items-center gap-1.5 text-sm font-medium">
+      <div className="flex min-w-0 flex-1 flex-col justify-center @[30rem]:max-w-44">
+        <div className="flex items-center gap-1.5 text-lg leading-6 font-semibold">
           <span
             className={cn(
-              'inline-block h-3 w-3 shrink-0 rounded-full border border-border',
+              'inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-border',
               color === 'white' ? 'bg-[var(--bar-white-background)]' : 'bg-[var(--bar-black-background)]',
             )}
           />
@@ -112,7 +113,7 @@ export function PlayerBar({
         className="bg-muted flex w-24 shrink-0 flex-col justify-center overflow-hidden rounded-md px-1.5 tabular-nums whitespace-nowrap"
         aria-label={`${color} engine stats`}
       >
-        <div className="font-semibold">{(best && formatCp(best.score, shown!.color)) || 'cp –'}</div>
+        <div className="text-sm font-semibold">{(best && formatCp(best.score, shown!.color)) || 'cp –'}</div>
         <div className="text-muted-foreground">{(best && formatWdl(best.score, shown!.color)) || 'wdl –'}</div>
         <div className="text-muted-foreground" title={`nodes ${count(best?.nodes)}`}>
           nps {count(best?.nps)}
@@ -125,21 +126,27 @@ export function PlayerBar({
         {lines.length === 0 ? (
           <p className="text-muted-foreground flex h-full items-center">No analysis.</p>
         ) : (
-          <div className={cn('grid grid-flow-col grid-cols-1 grid-rows-4 gap-x-3', lines.length > 4 && '@[30rem]:grid-cols-2')}>
+          <div className={cn('grid grid-cols-1 gap-x-3', lines.length > 4 && '@[30rem]:grid-cols-2')}>
             {lines.map((line, index) => {
               const text = numberedLine(line.san, startFen, shown!.ply);
               return (
                 <div
                   key={line.rank}
-                  className={cn('flex min-w-0 items-center gap-1.5 whitespace-nowrap', index >= 4 && '@max-[30rem]:hidden')}
+                  className={cn(
+                    'flex min-w-0 items-center gap-1.5 whitespace-nowrap',
+                    index === 0 ? 'col-span-full text-xs' : 'text-[10px]',
+                    index >= 4 && '@max-[30rem]:hidden',
+                  )}
                   title={text}
                 >
                   <span
                     className="h-2 w-2 shrink-0 rounded-full"
                     style={{ background: ARROW_COLORS[marks.get(line.rank) ?? 'bad'] }}
                   />
-                  <span className="w-12 shrink-0 font-semibold tabular-nums">{formatScore(line.score, shown!.color) || '–'}</span>
-                  <span className="text-muted-foreground truncate">{text}</span>
+                  <span className={cn('shrink-0 tabular-nums', index === 0 ? 'w-11 font-semibold' : 'w-9 font-medium')}>
+                    {formatScore(line.score, shown!.color) || '–'}
+                  </span>
+                  <span className={cn('truncate', index === 0 ? 'font-medium' : 'text-muted-foreground')}>{text}</span>
                 </div>
               );
             })}

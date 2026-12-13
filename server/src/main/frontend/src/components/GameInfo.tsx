@@ -17,7 +17,7 @@ export interface BoardOptions {
 
 /**
  * The game at a glance, on top of the middle column: mode (Standard or FEN), status, time control, how long it
- * took or, counting, has taken, why it ended, and the start position to copy as FEN or to view as a board.
+ * took or, counting, has taken, and why it ended; a game from a FEN can show its start position.
  * Below it the board's options side by side, small enough for the narrow column: the arrows (active player,
  * both or none; the word Arrows only where there is room) and Flip.
  */
@@ -52,7 +52,16 @@ export function GameInfo({
   const reason = running ? '' : endReason(view.end);
   const pgn = view.status === 'finished' && (view.end?.result || view.end?.interrupted);
   const rows: { label: string; value: ReactNode; title?: string }[] = [
-    { label: 'Mode', value: standard ? 'Standard' : 'FEN' },
+    {
+      label: 'Mode',
+      value: standard ? (
+        'Standard'
+      ) : (
+        <span>
+          FEN <StartPosition fen={header.startFen} orientation={orientation} />
+        </span>
+      ),
+    },
     {
       label: 'Status',
       value: (
@@ -79,7 +88,6 @@ export function GameInfo({
     { label: 'Duration', value: <span className="tabular-nums">{duration == null ? '–' : formatDuration(duration)}</span> },
     ...(reason ? [{ label: 'Reason', value: reason, title: view.end?.reason ?? undefined }] : []),
     { label: 'Round', value: header.round },
-    { label: 'Start', value: <StartPosition fen={header.startFen} orientation={orientation} /> },
   ];
 
   return (
