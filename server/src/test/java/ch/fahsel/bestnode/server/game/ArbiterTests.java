@@ -61,6 +61,37 @@ class ArbiterTests {
 	}
 
 	@Test
+	void aHeldGameStartsOnlyWhenItIsReleasedAndItsEnginesAreReady() {
+		var setup = new GameSetup(GAME, 1, new TestPlayer("white-client", "white-engine"),
+				new TestPlayer("black-client", "black-engine"), Notation.START_FEN, new TimeControl(60_000, 0));
+		arbiter = new Arbiter(setup, new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30), NO_TOLERANCE),
+				color -> roundTrip.get(), Instant.now(), true);
+		arbiter.on(new Input.Start(), now);
+		seat(Color.WHITE, new Ready(GAME, Color.WHITE));
+
+		assertThat(seat(Color.BLACK, new Ready(GAME, Color.BLACK))).isEqualTo(Step.NOTHING);
+		// ready in time, only held: the ready timeout does not end the game
+		assertThat(arbiter.on(new Input.ReadyTimedOut(), now)).isEqualTo(Step.NOTHING);
+		Step go = arbiter.on(new Input.Released(), now);
+		assertThat(go.goSent()).isTrue();
+		assertThat(go.messages()).singleElement().satisfies(outgoing -> assertThat(outgoing.to()).isEqualTo(Color.WHITE));
+		assertThat(arbiter.on(new Input.Released(), now)).isEqualTo(Step.NOTHING);
+	}
+
+	@Test
+	void aGameReleasedBeforeItsEnginesAreReadyStartsWhenTheyAre() {
+		var setup = new GameSetup(GAME, 1, new TestPlayer("white-client", "white-engine"),
+				new TestPlayer("black-client", "black-engine"), Notation.START_FEN, new TimeControl(60_000, 0));
+		arbiter = new Arbiter(setup, new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30), NO_TOLERANCE),
+				color -> roundTrip.get(), Instant.now(), true);
+
+		assertThat(arbiter.on(new Input.Released(), now)).isEqualTo(Step.NOTHING);
+		arbiter.on(new Input.Start(), now);
+		seat(Color.WHITE, new Ready(GAME, Color.WHITE));
+		assertThat(seat(Color.BLACK, new Ready(GAME, Color.BLACK)).goSent()).isTrue();
+	}
+
+	@Test
 	void ignoresAReadyThatIsNotAwaited() {
 		arbiter = started(Notation.START_FEN, 60_000, 0);
 

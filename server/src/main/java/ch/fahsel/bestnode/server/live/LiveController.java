@@ -47,11 +47,15 @@ public class LiveController {
 
 	private final TournamentDirector tournaments;
 
-	public LiveController(LiveGames live, GameStore store, LiveProperties properties, TournamentDirector tournaments) {
+	private final Followers followers;
+
+	public LiveController(LiveGames live, GameStore store, LiveProperties properties, TournamentDirector tournaments,
+			Followers followers) {
 		this.live = live;
 		this.store = store;
 		this.properties = properties;
 		this.tournaments = tournaments;
+		this.followers = followers;
 	}
 
 	/**
@@ -99,15 +103,16 @@ public class LiveController {
 	/**
 	 * The game's events: a {@code snapshot}, then {@code move}, {@code clocks}, {@code pv} and
 	 * {@code gameEnded} while it runs, with a heartbeat comment. A finished game gets its snapshot and the
-	 * stream ends.
+	 * stream ends. A {@code viewer}, the random id of a browser tab, is there while it has the stream open, for the
+	 * games that wait for their followers (ADR 0025).
 	 */
 	@GetMapping(path = "/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
 	public Mono<ResponseEntity<Flux<ServerSentEvent<Object>>>> events(@AuthenticationPrincipal Account account,
-			@PathVariable UUID id) {
+			@PathVariable UUID id, @RequestParam(required = false) UUID viewer) {
 		return Mono.defer(() -> live.game(id)
 			.map(game -> tournaments.canSee(game.view().header().tournamentId(), account)
 				.filter(Boolean::booleanValue)
-				.map(visible -> game.events()))
+				.map(visible -> followers.watched(viewer, id, game.events())))
 			.orElseGet(() -> stored(id).filterWhen(view -> tournaments.canSee(view.header().tournamentId(), account))
 				.map(view -> Flux.just(new LiveEvent(LiveEvent.SNAPSHOT, 0, view)))))
 			.map(events -> ResponseEntity.ok().contentType(MediaType.TEXT_EVENT_STREAM).body(withHeartbeat(events, properties.heartbeat())))

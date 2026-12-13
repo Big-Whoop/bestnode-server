@@ -113,7 +113,7 @@ A minor version: an older peer ignores the additions. The protocol module become
   "king to its destination" is not (king b1, rook a1: the long castle ends on c1, which is also a plain king
   move). Standard games keep `e1g1`.
 
-ADR 0025 records the variant field, X-FEN and the castling notation.
+ADR 0026 records the variant field, X-FEN and the castling notation.
 
 ### Client
 
@@ -226,11 +226,11 @@ ADR 0025 records the variant field, X-FEN and the castling notation.
 - **Positions drawn at the start, stored in the pairings, revealed round by round.** Nothing new to store;
   restarts keep them; nobody sees a round's position before the round starts. This is how human Chess960 events
   do it too: everyone in a round plays the same position, announced only shortly before the round.
-- **King takes rook on the wire, X-FEN in FENs and PGN** (ADR 0025): unambiguous, it is UCI's own form with
+- **King takes rook on the wire, X-FEN in FENs and PGN** (ADR 0026): unambiguous, it is UCI's own form with
   `UCI_Chess960`, and both chessops and the engines speak it, so only the server's rules layer and nothing on the
   way needs to convert.
 - **A rules layer over chesslib** rather than another library: chesslib stays for everything but castling (ADR
-  0007), the layer is small and proven by perft. ADR 0025 records it; if it fails, a library change is a new
+  0007), the layer is small and proven by perft. ADR 0026 records it; if it fails, a library change is a new
   decision.
 
 ## Open questions
