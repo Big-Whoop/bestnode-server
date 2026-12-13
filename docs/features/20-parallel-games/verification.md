@@ -5,7 +5,10 @@
   protocol 0.10.0 is published from `main`. Criteria 6 and 7 name the client's tests; they pass locally against
   protocol 0.10.0 from `publishToMavenLocal`, and the client pull request's CI checks them again.
 - **Built by:** Claude (the F20 spec thread).
-- **Reviewed by:** a second Claude agent: two majors in the code (a replacement game's peak keyed without its
+- **Reviewed by:** second Claude agents, one per pull request. Client: one major (the startup check used the
+  logical CPUs as cores before they were read and could refuse a valid configuration) and minors (a warning that
+  never went away for engines without a `Threads` option, tests for the startup refusal of `parallel` and the
+  exact heat notice), all fixed. Server: two majors in the code (a replacement game's peak keyed without its
   tournament, peaks kept for games never replaced) and two tests that could not fail (six at once, away engine),
   all fixed; minors fixed (early loads cleared when full, an edit keeps `maxParallel`, a value set through the API
   shown in the select) or listed below (the load's shape in the API).
@@ -51,7 +54,14 @@
 - The client's per-engine search threads use the smaller of `parallel` and `busy` for each engine (the spec's sum
   used `parallel` alone), which is never more than the spec's figure.
 - The physical cores are read right after the client starts; until then (milliseconds, long before any connect)
-  the logical CPUs count as cores.
+  the logical CPUs count as cores. The check at startup runs before that read: an automatic `busy` is then
+  computed from half the logical CPUs as cores (two threads per core), so that it never refuses a configuration
+  the read cores allow; on a machine without hyperthreading a configuration with automatic `busy` that is too
+  wide is refused at the next save in the web UI instead of at startup.
+- The client's refusal names the property: "bestnode.engines: up to 24 search threads, but this machine has 16
+  threads (lower parallel, Threads or bestnode.limits.busy)", at startup and as the web UI's 400.
+- On the client's status page an engine without a cap of its own shows "n of busy games".
+- The engines page shows "Games at once" as a line of each engine's entry (the page is a list, not a table).
 - `GamesTests#anEndWhilePonderingStopsItAndQuits` failed once locally with a dropped `CancellationException` from
   `FluxSwitchOnFirst` and passed three times in a row after; the test and the code it covers are not touched by F20.
 
