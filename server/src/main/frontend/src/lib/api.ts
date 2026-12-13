@@ -6,6 +6,8 @@ import type {
   AccountClient,
   Analysis,
   AwayView,
+  BookUpload,
+  BookView,
   ClientView,
   Clocks,
   EntryView,
@@ -15,6 +17,7 @@ import type {
   GameView,
   MoveView,
   NewToken,
+  OpeningView,
   Pairing,
   PendingAuthorization,
   PonderView,
@@ -207,6 +210,40 @@ export const tournamentsApi = {
   declineInvitation: (id: string) => call<TournamentView>('DELETE', `/api/tournaments/${encodeURIComponent(id)}/invitation`),
   clients: () => call<ClientView[]>('GET', '/api/clients'),
   users: (prefix: string) => call<string[]>('GET', `/api/users?prefix=${encodeURIComponent(prefix)}`),
+};
+
+/** Opening books (F19). */
+export const booksApi = {
+  list: () => call<BookView[]>('GET', '/api/books'),
+  /** Uploads a file as multipart; the browser sets the boundary. */
+  upload: async (file: File, name: string, variant: string): Promise<BookUpload> => {
+    if (csrfToken() == null) {
+      await fetch('/api/site');
+    }
+    const body = new FormData();
+    body.append('file', file);
+    if (name.trim() !== '') {
+      body.append('name', name.trim());
+    }
+    body.append('variant', variant);
+    const token = csrfToken();
+    const response = await fetch('/api/books', { method: 'POST', body, headers: token ? { 'X-XSRF-TOKEN': token } : {} });
+    if (!response.ok) {
+      let failure: Failure = { status: response.status, reason: `The server answered ${response.status}` };
+      try {
+        failure = { ...failure, ...((await response.json()) as Partial<Failure>) };
+      } catch {
+        // No JSON body: keep the status.
+      }
+      throw new RequestFailed(failure);
+    }
+    return response.json();
+  },
+  openings: (id: string, from: number, limit = 50) =>
+    call<OpeningView[]>('GET', `/api/books/${encodeURIComponent(id)}/openings?from=${from}&limit=${limit}`),
+  change: (id: string, change: { name?: string; shared?: boolean }) =>
+    call<BookView>('PATCH', `/api/books/${encodeURIComponent(id)}`, change),
+  remove: (id: string) => call<void>('DELETE', `/api/books/${encodeURIComponent(id)}`),
 };
 
 /** An entry's path: `user/client/engine` with each part encoded; entries from before F09 have no engine. */

@@ -3,6 +3,7 @@ package ch.fahsel.bestnode.server.game;
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.protocol.Variant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -24,10 +25,12 @@ import java.util.UUID;
  * @param continues the interrupted part this replacement game continues, else {@code null}
  * @param variant the rules the game is played under (F14); {@code null} reads as standard
  * @param adjudication the adjudication rules (F15); {@code null} reads as none
+ * @param opening the opening from a book (F19), or {@code null}; its moves are played at the start unless the game
+ *        continues an interrupted part, which played them already
  */
 public record GameSetup(UUID id, UUID tournamentId, String event, String round, Player white, Player black,
 		String startFen, TimeControl timeControl, int multiPv, boolean ponder, Long whiteStartMs, Long blackStartMs,
-		UUID continues, Variant variant, Adjudication adjudication) {
+		UUID continues, Variant variant, Adjudication adjudication, Opening opening) {
 
 	/** The most lines of analysis a game can have: the size of the UI's arrow palette. */
 	public static final int MAX_MULTI_PV = 8;
@@ -38,6 +41,19 @@ public record GameSetup(UUID id, UUID tournamentId, String event, String round, 
 		if (multiPv < 1 || multiPv > MAX_MULTI_PV) {
 			throw new IllegalArgumentException("multiPv must be between 1 and " + MAX_MULTI_PV + ": " + multiPv);
 		}
+	}
+
+	/** A game without an opening from a book, as every game before F19. */
+	public GameSetup(UUID id, UUID tournamentId, String event, String round, Player white, Player black,
+			String startFen, TimeControl timeControl, int multiPv, boolean ponder, Long whiteStartMs, Long blackStartMs,
+			UUID continues, Variant variant, Adjudication adjudication) {
+		this(id, tournamentId, event, round, white, black, startFen, timeControl, multiPv, ponder, whiteStartMs,
+				blackStartMs, continues, variant, adjudication, null);
+	}
+
+	/** The book moves the arbiter plays before the engines move: none in a replacement game (F19). */
+	public List<String> bookMoves() {
+		return opening == null || continues != null ? List.of() : opening.moves();
 	}
 
 	/** A game that starts with both clocks at the time control's initial time. */

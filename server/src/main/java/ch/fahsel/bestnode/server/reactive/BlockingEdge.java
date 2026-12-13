@@ -5,14 +5,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 import reactor.core.scheduler.Schedulers;
 
 /**
- * The server's two hand-offs (F05, ADR 0023): password hashing, which is slow on purpose, runs on a bounded scheduler
- * with as many threads as cores, so that a flood of sign-ins queues instead of eating memory; and sending mail,
- * which {@code JavaMailSender} does only as blocking calls, runs on virtual threads.
+ * The server's hand-offs (F05, ADR 0023): password hashing, which is slow on purpose, runs on a bounded scheduler
+ * with as many threads as cores, so that a flood of sign-ins queues instead of eating memory; sending mail, which
+ * {@code JavaMailSender} does only as blocking calls, and reading compressed opening books, which {@code java.util.zip}
+ * does only from blocking streams (F19, ADR 0031), run on virtual threads.
  */
 @SchedulerWrapper
 @Component
@@ -41,6 +43,11 @@ public class BlockingEdge implements DisposableBean {
 	/** Runs a call that blocks, such as sending a mail, on a virtual thread. */
 	public <T> Mono<T> blocking(Callable<T> work) {
 		return Mono.fromCallable(work).subscribeOn(blocking);
+	}
+
+	/** Runs a source that blocks while it emits, such as a reader of a temporary file, on a virtual thread. */
+	public <T> Flux<T> blockingFlux(Flux<T> work) {
+		return work.subscribeOn(blocking);
 	}
 
 	@Override

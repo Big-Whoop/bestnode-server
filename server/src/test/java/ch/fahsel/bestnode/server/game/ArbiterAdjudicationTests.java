@@ -142,10 +142,41 @@ class ArbiterAdjudicationTests {
 		assertThat(play(Color.BLACK, "f6g8", 0).finished()).isNull();
 	}
 
+	@Test
+	void theDrawRuleCountsOnlyEngineMovesAfterABook() {
+		// book moves have no score: the run starts with the engines' moves (F19)
+		startFromBook(new Adjudication(DRAW, null, null), List.of("e2e4", "e7e5", "g1f3", "b8c6"));
+
+		play(Color.WHITE, "f1c4", 10);
+		assertThat(play(Color.BLACK, "g8f6", -15).finished()).isNull();
+		play(Color.WHITE, "d2d3", 20);
+		assertThat(play(Color.BLACK, "f8c5", 0).finished().termination()).isEqualTo(Termination.ADJUDICATION);
+	}
+
+	@Test
+	void theMoveLimitCountsTheBookMoves() {
+		startFromBook(new Adjudication(null, null, 3), List.of("e2e4", "e7e5", "g1f3", "b8c6"));
+
+		play(Color.WHITE, "f1c4", 0);
+		Step last = play(Color.BLACK, "g8f6", 0);
+
+		assertThat(last.finished().termination()).isEqualTo(Termination.ADJUDICATION);
+		assertThat(last.finished().result()).isEqualTo(Result.DRAW);
+	}
+
+	private void startFromBook(Adjudication rules, List<String> book) {
+		start(Notation.START_FEN, Variant.STANDARD, rules, new Opening("Book", 1, null, book));
+		ply = book.size();
+	}
+
 	private void start(String fen, Variant variant, Adjudication rules) {
+		start(fen, variant, rules, null);
+	}
+
+	private void start(String fen, Variant variant, Adjudication rules, Opening opening) {
 		var setup = new GameSetup(GAME, UUID.randomUUID(), "Cup", "1.1.1", new TestPlayer("white-client", "white-engine"),
 				new TestPlayer("black-client", "black-engine"), fen, new TimeControl(600_000, 0), 1, false, null, null,
-				null, variant, rules);
+				null, variant, rules, opening);
 		arbiter = new Arbiter(setup,
 				new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30),
 						new ArbiterProperties.Tolerance(0, 40, 0, 0)),

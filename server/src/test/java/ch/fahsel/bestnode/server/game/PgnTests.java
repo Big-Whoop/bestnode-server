@@ -146,6 +146,22 @@ class PgnTests {
 		assertThat(pgn).contains("[Variant \"Chess960\"]", "[FEN \"" + Notation.START_FEN + "\"]");
 	}
 
+	@Test
+	void marksBookMovesAndNamesTheOpening() throws Exception {
+		var setup = new GameSetup(UUID.randomUUID(), null, null, "3", new TestPlayer("w", "one"),
+				new TestPlayer("b", "two"), Notation.START_FEN, new TimeControl(60_000, 1_000), 1, false, null, null,
+				null, Variant.STANDARD, null, new Opening("Book", 2, "Sicilian", List.of("e2e4", "c7c5")));
+		List<PlayedMove> moves = List.of(PlayedMove.book("e2e4", "e4", 60_000), PlayedMove.book("c7c5", "c5", 60_000),
+				new PlayedMove("g1f3", "Nf3", 59_000, 2_000, 0, null));
+		var game = new FinishedGame(setup, Result.DRAW, Termination.NORMAL, "agreed", moves,
+				Instant.parse("2026-12-12T10:00:00Z"), Instant.parse("2026-12-12T10:01:00Z"), true);
+
+		String pgn = Pgn.write(game, "BestNode");
+
+		assertThat(pgn).contains("[Opening \"Sicilian\"]").contains("1. e4 {book} c5 {book} 2. Nf3 {[%clk");
+		assertThat(readBack(pgn).getHalfMoves()).hasSize(3);
+	}
+
 	private static FinishedGame game(String fen, List<String> uci) {
 		return game(fen, uci, java.util.Map.of());
 	}

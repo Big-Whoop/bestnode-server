@@ -1,4 +1,4 @@
-import type { Adjudication, ClientView, EngineView, Slot, TournamentSettings, Variant } from './types';
+import type { Adjudication, BookView, ClientView, EngineView, Openings, PositionsPer, Slot, TournamentSettings, Variant } from './types';
 
 /** The form's fields as typed: numbers as text, the time in seconds and the increment in milliseconds. */
 export interface TournamentForm {
@@ -9,6 +9,8 @@ export interface TournamentForm {
   incrementMs: string;
   multiPv: string;
   ponder: boolean;
+  /** Seconds a game waits for its followers: 0, or 10 to 30. */
+  followWaitSeconds: number;
   visibility: TournamentSettings['visibility'];
   /** The owner's engines and the invited users, in order; a slot keeps its id so that its entry stays. */
   slots: Slot[];
@@ -16,6 +18,17 @@ export interface TournamentForm {
   variant: Variant;
   /** FENs one per line; in Chess960 also position numbers, separated by commas or one per line. */
   startFens: string;
+  /** Where start positions come from (F19): the field above, or an opening book. */
+  source: 'positions' | 'book';
+  /** The book's id, or '' while none is chosen. */
+  book: string;
+  bookOrder: 'sequential' | 'random';
+  /** The first line in order, from 1. */
+  bookStart: string;
+  /** The most book moves of a line; empty for the whole line. */
+  bookPlies: string;
+  /** All boards of a round on one position, or each pairing on its own (F19). */
+  positionsPer: PositionsPer;
   /** The adjudication rules (F15): each with a switch; scores in pawns. */
   drawOn: boolean;
   drawFromMove: string;
@@ -91,6 +104,29 @@ function rulesForm(rules: Adjudication | null | undefined) {
   };
 }
 
+/** The book fields without a book. */
+const booksOff = {
+  source: 'positions' as const,
+  book: '',
+  bookOrder: 'sequential' as const,
+  bookStart: '1',
+  bookPlies: '',
+};
+
+/** The book fields of stored settings. */
+function booksForm(openings: Openings | null | undefined) {
+  if (!openings) {
+    return booksOff;
+  }
+  return {
+    source: 'book' as const,
+    book: openings.book,
+    bookOrder: openings.order ?? 'sequential',
+    bookStart: String(openings.start ?? 1),
+    bookPlies: openings.plies != null ? String(openings.plies) : '',
+  };
+}
+
 export const emptyForm: TournamentForm = {
   name: '',
   format: 'round-robin',
@@ -99,11 +135,14 @@ export const emptyForm: TournamentForm = {
   incrementMs: '1000',
   multiPv: '1',
   ponder: false,
+  followWaitSeconds: 20,
   visibility: 'public',
   slots: [],
   openSlots: '0',
   variant: 'standard',
   startFens: '',
+  ...booksOff,
+  positionsPer: 'round',
   ...rulesOff,
 };
 
@@ -125,11 +164,14 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     incrementMs: String(settings.incrementMs),
     multiPv: String(settings.multiPv),
     ponder: settings.ponder,
+    followWaitSeconds: settings.followWaitSeconds ?? 20,
     visibility: settings.visibility ?? 'public',
     slots,
     openSlots: String(settings.openSlots ?? 0),
     variant: settings.variant ?? 'standard',
     startFens: settings.chess960Positions?.length ? settings.chess960Positions.join(', ') : settings.startFens.join('\n'),
+    ...booksForm(settings.openings),
+    positionsPer: settings.positionsPer ?? 'round',
     ...rulesForm(settings.adjudication),
   };
 }
@@ -189,10 +231,12 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
   const slots = form.slots
     .map((slot) => (slot.user != null ? { ...slot, user: slot.user.trim() } : slot))
     .filter((slot) => slot.engine != null || (slot.user != null && slot.user !== ''));
-  const { startFens, chess960Positions, problem } = positionsOf(form);
+  const fromBook = form.source === 'book';
+  const { startFens, chess960Positions, problem } = fromBook ? { startFens: [], chess960Positions: [] } : positionsOf(form);
   if (problem) {
     problems.startFens = problem;
   }
+  const openings = fromBook ? openingsOf(form, problems) : null;
   const adjudication = rulesOf(form, problems);
   if (Object.keys(problems).length > 0) {
     return { problems };
@@ -207,6 +251,7 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       incrementMs,
       multiPv,
       ponder: form.ponder,
+      followWaitSeconds: form.followWaitSeconds,
       visibility: form.visibility,
       slots,
       openSlots,
@@ -214,8 +259,40 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       variant: form.variant,
       chess960Positions,
       ...(adjudication && { adjudication }),
+      ...(openings && { openings }),
+      positionsPer: form.positionsPer,
     },
   };
+}
+
+/** The opening book of a form (F19); problems go into `problems`. */
+function openingsOf(form: TournamentForm, problems: Record<string, string>): Openings {
+  if (form.book === '') {
+    problems.book = 'choose a book';
+  }
+  const openings: Openings = { book: form.book, order: form.bookOrder };
+  if (form.bookOrder === 'sequential') {
+    const start = form.bookStart.trim() === '' ? 1 : Number(form.bookStart);
+    if (!(Number.isInteger(start) && start >= 1)) {
+      problems.bookStart = 'a line number from 1';
+    }
+    openings.start = start;
+  }
+  if (form.bookPlies.trim() !== '') {
+    const plies = Number(form.bookPlies);
+    if (!(Number.isInteger(plies) && plies >= 1 && plies <= 100)) {
+      problems.bookPlies = 'between 1 and 100, or empty for the whole line';
+    }
+    openings.plies = plies;
+  }
+  return openings;
+}
+
+/** The books a tournament of this variant may use: the user's own first, then the shared ones, each by name. */
+export function choosableBooks(books: BookView[], variant: Variant): BookView[] {
+  return books
+    .filter((book) => book.variant === variant)
+    .sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name));
 }
 
 /** The adjudication rules of a form, null when none is on; problems go into `problems`. */
@@ -315,6 +392,10 @@ export function formField(field: string | null | undefined): string | null {
     'adjudication.win.moves': 'winMoves',
     'adjudication.win.atLeastCp': 'winMargin',
     'adjudication.maxMoves': 'maxMoves',
+    openings: 'book',
+    'openings.book': 'book',
+    'openings.start': 'bookStart',
+    'openings.plies': 'bookPlies',
   };
   if (field?.startsWith('slots')) {
     return 'slots';

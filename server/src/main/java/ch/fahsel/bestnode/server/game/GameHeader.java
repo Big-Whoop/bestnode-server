@@ -22,14 +22,23 @@ import java.util.UUID;
  * @param continues the interrupted part a replacement game continues, else {@code null}
  * @param variant the rules the game is played under (F14)
  * @param adjudication the adjudication rules (F15), {@code null} when none is on
+ * @param opening the opening from a book (F19), or {@code null}
  */
 public record GameHeader(UUID id, UUID tournamentId, String event, String round, Competitor white, Competitor black,
 		String startFen, TimeControl timeControl, Instant startedAt, Long whiteStartMs, Long blackStartMs,
-		UUID continues, Variant variant, Adjudication adjudication) {
+		UUID continues, Variant variant, Adjudication adjudication, Opening opening) {
 
 	public GameHeader {
 		variant = Variant.orStandard(variant);
 		adjudication = adjudication == null || adjudication.none() ? null : adjudication;
+	}
+
+	/** A header of a game without an opening from a book, as every game before F19. */
+	public GameHeader(UUID id, UUID tournamentId, String event, String round, Competitor white, Competitor black,
+			String startFen, TimeControl timeControl, Instant startedAt, Long whiteStartMs, Long blackStartMs,
+			UUID continues, Variant variant, Adjudication adjudication) {
+		this(id, tournamentId, event, round, white, black, startFen, timeControl, startedAt, whiteStartMs, blackStartMs,
+				continues, variant, adjudication, null);
 	}
 
 	/** A header of a game without adjudication, as every game before F15. */
@@ -57,6 +66,6 @@ public record GameHeader(UUID id, UUID tournamentId, String event, String round,
 		return new GameHeader(setup.id(), setup.tournamentId(), setup.event(), setup.round(),
 				Competitor.of(setup.white()), Competitor.of(setup.black()), setup.startFen(), setup.timeControl(),
 				startedAt, setup.whiteStartMs(), setup.blackStartMs(), setup.continues(), setup.variant(),
-				setup.adjudication());
+				setup.adjudication(), setup.opening());
 	}
 }

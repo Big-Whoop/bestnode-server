@@ -38,3 +38,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0027](0027-adjudication-from-engine-scores.md) | Adjudication from the engines' own scores | accepted |
 | [0030](0030-elo-estimates.md) | Elo estimates: Ordo's model, a small prior, game pairs as units, rankings over a window | proposed (F18) |
 | [0031](0031-opening-books.md) | Opening books as suites, positions per round or encounter, book moves in the game | proposed (F19) |
+| [0032](0032-parallel-games-per-engine.md) | Parallel games per engine, allowed by both owners and recorded per game | proposed (F20) |

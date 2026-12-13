@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.server.account.Account;
+import ch.fahsel.bestnode.server.book.Book;
 import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.server.game.AwayPlayer;
 import ch.fahsel.bestnode.protocol.EngineDescription;
@@ -12,6 +13,7 @@ import ch.fahsel.bestnode.server.game.Interruption;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.RunningGame;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -127,12 +129,18 @@ final class Tournaments {
 	// Requests
 
 	Effects create(TournamentSettings requested, Account actor, Instant now) {
+		return create(requested, actor, now, null);
+	}
+
+	/** Creates a tournament; {@code book} is the book its openings name (F19), or {@code null} when unknown or none. */
+	Effects create(TournamentSettings requested, Account actor, Instant now, Book book) {
 		var effects = new Effects();
 		if (actor == null) {
 			return effects.fail(Failure.unauthorized("sign in to create a tournament"));
 		}
-		TournamentSettings settings = withSlotIds(requested.withDefaults(properties), List.of());
+		TournamentSettings settings = named(withSlotIds(requested.withDefaults(properties), List.of()), book);
 		Optional<Failure> problem = settings.problem(properties)
+			.or(() -> bookProblem(settings, book, actor.id()))
 			.or(() -> nameTaken(settings.name(), null, actor.id()))
 			.or(() -> engineSlotProblem(null, settings, actor));
 		if (problem.isPresent()) {
@@ -149,6 +157,11 @@ final class Tournaments {
 	}
 
 	Effects update(UUID id, TournamentSettings requested, Account actor, Instant now) {
+		return update(id, requested, actor, now, null);
+	}
+
+	/** Changes the settings; {@code book} is the book they name (F19), or {@code null} when unknown or none. */
+	Effects update(UUID id, TournamentSettings requested, Account actor, Instant now, Book book) {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
 		Optional<Failure> denied = manageable(tournament, actor);
@@ -158,8 +171,10 @@ final class Tournaments {
 		if (tournament.status() != TournamentStatus.REGISTERING) {
 			return effects.fail(Failure.conflict("the settings can only be changed before the start"));
 		}
-		TournamentSettings settings = withSlotIds(requested.withDefaults(properties), tournament.settings().slots());
+		TournamentSettings settings = named(withSlotIds(requested.withDefaults(properties), tournament.settings().slots()),
+				book);
 		Optional<Failure> problem = settings.problem(properties)
+			.or(() -> bookProblem(settings, book, tournament.ownerId()))
 			.or(() -> nameTaken(settings.name(), id, tournament.ownerId()))
 			.or(() -> engineSlotProblem(tournament, settings, actor));
 		if (problem.isEmpty() && tournament.openEntries().size() > settings.openSlots()) {
@@ -417,6 +432,41 @@ final class Tournaments {
 	}
 
 	Effects start(UUID id, Account actor, Instant now) {
+		return start(id, actor, now, null, List.of());
+	}
+
+	/**
+	 * What a start needs from the tournament's book (F19): the book, how its openings are taken and how many position
+	 * numbers the entries make; {@code null} for a tournament without a book, or one the actor cannot start now, whose
+	 * start then answers why.
+	 */
+	Effects bookPlan(UUID id, Account actor) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		if (manageable(tournament, actor).isPresent() || tournament.status() != TournamentStatus.REGISTERING
+				|| tournament.settings().openings() == null || tournament.entries().size() < 2) {
+			return effects.reply(null);
+		}
+		TournamentSettings settings = tournament.settings();
+		return effects.reply(new BookPlan(settings.openings(), Berger.positionCount(tournament.entries().size(), settings)));
+	}
+
+	/** The books of tournaments that have not started yet, with their names (F19). */
+	Effects bookUses() {
+		Map<UUID, List<String>> uses = new HashMap<>();
+		tournaments.values()
+			.stream()
+			.filter(tournament -> tournament.status() == TournamentStatus.REGISTERING && tournament.settings().openings() != null)
+			.forEach(tournament -> uses.computeIfAbsent(tournament.settings().openings().book(), book -> new ArrayList<>())
+				.add(tournament.settings().name()));
+		return new Effects().reply(uses);
+	}
+
+	/**
+	 * Starts a tournament; {@code book} holds the start of each position number from its book (F19), read before,
+	 * and is empty for a tournament without one.
+	 */
+	Effects start(UUID id, Account actor, Instant now, BookPlan plan, List<StartPosition> book) {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
 		Optional<Failure> denied = manageable(tournament, actor);
@@ -428,6 +478,15 @@ final class Tournaments {
 		}
 		if (tournament.entries().size() < 2) {
 			return effects.fail(Failure.conflict("a tournament needs at least 2 entries to start"));
+		}
+		if (tournament.settings().openings() != null && (plan == null || !plan.equals(new BookPlan(
+				tournament.settings().openings(), Berger.positionCount(tournament.entries().size(), tournament.settings()))))) {
+			// the settings or the entries changed while the openings were read
+			return effects.fail(Failure.conflict("the tournament changed while it was starting; start it again"));
+		}
+		if (tournament.settings().openings() != null && book.size() < plan.positions()) {
+			return effects.fail(Failure.conflict("the openings of the book " + tournament.settings().openings().bookName()
+					+ " could not be read; is it deleted? Choose another book"));
 		}
 		if (tournament.ownerId() != null) {
 			Optional<Tournament> other = tournaments.values()
@@ -445,7 +504,7 @@ final class Tournaments {
 		tournament.requests().forEach(request -> removeRequest(effects, id, request.id()));
 		Tournament current = tournaments.get(id);
 		List<String> entrants = current.entries().stream().map(Entry::id).toList();
-		List<Pairing> pairings = Berger.pairings(entrants, current.settings());
+		List<Pairing> pairings = Berger.pairings(entrants, current.settings(), new SecureRandom(), book);
 		Tournament started = current.withPairings(pairings).withStatus(TournamentStatus.RUNNING, now, null);
 		tournaments.put(id, started);
 		effects.writes.add(new Effects.SaveTournament(started));
@@ -1167,11 +1226,12 @@ final class Tournaments {
 			var setup = resume == null
 					? new GameSetup(gameId, tournament.id(), settings.name(), pairing.label(), white.get(), black.get(),
 							pairing.startFen(), settings.timeControl(), settings.multiPv(), settings.ponder(), null, null,
-							null, settings.variant(), settings.adjudication())
+							null, settings.variant(), settings.adjudication(), pairing.opening())
 					: new GameSetup(gameId, tournament.id(), settings.name(), pairing.label(), white.get(), black.get(),
 							resume.fen(), settings.timeControl(), settings.multiPv(), settings.ponder(), resume.whiteMs(),
-							resume.blackMs(), pairing.gameId(), settings.variant(), settings.adjudication());
-			effects.launches.add(new Effects.Launch(setup));
+							resume.blackMs(), pairing.gameId(), settings.variant(), settings.adjudication(),
+							pairing.opening());
+			effects.launches.add(new Effects.Launch(setup, settings.followWait()));
 			started.add(pairing.with(Pairing.Status.PLAYING, null, null, gameId));
 			playing.add(pairing.white());
 			playing.add(pairing.black());
@@ -1207,21 +1267,24 @@ final class Tournaments {
 	}
 
 	/**
-	 * The pairings as spectators see them: a drawn Chess960 position only once a game of its round has started, or
-	 * once the tournament is over (F14).
+	 * The pairings as spectators see them: a drawn Chess960 position (F14) or an opening from a book (F19) only once
+	 * a game of its round, or of its encounter when positions are per encounter, has started, or once the tournament
+	 * is over.
 	 */
 	private static List<Pairing> shown(Tournament tournament, List<Pairing> pairings) {
-		if (!tournament.settings().drawsPositions() || tournament.status() == TournamentStatus.FINISHED
+		if (!tournament.settings().secretPositions() || tournament.status() == TournamentStatus.FINISHED
 				|| tournament.status() == TournamentStatus.CANCELLED) {
 			return pairings;
 		}
-		Set<Integer> started = tournament.pairings()
+		boolean perRound = tournament.settings().positions() == PositionsPer.ROUND;
+		Set<Object> started = tournament.pairings()
 			.stream()
 			.filter(pairing -> pairing.gameId() != null)
-			.map(Pairing::round)
+			.map(pairing -> perRound ? (Object) pairing.round() : pairing.encounter())
 			.collect(Collectors.toSet());
 		return pairings.stream()
-			.map(pairing -> started.contains(pairing.round()) ? pairing : pairing.withoutStartFen())
+			.map(pairing -> started.contains(perRound ? (Object) pairing.round() : pairing.encounter()) ? pairing
+					: pairing.withoutStartFen())
 			.toList();
 	}
 
@@ -1268,6 +1331,48 @@ final class Tournaments {
 			.anyMatch(tournament -> !tournament.id().equals(self) && Objects.equals(tournament.ownerId(), owner)
 					&& tournament.settings().name().equalsIgnoreCase(name));
 		return taken ? Optional.of(Failure.invalid("name", "you have another tournament called " + name)) : Optional.empty();
+	}
+
+	/** The settings with the name of their book as it is now, when they name one (F19). */
+	private static TournamentSettings named(TournamentSettings settings, Book book) {
+		return settings.openings() == null || book == null || !book.id().equals(settings.openings().book()) ? settings
+				: settings.withBookName(book.name());
+	}
+
+	/**
+	 * Whether the book the settings name can be chosen (F19): it exists, is the owner's own or shared, or the actor is
+	 * an admin; it has the tournament's variant; and the first line is in it.
+	 */
+	private static Optional<Failure> bookProblem(TournamentSettings settings, Book book, UUID ownerId) {
+		Openings openings = settings.openings();
+		if (openings == null) {
+			return Optional.empty();
+		}
+		if (book == null || !book.id().equals(openings.book())) {
+			return Optional.of(Failure.invalid("openings.book", "no such book"));
+		}
+		// against the tournament's owner, also when the admin changes it: the owner must be able to save it again
+		if (!book.shared() && !Objects.equals(book.ownerId(), ownerId)) {
+			return Optional.of(Failure.invalid("openings.book", "the book " + book.name()
+					+ " is neither the owner's nor shared with every user"));
+		}
+		if (book.variant() != settings.variant()) {
+			return Optional.of(Failure.invalid("openings.book", "the book " + book.name() + " is a "
+					+ book.variant().value() + " book; the tournament is " + settings.variant().value()));
+		}
+		if (openings.start() != null && openings.start() > book.openings()) {
+			return Optional.of(Failure.invalid("openings.start", "the book has " + book.openings() + " openings"));
+		}
+		return Optional.empty();
+	}
+
+	/**
+	 * What a start needs from the book (F19).
+	 *
+	 * @param openings the tournament's openings
+	 * @param positions how many position numbers the entries make
+	 */
+	record BookPlan(Openings openings, int positions) {
 	}
 
 	private static <T> List<T> append(List<T> list, T element) {

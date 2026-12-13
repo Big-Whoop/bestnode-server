@@ -92,7 +92,7 @@ move, and of the analysis what is newest
 
 The game page can follow a tournament from game to game. The tab tells the server what it follows and gives its
 streams its id; a game's first `go` waits, through `game`'s `StartGate`, until the tabs following into it have it
-open, at most 10 s (`live.Followers`, ADR 0025).
+open, at most the tournament's wait, 20 s by default (`live.Followers`, ADR 0025).
 
 | Stream | Events |
 |---|---|

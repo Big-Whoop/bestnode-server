@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, useGames, usePolled } from '@/lib/api';
 import { formatTimeControl } from '@/lib/clock';
+import { openingLabel } from '@/lib/openings';
 import { navigate } from '@/lib/router';
 import type { GameListEntry } from '@/lib/types';
 import { TournamentRow } from '@/pages/TournamentListPage';
@@ -42,7 +43,10 @@ function Row({ game }: { game: GameListEntry }) {
       <span className="text-muted-foreground text-right tabular-nums">
         {formatTimeControl(header.timeControl.initialMs, header.timeControl.incrementMs)}
       </span>
-      <span className="text-muted-foreground tabular-nums sm:text-right">{game.moves} moves</span>
+      <span className="text-muted-foreground tabular-nums sm:text-right" title={header.opening ? openingLabel(header.opening) : undefined}>
+        {header.opening?.name ? `${header.opening.name} · ` : ''}
+        {game.moves} moves
+      </span>
       <span className="text-right">{state}</span>
     </a>
   );

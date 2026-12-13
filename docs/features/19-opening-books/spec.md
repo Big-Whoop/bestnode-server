@@ -1,6 +1,6 @@
 # F19: Opening books
 
-- **Status:** draft, approved when this pull request is merged
+- **Status:** built (see `verification.md`)
 - **Repositories:** server only (the spec lives here). The protocol and the client do not change: book moves reach
   the engines as moves of the game, in `go.moves`, as every move does today.
 - **Builds on:** F04 (tournaments, a start position per round, a double round robin pairing's two games back to
