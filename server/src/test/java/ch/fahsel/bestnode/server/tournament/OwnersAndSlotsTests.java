@@ -184,10 +184,18 @@ class OwnersAndSlotsTests {
 	}
 
 	@Test
+	void namesAreUniquePerOwner() {
+		create(ALICE, settings("Weekly", List.of(), 2));
+		assertThat(tournaments.create(settings("weekly", List.of(), 2), ALICE, T0).failure().reason())
+			.isEqualTo("you have another tournament called weekly");
+		assertOk(tournaments.create(settings("Weekly", List.of(), 2), BOB, T0));
+	}
+
+	@Test
 	void participantsTournamentsAreSeenOnlyByOwnerAdminsAndParticipants() {
 		connect("alice/pc", "bob/pc");
 		UUID hidden = create(ALICE, new TournamentSettings("Hidden", null, null, null, null, null, Visibility.PARTICIPANTS,
-				List.of(user("carol")), 1, null, null));
+				List.of(user("carol")), 0, null, null));
 		UUID users = create(ALICE, new TournamentSettings("Users", null, null, null, null, null, Visibility.USERS,
 				List.of(), 0, null, null));
 		UUID open = create(ALICE, settings("Public", List.of(), 0));
@@ -205,8 +213,10 @@ class OwnersAndSlotsTests {
 
 		// bob enters through a slot he can see only once he is a participant: here the owner invites him
 		assertOk(tournaments.update(hidden, new TournamentSettings("Hidden", null, null, null, null, null,
-				Visibility.PARTICIPANTS, List.of(user("carol"), user("bob")), 1, null, null), ALICE, T0));
+				Visibility.PARTICIPANTS, List.of(user("carol"), user("bob")), 0, null, null), ALICE, T0));
 		assertOk(tournaments.enter(hidden, BOB, "1", "bob/pc", "engine", T0));
+		assertRefused(tournaments.update(hidden, new TournamentSettings("Hidden", null, null, null, null, null,
+				Visibility.PARTICIPANTS, List.of(user("carol"), user("bob")), 1, null, null), ALICE, T0), 400);
 		assertThat(visible(BOB)).contains(hidden);
 		assertThat(summaries(dave)).extracting(summary -> summary.settings().name()).doesNotContain("Hidden");
 	}

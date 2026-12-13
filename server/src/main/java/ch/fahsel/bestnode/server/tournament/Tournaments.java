@@ -132,7 +132,7 @@ final class Tournaments {
 		}
 		TournamentSettings settings = withSlotIds(requested.withDefaults(properties), List.of());
 		Optional<Failure> problem = settings.problem(properties)
-			.or(() -> nameTaken(settings.name(), null))
+			.or(() -> nameTaken(settings.name(), null, actor.id()))
 			.or(() -> engineSlotProblem(null, settings, actor));
 		if (problem.isPresent()) {
 			return effects.fail(problem.get());
@@ -159,7 +159,7 @@ final class Tournaments {
 		}
 		TournamentSettings settings = withSlotIds(requested.withDefaults(properties), tournament.settings().slots());
 		Optional<Failure> problem = settings.problem(properties)
-			.or(() -> nameTaken(settings.name(), id))
+			.or(() -> nameTaken(settings.name(), id, tournament.ownerId()))
 			.or(() -> engineSlotProblem(tournament, settings, actor));
 		if (problem.isEmpty() && tournament.openEntries().size() > settings.openSlots()) {
 			problem = Optional.of(Failure.invalid("openSlots",
@@ -1227,11 +1227,16 @@ final class Tournaments {
 		effects.events.add(new TournamentEvent(id, version, type, data));
 	}
 
-	private Optional<Failure> nameTaken(String name, UUID self) {
+	/**
+	 * Whether the owner has another tournament of this name. Names are unique per owner, not across the site, so that
+	 * the answer tells nothing about tournaments the actor may not see.
+	 */
+	private Optional<Failure> nameTaken(String name, UUID self, UUID owner) {
 		boolean taken = tournaments.values()
 			.stream()
-			.anyMatch(tournament -> !tournament.id().equals(self) && tournament.settings().name().equalsIgnoreCase(name));
-		return taken ? Optional.of(Failure.invalid("name", "another tournament is called " + name)) : Optional.empty();
+			.anyMatch(tournament -> !tournament.id().equals(self) && Objects.equals(tournament.ownerId(), owner)
+					&& tournament.settings().name().equalsIgnoreCase(name));
+		return taken ? Optional.of(Failure.invalid("name", "you have another tournament called " + name)) : Optional.empty();
 	}
 
 	private static <T> List<T> append(List<T> list, T element) {

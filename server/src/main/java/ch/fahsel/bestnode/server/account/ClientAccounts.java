@@ -40,6 +40,11 @@ public class ClientAccounts {
 
 	private final ClientUse use;
 
+	/** Codes that match nothing a user may try within the window. */
+	static final int MAX_WRONG_CODES = 10;
+
+	static final Duration WRONG_CODES_WINDOW = Duration.ofMinutes(15);
+
 	private final Throttle throttle;
 
 	private final AccountProperties properties;
@@ -122,7 +127,7 @@ public class ClientAccounts {
 			.flatMap(client -> unused(account, client).then(store.rename(client.id(), newName.strip()))
 				.onErrorMap(DataIntegrityViolationException.class,
 						error -> Refusal.conflict("name", "you already have a client called " + newName))
-				.doOnSuccess(done -> revocations.revoke(account.username() + "/" + client.name())));
+				.doOnSuccess(done -> revocations.renamed(account.username() + "/" + client.name())));
 	}
 
 	Mono<Void> delete(Account account, String name) {
@@ -218,10 +223,25 @@ public class ClientAccounts {
 		});
 	}
 
+	/**
+	 * The pending authorization of a user code. Codes that match nothing count against the user, so that nobody can
+	 * guess someone else's code (RFC 8628, section 5.1).
+	 */
+	private Mono<ClientStore.StoredAuthorization> waiting(Account account, String userCode) {
+		return Mono.defer(() -> {
+			String key = "code:user:" + account.id();
+			throttle.check(key, MAX_WRONG_CODES, WRONG_CODES_WINDOW, Instant.now());
+			return store.pendingByUserCode(normalCode(userCode), Instant.now())
+				.switchIfEmpty(Mono.defer(() -> {
+					throttle.record(key, WRONG_CODES_WINDOW, Instant.now());
+					return Mono.error(Refusal.notFound("no client waits with this code; it may have expired"));
+				}));
+		});
+	}
+
 	/** What the {@code /connect} page shows a signed-in user about a user code. */
 	Mono<PendingAuthorization> pending(Account account, String userCode) {
-		return store.pendingByUserCode(normalCode(userCode), Instant.now())
-			.switchIfEmpty(Mono.error(Refusal.notFound("no client waits with this code; it may have expired")))
+		return waiting(account, userCode)
 			.flatMap(authorization -> freeName(account, authorization.proposedName())
 				.map(name -> new PendingAuthorization(authorization.userCode(), authorization.proposedName(), name,
 						authorization.software(), authorization.expiresAt())));
@@ -229,8 +249,7 @@ public class ClientAccounts {
 
 	/** The user approves: the client is created under the name they chose; the client gets its token at its next poll. */
 	Mono<Void> approve(Account account, String userCode, String name) {
-		return checkedName(name).then(store.pendingByUserCode(normalCode(userCode), Instant.now()))
-			.switchIfEmpty(Mono.error(Refusal.notFound("no client waits with this code; it may have expired")))
+		return checkedName(name).then(waiting(account, userCode))
 			.flatMap(authorization -> create(account.id(), account.username(), name.strip())
 				.flatMap(created -> store.client(account.id(), name.strip()))
 				.flatMap(client -> store.approve(authorization.id(), account.id(), client.id()))
@@ -239,8 +258,7 @@ public class ClientAccounts {
 	}
 
 	Mono<Void> deny(Account account, String userCode) {
-		return store.pendingByUserCode(normalCode(userCode), Instant.now())
-			.switchIfEmpty(Mono.error(Refusal.notFound("no client waits with this code; it may have expired")))
+		return waiting(account, userCode)
 			.flatMap(authorization -> store.deny(authorization.id())
 				.doOnSuccess(done -> LOG.info("{} denied the client {}", account.username(), authorization.proposedName())));
 	}

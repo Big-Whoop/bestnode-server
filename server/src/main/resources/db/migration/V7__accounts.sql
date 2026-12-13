@@ -74,6 +74,10 @@ create unique index client_authorization_user_code on client_authorization (user
 -- Tournament owners; tournaments from before have none, and only admins change them.
 alter table tournament add column owner_id uuid references app_user (id) on delete set null;
 
+-- Names are unique per owner, so that a name tells nothing about tournaments one may not see.
+alter table tournament drop constraint tournament_name_key;
+create unique index tournament_owner_name on tournament (coalesce(owner_id, '00000000-0000-0000-0000-000000000000'), lower(name));
+
 -- Which slot an entry fills: a slot's id, 'open', or null for an entry from before F05.
 alter table tournament_entry add column slot text;
 

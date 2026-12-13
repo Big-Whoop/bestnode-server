@@ -110,7 +110,8 @@ class AccountService {
 				.then(store.userByUsername(username).hasElement())
 				.flatMap(taken -> taken ? Mono.error(Refusal.conflict("username", "this username is taken"))
 						: store.userByEmail(address)
-							.flatMap(known -> mailer.send(address, "you already have an account", """
+							// the same hash as for a new account, so that the time does not tell the address is known
+							.flatMap(known -> passwords.hash(password).then(mailer.send(address, "you already have an account", """
 									Someone, probably you, tried to register with this e-mail address, which already has an account \
 									(username %s).
 
@@ -118,7 +119,7 @@ class AccountService {
 									%s
 
 									If it was not you, you can ignore this mail.""".formatted(known.username(),
-									site.link("/password-forgotten"))).thenReturn(true))
+									site.link("/password-forgotten")))).thenReturn(true))
 							.switchIfEmpty(Mono.defer(() -> create(username, address, password, code, now)).thenReturn(true)))
 				.then();
 		});
@@ -213,7 +214,11 @@ class AccountService {
 
 	// Passwords
 
-	/** Mails a reset link to a confirmed account (or a bootstrap account without a password); always the same answer. */
+	/**
+	 * Mails a reset link to an account that is not disabled; always the same answer. An unconfirmed account gets one
+	 * too: the reset confirms it, so that whoever owns the address can take back an account someone else registered
+	 * with it.
+	 */
 	Mono<Void> requestReset(String email, String ip) {
 		return accountsOn().then(Mono.defer(() -> {
 			String address = Usernames.normalEmail(email);
@@ -224,7 +229,7 @@ class AccountService {
 			}
 			throttle.attempt("mail:email:" + address, MAX_MAILS, MAIL_WINDOW, now);
 			return store.userByEmail(address)
-				.filter(user -> !user.disabled() && (user.confirmed() || user.passwordHash() == null))
+				.filter(user -> !user.disabled())
 				.flatMap(user -> sendReset(user, now));
 		}));
 	}
@@ -270,14 +275,17 @@ class AccountService {
 
 	/** Changes the password; the user's other sessions end. */
 	Mono<Void> changePassword(Account account, UUID sessionId, String current, String password) {
-		return store.userById(account.id())
+		String key = "password:user:" + account.id();
+		return Mono.fromRunnable(() -> throttle.check(key, MAX_FAILED_SIGN_INS, SIGN_IN_WINDOW, Instant.now()))
+			.then(store.userById(account.id()))
 			.flatMap(user -> passwords.matches(current == null ? "" : current, user.passwordHash())
 				.flatMap(right -> right ? passwords.check(password, user.username(), user.email())
 					.then(passwords.hash(password))
 					.flatMap(hash -> store.setPassword(user.id(), hash))
 					.then(store.deleteSessions(user.id(), sessionId))
 					.doOnSuccess(done -> LOG.info("Account {} changed its password", user.username()))
-						: Mono.error(Refusal.invalid("current", "the current password is wrong"))));
+						: Mono.fromRunnable(() -> throttle.record(key, SIGN_IN_WINDOW, Instant.now()))
+							.then(Mono.<Void>error(Refusal.invalid("current", "the current password is wrong")))));
 	}
 
 	/** Registration and sign-in exist only with accounts, not in yolo mode. */

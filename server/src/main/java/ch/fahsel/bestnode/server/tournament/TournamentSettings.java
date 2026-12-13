@@ -104,6 +104,11 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		if (openSlots < 0 || openSlots > properties.maxEntrants()) {
 			problems.add(Failure.invalid("openSlots", "between 0 and " + properties.maxEntrants()));
 		}
+		if (visibility == Visibility.PARTICIPANTS && openSlots > 0) {
+			// nobody but participants may see it, so nobody else could find an open slot
+			problems.add(Failure.invalid("openSlots", "a tournament only participants see has no open slots; "
+					+ "let signed-in users watch it, or invite users"));
+		}
 		if (totalSlots() > properties.maxEntrants()) {
 			problems.add(Failure.invalid("slots", "at most " + properties.maxEntrants() + " slots, open ones included"));
 		}

@@ -70,7 +70,14 @@ class Sessions implements ServerSecurityContextRepository {
 				if (session.lastUsedAt().plus(TOUCH_EVERY).isAfter(now)) {
 					return Mono.just(context);
 				}
-				return store.touchSession(session.id(), now, now.plus(lifetime(session.staySignedIn()))).thenReturn(context);
+				// a persistent cookie is renewed with its session, so that it lasts 30 days after the last use
+				return store.touchSession(session.id(), now, now.plus(lifetime(session.staySignedIn())))
+					.then(Mono.fromRunnable(() -> {
+						if (session.staySignedIn()) {
+							exchange.getResponse().addCookie(cookie(token, true));
+						}
+					}))
+					.thenReturn(context);
 			});
 		});
 	}

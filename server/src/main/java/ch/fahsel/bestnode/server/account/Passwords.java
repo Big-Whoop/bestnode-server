@@ -33,6 +33,8 @@ class Passwords {
 
 	private final ReactiveCompromisedPasswordChecker compromised;
 
+	private final Mono<String> decoy;
+
 	Passwords(AccountProperties properties, BlockingEdge edge) {
 		AccountProperties.Argon2 argon2 = properties.argon2();
 		var delegating = new DelegatingPasswordEncoder(CURRENT,
@@ -45,10 +47,19 @@ class Passwords {
 		this.encoder = delegating;
 		this.edge = edge;
 		this.compromised = properties.haveIBeenPwned() ? new HaveIBeenPwnedRestApiReactivePasswordChecker() : null;
+		this.decoy = Mono.defer(() -> hash(Secrets.random())).cache();
 	}
 
 	PasswordEncoder encoder() {
 		return encoder;
+	}
+
+	/**
+	 * A hash of a random password, made once: an unknown login, a disabled user and an account without a password are
+	 * checked against it, so that a sign-in costs one hash whatever the reason it fails, and its time tells nothing.
+	 */
+	Mono<String> decoy() {
+		return decoy;
 	}
 
 	/** The hash of a new password. */

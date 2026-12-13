@@ -80,11 +80,21 @@ class ClientRegistry implements PlayerDirectory, SmartLifecycle {
 		}
 	}
 
-	/** A client whose token stopped working: its connection is closed with 4001. */
-	private synchronized void revoke(String client) {
-		Present present = clients.get(client);
-		if (present != null) {
-			LOG.info("Client {} is closed: its token no longer works", client);
+	/**
+	 * A client whose token stopped working is closed with 4001; a renamed one with 1012, so that it connects again by
+	 * itself and comes back under its new name.
+	 */
+	private synchronized void revoke(ClientRevocations.Revocation revocation) {
+		Present present = clients.get(revocation.client());
+		if (present == null) {
+			return;
+		}
+		if (revocation.renamed()) {
+			LOG.info("Client {} is closed to come back under its new name", revocation.client());
+			present.connection().closeWith(LinkRefusal.SERVICE_RESTART, "the client was renamed; connect again");
+		}
+		else {
+			LOG.info("Client {} is closed: its token no longer works", revocation.client());
 			present.connection().closeWith(LinkRefusal.UNKNOWN_TOKEN, "the token was replaced or the client deleted");
 		}
 	}

@@ -241,6 +241,37 @@ class AccountApiTests {
 	}
 
 	@Test
+	void aPersistentSessionAndItsCookieAreRenewedWhenUsed() {
+		TestAccounts.user(database, "regular");
+		String session = TestAccounts.session(database, "regular");
+		assertThat(withSession(session).get().uri("/api/account").exchange().expectStatus().isOk()
+			.returnResult(String.class).getResponseCookies().get("BESTNODE_SESSION")).as("touched within the hour").isNull();
+		database.sql("update user_session set last_used_at = :then where token_hash = :hash")
+			.bind("then", Instant.now().minus(Duration.ofHours(2))).bind("hash", Secrets.hash(session)).then().block(WAIT);
+
+		var cookies = withSession(session).get().uri("/api/account").exchange().expectStatus().isOk()
+			.returnResult(String.class).getResponseCookies().get("BESTNODE_SESSION");
+		assertThat(cookies).isNotNull();
+		assertThat(cookies.getFirst().getValue()).isEqualTo(session);
+		assertThat(cookies.getFirst().getMaxAge()).isEqualTo(Duration.ofDays(30));
+		Instant expires = database.sql("select expires_at from user_session where token_hash = :hash")
+			.bind("hash", Secrets.hash(session)).map(row -> row.get("expires_at", Instant.class)).one().block(WAIT);
+		assertThat(expires).isAfter(Instant.now().plus(Duration.ofDays(29)));
+	}
+
+	@Test
+	void whoeverOwnsTheAddressTakesBackAnAccountSomeoneElseRegisteredWithIt(CapturedOutput output) {
+		register("squatter", "victim@example.org", PASSWORD).expectStatus().isAccepted();
+		guest().post().uri("/api/account/password-reset").bodyValue(Map.of("email", "victim@example.org")).exchange()
+			.expectStatus().isAccepted();
+		String token = mailed(output, RESET, "victim@example.org");
+		guest().put().uri("/api/account/password-reset").bodyValue(Map.of("token", token, "password", "Victims-Own-Pass-7"))
+			.exchange().expectStatus().isOk();
+		signIn("victim@example.org", "Victims-Own-Pass-7").expectStatus().isNoContent();
+		signIn("victim@example.org", PASSWORD).expectStatus().isUnauthorized();
+	}
+
+	@Test
 	void resetsAPasswordOnceWithinAnHourAndEndsEarlierSessions(CapturedOutput output) {
 		TestAccounts.user(database, "forgetful");
 		setPassword("forgetful", PASSWORD);
@@ -320,8 +351,14 @@ class AccountApiTests {
 			old.send(new Hello(Version.current(), "test", null, token));
 			assertThat(old.closeStatus(WAIT).getCode()).isEqualTo(4001);
 		}
-		http.put().uri("/api/account/clients/laptop").bodyValue(Map.of("name", "desktop")).exchange()
-			.expectStatus().isNoContent();
+		try (var client = TestClient.connect(socket())) {
+			client.send(new Hello(Version.current(), "test", null, current(http)));
+			assertThat(client.next(Hello.class, WAIT).name()).isEqualTo("owner/laptop");
+			http.put().uri("/api/account/clients/laptop").bodyValue(Map.of("name", "desktop")).exchange()
+				.expectStatus().isNoContent();
+			// a renamed client comes back by itself under its new name: not a refusal
+			assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(1012);
+		}
 		http.delete().uri("/api/account/clients/desktop").exchange().expectStatus().isNoContent();
 		http.get().uri("/api/account/clients").exchange().expectBody().jsonPath("$.length()").isEqualTo(0);
 	}
@@ -371,6 +408,19 @@ class AccountApiTests {
 	}
 
 	@Test
+	void guessingUserCodesIsCutOff() {
+		TestAccounts.user(database, "guesser");
+		WebTestClient browser = TestAccounts.http(port, database, "guesser");
+		for (int i = 0; i < 10; i++) {
+			browser.get().uri("/api/client-authorizations/{code}", "ZZZZ-ZZZ" + (char) ('B' + i)).exchange()
+				.expectStatus().isNotFound();
+		}
+		browser.get().uri("/api/client-authorizations/{code}", "ZZZZ-ZZZZ").exchange().expectStatus().isEqualTo(429);
+		browser.post().uri("/api/client-authorizations/{code}/approve", "ZZZZ-ZZZZ").bodyValue(Map.of("name", "x"))
+			.exchange().expectStatus().isEqualTo(429);
+	}
+
+	@Test
 	void aDeniedOrExpiredAuthorizationTellsTheClient() {
 		WebTestClient client = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).responseTimeout(WAIT).build();
 		TestAccounts.user(database, "denier");
@@ -387,6 +437,13 @@ class AccountApiTests {
 		poll(client, (String) expired.get("deviceCode")).expectBody().jsonPath("$.error").isEqualTo("expired_token");
 		browser.post().uri("/api/client-authorizations/{code}/approve", expired.get("userCode"))
 			.bodyValue(Map.of("name", "late")).exchange().expectStatus().isNotFound();
+	}
+
+	/** A new token for the user's client laptop, since the test's earlier ones were replaced. */
+	private static String current(WebTestClient http) {
+		return (String) http.post().uri("/api/account/clients/laptop/token").exchange().expectStatus().isOk()
+			.expectBody(new ParameterizedTypeReference<Map<String, Object>>() {
+			}).returnResult().getResponseBody().get("token");
 	}
 
 	private Map<String, Object> start(WebTestClient client) {

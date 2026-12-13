@@ -4,7 +4,18 @@
   protocol 0.7.0 (`hello` from the server names the account). The client stays on protocol 0.5.0, which already
   reads `hello.name`.
 - **Built by:** Claude (F05 thread)
-- **Reviewed by:** a second Claude agent (see the PR)
+- **Reviewed by:** a second Claude agent: no blockers. Fixed after the review: a persistent session cookie is renewed
+  with its session (30 days after the last use, not after sign-in); a failed sign-in costs one hash whatever the
+  reason (a decoy hash for unknown, disabled and password-less logins) and registering a known address hashes too,
+  so that timing does not tell which addresses have accounts; a password reset also works for an unconfirmed
+  account and confirms it, so that whoever owns an address takes back an account someone else registered with it;
+  user codes that match nothing are limited to 10 per user in 15 minutes; approving and denying are conditional
+  on the code still waiting; a renamed client is closed with 1012 and comes back under its new name instead of
+  being refused; tournament names are unique per owner, not across the site (they told whether a hidden
+  tournament exists); a participants-only tournament cannot have open slots; e-mail addresses with `<>,;:"()[]\`
+  are refused; wrong current passwords are throttled; `Referrer-Policy: strict-origin-when-cross-origin`. In the
+  client: only `http`/`https` approval pages are opened, and the authorization calls time out with the server's
+  connect timeout.
 
 ## Acceptance criteria
 
@@ -29,7 +40,7 @@
 | 17 | Yolo: everyone may create, start, delete; client by name; refused with users | `YoloTests`, `YoloLinkTests`, `AccountStartupTests#yoloModeOnADatabaseWithUsersStopsTheServer` | pass |
 | 18 | The run by hand | below | pass |
 
-`./gradlew build` is green in both repositories: 262 server tests, 76 frontend tests (server), the client's tests
+`./gradlew build` is green in both repositories: 266 server tests, 76 frontend tests (server), the client's tests
 and 19 frontend tests (client). No rule was changed and no test disabled.
 
 ## The run by hand
@@ -80,5 +91,11 @@ from the client branch with two Stockfish 16 engines each.
 - Yolo mode skips the one-open-slot-per-user rule and every ownership check.
 - The games list for admins includes games without a tournament; the PGN endpoint of a game moved from
   `GamesController` to `live` with the visibility check.
+- Tournament names are unique per owner (the spec's F04 rule was site-wide), and a  tournament
+  cannot have open slots: nobody but participants could see them.
+- A confirmation link still confirms whichever account it belongs to: someone who registers another person's
+  address and gets them to click the link they did not ask for gets the account. The mail says to ignore it, and
+  the owner of the address can take the account back with a password reset.
+- Streams opened before a tournament's visibility changes keep running until they are reconnected.
 - Open requests are part of the tournament view and its stream for everyone who may see the tournament; the UI
   shows them in full only to the owner and admins, and each user their own.

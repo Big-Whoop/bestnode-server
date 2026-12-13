@@ -6,6 +6,8 @@ import org.springframework.security.core.userdetails.ReactiveUserDetailsPassword
 import org.springframework.security.core.userdetails.ReactiveUserDetailsService;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
+import java.time.Instant;
+import java.util.UUID;
 import reactor.core.publisher.Mono;
 
 /**
@@ -19,13 +21,29 @@ class AccountDetailsService implements ReactiveUserDetailsService, ReactiveUserD
 
 	private final AccountStore store;
 
-	AccountDetailsService(AccountStore store) {
+	private final Passwords passwords;
+
+	AccountDetailsService(AccountStore store, Passwords passwords) {
 		this.store = store;
+		this.passwords = passwords;
 	}
 
+	/**
+	 * The user of a login. An unknown login, a disabled user and an account without a password get a decoy with a
+	 * hash no password matches, so that each failure costs one hash and the same 401.
+	 */
 	@Override
 	public Mono<UserDetails> findByUsername(String login) {
-		return store.userByLogin(login).map(AccountDetails::new);
+		return store.userByLogin(login)
+			.flatMap(user -> user.disabled() || user.passwordHash() == null ? decoy(user.username())
+					: Mono.<UserDetails>just(new AccountDetails(user)))
+			.switchIfEmpty(Mono.defer(() -> decoy(login)));
+	}
+
+	private Mono<UserDetails> decoy(String login) {
+		return passwords.decoy()
+			.map(hash -> new AccountDetails(new AccountStore.StoredUser(UUID.randomUUID(), login, null, hash, null, false,
+					Instant.EPOCH)));
 	}
 
 	@Override

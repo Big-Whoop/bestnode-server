@@ -134,15 +134,24 @@ class ClientStore {
 	}
 
 	Mono<Void> approve(UUID id, UUID userId, UUID clientId) {
-		return database.sql("update client_authorization set approved_by = :user, client_id = :client where id = :id")
+		return database.sql("update client_authorization set approved_by = :user, client_id = :client where id = :id "
+				+ "and approved_by is null and not denied")
 			.bind("id", id)
 			.bind("user", userId)
 			.bind("client", clientId)
-			.then();
+			.fetch()
+			.rowsUpdated()
+			.flatMap(rows -> rows > 0 ? Mono.<Void>empty()
+					: Mono.error(Refusal.conflict(null, "this code was approved or denied already")));
 	}
 
 	Mono<Void> deny(UUID id) {
-		return database.sql("update client_authorization set denied = true where id = :id").bind("id", id).then();
+		return database.sql("update client_authorization set denied = true where id = :id and approved_by is null")
+			.bind("id", id)
+			.fetch()
+			.rowsUpdated()
+			.flatMap(rows -> rows > 0 ? Mono.<Void>empty()
+					: Mono.error(Refusal.conflict(null, "this code was approved already")));
 	}
 
 	/** Marks the token as handed out, once; whether this call did it. */

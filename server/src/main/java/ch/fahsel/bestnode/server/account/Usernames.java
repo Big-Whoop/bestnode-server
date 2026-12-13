@@ -11,7 +11,7 @@ final class Usernames {
 	private static final Pattern USERNAME = Pattern.compile("[a-z][a-z0-9_-]{2,31}");
 
 	/** Simple on purpose: the confirmation mail proves the address. */
-	private static final Pattern EMAIL = Pattern.compile("[^@\\s]{1,64}@[^@\\s]+\\.[^@\\s]+");
+	private static final Pattern EMAIL = Pattern.compile("[^@\\s<>,;:\"()\\[\\]\\\\]{1,64}@[^@\\s<>,;:\"()\\[\\]\\\\]+\\.[^@\\s<>,;:\"()\\[\\]\\\\]+");
 
 	private static final Set<String> RESERVED = Set.of("admin", "administrator", "api", "bestnode", "root", "system",
 			"support", "yolo", "guest", "anonymous", "null", "owner", "moderator", "server", "client", "help", "info",
