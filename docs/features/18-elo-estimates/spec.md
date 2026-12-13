@@ -1,8 +1,10 @@
-# F18: Elo estimates with error bars
+# F18: Elo estimates and rankings
 
 - **Status:** approved when this pull request is merged
 - **Repositories:** server only. No protocol change; the client is untouched.
-- **Builds on:** F04 (standings, crosstable, double round robin pairs, the tournament stream), F06 (replacement
+- **Parts:** part 1, ratings in a tournament; part 2, rankings of setups and users across tournaments, built
+  after part 1 in its own pull request.
+- **Builds on:** F05 (users own clients; part 2), F04 (standings, crosstable, double round robin pairs, the tournament stream), F06 (replacement
   games count once), F14 (Chess960 pairs are pairs too), F15 (adjudicated results count as played).
 
 ## Goal
@@ -12,6 +14,9 @@ that is**: an Elo estimate per entry with a 95 % interval, the likelihood that a
 the one below it, and for any two entries their head-to-head score as Elo difference ± interval with LOS, from
 pentanomial statistics when they played game pairs. The numbers are the ones engine testers know from
 cutechess-cli, fastchess, Ordo and BayesElo, so that a result can be compared with theirs.
+
+Across tournaments, the same ratings make a **ranking of setups** (an engine on a user's machine) and of **users**:
+BestNode is a contest for fun, and the question everyone asks is whose setup is strongest right now.
 
 ## Scope
 
@@ -27,13 +32,20 @@ In:
   a match box for tournaments of two entries, the summary line.
 - `Standings` (REST and the stream) carry the ratings and the summary; the head-to-head is computed in the browser
   from the games the tournament view already holds.
+- Part 2: tournaments are **rated** or not; a **ranking of setups** and a **ranking of users** per variant over
+  the rated games of the last 180 days, a page *Rankings*, a page per setup with its rating history, and a
+  *machine* text per client.
 
 Not in:
 
 - **SPRT** (stop a match once H0 or H1 is accepted): it needs a match of open length, which today's round robins
   are not; a later feature, together with the gauntlet's cycles (see the open questions).
-- A **LOS matrix** of all entries, an **anchor** (one entry with a fixed rating, such as its CCRL rating) and
-  ratings across several tournaments (a rating list): later, if wanted.
+- A **LOS matrix** of all entries and an **anchor** (one entry with a fixed rating, such as its CCRL rating):
+  later, if wanted.
+- Clients that **join matching tournaments by themselves** (Peter's idea for the contest): a feature of its own,
+  which part 2 does not need but makes more fun.
+- **Seasons** with a frozen final ranking and a champion, and separate lists per time control: later (see the open
+  questions).
 - Normalized Elo (Fishtest's nElo), White advantage or draw Elo as model parameters (BayesElo): not in the model.
 - Elo in the tie-breaks: the order of the standings stays as F04 defines it (points, Sonneborn-Berger, direct
   encounter, wins).
@@ -140,6 +152,52 @@ Elo +10.4 ± 44.8, LOS 67.7 %.
 - **Summary line** under the standings' header: *30 games: White 9, draws 17, Black 4 (57 % draws)*.
 - Colours: none new; Elo and LOS use the existing text tokens (no green/red for good/bad, the numbers speak).
 
+### Rankings across tournaments (part 2)
+
+BestNode is played for fun, as a contest of setups: who brings the strongest engine on the fastest machine. Part 2
+turns the ratings of part 1 into a **ranking of setups and of users** across all rated tournaments. It is built
+after part 1, in its own pull request, with the same rating code.
+
+**Setup.** A setup is one engine of one client of one user: `<user>/<client>/<engine>`, the engine named as in the
+client's configuration (F05 clients belong to users, F09 engines to clients). A new engine version or new hardware
+under the same names is the same setup improving, which is the point of the contest; the setup page shows which
+`id name` each game was played with. A client gains an optional **machine** text on the account page ("Ryzen 9
+7950X, 64 GB"), up to 100 characters, shown in the ranking next to the setup.
+
+**Rated tournaments.** `TournamentSettings` gains `rated` (`true`, `false`; default `true` for new tournaments,
+`false` for tournaments stored before part 2). It can be changed while the tournament is `registering`, like every
+setting. The counted games (as in part 1) of rated tournaments count, whatever the tournament's end (also games of
+a cancelled one). Test matches of F02 never count.
+
+**Lists.** One list per variant (`standard`, `chess960`, F14); all time controls in one list (see the open
+questions). Each list is the fit of part 1 (model, prior, game pairs as units) over the rated counted games of the
+**last 180 days**, so a setup that got better climbs and one that stopped playing drops out:
+
+- A setup is **listed** with at least 20 counted games in the window, **provisional** (shown with `?`) with 1 to 19.
+- Ratings are relative to the mean of the listed setups, shown with the sign (`+142 ±38`), as in part 1.
+- Only setups in the largest group connected by games are rated; a setup whose games never reach that group (two
+  separate circles of friends) is listed below with *not connected yet* and no rating, because their numbers could
+  not be compared.
+- The **user ranking** lists each user once with the rating of their best listed setup and its name.
+
+**When it is computed.** A `RankingsLifecycle` recomputes both lists at most once a minute after a rated game has
+ended (the `Flux` of game ends, `sample(Duration.ofMinutes(1))`; the fit is pure computation, milliseconds for
+hundreds of setups, so it runs in the pipeline), keeps the
+latest result in memory for the API and writes one **daily snapshot** per listed setup (`rating_snapshot`: date,
+variant, setup, elo, error, games) for the history. After a restart it computes once at start.
+
+**API.** `GET /api/rankings/{variant}` → `{ computedAt, window: {from, to}, setups: [...], users: [...] }`, a setup
+row with `setup`, `user`, `client`, `engine`, `machine`, `lastIdName`, `elo`, `eloError`, `games`, `score`,
+`provisional`, `connected`, `lastPlayed`; `GET /api/rankings/{variant}/setups/{user}/{client}/{engine}` adds the
+daily history, the `id name`s with their first and last game, and the rated tournaments with the setup's points.
+Visible to whoever may see tournaments (F05: guests if the site allows guest spectating).
+
+**Web UI.** A page *Rankings* in the navigation with the tabs *Setups* and *Users* and a variant switch: place,
+name, machine, engine `id name`, Elo ± interval, games, last played; provisional rows muted with `?`. A setup page
+with a line chart of the daily rating with its interval band (one series, the existing chart tokens), the `id name`
+changes as points on it, and the list of tournaments. The tournament form gets the switch *Rated*, the tournament
+page says *Rated* or *Not rated*.
+
 ## Acceptance criteria
 
 1. Counted games: forfeits, byes and aborted games change no rating, summary or head-to-head; an adjudicated game
@@ -167,6 +225,22 @@ Elo +10.4 ± 44.8, LOS 67.7 %.
 11. `palette.test.ts` passes without a new colour; screenshots of standings, dialog and match box in
     `screenshots/`, light and dark, and the phone standings.
 
+Part 2:
+
+12. `rated` is stored, defaults to `true` for a new tournament and `false` for one stored before, and can be changed
+    only while `registering`; games of unrated tournaments and F02 test matches change no ranking.
+13. A ranking computed from prepared games of several rated tournaments matches the part 1 fit over the same games;
+    games older than 180 days are left out; a setup with 19 games is provisional, with 20 listed.
+14. Two groups of setups without a game between them: only the larger is rated, the other is listed as not
+    connected; one game between them connects them.
+15. The user ranking shows each user once, with their best listed setup.
+16. A new engine `id name` under the same engine name keeps the setup and its games; the setup page lists both
+    names with their first and last game.
+17. The lists are recomputed at most once a minute after rated game ends, and once at start; one snapshot per
+    listed setup and day is written, and a second computation on the same day replaces it.
+18. The *Rankings* page (both tabs, variant switch, provisional rows), the setup page with its history chart, the
+    *machine* field and the *Rated* switch (frontend tests, screenshots light and dark, phone).
+
 ## Decisions
 
 - **Ordo's model, BayesElo's prior, Fishtest's pairs** (ADR 0030): maximum likelihood Elo with draws as half points
@@ -180,6 +254,11 @@ Elo +10.4 ± 44.8, LOS 67.7 %.
   be O(n²) on every `standings` event, but is three counts and a formula from games the browser has anyway.
 - **Head-to-head exactly as fastchess**: anyone can check a BestNode match against fastchess or cutechess output.
 - **Not a tie-break**: the standings' order is F04's; Elo only informs.
+- **A setup is user, client and engine name** (part 2): what the user improves (engine version, hardware, options)
+  stays one setup, as a racing team keeps its name across car versions.
+- **A rolling window of 180 days, not incremental Elo**: the same fit as in a tournament, with error bars, no
+  K-factor to tune, and old results fade out by themselves when a setup changes.
+- **Only the connected part is rated**: ratings of groups that never played each other cannot be compared.
 - **No colour for good or bad**: an Elo of −30 is not an error.
 
 ## Open questions
@@ -201,3 +280,15 @@ Each with a recommendation; answered by Peter before the spec is approved.
 4. **Prior strength.** One virtual draw per entry (as above), two (BayesElo's default), or none with `—` for
    ratings that do not exist yet. **Recommendation: one**: finite ratings from the first game, negligible after
    twenty.
+5. **What a ranking ranks** (part 2). (a) Setups (user, client, engine name) and users by their best setup;
+   (b) engines by `id name` across all users (a classic rating list: which engine is strongest); (c) both.
+   **Recommendation: (a)**: the contest is about setups and people, and a version change should not start a setup
+   from zero; (b) can come later from the same games.
+6. **Time.** (a) A rolling window of the last 180 days; (b) all games ever; (c) seasons (for example per quarter)
+   with a frozen final ranking and a champion. **Recommendation: (a) now, (c) later as a small feature**: the
+   window keeps the ranking current; seasons add the ceremony once there are enough players.
+7. **Time controls.** (a) One list for all time controls per variant; (b) lists per category (bullet, blitz, rapid,
+   classical by estimated game length, as lichess). **Recommendation: (a)** while there are few players: separate
+   lists would each stay provisional; splitting later is a change of the query, not of the model.
+8. **Rated by default.** (a) New tournaments are rated unless the owner switches it off; (b) unrated unless
+   switched on. **Recommendation: (a)**: the contest needs games, and a test tournament is one switch away.

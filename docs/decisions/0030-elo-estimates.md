@@ -1,4 +1,4 @@
-# 0030: Elo estimates: Ordo's model, a small prior, game pairs as units
+# 0030: Elo estimates: Ordo's model, a small prior, game pairs as units, rankings over a window
 
 - **Status:** accepted when the F18 spec is merged
 - **Date:** 2026-12-13
@@ -23,6 +23,9 @@ from the tournament's games after every result and streamed to spectators.
 - Ratings are computed on the server, as part of the standings, and stored nowhere. The **head-to-head** of two
   entries is computed in the browser **exactly as fastchess** does, from the games the tournament view holds.
 - Elo is not a tie-break.
+- Across tournaments (F18 part 2), the same fit runs over the rated games of the last 180 days per variant and
+  ranks **setups** (user, client, engine name) and users by their best setup; only the part connected by games is
+  rated; a daily snapshot per setup keeps the history.
 
 ## Consequences
 
