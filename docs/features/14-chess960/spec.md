@@ -235,24 +235,12 @@ ADR 0026 records the variant field, X-FEN and the castling notation.
 
 ## Open questions
 
-Answered by Peter before the spec is approved; empty when approved.
+None. Peter accepted the six recommendations on 2026-12-13:
 
-1. **Chess rules for Chess960.** chesslib cannot play Chess960 castling unambiguously. Options: (a) a small own
-   rules layer for castling over chesslib, proven by perft; (b) fork and fix chesslib; (c) a different Java
-   library. **Recommendation: (a)**, as written above: castling is a few dozen lines, everything else stays on the
-   library that is proven in our games, and perft tells quickly whether it is right. If it fails, stop and ask.
-2. **Positions drawn per round or per pairing?** Per round (all boards of a round play the same position) or
-   each pairing its own position. **Recommendation: per round**: results of a round are comparable, it is what
-   F04 does already, and with many rounds the positions vary enough.
-3. **Exclude the standard position #518 from the draw?** **Recommendation: yes**, a Chess960 tournament is played
-   to get away from it; it can still be listed by hand.
-4. **Double round robin as the default for Chess960?** **Recommendation: preselect it in the form** (the owner
-   can change it back), because only then is every position played with both colours. The API default stays
-   round robin, as for standard, so that the API does not depend on the variant.
-5. **X-FEN or Shredder-FEN** (`HAha`) for the castling rights? **Recommendation: X-FEN**: it is `KQkq` for every
-   start position, which every engine with `UCI_Chess960` reads, and it is what PGN files of Chess960 games
-   usually carry; Shredder-FEN would only matter for mid-game positions with a promoted rook, which X-FEN covers
-   with a file letter.
-6. **Arrows for a castle in an engine's line:** king to rook (as lichess) or king to its destination square?
-   **Recommendation: king to rook**, because in Chess960 the king's destination can be its own square, and then
-   no arrow would be drawn.
+1. Chess960 castling is a small own rules layer over chesslib, proven by perft first; if it fails, the builder
+   stops and asks.
+2. Positions are drawn per round, not per pairing.
+3. The standard position #518 is not drawn; it can be listed by hand.
+4. The form preselects double round robin for Chess960; the API default stays round robin.
+5. Castling rights are X-FEN.
+6. An arrow for a castle points from the king to the rook.
