@@ -99,6 +99,10 @@ bestnode:
   8 × 256 MB = 2 GB of 64 GB." Search threads at most = the smaller of `busy` × the largest `Threads` among the
   enabled engines and the sum over the enabled engines of `parallel` × `Threads`; hash the same with `Hash`. A hint
   says that pondering doubles the threads, since pondering is the tournament's choice.
+- **Heat notice** (Peter, 2026-12-13), always shown, not only when a limit is reached, on the engines page next to
+  the budget line and in the client's limits: "Parallel games keep many cores busy for hours. This produces a lot of
+  heat. You are responsible for cooling that can carry this load continuously; BestNode does not watch temperatures."
+  The client's README says the same.
 - **Refused:** a save whose search threads exceed the logical CPUs (all hardware threads) is refused with 400:
   "Up to 40 search threads, but this machine has 32 threads." (Peter, 2026-12-13: at most all threads; the two
   threads of each core may be used.) The client also stops at startup with such a configuration, naming the
@@ -263,7 +267,8 @@ else"), `live` and the frontend (settings, badge, entries, clients). Client: `en
    `assign` beyond the engine's `parallel` is answered with `end` (fake engine); six assignments of one engine with
    `parallel` 6 start six processes; `engines` carries `parallel`, `threads` and `hashMb` (configured value, else
    the engine's default).
-7. Client UI (Vitest): the budget line for given engines, limits and machine; each warning appears exactly when its
+7. Client UI (Vitest): the budget line for given engines, limits and machine; the heat notice on the engines page
+   and the limits; each warning appears exactly when its
    condition holds; "cores unknown" without `/proc/cpuinfo`.
 8. Server UI (Vitest): the "×n" badge only above 1; the tournament form field and its round-by-round hint; the
    entries' "n games running"; engine details in the entering list.
