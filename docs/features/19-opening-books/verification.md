@@ -42,8 +42,8 @@ Server (yolo, PostgreSQL 16) and four clients with Stockfish 16, built from this
 "Book cup": double round robin, 8+0.1, `Classical openings` (7 PGN lines, 1 skipped), random, 8 plies; 12 games,
 12 log lines "book moves … played". "Pairing cup": round robin, per pairing, in order from line 2.
 
-Screenshots (in the project files, `bestnode/f19/`): `books-light.png`, `books-dark.png` (upload report, lines),
+Screenshots (in [`screenshots/`](screenshots/)): `books-light.png`, `books-dark.png` (upload report, lines),
 `form-light.png`, `tournament-running-light.png` (round 1 shows its opening, later rounds "book"),
 `tournament-finished-dark.png`, `tournament-per-pairing-light.png`, `tournament-phone.png`, `game-light.png`,
-`game-dark.png`, `game-phone.png`, `game-book-light.png`, `game-book-dark.png`, `game-book-phone.png` (book moves
+`game-book-light.png`, `game-book-dark.png`, `game-book-phone.png` (book moves
 muted and italic, "No analysis", graph from move 5).
