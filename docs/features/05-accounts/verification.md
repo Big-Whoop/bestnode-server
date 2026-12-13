@@ -12,7 +12,7 @@
   user codes that match nothing are limited to 10 per user in 15 minutes; approving and denying are conditional
   on the code still waiting; a renamed client is closed with 1012 and comes back under its new name instead of
   being refused; tournament names are unique per owner, not across the site (they told whether a hidden
-  tournament exists); a participants-only tournament cannot have open slots; e-mail addresses with `<>,;:"()[]\`
+  tournament exists); a participants-only tournament cannot have open slots; e-mail addresses with `<>,;:"()[]` or a backslash
   are refused; wrong current passwords are throttled; `Referrer-Policy: strict-origin-when-cross-origin`. In the
   client: only `http`/`https` approval pages are opened, and the authorization calls time out with the server's
   connect timeout.
@@ -91,7 +91,7 @@ from the client branch with two Stockfish 16 engines each.
 - Yolo mode skips the one-open-slot-per-user rule and every ownership check.
 - The games list for admins includes games without a tournament; the PGN endpoint of a game moved from
   `GamesController` to `live` with the visibility check.
-- Tournament names are unique per owner (the spec's F04 rule was site-wide), and a  tournament
+- Tournament names are unique per owner (the spec's F04 rule was site-wide), and a `participants` tournament
   cannot have open slots: nobody but participants could see them.
 - A confirmation link still confirms whichever account it belongs to: someone who registers another person's
   address and gets them to click the link they did not ask for gets the account. The mail says to ignore it, and
