@@ -15,7 +15,7 @@ function Field({ label, problem, hint, children }: { label: string; problem?: st
       <span className="font-medium">{label}</span>
       {children}
       {problem ? (
-        <span className="text-xs text-red-700 dark:text-red-400">{problem}</span>
+        <span className="text-xs text-danger">{problem}</span>
       ) : (
         hint && <span className="text-muted-foreground text-xs">{hint}</span>
       )}
@@ -204,7 +204,7 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
               />
             </Field>
           </div>
-          {failure && <p className="text-sm text-red-700 sm:col-span-2 dark:text-red-400">{failure}</p>}
+          {failure && <p className="text-sm text-danger sm:col-span-2">{failure}</p>}
           <div className="flex gap-2 sm:col-span-2">
             <Button type="submit" disabled={busy}>
               {id ? 'Save' : 'Create'}

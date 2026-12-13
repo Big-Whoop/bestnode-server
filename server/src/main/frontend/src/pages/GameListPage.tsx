@@ -70,7 +70,7 @@ export function GameListPage() {
   const runningTournaments = (tournaments ?? []).filter((tournament) => tournament.status === 'running');
   return (
     <div className="flex flex-col gap-4">
-      {error && <p className="rounded-md bg-red-600/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
       {runningTournaments.length > 0 && (
         <Card>
           <CardHeader>

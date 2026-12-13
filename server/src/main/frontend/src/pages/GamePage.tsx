@@ -143,7 +143,7 @@ export function GamePage({ id }: { id: string }) {
           </p>
         </div>
         <div className="flex flex-col items-end gap-1 text-sm">
-          <span className={view.status === 'running' ? 'rounded bg-blue-600 px-2 font-semibold text-white' : 'font-semibold'}>
+          <span className={view.status === 'running' ? 'rounded bg-info px-2 font-semibold text-info-foreground' : 'font-semibold'}>
             {status}
           </span>
           {view.status === 'finished' && (view.end?.result || view.end?.interrupted) && (
@@ -153,7 +153,7 @@ export function GamePage({ id }: { id: string }) {
           )}
         </div>
       </CardHeader>
-      {state.error && <CardContent className="text-sm text-red-700 dark:text-red-400">{state.error}</CardContent>}
+      {state.error && <CardContent className="text-sm text-danger">{state.error}</CardContent>}
     </Card>
   );
 

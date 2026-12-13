@@ -143,7 +143,7 @@ function EntryStandings({
                     <td className="min-w-32 px-2 py-1.5">
                       <div className="flex items-center gap-2">
                         <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${entry?.connected ? 'bg-green-600' : 'bg-zinc-400'}`}
+                          className={`h-2 w-2 shrink-0 rounded-full ${entry?.connected ? 'bg-success' : 'bg-muted-foreground'}`}
                           title={entry?.connected ? 'connected' : 'not connected'}
                         />
                         <span className={cn('font-medium', standing?.withdrawn && 'text-muted-foreground line-through')} title={entrant}>
@@ -152,7 +152,7 @@ function EntryStandings({
                         {playing && liveLinks && (
                           <Link
                             href={`/games/${encodeURIComponent(playing.gameId!)}`}
-                            className="rounded bg-blue-600 px-1.5 text-[10px] font-semibold text-white uppercase"
+                            className="rounded bg-info px-1.5 text-[10px] font-semibold text-info-foreground uppercase"
                           >
                             live
                           </Link>
@@ -160,9 +160,9 @@ function EntryStandings({
                       </div>
                       <div className="text-muted-foreground text-xs">
                         {detailOf(entry?.engineIdName, entry?.client ?? partsOf(entrant).client)}
-                        {entry?.absentSince && <span className="ml-2 text-amber-700 dark:text-amber-400">away since {since(entry.absentSince)}</span>}
+                        {entry?.absentSince && <span className="ml-2 text-warning">away since {since(entry.absentSince)}</span>}
                         {entry?.status === 'withdrawn' && (
-                          <span className="ml-2 text-red-700 dark:text-red-400">withdrawn: {entry.withdrawnReason}</span>
+                          <span className="ml-2 text-danger">withdrawn: {entry.withdrawnReason}</span>
                         )}
                       </div>
                       <div className="-ml-3 @xl:hidden [&_button]:h-7 [&_button]:text-xs">{buttons}</div>
@@ -288,7 +288,7 @@ export function TournamentDetail({
             <Settings view={view} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className={view.status === 'running' ? 'rounded bg-blue-600 px-2 text-sm font-semibold text-white' : 'text-sm font-semibold'}>
+            <span className={view.status === 'running' ? 'rounded bg-info px-2 text-sm font-semibold text-info-foreground' : 'text-sm font-semibold'}>
               {view.status}
             </span>
             {actions.includes('edit') && (
@@ -330,7 +330,7 @@ export function TournamentDetail({
         )}
         {follow && <CardContent className="max-w-md">{follow}</CardContent>}
         {(failure || error) && (
-          <CardContent className="text-sm text-red-700 dark:text-red-400">{failure ?? error}</CardContent>
+          <CardContent className="text-sm text-danger">{failure ?? error}</CardContent>
         )}
         {view.status === 'registering' && view.entries.length < 2 && (
           <CardContent className="text-muted-foreground text-sm">The tournament can start with two entries.</CardContent>

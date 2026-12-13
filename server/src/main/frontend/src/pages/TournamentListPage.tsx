@@ -68,7 +68,7 @@ export function TournamentListPage() {
         <h1 className="text-lg font-semibold">Tournaments</h1>
         <Button onClick={() => navigate('/tournaments/new')}>New tournament</Button>
       </div>
-      {error && <p className="rounded-md bg-red-600/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
       {data && tournaments.length === 0 && (
         <Card>
           <CardContent className="text-muted-foreground text-sm">No tournament yet.</CardContent>

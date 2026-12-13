@@ -38,7 +38,7 @@ export function GameInterruption({ id, view }: { id: string; view: GameView }) {
     <Card className="shrink-0">
       <CardContent className="flex flex-col gap-1 text-sm">
         {away.map((side) => (
-          <p key={side.color} className="font-medium text-amber-700 dark:text-amber-400">
+          <p key={side.color} className="font-medium text-warning">
             {side.color === 'white' ? 'White' : 'Black'}'s client is away since {timeOfDay(side.since)} · its clock runs
             when it is to move
           </p>
@@ -63,7 +63,7 @@ export function GameInterruption({ id, view }: { id: string; view: GameView }) {
         {interrupted && !replacement && pairing?.status === 'forfeit' && (
           <p className="text-muted-foreground">Not continued: scored as a forfeit.</p>
         )}
-        {error && <p className="text-xs text-red-700 dark:text-red-400">{error}</p>}
+        {error && <p className="text-xs text-danger">{error}</p>}
         {continues && (
           <p>
             Continues{' '}
