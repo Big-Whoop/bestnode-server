@@ -1,4 +1,4 @@
-import type { Slot, TournamentSettings } from './types';
+import type { Slot, TournamentSettings, Variant } from './types';
 
 /** The form's fields as typed: numbers as text, the time in seconds and the increment in milliseconds. */
 export interface TournamentForm {
@@ -13,6 +13,8 @@ export interface TournamentForm {
   /** The owner's engines and the invited users, in order; a slot keeps its id so that its entry stays. */
   slots: Slot[];
   openSlots: string;
+  variant: Variant;
+  /** FENs one per line; in Chess960 also position numbers, separated by commas or one per line. */
   startFens: string;
 }
 
@@ -27,6 +29,7 @@ export const emptyForm: TournamentForm = {
   visibility: 'public',
   slots: [],
   openSlots: '0',
+  variant: 'standard',
   startFens: '',
 };
 
@@ -51,11 +54,36 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     visibility: settings.visibility ?? 'public',
     slots,
     openSlots: String(settings.openSlots ?? 0),
-    startFens: settings.startFens.join('\n'),
+    variant: settings.variant ?? 'standard',
+    startFens: settings.chess960Positions?.length ? settings.chess960Positions.join(', ') : settings.startFens.join('\n'),
   };
 }
 
 const FEN = /^[1-8pnbrqkPNBRQK]+(\/[1-8pnbrqkPNBRQK]+){7} [wb] (-|[KQkq]{1,4}) (-|[a-h][36]) \d+ \d+$/;
+/** A FEN with Chess960 castling rights: KQkq, or the rook files (X-FEN and Shredder-FEN). */
+const FEN_960 = /^[1-8pnbrqkPNBRQK]+(\/[1-8pnbrqkPNBRQK]+){7} [wb] (-|(?=[KQA-Hkqa-h])[KQA-H]{0,2}[kqa-h]{0,2}) (-|[a-h][36]) \d+ \d+$/;
+const NUMBERS = /^\d+([\s,]+\d+)*$/;
+
+/** The start positions field: Chess960 numbers, or FENs one per line. */
+function positionsOf(form: TournamentForm): { startFens: string[]; chess960Positions: number[]; problem?: string } {
+  const text = form.startFens.trim();
+  if (form.variant === 'chess960' && NUMBERS.test(text)) {
+    const numbers = text.split(/[\s,]+/).map(Number);
+    const bad = numbers.find((n) => n > 959);
+    if (bad != null) {
+      return { startFens: [], chess960Positions: [], problem: `not a Chess960 number (0–959): ${bad}` };
+    }
+    return numbers.length > 100
+      ? { startFens: [], chess960Positions: [], problem: 'at most 100 positions' }
+      : { startFens: [], chess960Positions: numbers };
+  }
+  const startFens = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  const bad = startFens.find((fen) => !(form.variant === 'chess960' ? FEN_960 : FEN).test(fen));
+  return { startFens, chess960Positions: [], problem: bad ? `not a FEN: ${bad}` : undefined };
+}
 
 /** The settings of a form, or the problems by field, checked as the server checks them. */
 export function settingsOf(form: TournamentForm): { settings?: TournamentSettings; problems: Record<string, string> } {
@@ -86,13 +114,9 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
   const slots = form.slots
     .map((slot) => (slot.user != null ? { ...slot, user: slot.user.trim() } : slot))
     .filter((slot) => slot.engine != null || (slot.user != null && slot.user !== ''));
-  const startFens = form.startFens
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '');
-  const bad = startFens.find((fen) => !FEN.test(fen));
-  if (bad) {
-    problems.startFens = `not a FEN: ${bad}`;
+  const { startFens, chess960Positions, problem } = positionsOf(form);
+  if (problem) {
+    problems.startFens = problem;
   }
   if (Object.keys(problems).length > 0) {
     return { problems };
@@ -111,6 +135,8 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       slots,
       openSlots,
       startFens,
+      variant: form.variant,
+      chess960Positions,
     },
   };
 }
@@ -119,6 +145,7 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
 export function formField(field: string | null | undefined): string | null {
   const fields: Record<string, string> = {
     initialMs: 'seconds',
+    chess960Positions: 'startFens',
   };
   if (field?.startsWith('slots')) {
     return 'slots';

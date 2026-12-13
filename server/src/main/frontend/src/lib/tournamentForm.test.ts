@@ -70,4 +70,26 @@ describe('tournament form', () => {
     expect(formField('name')).toBe('name');
     expect(formField(null)).toBeNull();
   });
+
+  it('reads Chess960 positions as numbers or as FENs', () => {
+    const numbers = settingsOf({ ...emptyForm, name: 'x', variant: 'chess960', startFens: '12, 345\n700' });
+    expect(numbers.settings).toMatchObject({ variant: 'chess960', chess960Positions: [12, 345, 700], startFens: [] });
+    expect(formOf(numbers.settings!).startFens).toBe('12, 345, 700');
+    expect(formOf(numbers.settings!).variant).toBe('chess960');
+
+    const fens = settingsOf({ ...emptyForm, name: 'x', variant: 'chess960', startFens: 'qnrbbnkr/pppppppp/8/8/8/8/PPPPPPPP/QNRBBNKR w HChc - 0 1' });
+    expect(fens.settings).toMatchObject({ chess960Positions: [], startFens: ['qnrbbnkr/pppppppp/8/8/8/8/PPPPPPPP/QNRBBNKR w HChc - 0 1'] });
+
+    expect(settingsOf({ ...emptyForm, name: 'x', variant: 'chess960' }).settings).toMatchObject({ chess960Positions: [], startFens: [] });
+    expect(settingsOf({ ...emptyForm, name: 'x', variant: 'chess960', startFens: '12, 960' }).problems.startFens).toMatch(/960/);
+    expect(settingsOf({ ...emptyForm, name: 'x', startFens: '12' }).problems.startFens).toMatch(/not a FEN/);
+    expect(settingsOf({ ...emptyForm, name: 'x', startFens: '4k3/8/8/8/8/8/8/R3K3 w A - 0 1' }).problems.startFens).toMatch(/not a FEN/);
+    expect(formField('chess960Positions')).toBe('startFens');
+  });
+
+  it('reads settings stored before Chess960 as standard', () => {
+    const settings = settingsOf({ ...emptyForm, name: 'x' }).settings!;
+    const { variant: _variant, chess960Positions: _positions, ...old } = settings;
+    expect(formOf(old as TournamentSettings).variant).toBe('standard');
+  });
 });
