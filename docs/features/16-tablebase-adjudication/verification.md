@@ -1,6 +1,6 @@
 # F16: Verification
 
-- **Pull requests:** server from branch `feat/16-tablebase-adjudication` (link in its description). No protocol
+- **Pull requests:** server from branch `claude/project-thread-j7lf1l` (link in its description). No protocol
   or client change: the rule ends games with F15's termination `adjudication`.
 - **Built by:** Claude (the F16 spec thread).
 - **Reviewed by:** a second Claude agent (result in the pull request).
