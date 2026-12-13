@@ -175,6 +175,11 @@ body {
  * (--stack-h, measured). --board-chrome is the page's padding above and below (2 x 0.75rem), the header and its
  * margin (1.75rem + 0.75rem), the players' bars (4.125rem), the gaps (2 x 0.5rem) and the lines, as high as
  * their rows need (--lines-h, set by the page): any less and the page is taller than the window and scrolls too.
+ * Below 1440px (FOLDED in GamePage.tsx) the other columns leave the board column more room, so that the bars
+ * keep space for the names (--column; the board, limited by the window's height, sits centred under them): by
+ * default the middle and the tournament are both compact with the switch bar between them (data-fold
+ * 'middle'); the bar folds one away, the middle (beside the board, 'left') or the tournament (at the right
+ * edge, 'right'), and the other is wide.
  */
 .game-layout {
   --board-chrome: calc(9.125rem + var(--lines-h, 1.5rem));
@@ -214,6 +219,35 @@ body {
   .game-tournament {
     max-height: var(--stack-h, calc(100dvh - var(--board-chrome)));
     overflow-y: auto;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1439.98px) {
+  .game-layout[data-tournament='yes'][data-fold] {
+    --column: calc(100vw - 2 * var(--strip) - 1.25rem - 4.5rem);
+    --board: min(calc(100dvh - var(--board-chrome)), var(--column));
+  }
+
+  .game-layout[data-tournament='yes'][data-fold] .board-host {
+    width: var(--board);
+    margin-inline: auto;
+  }
+
+  .game-layout[data-tournament='yes'][data-fold='middle'] {
+    grid-template-columns: var(--column) var(--strip) 1.25rem var(--strip);
+  }
+
+  .game-layout[data-tournament='yes'][data-fold='right'] {
+    grid-template-columns: var(--column) minmax(0, 1fr) 1.25rem;
+  }
+
+  .game-layout[data-tournament='yes'][data-fold='left'] {
+    grid-template-columns: var(--column) 1.25rem minmax(0, 1fr);
+  }
+
+  .game-layout[data-tournament='yes'][data-fold='right'] .game-tournament,
+  .game-layout[data-tournament='yes'][data-fold='left'] .game-middle {
+    display: none;
   }
 }
 

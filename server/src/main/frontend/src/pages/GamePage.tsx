@@ -6,7 +6,7 @@ import { GameInterruption } from '@/components/Interruption';
 import { LiveTournament } from '@/components/LiveTournament';
 import { MoveList } from '@/components/MoveList';
 import { MoveNavigation } from '@/components/MoveNavigation';
-import { PanelSwitch } from '@/components/PanelSwitch';
+import { type Fold, FoldSwitch, PanelSwitch } from '@/components/PanelSwitch';
 import { EngineLines, linesHeight, PlayerBar } from '@/components/PlayerBar';
 import { Card, CardContent } from '@/components/ui/card';
 import { useGameStream } from '@/lib/api';
@@ -18,6 +18,9 @@ import { navigate } from '@/lib/router';
 import type { Color } from '@/lib/types';
 import { useKeptScroll } from '@/lib/useKeptScroll';
 import { useMediaQuery } from '@/lib/useToggle';
+
+/** Desktop windows too narrow for a wide middle or tournament column beside the bars (index.css). */
+const FOLDED = '(min-width: 1024px) and (max-width: 1439.98px)';
 
 /**
  * One game. The board as large as the window allows, with the players' bars side by side above it (White left,
@@ -44,6 +47,8 @@ export function GamePage({ id }: { id: string }) {
   const [wide, setWide] = useState<'moves' | 'tournament'>('tournament');
   const view = state.view;
   const large = useMediaQuery('(min-width: 1024px)');
+  const folded = useMediaQuery(FOLDED);
+  const [fold, setFold] = useState<Fold>('middle');
   const boardColumn = useRef<HTMLDivElement>(null);
   const [stackHeight, setStackHeight] = useState<number | null>(null);
 
@@ -107,7 +112,9 @@ export function GamePage({ id }: { id: string }) {
   const nameOf = (color: Color) => shortName(entrantOf(header[color]));
   const tournamentId = header.tournamentId;
   const shownWide = tournamentId ? wide : 'moves';
-  const middleWide = shownWide === 'moves' || !large;
+  const foldedHere = folded && tournamentId != null;
+  const middleWide = !large || (foldedHere ? fold === 'right' : shownWide === 'moves');
+  const tournamentWide = foldedHere ? fold === 'left' : shownWide === 'tournament';
 
   const title = !tournamentId && (
     <div className="min-w-0">
@@ -157,6 +164,7 @@ export function GamePage({ id }: { id: string }) {
     <div
       className="game-layout grid gap-3"
       data-wide={shownWide}
+      data-fold={foldedHere ? fold : undefined}
       data-tournament={tournamentId ? 'yes' : 'no'}
       style={
         {
@@ -227,10 +235,19 @@ export function GamePage({ id }: { id: string }) {
       {tournamentId && (
         <>
           <div className="game-switch hidden lg:flex">
-            <PanelSwitch wide={shownWide} onSwap={() => setWide(shownWide === 'moves' ? 'tournament' : 'moves')} />
+            {foldedHere ? (
+              <FoldSwitch fold={fold} onFold={setFold} />
+            ) : (
+              <PanelSwitch wide={shownWide} onSwap={() => setWide(shownWide === 'moves' ? 'tournament' : 'moves')} />
+            )}
           </div>
           <div ref={tournamentColumn} className="game-tournament flex min-w-0 flex-col gap-3">
-            <LiveTournament id={tournamentId} current={id} wide={shownWide === 'tournament'} onDetails={() => setWide('tournament')} />
+            <LiveTournament
+              id={tournamentId}
+              current={id}
+              wide={tournamentWide}
+              onDetails={() => (foldedHere ? setFold('left') : setWide('tournament'))}
+            />
           </div>
         </>
       )}
