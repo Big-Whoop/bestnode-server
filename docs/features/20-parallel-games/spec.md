@@ -272,6 +272,8 @@ else"), `live` and the frontend (settings, badge, entries, clients). Client: `en
    `assign` beyond the engine's `parallel` is answered with `end` (fake engine); six assignments of one engine with
    `parallel` 6 start six processes; `engines` carries `parallel`, `threads` and `hashMb` (configured value, else
    the engine's default).
+   Empty limits resolve to `busy` = cores / 2 (1 to 4) and `loaded` = `busy` + 1 (unit test with 2, 4, 16 cores);
+   set values stay.
 7. Client UI (Vitest): the budget line for given engines, limits and machine; the heat notice on the engines page
    and the limits; each warning appears exactly when its
    condition holds; "cores unknown" without `/proc/cpuinfo`.
