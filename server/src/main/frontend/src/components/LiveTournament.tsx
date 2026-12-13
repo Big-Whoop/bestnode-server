@@ -75,7 +75,7 @@ function ActiveGame({
             </span>
             <Link
               href={`/games/${encodeURIComponent(game.gameId!)}`}
-              className="rounded bg-info px-1.5 text-xs font-semibold text-info-foreground uppercase hover:bg-info/85"
+              className="rounded bg-info-strong px-1.5 text-xs font-semibold text-info-foreground uppercase hover:bg-info-strong/85"
             >
               live
             </Link>

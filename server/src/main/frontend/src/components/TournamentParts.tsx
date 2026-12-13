@@ -31,7 +31,7 @@ export function GameRow({
       </span>
       <span
         className={cn(
-          game.status === 'playing' ? 'rounded bg-info px-1.5 text-xs font-semibold text-info-foreground' : 'tabular-nums',
+          game.status === 'playing' ? 'rounded bg-info-strong px-1.5 text-xs font-semibold text-info-foreground' : 'tabular-nums',
           game.status === 'interrupted' && 'text-warning',
         )}
         title={game.status === 'interrupted' ? (game.resume?.reason ?? undefined) : undefined}

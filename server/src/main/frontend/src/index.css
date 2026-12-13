@@ -4,104 +4,107 @@
 @import '@lichess-org/chessground/assets/chessground.cburnett.css';
 
 /*
- * One palette for both themes (OKLCH): slate neutrals with a faint blue tint, one saturated blue accent, and green,
+ * One palette for both themes (OKLCH): neutrals tinted with one indigo blue (#4b4bd7 and its
+ * darker steps), that blue as the accent, and green,
  * blue, amber and red for state and the arrows at the same lightness and chroma; no pure black or white; the
  * page clearly darker than its cards. The theme tokens are the
  * Tailwind colours (bg-card, text-success, ...); the board, graph, arrows and players' bars use their own
  * variables. The dark theme follows the system.
  */
 @theme {
-  --color-background: #e1e6f0;
-  --color-foreground: #1c222b;
-  --color-card: #fafcff;
-  --color-card-foreground: #1c222b;
-  --color-muted: #ebeff5;
-  --color-muted-foreground: #505866;
-  --color-border: #c4cbd7;
-  --color-primary: #2d5ed4;
-  --color-primary-foreground: #f7faff;
-  --color-ring: #2d5ed4;
+  --color-info-strong: #4b4bd7;
+  --color-background: #e2e6f4;
+  --color-foreground: #1a1e32;
+  --color-card: #fbfcff;
+  --color-card-foreground: #1a1e32;
+  --color-muted: #eceef7;
+  --color-muted-foreground: #51576f;
+  --color-border: #c5cadb;
+  --color-primary: #4b4bd7;
+  --color-primary-foreground: #f8faff;
+  --color-ring: #4b4bd7;
   --color-success: #00832e;
-  --color-info: #2d5ed4;
-  --color-info-foreground: #f7faff;
+  --color-info: #4b4bd7;
+  --color-info-foreground: #f8faff;
   --color-warning: #ae5c00;
   --color-danger: #c51e21;
   --color-danger-strong: #cc2827;
   --color-danger-foreground: #fff8f7;
-  --color-track: #cad1df;
+  --color-track: #ccd0e2;
 }
 
 :root {
-  --board-light: #d9e2f3;
-  --board-dark: #758cba;
-  --board-coord-on-light: #3c4d6e;
-  --board-coord-on-dark: #eef2f9;
+  --board-light: #dbe0f6;
+  --board-dark: #7680c2;
+  --board-coord-on-light: #414878;
+  --board-coord-on-dark: #f0f1f9;
   --board-black-piece-outline: transparent;
-  --graph-background: #a4b8df;
-  --graph-text: #1c222b;
+  --graph-background: #abb4e5;
+  --graph-text: #1a1e32;
   --graph-grid: rgba(0,0,0,0.10);
-  --graph-marker: #1a48bc;
+  --graph-marker: #2727af;
   --arrow-best: #008a2f;
-  --arrow-good: #2d5ed4;
+  --arrow-good: #2727af;
   --arrow-bad: #c51e21;
-  --arrow-reply: #444d5e;
-  --bar-white-background: #fafcff;
-  --bar-white-foreground: #1c222b;
-  --bar-white-muted: #e3e8f0;
-  --bar-white-muted-foreground: #505866;
-  --bar-white-border: #b7becb;
-  --bar-black-background: #1a2230;
-  --bar-black-foreground: #eceef3;
-  --bar-black-muted: #2a3342;
-  --bar-black-muted-foreground: #a7aebb;
-  --bar-black-border: #3f4858;
-  --board-last-move: color-mix(in oklab, #5381e6 40%, transparent);
+  --arrow-reply: #464c63;
+  --bar-white-background: #fbfcff;
+  --bar-white-foreground: #1a1e32;
+  --bar-white-muted: #e5e7f2;
+  --bar-white-muted-foreground: #51576f;
+  --bar-white-border: #b9bdce;
+  --bar-black-background: #191970;
+  --bar-black-foreground: #eceef5;
+  --bar-black-muted: #2e337a;
+  --bar-black-muted-foreground: #b6bcd8;
+  --bar-black-border: #3d448d;
+  --board-last-move: color-mix(in oklab, #6c76f0 40%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-background: #121721;
-    --color-foreground: #e8ebf1;
-    --color-card: #242b39;
-    --color-card-foreground: #e8ebf1;
-    --color-muted: #323b4a;
-    --color-muted-foreground: #b0b8c5;
-    --color-border: #444d5e;
-    --color-primary: #5e90fd;
-    --color-primary-foreground: #081123;
-    --color-ring: #6193ff;
+    --color-info-strong: #4b4bd7;
+    --color-background: #10132c;
+    --color-foreground: #e9ebf3;
+    --color-card: #1f2445;
+    --color-card-foreground: #e9ebf3;
+    --color-muted: #2c3256;
+    --color-muted-foreground: #b8bdd2;
+    --color-border: #3d446d;
+    --color-primary: #4b4bd7;
+    --color-primary-foreground: #f8faff;
+    --color-ring: #7f8cf9;
     --color-success: #53ca6d;
-    --color-info: #5e90fd;
-    --color-info-foreground: #081123;
+    --color-info: #8d9bfb;
+    --color-info-foreground: #f8faff;
     --color-warning: #faab3f;
     --color-danger: #fd7468;
     --color-danger-strong: #d73431;
     --color-danger-foreground: #fffbfa;
-    --color-track: #3f4858;
-    --board-light: #6a7a9c;
-    --board-dark: #344465;
-    --board-coord-on-light: #d1d8e5;
-    --board-coord-on-dark: #bac4d8;
-    --board-black-piece-outline: #b1b8c5;
-    --graph-background: #4f638c;
-    --graph-text: #e8ebf1;
+    --color-track: #3e4568;
+    --board-light: #666fa9;
+    --board-dark: #333873;
+    --board-coord-on-light: #d2d6ec;
+    --board-coord-on-dark: #bdc3df;
+    --board-black-piece-outline: #b8bdd2;
+    --graph-background: #4f5795;
+    --graph-text: #e9ebf3;
     --graph-grid: rgba(255,255,255,0.14);
     --graph-marker: #fcb442;
     --arrow-best: #53ca6d;
-    --arrow-good: #588cff;
+    --arrow-good: #99a8ff;
     --arrow-bad: #f75e54;
-    --arrow-reply: #989fab;
-    --bar-white-background: #e4e8ef;
-    --bar-white-foreground: #161b24;
-    --bar-white-muted: #ccd1db;
-    --bar-white-muted-foreground: #4b5361;
-    --bar-white-border: #b0b8c5;
-    --bar-black-background: #070b14;
-    --bar-black-foreground: #e8ebf1;
-    --bar-black-muted: #191f2b;
-    --bar-black-muted-foreground: #9ea5b2;
-    --bar-black-border: #2d3645;
-    --board-last-move: color-mix(in oklab, #74a1ff 32%, transparent);
+    --arrow-reply: #9fa4b8;
+    --bar-white-background: #e5e7f2;
+    --bar-white-foreground: #15192d;
+    --bar-white-muted: #cdd0df;
+    --bar-white-muted-foreground: #4c5169;
+    --bar-white-border: #b1b6cb;
+    --bar-black-background: #0d0d3a;
+    --bar-black-foreground: #e9ebf3;
+    --bar-black-muted: #1b1f51;
+    --bar-black-muted-foreground: #a9b0cb;
+    --bar-black-border: #2a316b;
+    --board-last-move: color-mix(in oklab, #8998ff 35%, transparent);
   }
 }
 

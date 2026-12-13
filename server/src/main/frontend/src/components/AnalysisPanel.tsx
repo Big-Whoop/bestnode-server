@@ -55,7 +55,7 @@ export function AnalysisPanel({
         <span className="truncate" title={entrantOf(competitor)}>
           {name}
         </span>
-        {live && <span className="rounded bg-info px-1.5 text-[10px] font-semibold text-info-foreground uppercase">live</span>}
+        {live && <span className="rounded bg-info-strong px-1.5 text-[10px] font-semibold text-info-foreground uppercase">live</span>}
         {ponder && (
           <span className="rounded bg-warning/15 px-1.5 text-[11px] font-medium text-warning">
             pondering on {ponder.san}

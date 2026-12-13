@@ -152,7 +152,7 @@ function EntryStandings({
                         {playing && liveLinks && (
                           <Link
                             href={`/games/${encodeURIComponent(playing.gameId!)}`}
-                            className="rounded bg-info px-1.5 text-[10px] font-semibold text-info-foreground uppercase"
+                            className="rounded bg-info-strong px-1.5 text-[10px] font-semibold text-info-foreground uppercase"
                           >
                             live
                           </Link>
@@ -288,7 +288,7 @@ export function TournamentDetail({
             <Settings view={view} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className={view.status === 'running' ? 'rounded bg-info px-2 text-sm font-semibold text-info-foreground' : 'text-sm font-semibold'}>
+            <span className={view.status === 'running' ? 'rounded bg-info-strong px-2 text-sm font-semibold text-info-foreground' : 'text-sm font-semibold'}>
               {view.status}
             </span>
             {actions.includes('edit') && (

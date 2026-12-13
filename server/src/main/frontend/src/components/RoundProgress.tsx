@@ -12,7 +12,7 @@ export const STATE_TEXT = {
 
 const STATE_FILL = {
   completed: 'bg-success',
-  running: 'bg-info',
+  running: 'bg-info-strong',
 } as const;
 
 /** Above this many rounds the segments get too thin: one plain bar instead. */

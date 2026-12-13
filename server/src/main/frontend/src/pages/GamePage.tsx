@@ -143,7 +143,7 @@ export function GamePage({ id }: { id: string }) {
           </p>
         </div>
         <div className="flex flex-col items-end gap-1 text-sm">
-          <span className={view.status === 'running' ? 'rounded bg-info px-2 font-semibold text-info-foreground' : 'font-semibold'}>
+          <span className={view.status === 'running' ? 'rounded bg-info-strong px-2 font-semibold text-info-foreground' : 'font-semibold'}>
             {status}
           </span>
           {view.status === 'finished' && (view.end?.result || view.end?.interrupted) && (
