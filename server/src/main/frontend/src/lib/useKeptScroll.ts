@@ -1,5 +1,8 @@
 import { useCallback } from 'react';
 
+/** How long a new page waits for its content to reach the kept position. */
+const RESTORE_FOR_MS = 5_000;
+
 /**
  * A ref for a scrolling element that keeps its scroll position under `key` for the browser tab. Its position is
  * put back once its content is high enough again, so it survives a page that is built anew, such as the game
@@ -13,14 +16,17 @@ export function useKeptScroll(key: string | null): (element: HTMLElement | null)
       }
       const storageKey = `bestnode.scroll.${key}`;
       let wanted = Number(window.sessionStorage.getItem(storageKey) ?? '0');
+      // Only once the position can be reached, so the column never jumps to the bottom of a part of its content.
       const restore = () => {
-        if (wanted > 0) {
+        if (wanted > 0 && element.scrollHeight - element.clientHeight >= wanted - 1) {
           element.scrollTop = wanted;
-          if (element.scrollTop >= wanted - 1) {
-            wanted = 0;
-          }
+          wanted = 0;
         }
       };
+      // A position the content never reaches again (a higher window, a shorter tournament) is given up.
+      const giveUp = window.setTimeout(() => {
+        wanted = 0;
+      }, RESTORE_FOR_MS);
       const byHand = () => {
         wanted = 0;
       };
@@ -40,6 +46,7 @@ export function useKeptScroll(key: string | null): (element: HTMLElement | null)
       element.addEventListener('pointerdown', byHand);
       restore();
       return () => {
+        window.clearTimeout(giveUp);
         resized.disconnect();
         changed.disconnect();
         element.removeEventListener('scroll', onScroll);
