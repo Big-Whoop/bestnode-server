@@ -109,7 +109,6 @@ export function GameInfo({
     { label: 'Duration', value: <span className="tabular-nums">{duration == null ? '–' : formatDuration(duration)}</span> },
     ...(reason ? [{ label: 'Reason', value: reason, title: view.end?.reason ?? undefined }] : []),
     { label: 'Round', value: header.round },
-    ...(rules ? [rules] : []),
   ];
 
   return (
@@ -122,6 +121,12 @@ export function GameInfo({
             <dd className="min-w-0">{row.value}</dd>
           </div>
         ))}
+        {rules && (
+          // across the whole box, so that the counts fit in one line beside the label where the column allows
+          <div className="col-span-2" title={rules.title}>
+            <span className="text-muted-foreground">{rules.label}</span> {rules.value}
+          </div>
+        )}
       </dl>
       <div className="flex items-end justify-between gap-x-2 border-t border-border px-2.5 py-1.5 @[15rem]:justify-start @[15rem]:gap-x-6">
         <div className="flex flex-col gap-0.5">
@@ -181,7 +186,8 @@ function adjudicationText(view: GameView, fens: string[], ply: number): { label:
   ].filter(Boolean);
   return {
     label: 'Adjudication',
-    value: <span className="tabular-nums">{parts.join(' · ')}</span>,
+    // each count stays whole (no-break spaces) when the narrow column wraps the line between counts
+    value: <span className="tabular-nums">{parts.map((part) => part!.replaceAll(' ', '\u00a0')).join('\u00a0· ')}</span>,
     title: 'How far each rule has got in the position on screen',
   };
 }
