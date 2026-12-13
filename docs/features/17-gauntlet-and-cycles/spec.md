@@ -231,7 +231,7 @@ bestnode:
 
 - **Three independent settings instead of more formats:** who meets whom (`format`), how a meeting is played
   (`gamesPerEncounter`) and how often the schedule repeats (`cycles`). They combine freely and match the
-  vocabulary of cutechess-cli and fastchess (`-tournament gauntlet`, `-games 2`, `-rounds N`). ADR 0028.
+  vocabulary of cutechess-cli and fastchess (`-tournament gauntlet`, `-games 2`, `-rounds N`). ADR 0029.
 - **Cycles are only more rounds:** round numbers continue, the label and the stored pairings stay as they are, and
   the scheduler, round modes, restarts and replacement games need nothing new.
 - **Challengers are a mark on the slot**, so the owner decides who is tested, also for invited users' engines; open
