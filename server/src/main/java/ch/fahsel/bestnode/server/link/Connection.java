@@ -11,6 +11,7 @@ import ch.fahsel.bestnode.protocol.Message;
 import ch.fahsel.bestnode.protocol.Pong;
 import ch.fahsel.bestnode.protocol.Ready;
 import ch.fahsel.bestnode.protocol.SeatMessage;
+import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.protocol.Version;
 import ch.fahsel.bestnode.server.game.Player;
@@ -212,11 +213,23 @@ final class Connection {
 		}
 	}
 
+	/**
+	 * The message as this client can read it: a client older than protocol 0.9 does not know the termination
+	 * {@code adjudication} (F15) and gets {@code normal} with the same reason.
+	 */
+	SeatMessage readable(SeatMessage message) {
+		if (message instanceof End end && end.termination() == Termination.ADJUDICATION && protocol.major() == 0
+				&& protocol.minor() < Termination.ADJUDICATION_SINCE_MINOR) {
+			return new End(end.gameId(), end.color(), end.result(), Termination.NORMAL, end.reason());
+		}
+		return message;
+	}
+
 	private record ConnectionSeat(Connection connection, SeatKey key) implements Seat {
 
 		@Override
 		public Mono<Void> send(SeatMessage message) {
-			return Mono.fromRunnable(() -> connection.send(message));
+			return Mono.fromRunnable(() -> connection.send(connection.readable(message)));
 		}
 
 		@Override

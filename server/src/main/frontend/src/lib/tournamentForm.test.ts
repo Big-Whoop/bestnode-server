@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyForm, formField, formOf, settingsOf } from './tournamentForm';
+import { emptyForm, formField, formOf, preset, settingsOf } from './tournamentForm';
 import type { TournamentSettings } from './types';
 
 describe('tournament form', () => {
@@ -91,5 +91,63 @@ describe('tournament form', () => {
     const settings = settingsOf({ ...emptyForm, name: 'x' }).settings!;
     const { variant: _variant, chess960Positions: _positions, ...old } = settings;
     expect(formOf(old as TournamentSettings).variant).toBe('standard');
+  });
+});
+
+describe('adjudication in the tournament form (F15)', () => {
+  it('sends no rules while all are off', () => {
+    expect(settingsOf({ ...emptyForm, name: 'x' }).settings!.adjudication).toBeUndefined();
+  });
+
+  it('fills the Fishtest preset and sends scores in centipawns', () => {
+    const { settings, problems } = settingsOf(preset({ ...emptyForm, name: 'x' }, 'fishtest'));
+
+    expect(problems).toEqual({});
+    expect(settings!.adjudication).toEqual({
+      draw: { fromMove: 34, moves: 8, withinCp: 20, quietOnly: false },
+      win: { moves: 3, atLeastCp: 600, bothAgree: false },
+    });
+  });
+
+  it('fills the TCEC preset of Season 20', () => {
+    expect(settingsOf(preset({ ...emptyForm, name: 'x', limitOn: true }, 'tcec')).settings!.adjudication).toEqual({
+      draw: { fromMove: 35, moves: 5, withinCp: 15, quietOnly: true },
+    });
+  });
+
+  it('starts the win rule switched on by hand with both engines agreeing', () => {
+    expect(settingsOf({ ...emptyForm, name: 'x', winOn: true, limitOn: true }).settings!.adjudication).toEqual({
+      win: { moves: 3, atLeastCp: 600, bothAgree: true },
+      maxMoves: 200,
+    });
+  });
+
+  it('checks the ranges as the server does and maps its fields', () => {
+    const { problems } = settingsOf({
+      ...emptyForm,
+      name: 'x',
+      drawOn: true,
+      drawMoves: '0',
+      drawWithin: '5.01',
+      winOn: true,
+      winMargin: '0.99',
+      limitOn: true,
+      maxMoves: '19',
+    });
+
+    expect(problems).toEqual({
+      drawMoves: 'between 1 and 100',
+      drawWithin: 'between 0.00 and 5.00',
+      winMargin: 'between 1.00 and 100.00',
+      maxMoves: 'between 20 and 1000',
+    });
+    expect(formField('adjudication.draw.withinCp')).toBe('drawWithin');
+  });
+
+  it('shows stored rules in pawns', () => {
+    const settings = settingsOf(preset({ ...emptyForm, name: 'x' }, 'tcec')).settings!;
+    const form = formOf(settings);
+
+    expect([form.drawOn, form.drawWithin, form.drawQuietOnly, form.winOn, form.limitOn]).toEqual([true, '0.15', true, false, false]);
   });
 });

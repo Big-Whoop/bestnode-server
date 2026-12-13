@@ -23,16 +23,18 @@ import java.util.UUID;
  * @param blackStartMs black's clock at the start likewise, else {@code null}
  * @param continues the interrupted part this replacement game continues, else {@code null}
  * @param variant the rules the game is played under (F14); {@code null} reads as standard
+ * @param adjudication the adjudication rules (F15); {@code null} reads as none
  */
 public record GameSetup(UUID id, UUID tournamentId, String event, String round, Player white, Player black,
 		String startFen, TimeControl timeControl, int multiPv, boolean ponder, Long whiteStartMs, Long blackStartMs,
-		UUID continues, Variant variant) {
+		UUID continues, Variant variant, Adjudication adjudication) {
 
 	/** The most lines of analysis a game can have: the size of the UI's arrow palette. */
 	public static final int MAX_MULTI_PV = 8;
 
 	public GameSetup {
 		variant = Variant.orStandard(variant);
+		adjudication = Adjudication.orNone(adjudication);
 		if (multiPv < 1 || multiPv > MAX_MULTI_PV) {
 			throw new IllegalArgumentException("multiPv must be between 1 and " + MAX_MULTI_PV + ": " + multiPv);
 		}
@@ -43,6 +45,14 @@ public record GameSetup(UUID id, UUID tournamentId, String event, String round, 
 			String startFen, TimeControl timeControl, int multiPv, boolean ponder) {
 		this(id, tournamentId, event, round, white, black, startFen, timeControl, multiPv, ponder, null, null, null,
 				Variant.STANDARD);
+	}
+
+	/** A game without adjudication, as every game before F15. */
+	public GameSetup(UUID id, UUID tournamentId, String event, String round, Player white, Player black,
+			String startFen, TimeControl timeControl, int multiPv, boolean ponder, Long whiteStartMs, Long blackStartMs,
+			UUID continues, Variant variant) {
+		this(id, tournamentId, event, round, white, black, startFen, timeControl, multiPv, ponder, whiteStartMs,
+				blackStartMs, continues, variant, Adjudication.NONE);
 	}
 
 	/** A standard game, as every game before F14. */

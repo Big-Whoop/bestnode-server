@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.game;
 
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.Notation;
+import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.protocol.Variant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -78,6 +79,9 @@ final class Pgn {
 				number++;
 			}
 			white = !white;
+		}
+		if (game.termination() == Termination.ADJUDICATION && game.reason() != null) {
+			append(pgn, line, "{Adjudicated: " + game.reason().replaceFirst(": ", ", ").replace('}', ')') + "}");
 		}
 		if (game.interrupted()) {
 			append(pgn, line, "{Interrupted: " + game.reason().replace('}', ')') + "}");

@@ -90,6 +90,19 @@ class PgnTests {
 	}
 
 	@Test
+	void namesTheRuleOfAnAdjudicatedGame() {
+		var setup = new GameSetup(UUID.randomUUID(), 1, new TestPlayer("w", "one"), new TestPlayer("b", "two"),
+				Notation.START_FEN, new TimeControl(60_000, 0));
+		var game = new FinishedGame(setup, Result.DRAW, Termination.ADJUDICATION,
+				"draw rule: both engines within ±0.20 for 8 moves", List.of(), Instant.now(), Instant.now(), true);
+
+		String pgn = Pgn.write(game, "BestNode");
+
+		assertThat(pgn).contains("[Termination \"adjudication\"]",
+				"{Adjudicated: draw rule, both engines within ±0.20 for 8 moves} 1/2-1/2");
+	}
+
+	@Test
 	void formatsClocks() {
 		assertThat(Pgn.clock(3_723_456)).isEqualTo("1:02:03.4");
 		assertThat(Pgn.clock(-5)).isEqualTo("0:00:00.0");

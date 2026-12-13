@@ -1164,10 +1164,10 @@ final class Tournaments {
 			var setup = resume == null
 					? new GameSetup(gameId, tournament.id(), settings.name(), pairing.label(), white.get(), black.get(),
 							pairing.startFen(), settings.timeControl(), settings.multiPv(), settings.ponder(), null, null,
-							null, settings.variant())
+							null, settings.variant(), settings.adjudication())
 					: new GameSetup(gameId, tournament.id(), settings.name(), pairing.label(), white.get(), black.get(),
 							resume.fen(), settings.timeControl(), settings.multiPv(), settings.ponder(), resume.whiteMs(),
-							resume.blackMs(), pairing.gameId(), settings.variant());
+							resume.blackMs(), pairing.gameId(), settings.variant(), settings.adjudication());
 			effects.launches.add(new Effects.Launch(setup));
 			started.add(pairing.with(Pairing.Status.PLAYING, null, null, gameId));
 			playing.add(pairing.white());

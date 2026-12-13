@@ -246,6 +246,9 @@ export function statusText(view: Pick<GameView, 'status' | 'end'>): string {
   return end?.interrupted ? 'Interrupted' : 'Not counted';
 }
 
+/** The adjudication rules of F15, as the server's reasons start. */
+const ADJUDICATION_RULES = ['draw rule', 'win rule', 'move limit'];
+
 const REASONS: Record<string, string> = {
   checkmate: 'Mate',
   stalemate: 'Stalemate',
@@ -264,6 +267,11 @@ export function endReason(end: GameEnd | null | undefined): string {
   }
   if (end.termination === 'time forfeit') {
     return 'Clock';
+  }
+  // F15: "draw rule: both engines within ±0.20 for 8 moves" is "Draw rule"
+  const rule = ADJUDICATION_RULES.find((name) => end.reason?.startsWith(`${name}:`));
+  if (rule) {
+    return rule.charAt(0).toUpperCase() + rule.slice(1);
   }
   const known = end.reason ? REASONS[end.reason] : undefined;
   if (known) {
