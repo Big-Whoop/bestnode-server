@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 /** Round by round and available opponents (F11), on the state machine. */
 class RoundModesTests {
 
-	private static final TournamentProperties PROPERTIES = new TournamentProperties(64);
+	private static final TournamentProperties PROPERTIES = new TournamentProperties(64, 10_000);
 
 	private static final Instant T0 = Instant.parse("2026-12-12T10:00:00Z");
 

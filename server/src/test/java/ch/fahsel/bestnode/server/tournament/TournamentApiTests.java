@@ -109,6 +109,17 @@ class TournamentApiTests {
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("name");
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Modes", "roundMode", "whenever")).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("roundMode");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Swiss", "format", "swiss")).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("format");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Triples", "gamesPerEncounter", 3)).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("gamesPerEncounter");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Forever", "cycles", 101)).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("cycles");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Old client", "format", "double-round-robin"))
+				.exchange().expectStatus().isCreated().expectBody()
+				.jsonPath("$.settings.format").isEqualTo("round-robin")
+				.jsonPath("$.settings.gamesPerEncounter").isEqualTo(2)
+				.jsonPath("$.settings.cycles").isEqualTo(1);
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Variants", "variant", "crazyhouse")).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("variant");
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Fischer", "variant", "chess960",

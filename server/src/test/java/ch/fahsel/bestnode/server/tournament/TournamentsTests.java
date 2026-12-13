@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 /** The tournaments as a state machine: requests, lobbies, games and timers with explicit times. */
 class TournamentsTests {
 
-	private static final TournamentProperties PROPERTIES = new TournamentProperties(64);
+	private static final TournamentProperties PROPERTIES = new TournamentProperties(64, 10_000);
 
 	private static final Instant T0 = Instant.parse("2026-12-12T10:00:00Z");
 

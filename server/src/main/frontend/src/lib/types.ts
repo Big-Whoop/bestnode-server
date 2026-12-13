@@ -187,7 +187,8 @@ export interface GameListEntry {
 
 // Tournaments, as `tournament` writes them (see docs/features/04-tournaments/spec.md).
 
-export type Format = 'round-robin' | 'double-round-robin';
+/** Who meets whom (F17); the server reads the old `double-round-robin` as round robin with 2 games per encounter. */
+export type Format = 'round-robin' | 'gauntlet';
 /** The rules a tournament's games are played by (F14). */
 export type Variant = 'standard' | 'chess960';
 /** When the games of a round may start (F11). */
@@ -208,6 +209,8 @@ export interface Slot {
   id?: string;
   engine?: EngineRef;
   user?: string;
+  /** A challenger of a gauntlet (F17); absent for the field. */
+  challenger?: boolean | null;
 }
 
 /** A user's request for one more slot (F05). */
@@ -247,6 +250,10 @@ export interface TournamentSettings {
   openings?: Openings | null;
   /** Whether all boards of a round share a position or each pairing has its own (F19); absent means round. */
   positionsPer?: PositionsPer | null;
+  /** 1, or 2 back to back with colours swapped (F17); absent in settings stored before F17, which mean 1. */
+  gamesPerEncounter?: number | null;
+  /** How often the whole schedule is played, 1 to 100 (F17); absent means 1. */
+  cycles?: number | null;
 }
 
 export type PositionsPer = 'round' | 'encounter';
@@ -366,6 +373,10 @@ export interface Standing {
   eloError?: number | null;
   /** Likelihood of being stronger than the next entry in the standings, 0 to 1; null for the last place. */
   losNext?: number | null;
+  /** Points in per cent of the games played or forfeited (F17). */
+  percentage?: number;
+  /** In a gauntlet, which table the entry is in (F17). */
+  group?: 'challenger' | 'field' | null;
 }
 
 /** The counted games of a tournament by result (F18). */
@@ -402,6 +413,8 @@ export interface TournamentView {
   owner?: string | null;
   /** The users' open requests for one more slot (F05). */
   requests: SlotRequest[];
+  /** The rounds of one cycle (F17); 0 before the start. */
+  roundsPerCycle?: number;
 }
 
 export interface TournamentSummary {
@@ -417,6 +430,8 @@ export interface TournamentSummary {
   owner?: string | null;
   /** Whether the viewer has an empty user slot in it. */
   invited: boolean;
+  /** The challengers of a gauntlet, in entry order (F17). */
+  challengers: string[];
 }
 
 export interface StatusView {

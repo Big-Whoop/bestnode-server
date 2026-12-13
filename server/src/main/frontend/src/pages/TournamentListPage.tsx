@@ -4,11 +4,12 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, usePolled } from '@/lib/api';
 import { formatTimeControl } from '@/lib/clock';
 import { openingsText } from '@/lib/openings';
+import { scheduleText } from '@/lib/schedule';
+import { shortNames } from '@/lib/names';
 import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
 import type { TournamentStatus, TournamentSummary } from '@/lib/types';
 
-const FORMATS = { 'round-robin': 'Round robin', 'double-round-robin': 'Double round robin' } as const;
 
 export function TournamentRow({ tournament }: { tournament: TournamentSummary }) {
   const { settings } = tournament;
@@ -22,7 +23,7 @@ export function TournamentRow({ tournament }: { tournament: TournamentSummary })
         {formatTimeControl(settings.initialMs, settings.incrementMs)}
       </span>
       <span className="text-muted-foreground">
-        {FORMATS[settings.format]}
+        {scheduleText(settings, (tournament.challengers ?? []).map(shortNames(tournament.challengers ?? [])), tournament.entries - (tournament.challengers ?? []).length)}
         {settings.variant === 'chess960' ? ' · Chess960' : ''} · MultiPV {settings.multiPv}
         {settings.openings ? ` · ${openingsText(settings.openings)}` : ''}
         {settings.ponder ? ' · Ponder' : ''}

@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { FollowDialogs, FollowSelect, useFollow } from '@/components/Follow';
 import { Link } from '@/components/Link';
 import { RoundProgress } from '@/components/RoundProgress';
-import { FORMATS, TournamentDetail } from '@/components/TournamentDetail';
+import { TournamentDetail } from '@/components/TournamentDetail';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { fetchGames, usePolled, useTournamentStream } from '@/lib/api';
 import { formatDuration, formatTimeControl } from '@/lib/clock';
 import { detailOf, partsOf, shortNames } from '@/lib/names';
+import { gauntletText } from '@/lib/schedule';
 import { formatPoints, liveGameOf } from '@/lib/tournamentState';
 import type { GameListEntry, Pairing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -21,7 +22,7 @@ function Title({ view }: { view: TournamentView }) {
         {settings.name}
       </Link>
       <p className="text-muted-foreground truncate text-xs">
-        {FORMATS[settings.format]}
+        {gauntletText(view)}
         {settings.variant === 'chess960' ? ' · Chess960' : ''} · {formatTimeControl(settings.initialMs, settings.incrementMs)}
       </p>
       <p className="text-muted-foreground truncate text-xs">

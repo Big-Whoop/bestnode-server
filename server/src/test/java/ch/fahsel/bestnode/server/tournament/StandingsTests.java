@@ -112,6 +112,46 @@ class StandingsTests {
 	}
 
 	@Test
+	void aGauntletRanksChallengersAndFieldApartWithPercentagesAndCrossesThemOnly() {
+		// x and y challenge a, b and c: x beats a and b and draws c (2½ of 3), y beats a and loses to b and c (1 of 3).
+		List<Entry> entries = new ArrayList<>();
+		for (String client : List.of("x", "y", "a", "b", "c")) {
+			String slot = client.equals("x") || client.equals("y") ? "slot-" + client : Entry.OPEN;
+			entries.add(new Entry(client, null, null, entries.size() + 1, Entry.Status.ACTIVE, null, null, T0, slot));
+		}
+		TournamentSettings settings = new TournamentSettings("g", Format.GAUNTLET, null, null, null, null, null,
+				List.of(new Slot("slot-x", null, "xavier", true), new Slot("slot-y", null, "yvonne", true)), 3, null, null,
+				null, null, null, null, null, null, 1, 1);
+		List<Pairing> games = List.of(game("x", "a", Outcome.WHITE_WINS), game("b", "x", Outcome.BLACK_WINS),
+				game("x", "c", Outcome.DRAW), game("a", "y", Outcome.BLACK_WINS), game("y", "b", Outcome.BLACK_WINS),
+				game("c", "y", Outcome.WHITE_WINS));
+		List<Pairing> numbered = new ArrayList<>();
+		for (int i = 0; i < games.size(); i++) {
+			Pairing game = games.get(i);
+			numbered.add(new Pairing(i + 1, i / 2 + 1, i % 2 + 1, game.white(), game.black(), game.startFen(), game.status(),
+					game.outcome(), null, null));
+		}
+
+		Standings standings = Standings.of(new Tournament(java.util.UUID.randomUUID(), settings, TournamentStatus.RUNNING,
+				T0, T0, null, entries, numbered));
+
+		assertThat(standings.standings())
+			.extracting(Standings.Standing::group, Standings.Standing::place, Standings.Standing::entrant,
+					Standings.Standing::points, Standings.Standing::played)
+			.containsExactly(org.assertj.core.groups.Tuple.tuple("challenger", 1, "x", 2.5, 3),
+					org.assertj.core.groups.Tuple.tuple("challenger", 2, "y", 1.0, 3),
+					org.assertj.core.groups.Tuple.tuple("field", 1, "c", 1.5, 2),
+					org.assertj.core.groups.Tuple.tuple("field", 2, "b", 1.0, 2),
+					org.assertj.core.groups.Tuple.tuple("field", 3, "a", 0.0, 2));
+		assertThat(standings.standings()).extracting(Standings.Standing::directEncounter).containsOnlyNulls();
+		assertThat(standing(standings, "x").percentage()).isCloseTo(83.33, org.assertj.core.data.Offset.offset(0.01));
+		assertThat(standing(standings, "c").percentage()).isEqualTo(75.0);
+		assertThat(standings.crosstable()).extracting(Standings.CrossRow::entrant).containsExactly("x", "y");
+		assertThat(standings.crosstable().getFirst().results()).containsExactly(Map.entry("c", List.of("½")),
+				Map.entry("b", List.of("1")), Map.entry("a", List.of("1")));
+	}
+
+	@Test
 	void ratesOnlyCountedGamesAndSummarisesThem() {
 		// a beats b on the board, c forfeits to a, b-c is aborted, b draws c; a bye for d.
 		Pairing aborted = new Pairing(0, 0, 1, "b", "c", Notation.START_FEN, Pairing.Status.ABORTED, null, null, null);

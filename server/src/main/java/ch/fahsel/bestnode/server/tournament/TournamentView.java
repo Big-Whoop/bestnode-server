@@ -19,8 +19,9 @@ import java.util.UUID;
  * @param standings standings and crosstable
  * @param owner the owner's username, or {@code null} for a tournament that only admins change (F05)
  * @param requests the users' open requests for one more slot (F05)
+ * @param roundsPerCycle the rounds of one cycle of the schedule (F17); 0 before the start
  */
 public record TournamentView(UUID id, long version, TournamentSettings settings, TournamentStatus status,
 		Instant createdAt, Instant startedAt, Instant endedAt, List<EntryView> entries, List<Pairing> games,
-		Standings standings, String owner, List<SlotRequest> requests) {
+		Standings standings, String owner, List<SlotRequest> requests, int roundsPerCycle) {
 }
