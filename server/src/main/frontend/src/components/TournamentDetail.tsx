@@ -347,7 +347,7 @@ export function TournamentDetail({
   error?: string | null;
   current?: string;
   single?: boolean;
-  /** The game page's follow dropdown, shown under the progress. */
+  /** The game page's follow dropdown, shown in the row of the status and the actions. */
   follow?: ReactNode;
 }) {
   const [failure, setFailure] = useState<string | null>(null);
@@ -377,7 +377,12 @@ export function TournamentDetail({
             <Settings view={view} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className={view.status === 'running' ? 'rounded bg-info-strong px-2 text-sm font-semibold text-info-foreground' : 'text-sm font-semibold'}>
+            <span
+              className={cn(
+                'inline-flex h-8 items-center text-sm font-semibold',
+                view.status === 'running' && 'rounded-md bg-info-strong px-2 text-info-foreground',
+              )}
+            >
               {view.status}
             </span>
             {actions.includes('edit') && (
@@ -412,14 +417,14 @@ export function TournamentDetail({
                 Cancel
               </Button>
             )}
+            {follow}
           </div>
         </CardHeader>
         {view.status !== 'registering' && view.games.length > 0 && (
-          <CardContent className="max-w-md">
+          <CardContent>
             <RoundProgress view={view} />
           </CardContent>
         )}
-        {follow && <CardContent className="max-w-md">{follow}</CardContent>}
         {(failure || error) && (
           <CardContent className="text-sm text-danger">{failure ?? error}</CardContent>
         )}
