@@ -23,6 +23,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -546,9 +547,15 @@ final class Tournaments {
 		}
 		long games = Schedule.games(entrants, challengers, settings);
 		if (games > properties.maxGames()) {
-			return Optional.of(Failure.conflict("this schedule has " + games + " games, at most " + properties.maxGames()));
+			return Optional.of(Failure.conflict(
+					"this schedule has " + grouped(games) + " games, at most " + grouped(properties.maxGames())));
 		}
 		return Optional.empty();
+	}
+
+	/** A count with its thousands set apart by a space, "12 600", as in the spec. */
+	private static String grouped(long count) {
+		return String.format(Locale.ROOT, "%,d", count).replace(',', ' ');
 	}
 
 	Effects cancel(UUID id, Account actor, Instant now) {
@@ -1352,7 +1359,12 @@ final class Tournaments {
 		return new TournamentSummary(tournament.id(), tournament.settings(), tournament.status(),
 				tournament.createdAt(), tournament.startedAt(), tournament.endedAt(),
 				tournament.activeEntries().size(), done, games, tournament.owner(), invited,
-				tournament.entries().stream().map(Entry::id).filter(tournament.challengers()::contains).toList());
+				tournament.entries()
+					.stream()
+					.filter(Entry::active)
+					.map(Entry::id)
+					.filter(tournament.challengers()::contains)
+					.toList());
 	}
 
 	private void event(Effects effects, UUID id, String type, Object data) {

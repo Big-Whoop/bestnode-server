@@ -3,7 +3,10 @@
 - **Pull request:** server from branch `claude/project-thread-163vdj` (link in its description). The protocol and
   the client do not change.
 - **Built by:** Claude (the F17 spec thread).
-- **Reviewed by:** a second Claude agent; findings and their fixes are listed in the pull request.
+- **Reviewed by:** a second Claude agent: one blocker (compiled `.js` files committed next to the sources, which
+  Vite would have preferred to the `.ts` files) and further findings, fixed or listed below: withdrawn challengers
+  left out of the tournament list, no direct-encounter value in gauntlet standings, thousands grouped in the
+  "too many games" message.
 
 ## Acceptance criteria
 
@@ -31,6 +34,13 @@
   is as specified (challengers as rows, the field as columns); the total is the points column.
 - The secrecy of drawn Chess960 positions (F14) is now keyed by start FEN and opening, since with cycles the same
   position comes back in a later round.
+- A crosstable cell with 3 or more games shows "+w =d −l" in small type below the score instead of in a tooltip
+  (a tooltip is out of reach on a phone), and it does not link to a games list filtered to the pairing: no such
+  list exists yet; the games are in the tournament's rounds list.
+- The form's game limit (10 000) is fixed in the web UI; a server with another `max-games` still refuses at the
+  start with the reason.
+- Criterion 11 is tested on the stored settings and the schedule they produce, not by restarting a running
+  tournament: its pairings are stored rows that F17 does not touch.
 - Criterion 8's "available opponents" part has no new test of its own; it rests on the unchanged scheduler.
 - `roundsPerCycle` (tournament view) and `percentage` (standing) are optional in the TypeScript types so that
   older fixtures and views read.

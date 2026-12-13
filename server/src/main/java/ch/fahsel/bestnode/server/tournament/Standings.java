@@ -98,7 +98,9 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable) {
 			}
 			sbQuarters.put(entry.id(), sum);
 		}
-		Map<String, Integer> direct = directEncounter(tournament, games, halves, sbQuarters);
+		// a gauntlet's tables have no direct encounter: entries of one table never meet
+		Map<String, Integer> direct = tournament.settings().gauntlet() ? Map.of()
+				: directEncounter(tournament, games, halves, sbQuarters);
 		Comparator<Entry> order = Comparator
 			.comparing((Entry entry) -> halves.get(entry.id()), Comparator.reverseOrder())
 			.thenComparing(entry -> sbQuarters.get(entry.id()), Comparator.reverseOrder())

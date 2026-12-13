@@ -143,6 +143,7 @@ class StandingsTests {
 					org.assertj.core.groups.Tuple.tuple("field", 1, "c", 1.5, 2),
 					org.assertj.core.groups.Tuple.tuple("field", 2, "b", 1.0, 2),
 					org.assertj.core.groups.Tuple.tuple("field", 3, "a", 0.0, 2));
+		assertThat(standings.standings()).extracting(Standings.Standing::directEncounter).containsOnlyNulls();
 		assertThat(standing(standings, "x").percentage()).isCloseTo(83.33, org.assertj.core.data.Offset.offset(0.01));
 		assertThat(standing(standings, "c").percentage()).isEqualTo(75.0);
 		assertThat(standings.crosstable()).extracting(Standings.CrossRow::entrant).containsExactly("x", "y");
