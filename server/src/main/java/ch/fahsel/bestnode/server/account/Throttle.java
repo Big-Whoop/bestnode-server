@@ -58,6 +58,11 @@ class Throttle {
 		record(key, window, now);
 	}
 
+	/** Forgets every attempt. */
+	void clear() {
+		attempts.clear();
+	}
+
 	private static void prune(Deque<Instant> times, Duration window, Instant now) {
 		while (!times.isEmpty() && !times.peekFirst().plus(window).isAfter(now)) {
 			times.removeFirst();
