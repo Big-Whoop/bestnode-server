@@ -26,7 +26,9 @@ function shownOf(analysis: Analysis | null, ponder?: PonderView | null): Analysi
  * the tolerance budget for moves its client reports late (F12), which sits under it, halfway between the clock
  * and the bar's edge, flush with the clock's outer edge (right for White, left for Black). Where the
  * board is narrow (a phone) the bars go below each other, White's above, both the same way round.
- * The running clock ticks every 100 ms and its bar pulses gently.
+ * The three columns line up: the tops of the first rows' capitals with the clock's top, the baselines of the
+ * last rows with the budget's (text-box trimmed to cap height and baseline). The running clock ticks every
+ * 100 ms and its bar pulses gently.
  */
 export function PlayerBar({
   color,
@@ -71,34 +73,34 @@ export function PlayerBar({
   return (
     <div
       className={cn(
-        'player-bar flex h-[4.125rem] min-w-0 flex-1 items-center gap-x-2 rounded-lg px-2 pt-1 pb-0',
+        'player-bar flex h-[4.125rem] min-w-0 flex-1 items-stretch gap-x-2 rounded-lg px-2 py-2',
         mirrored && '@[30rem]:flex-row-reverse',
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
       )}
       data-turn={running || undefined}
     >
-      <div className={cn('min-w-0 shrink leading-4', mirrored && '@[30rem]:text-right')}>
-        <div className={cn('flex items-center gap-2 leading-6 font-medium', mirrored && '@[30rem]:flex-row-reverse')}>
+      <div className={cn('flex min-w-0 shrink flex-col justify-between', mirrored && '@[30rem]:text-right')}>
+        <div className={cn('flex items-center gap-2 font-medium', mirrored && '@[30rem]:flex-row-reverse')}>
           <span
             className={cn(
               'inline-block h-3 w-3 shrink-0 rounded-full border border-border',
               color === 'white' ? 'bg-[var(--bar-white-background)]' : 'bg-[var(--bar-black-background)]',
             )}
           />
-          <span className="truncate" title={entrantOf(competitor)}>
+          <span className="[text-box:trim-both_cap_alphabetic] overflow-x-clip overflow-y-visible text-ellipsis whitespace-nowrap" title={entrantOf(competitor)}>
             {name}
           </span>
         </div>
-        <div className="text-muted-foreground truncate text-xs" title={competitor.idName ?? undefined}>
+        <div className="[text-box:trim-both_cap_alphabetic] text-muted-foreground overflow-x-clip overflow-y-visible text-xs text-ellipsis whitespace-nowrap" title={competitor.idName ?? undefined}>
           {competitor.idName || competitor.engine}
         </div>
-        <div className="text-muted-foreground truncate text-xs" title={competitor.client}>
+        <div className="[text-box:trim-both_cap_alphabetic] text-muted-foreground overflow-x-clip overflow-y-visible text-xs text-ellipsis whitespace-nowrap" title={competitor.client}>
           {competitor.client}
         </div>
       </div>
       <div
         className={cn(
-          'flex w-[5.25rem] shrink-0 flex-col self-stretch justify-center overflow-hidden border-border text-[10px] leading-[0.875rem] tabular-nums whitespace-nowrap',
+          'flex w-[5.25rem] shrink-0 flex-col justify-between overflow-x-clip border-border text-[10px] tabular-nums whitespace-nowrap',
           mirrored ? 'border-l pl-2 @[30rem]:border-l-0 @[30rem]:border-r @[30rem]:pr-2 @[30rem]:pl-0 @[30rem]:text-right' : 'border-l pl-2',
         )}
         aria-label={`${color} engine stats`}
@@ -107,7 +109,7 @@ export function PlayerBar({
         {stats.map((stat) => (
           <span
             key={stat.text.split(' ')[0]}
-            className={cn('truncate', stat.strong ? 'font-semibold' : 'text-muted-foreground')}
+            className={cn('[text-box:trim-both_cap_alphabetic] overflow-x-clip overflow-y-visible text-ellipsis whitespace-nowrap', stat.strong ? 'font-semibold' : 'text-muted-foreground')}
             title={stat.title}
           >
             {stat.text}
@@ -115,10 +117,10 @@ export function PlayerBar({
         ))}
       </div>
       <div className="flex-1" />
-      <div className={cn('flex shrink-0 flex-col items-end self-stretch', mirrored && '@[30rem]:items-start')}>
+      <div className={cn('flex shrink-0 flex-col items-end', mirrored && '@[30rem]:items-start')}>
         <div
           className={cn(
-            'flex flex-1 items-center rounded-md px-2 font-mono text-[1.75rem] tabular-nums',
+            'flex min-h-0 flex-1 items-center rounded-md px-2 font-mono text-[1.75rem] leading-none tabular-nums',
             running ? 'bg-info-strong text-info-foreground' : 'bg-muted',
           )}
           aria-label={`${color} clock`}
@@ -127,7 +129,7 @@ export function PlayerBar({
         </div>
         {budget != null && (
           <span
-            className="text-muted-foreground font-mono text-[10px] leading-4 tabular-nums"
+            className="[text-box:trim-both_cap_alphabetic] text-muted-foreground mt-2 font-mono text-[10px] tabular-nums"
             title="Tolerance budget left: how much later than its engine's own time this side may report a move"
             aria-label={`${color} tolerance budget`}
           >
