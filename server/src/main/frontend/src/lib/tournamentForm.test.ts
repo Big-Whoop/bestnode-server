@@ -210,7 +210,8 @@ describe('adjudication in the tournament form (F15)', () => {
 
 describe('tablebases in the tournament form (F16)', () => {
   it('switches on with the pieces the server has, all verdicts and the 50-move rule observed', () => {
-    expect(settingsOf(tablebasesOn({ ...emptyForm, name: 'x' }, 5)).settings!.adjudication).toEqual({
+    const before = { ...emptyForm, name: 'x', tablebasePieces: '3', tablebaseResults: 'draws' as const, tablebaseIgnore50: true };
+    expect(settingsOf(tablebasesOn(before, 5)).settings!.adjudication).toEqual({
       tablebase: { maxPieces: 5, results: 'all', ignore50: false },
     });
   });

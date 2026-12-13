@@ -87,7 +87,9 @@ export function tablebasesOn(form: TournamentForm, serverPieces: number): Tourna
   return {
     ...form,
     tablebaseOn: true,
-    tablebasePieces: form.tablebasePieces === '' ? String(serverPieces) : form.tablebasePieces,
+    tablebasePieces: serverPieces > 0 ? String(serverPieces) : form.tablebasePieces,
+    tablebaseResults: 'all',
+    tablebaseIgnore50: false,
   };
 }
 

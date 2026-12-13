@@ -1,6 +1,8 @@
 package ch.fahsel.bestnode.server.tablebase;
 
 import ch.fahsel.bestnode.server.reactive.BlockingEdge;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -12,6 +14,8 @@ import reactor.core.publisher.Mono;
 @Component
 public class Tablebases implements SmartLifecycle {
 
+	private static final Logger LOG = LoggerFactory.getLogger(Tablebases.class);
+
 	private final Mono<SyzygyTablebase> tables;
 
 	/** The tables once listed, for the arbiters, which cannot wait for them. */
@@ -22,6 +26,11 @@ public class Tablebases implements SmartLifecycle {
 	public Tablebases(TablebaseProperties properties, BlockingEdge edge) {
 		tables = properties.syzygyPaths().isEmpty() ? Mono.just(SyzygyTablebase.none())
 				: edge.blocking(() -> SyzygyTablebase.open(properties.syzygyPaths(), properties.maxPieces()))
+					.onErrorResume(e -> {
+						// the site and the tournament form depend on the listing: without it, no tables
+						LOG.warn("Listing the Syzygy tables failed, the server has none: {}", e.toString());
+						return Mono.just(SyzygyTablebase.none());
+					})
 					.doOnNext(found -> listed = found)
 					.cache();
 	}

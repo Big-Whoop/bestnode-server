@@ -119,7 +119,9 @@ describe('tablebases on the tournament page (F16)', () => {
     expect(tablebaseWarning(rules, 6)).toBeNull();
     expect(tablebaseWarning(rules, null)).toBeNull();
     expect(tablebaseWarning({}, 0)).toBeNull();
-    expect(tablebaseWarning(rules, 5)).toBe('This server has tablebases up to 5 pieces now: positions with more play on.');
-    expect(tablebaseWarning(rules, 0)).toBe('This server has no tablebases now: games play on without them.');
+    expect(tablebaseWarning(rules, 5)).toBe(
+      'Tablebases are available only up to 5 pieces on this server; positions with 6 pieces are played out.',
+    );
+    expect(tablebaseWarning(rules, 0)).toBe('This server has no tablebases now; positions are played out.');
   });
 });

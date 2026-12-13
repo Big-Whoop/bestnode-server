@@ -7,6 +7,7 @@ import com.github.bhlangonijr.chesslib.PieceType;
 import com.github.bhlangonijr.chesslib.Side;
 import com.github.bhlangonijr.chesslib.move.Move;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.nio.channels.FileChannel;
@@ -76,19 +77,27 @@ public final class SyzygyTablebase {
 				continue;
 			}
 			listed++;
+			List<Path> files;
 			try (Stream<Path> entries = Files.list(directory)) {
-				for (Path file : entries.filter(path -> path.getFileName().toString().endsWith(".rtbw")).sorted().toList()) {
-					String name = file.getFileName().toString().replace(".rtbw", "");
+				files = entries.filter(path -> path.getFileName().toString().endsWith(".rtbw")).sorted().toList();
+			}
+			catch (IOException | UncheckedIOException e) {
+				LOG.warn("Syzygy directory {} cannot be read: {}", directory, e.getMessage());
+				continue;
+			}
+			for (Path file : files) {
+				// one file that cannot be read (a dangling link, say) costs only its own table
+				try {
 					long size = Files.size(file);
 					if (size % 64 != SIZE_REMAINDER) {
 						LOG.warn("Syzygy table {} is incomplete ({} bytes) and is not used", file, size);
 						continue;
 					}
-					found.putIfAbsent(name, file);
+					found.putIfAbsent(file.getFileName().toString().replace(".rtbw", ""), file);
 				}
-			}
-			catch (IOException e) {
-				LOG.warn("Syzygy directory {} cannot be read: {}", directory, e.getMessage());
+				catch (IOException e) {
+					LOG.warn("Syzygy table {} cannot be read and is not used: {}", file, e.getMessage());
+				}
 			}
 		}
 		int complete = 0;
@@ -206,6 +215,11 @@ public final class SyzygyTablebase {
 		}
 		catch (TablebaseException e) {
 			LOG.debug("No tablebase value for {}: {}", fen, e.getMessage());
+			return Optional.empty();
+		}
+		catch (RuntimeException e) {
+			// a failed probe decides nothing and never ends a game (spec), whatever the move generator threw
+			LOG.warn("Probing {} failed: {}", fen, e.toString());
 			return Optional.empty();
 		}
 	}

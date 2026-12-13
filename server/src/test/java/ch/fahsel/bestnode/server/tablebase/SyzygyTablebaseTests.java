@@ -108,6 +108,15 @@ class SyzygyTablebaseTests {
 	}
 
 	@Test
+	void aFileThatCannotBeReadCostsOnlyItsOwnTable(@TempDir Path directory) throws IOException, URISyntaxException {
+		for (String name : Material.tables(3)) {
+			copy(name, directory);
+		}
+		Files.createSymbolicLink(directory.resolve("KRvKR.rtbw"), directory.resolve("missing.rtbw"));
+		assertThat(SyzygyTablebase.open(List.of(directory), 7).pieces()).isEqualTo(3);
+	}
+
+	@Test
 	void capsTheSet(@TempDir Path directory) throws IOException, URISyntaxException {
 		for (String name : Material.tables(3)) {
 			copy(name, directory);

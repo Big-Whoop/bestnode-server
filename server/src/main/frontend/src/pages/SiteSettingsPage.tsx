@@ -46,7 +46,7 @@ export function SiteSettingsPage() {
         <p className="text-sm" data-tablebases>
           {site.tablebasePieces > 0
             ? `Syzygy tablebases: complete up to ${site.tablebasePieces} pieces.`
-            : 'Syzygy tablebases: none.'}{' '}
+            : 'Syzygy tablebases: none configured.'}{' '}
           <span className="text-muted-foreground text-xs">Set in the server's configuration (bestnode.tablebases).</span>
         </p>
       )}

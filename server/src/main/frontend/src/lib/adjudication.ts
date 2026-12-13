@@ -218,6 +218,6 @@ export function tablebaseWarning(rules: Adjudication | null | undefined, serverP
     return null;
   }
   return serverPieces === 0
-    ? 'This server has no tablebases now: games play on without them.'
-    : `This server has tablebases up to ${serverPieces} pieces now: positions with more play on.`;
+    ? 'This server has no tablebases now; positions are played out.'
+    : `Tablebases are available only up to ${serverPieces} pieces on this server; positions with ${serverPieces + 1} pieces are played out.`;
 }
