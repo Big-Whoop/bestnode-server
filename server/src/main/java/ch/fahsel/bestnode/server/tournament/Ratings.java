@@ -5,6 +5,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Elo estimates of a tournament's entries (F18, ADR 0030): the maximum likelihood fit of the logistic Elo model over
@@ -16,6 +18,8 @@ import java.util.Map;
  * A pure function of its games, computed with the standings.
  */
 final class Ratings {
+
+	private static final Logger LOG = LoggerFactory.getLogger(Ratings.class);
 
 	/** The 97.5 % quantile of the standard normal distribution. */
 	static final double Z95 = 1.959963984540054;
@@ -76,7 +80,8 @@ final class Ratings {
 		}
 		double[] theta = new double[n];
 		double[][] information = new double[n][n];
-		for (int iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
+		boolean converged = false;
+		for (int iteration = 0; iteration < MAX_ITERATIONS && !converged; iteration++) {
 			double[] gradient = new double[n];
 			information = new double[n][n];
 			for (int i = 0; i < n; i++) {
@@ -106,9 +111,11 @@ final class Ratings {
 			for (int i = 0; i < n; i++) {
 				theta[i] += scale * step[i];
 			}
-			if (largest * ELO <= PRECISION) {
-				break;
-			}
+			converged = largest * ELO <= PRECISION;
+		}
+		if (!converged) {
+			LOG.warn("Elo fit of {} entries and {} games did not converge in {} iterations", n, games.size(),
+					MAX_ITERATIONS);
 		}
 		double mean = 0;
 		for (double value : theta) {
@@ -165,13 +172,13 @@ final class Ratings {
 	/** The entrant's rating relative to the mean, in Elo, or {@code null} if it played no counted game. */
 	Double elo(String entrant) {
 		Integer i = index.get(entrant);
-		return i == null ? null : elo[i];
+		return i == null ? null : finite(elo[i]);
 	}
 
 	/** Half the width of the entrant's 95 % interval, in Elo, or {@code null} if it played no counted game. */
 	Double error(String entrant) {
 		Integer i = index.get(entrant);
-		return i == null ? null : Z95 * Math.sqrt(Math.max(0, covariance[i][i]));
+		return i == null ? null : finite(Z95 * Math.sqrt(Math.max(0, covariance[i][i])));
 	}
 
 	/**
@@ -188,7 +195,12 @@ final class Ratings {
 		if (!(variance > 1e-12)) {
 			return null;
 		}
-		return phi((elo[i] - elo[j]) / Math.sqrt(variance));
+		return finite(phi((elo[i] - elo[j]) / Math.sqrt(variance)));
+	}
+
+	/** A value for JSON: {@code null} instead of NaN or an infinity, which no fit should produce. */
+	private static Double finite(double value) {
+		return Double.isFinite(value) ? value : null;
 	}
 
 	/** The standard deviation of the difference between two entrants' ratings, in Elo, for tests. */

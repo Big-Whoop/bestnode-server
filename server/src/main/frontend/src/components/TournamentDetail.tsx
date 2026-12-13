@@ -499,7 +499,7 @@ export function TournamentDetail({
         )}
       </Card>
       {single && <Rounds view={view} current={current} single />}
-      <MatchBox view={view} name={shortNames(view.entries.map((entry) => entry.id))} />
+      <MatchBox view={view} name={shortNames(entryRows(view).map((row) => row.entrant))} />
       <EntryStandings view={view} act={act} current={current} liveLinks={!single} />
       <Requests view={view} act={act} />
       {actions.includes('enter') && account && !(owner && wayIn(view, account).kind === 'none') && <Enter view={view} act={act} />}

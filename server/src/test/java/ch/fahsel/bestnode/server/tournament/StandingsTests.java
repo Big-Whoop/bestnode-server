@@ -154,6 +154,50 @@ class StandingsTests {
 		});
 	}
 
+	@Test
+	void computesSixtyFourEntriesAndADoubleRoundRobinQuickly() {
+		List<String> entrants = new ArrayList<>();
+		for (int i = 0; i < 64; i++) {
+			entrants.add("e" + i);
+		}
+		List<Pairing> games = new ArrayList<>();
+		Outcome[] outcomes = Outcome.values();
+		int seed = 7;
+		for (int i = 0; i < 64; i++) {
+			for (int j = i + 1; j < 64; j++) {
+				for (String[] sides : List.of(new String[] { "e" + i, "e" + j }, new String[] { "e" + j, "e" + i })) {
+					seed = seed * 1103515245 + 12345;
+					games.add(game(sides[0], sides[1], outcomes[Math.floorMod(seed >> 8, 3)]));
+				}
+			}
+		}
+		Tournament tournament = tournament(entrants, games.toArray(Pairing[]::new));
+		assertThat(tournament.pairings()).hasSize(4032);
+
+		long best = Long.MAX_VALUE;
+		Standings standings = null;
+		for (int run = 0; run < 5; run++) {
+			long start = System.nanoTime();
+			standings = Standings.of(tournament);
+			best = Math.min(best, (System.nanoTime() - start) / 1_000_000);
+		}
+
+		assertThat(standings.standings()).allSatisfy(standing -> assertThat(standing.elo()).isNotNull());
+		assertThat(best).as("best of five, in ms").isLessThan(50);
+	}
+
+	@Test
+	void countsAdjudicatedGamesAndNotInterruptedOnes() {
+		Pairing adjudicated = new Pairing(0, 0, 1, "a", "b", Notation.START_FEN, Pairing.Status.PLAYED,
+				Outcome.WHITE_WINS, "adjudication", null);
+		Pairing interrupted = new Pairing(0, 0, 1, "b", "a", Notation.START_FEN, Pairing.Status.INTERRUPTED, null,
+				null, null);
+		Standings standings = Standings.of(tournament(List.of("a", "b"), adjudicated, interrupted));
+
+		assertThat(standings.summary()).isEqualTo(new Standings.Summary(1, 1, 0, 0));
+		assertThat(standing(standings, "a").elo()).isPositive();
+	}
+
 	private static Standings.Standing standing(Standings standings, String client) {
 		return standings.standings().stream().filter(standing -> standing.entrant().equals(client)).findFirst().orElseThrow();
 	}
@@ -179,7 +223,7 @@ class StandingsTests {
 		for (int i = 0; i < games.length; i++) {
 			Pairing game = games[i];
 			numbered.add(new Pairing(i + 1, 1, 1, game.white(), game.black(), game.startFen(), game.status(),
-					game.outcome(), null, null));
+					game.outcome(), game.termination(), null));
 		}
 		return new Tournament(java.util.UUID.randomUUID(), BergerTests.settings(Format.ROUND_ROBIN, List.of()),
 				TournamentStatus.RUNNING, T0, T0, null, entries, numbered);

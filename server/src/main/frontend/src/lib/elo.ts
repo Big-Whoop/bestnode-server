@@ -1,7 +1,10 @@
-import type { Pairing } from './types';
+import type { Pairing, TournamentView } from './types';
 
 /** The 97.5 % quantile of the standard normal distribution. */
 const Z95 = 1.959963984540054;
+
+/** The fewest complete pairs for pentanomial statistics. */
+const MIN_PAIRS = 2;
 
 /** The error function, to about 1e-7 (Abramowitz and Stegun 7.1.26), as the server's ratings use it. */
 export function erf(x: number): number {
@@ -36,11 +39,11 @@ export interface HeadToHead {
   model: 'trinomial' | 'pentanomial';
   /** With `pentanomial`: complete pairs with pair scores 0, ¼, ½, ¾ and 1. */
   pairs: [number, number, number, number, number] | null;
-  /** With `pentanomial`: one counted game is left out because its pair's second game is not played yet. */
+  /** With `pentanomial`: one counted game is left out (also of the counts) because its pair's second game is not played yet. */
   waiting: boolean;
   /** The Elo difference; ±Infinity at a score of 0 or 1. */
   elo: number;
-  /** Half the width of the 95 % interval; Infinity when a bound leaves (0, 1). */
+  /** Half the width of the 95 % interval; Infinity when a bound leaves (0, 1) or the results have no spread. */
   error: number;
   /** Likelihood that the first entry is stronger; null where it is not defined. */
   los: number | null;
@@ -69,8 +72,35 @@ export function headToHead(games: Pairing[], a: string, b: string): HeadToHead |
   const between = games.filter(
     (game) => (game.white === a && game.black === b) || (game.white === b && game.black === a),
   );
-  const played = between.filter(counted);
-  if (played.length === 0) return null;
+  const all = between.filter(counted);
+  if (all.length === 0) return null;
+
+  const encounters = new Map<string, Pairing[]>();
+  for (const game of between) {
+    const key = `${game.round}.${game.board}`;
+    encounters.set(key, [...(encounters.get(key) ?? []), game]);
+  }
+  const pairs: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+  let complete = 0;
+  let unpaired = 0;
+  let waiting: Pairing | null = null;
+  let waitingGames = 0;
+  for (const encounter of encounters.values()) {
+    const countedHere = encounter.filter(counted);
+    if (countedHere.length === 2) {
+      pairs[countedHere.reduce((sum, game) => sum + halvesOf(game, a), 0)]++;
+      complete++;
+    } else if (countedHere.length === 1 && encounter.length === 2 && encounter.some(open)) {
+      waiting = countedHere[0];
+      waitingGames++;
+    } else {
+      unpaired += countedHere.length;
+    }
+  }
+  // Pentanomial needs at least two pairs: one pair has no spread to estimate the interval from.
+  const pentanomial = complete >= MIN_PAIRS && unpaired === 0 && waitingGames <= 1;
+  // A game waiting for its pair is left out of everything, counts included, so that score and Elo agree.
+  const played = pentanomial && waiting ? all.filter((game) => game !== waiting) : all;
   let wins = 0;
   let draws = 0;
   let losses = 0;
@@ -84,32 +114,11 @@ export function headToHead(games: Pairing[], a: string, b: string): HeadToHead |
   const score = (wins + draws / 2) / n;
   const drawRatio = draws / n;
 
-  const encounters = new Map<string, Pairing[]>();
-  for (const game of between) {
-    const key = `${game.round}.${game.board}`;
-    encounters.set(key, [...(encounters.get(key) ?? []), game]);
-  }
-  const pairs: [number, number, number, number, number] = [0, 0, 0, 0, 0];
-  let complete = 0;
-  let waiting = 0;
-  let unpaired = 0;
-  for (const encounter of encounters.values()) {
-    const countedHere = encounter.filter(counted);
-    if (countedHere.length === 2) {
-      pairs[countedHere.reduce((sum, game) => sum + halvesOf(game, a), 0)]++;
-      complete++;
-    } else if (countedHere.length === 1 && encounter.length === 2 && encounter.some(open)) {
-      waiting++;
-    } else {
-      unpaired += countedHere.length;
-    }
-  }
-
   let se: number;
   let los: number | null;
   let model: HeadToHead['model'];
   let pairScore = score;
-  if (complete > 0 && unpaired === 0 && waiting <= 1) {
+  if (pentanomial) {
     model = 'pentanomial';
     pairScore = pairs.reduce((sum, count, k) => sum + count * (k / 4), 0) / complete;
     const variance = pairs.reduce((sum, count, k) => sum + count * (k / 4 - pairScore) ** 2, 0) / complete;
@@ -123,7 +132,8 @@ export function headToHead(games: Pairing[], a: string, b: string): HeadToHead |
   }
   const low = pairScore - Z95 * se;
   const high = pairScore + Z95 * se;
-  const error = low <= 0 || high >= 1 ? Infinity : (eloOf(high) - eloOf(low)) / 2;
+  // No spread (one pair, or only draws) says nothing about the interval: unbounded rather than ±0.
+  const error = se === 0 || low <= 0 || high >= 1 ? Infinity : (eloOf(high) - eloOf(low)) / 2;
   return {
     games: n,
     wins,
@@ -133,7 +143,7 @@ export function headToHead(games: Pairing[], a: string, b: string): HeadToHead |
     drawRatio,
     model,
     pairs: model === 'pentanomial' ? pairs : null,
-    waiting: model === 'pentanomial' && waiting === 1,
+    waiting: pentanomial && waiting != null,
     elo: eloOf(pairScore),
     error,
     los,
@@ -157,4 +167,15 @@ export function formatError(value: number, digits = 0): string {
 /** A likelihood as a percentage: `92.1 %`, or `—`. */
 export function formatPercent(value: number | null | undefined, digits = 0): string {
   return value == null ? '—' : `${(value * 100).toFixed(digits)} %`;
+}
+
+/** The entrants to compare: in standings order once there are standings, else in entry order. */
+export function comparable(view: TournamentView): string[] {
+  return view.standings.standings.length > 0 ? view.standings.standings.map((standing) => standing.entrant) : view.entries.map((entry) => entry.id);
+}
+
+/** The two entrants of a match, a tournament of exactly two entries with a counted game; else null. */
+export function matchOf(view: TournamentView): [string, string] | null {
+  const entrants = comparable(view);
+  return entrants.length === 2 && headToHead(view.games, entrants[0], entrants[1]) ? [entrants[0], entrants[1]] : null;
 }

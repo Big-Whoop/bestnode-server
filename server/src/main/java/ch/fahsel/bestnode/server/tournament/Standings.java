@@ -132,7 +132,9 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable, Sum
 					de == null ? null : de / 2.0, wins.get(client), played.get(client), !entry.active(),
 					ratings.elo(client), ratings.error(client), losNext));
 		}
-		List<CrossRow> crosstable = sorted.stream().map(entry -> crossRow(entry.id(), sorted, games)).toList();
+		Map<Set<String>, List<Scored>> byPair = games.stream()
+			.collect(Collectors.groupingBy(game -> Set.of(game.pairing().white(), game.pairing().black())));
+		List<CrossRow> crosstable = sorted.stream().map(entry -> crossRow(entry.id(), sorted, byPair)).toList();
 		return new Standings(standings, crosstable, summary(tournament.pairings()));
 	}
 
@@ -189,15 +191,15 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable, Sum
 		return direct;
 	}
 
-	private static CrossRow crossRow(String entrant, List<Entry> order, List<Scored> games) {
+	private static CrossRow crossRow(String entrant, List<Entry> order, Map<Set<String>, List<Scored>> byPair) {
 		Map<String, List<String>> results = new LinkedHashMap<>();
 		for (Entry opponent : order) {
 			String other = opponent.id();
 			if (other.equals(entrant)) {
 				continue;
 			}
-			List<String> against = games.stream()
-				.filter(game -> game.pairing().involves(entrant) && game.pairing().involves(other))
+			List<String> against = byPair.getOrDefault(Set.of(entrant, other), List.of())
+				.stream()
 				.map(game -> game.symbol(entrant))
 				.toList();
 			results.put(other, against);

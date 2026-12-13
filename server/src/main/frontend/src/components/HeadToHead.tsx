@@ -1,7 +1,7 @@
-import { Modal } from '@/components/Follow';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { formatElo, formatError, formatPercent, headToHead } from '@/lib/elo';
+import { Modal } from '@/components/ui/modal';
+import { comparable, formatElo, formatError, formatPercent, headToHead, matchOf } from '@/lib/elo';
 import type { StandingsSummary, TournamentView } from '@/lib/types';
 
 const select =
@@ -77,7 +77,7 @@ export function HeadToHeadDialog({
   onClose: () => void;
   name: (entrant: string) => string;
 }) {
-  const entrants = view.standings.standings.length > 0 ? view.standings.standings.map((standing) => standing.entrant) : view.entries.map((entry) => entry.id);
+  const entrants = comparable(view);
   const [a, b] = pair;
   const chooser = (value: string, other: string, change: (entrant: string) => void, label: string) => (
     <select className={select} value={value} aria-label={label} onChange={(event) => change(event.target.value)}>
@@ -110,8 +110,8 @@ export function HeadToHeadDialog({
 
 /** A tournament of two entries: their match as testers read it, above the standings. */
 export function MatchBox({ view, name }: { view: TournamentView; name: (entrant: string) => string }) {
-  const entrants = view.standings.standings.length > 0 ? view.standings.standings.map((standing) => standing.entrant) : view.entries.map((entry) => entry.id);
-  if (entrants.length !== 2 || !headToHead(view.games, entrants[0], entrants[1])) {
+  const match = matchOf(view);
+  if (!match) {
     return null;
   }
   return (
@@ -120,7 +120,7 @@ export function MatchBox({ view, name }: { view: TournamentView; name: (entrant:
         <h2 className="font-semibold">Match</h2>
       </CardHeader>
       <CardContent className="text-sm">
-        <HeadToHeadBody view={view} a={entrants[0]} b={entrants[1]} name={name} />
+        <HeadToHeadBody view={view} a={match[0]} b={match[1]} name={name} />
       </CardContent>
     </Card>
   );

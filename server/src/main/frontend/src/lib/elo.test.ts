@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { eloOf, formatElo, formatError, formatPercent, headToHead, phi } from './elo';
-import type { Outcome, Pairing, PairingStatus } from './types';
+import { comparable, eloOf, formatElo, formatError, formatPercent, headToHead, matchOf, phi } from './elo';
+import type { Outcome, Pairing, PairingStatus, TournamentView } from './types';
 
 let round = 0;
 
@@ -73,7 +73,8 @@ describe('head-to-head as fastchess prints it', () => {
     expect(result.model).toBe('pentanomial');
     expect(result.waiting).toBe(true);
     expect(result.pairs).toEqual([1, 2, 3, 2, 1]);
-    expect(result.games).toBe(19);
+    expect(result.games).toBe(18);
+    expect(result.score).toBeCloseTo(0.5, 10);
     expect(result.elo).toBeCloseTo(0, 10);
   });
 
@@ -90,10 +91,19 @@ describe('head-to-head as fastchess prints it', () => {
     expect(allWins.los).toBeCloseTo(phi(3 / Math.sqrt(3)), 6);
     const allDraws = headToHead(games(4, 'draw'), 'a', 'b')!;
     expect(allDraws.elo).toBe(0);
-    expect(allDraws.error).toBe(0);
+    expect(allDraws.error).toBe(Infinity);
     expect(allDraws.los).toBeNull();
     const splitPairs = headToHead(pentanomial([0, 0, 5, 0, 0]), 'a', 'b')!;
     expect(splitPairs.los).toBeNull();
+    expect(splitPairs.error).toBe(Infinity);
+  });
+
+  it('counts one pair as two games, trinomially: one pair has no spread', () => {
+    const one = headToHead(pentanomial([0, 0, 0, 1, 0]), 'a', 'b')!;
+    expect(one.model).toBe('trinomial');
+    expect([one.wins, one.draws, one.losses]).toEqual([1, 1, 0]);
+    expect(one.elo.toFixed(1)).toBe('190.8');
+    expect(one.error).toBe(Infinity);
   });
 
   it('ignores forfeits, byes, aborted and other entries’ games', () => {
@@ -125,5 +135,25 @@ describe('the summary line', () => {
     expect(summaryText({ games: 30, whiteWins: 9, draws: 17, blackWins: 4 })).toBe('30 games: White 9, draws 17, Black 4 (57 % draws)');
     expect(summaryText({ games: 0, whiteWins: 0, draws: 0, blackWins: 0 })).toBeNull();
     expect(summaryText(null)).toBeNull();
+  });
+});
+
+describe('what is compared', () => {
+  const view = (entrants: string[], standings: string[], games: Pairing[]) =>
+    ({
+      entries: entrants.map((id, i) => ({ id, client: 'u/c', number: i + 1, status: 'active', connected: true })),
+      standings: { standings: standings.map((entrant, i) => ({ entrant, place: i + 1 })), crosstable: [] },
+      games,
+    }) as unknown as TournamentView;
+
+  it('lists entrants in standings order, or in entry order before the standings', () => {
+    expect(comparable(view(['a', 'b', 'c'], ['c', 'a', 'b'], []))).toEqual(['c', 'a', 'b']);
+    expect(comparable(view(['a', 'b', 'c'], [], []))).toEqual(['a', 'b', 'c']);
+  });
+
+  it('is a match only with exactly two entries and a counted game', () => {
+    expect(matchOf(view(['a', 'b'], ['b', 'a'], [game('a', 'b', '0-1')]))).toEqual(['b', 'a']);
+    expect(matchOf(view(['a', 'b'], ['a', 'b'], [game('a', 'b', null, 'pending')]))).toBeNull();
+    expect(matchOf(view(['a', 'b', 'c'], ['a', 'b', 'c'], [game('a', 'b', '1-0')]))).toBeNull();
   });
 });

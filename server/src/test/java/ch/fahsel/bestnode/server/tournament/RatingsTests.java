@@ -39,7 +39,7 @@ class RatingsTests {
 
 	@Test
 	void keepsPerfectScoresAndSeparatedGroupsFinite() {
-		// a and b beat c and d every time; a-b and c-d are drawn; e beats everyone.
+		// a and b beat c and d every time; a-b and c-d are drawn; e beats everyone; f loses every game.
 		List<Ratings.Game> games = new ArrayList<>();
 		games.add(game("a", "c", 2));
 		games.add(game("a", "d", 2));
@@ -49,16 +49,19 @@ class RatingsTests {
 		games.add(game("c", "d", 1));
 		games.add(game("e", "a", 2));
 		games.add(game("e", "c", 2));
+		games.add(game("c", "f", 2));
+		games.add(game("f", "d", 0));
 
 		Ratings ratings = Ratings.of(games);
 
-		for (String entrant : List.of("a", "b", "c", "d", "e")) {
+		for (String entrant : List.of("a", "b", "c", "d", "e", "f")) {
 			assertThat(ratings.elo(entrant)).isFinite();
 			assertThat(ratings.error(entrant)).isFinite();
 		}
 		assertThat(ratings.elo("e")).isGreaterThan(ratings.elo("a"));
 		assertThat(ratings.elo("a")).isGreaterThan(ratings.elo("c"));
 		assertThat(ratings.elo("b")).isGreaterThan(ratings.elo("d"));
+		assertThat(ratings.elo("f")).isLessThan(ratings.elo("c")).isLessThan(ratings.elo("d"));
 	}
 
 	@Test
@@ -76,9 +79,28 @@ class RatingsTests {
 
 		Ratings ratings = Ratings.of(games);
 
-		// W 30, D 50, L 20: Elo(0.55) = +34.86; delta method ±48.15. The prior moves both by a little.
-		assertThat(ratings.elo("a") - ratings.elo("b")).isCloseTo(34.86, within(1.0));
-		assertThat(Ratings.Z95 * ratings.differenceDeviation("a", "b")).isCloseTo(48.15, within(1.0));
+		// W 30, D 50, L 20: the head-to-head prints +34.9 ±48.5 (fastchess); the prior moves the fit by a little.
+		assertThat(ratings.elo("a") - ratings.elo("b")).isCloseTo(34.9, within(1.0));
+		assertThat(Ratings.Z95 * ratings.differenceDeviation("a", "b")).isCloseTo(48.5, within(1.0));
+	}
+
+	@Test
+	void reducesToThePentanomialHeadToHeadForTwoEntriesWithPairs() {
+		// Pairs [2, 10, 25, 9, 4] (LL, LD, DD or WL, WD, WW): the head-to-head prints +10.4 ±44.8.
+		List<Ratings.Game> games = new ArrayList<>();
+		int[][] splits = { { 0, 2 }, { 0, 1 }, { 1, 1 }, { 1, 0 }, { 2, 0 } };
+		int[] counts = { 2, 10, 25, 9, 4 };
+		for (int k = 0; k < counts.length; k++) {
+			for (int i = 0; i < counts[k]; i++) {
+				// a has white in game 1, b in game 2; white halves of each game.
+				pair(games, "a", "b", splits[k][0], splits[k][1]);
+			}
+		}
+
+		Ratings ratings = Ratings.of(games);
+
+		assertThat(ratings.elo("a") - ratings.elo("b")).isCloseTo(10.4, within(1.0));
+		assertThat(Ratings.Z95 * ratings.differenceDeviation("a", "b")).isCloseTo(44.8, within(1.0));
 	}
 
 	@Test
@@ -125,30 +147,6 @@ class RatingsTests {
 		assertThat(ratings.elo("a")).isCloseTo(0.0, within(0.001));
 		assertThat(ratings.error("a")).isCloseTo(0.0, within(0.001));
 		assertThat(ratings.los("a", "b")).isNull();
-	}
-
-	@Test
-	void fitsSixtyFourEntriesQuickly() {
-		List<Ratings.Game> games = new ArrayList<>();
-		int seed = 7;
-		for (int i = 0; i < 64; i++) {
-			for (int j = i + 1; j < 64; j++) {
-				seed = seed * 1103515245 + 12345;
-				int first = Math.floorMod(seed >> 8, 3);
-				seed = seed * 1103515245 + 12345;
-				int second = Math.floorMod(seed >> 8, 3);
-				pair(games, "e" + i, "e" + j, first, second);
-			}
-		}
-		assertThat(games).hasSize(4032);
-		Ratings.of(games);
-
-		long start = System.nanoTime();
-		Ratings ratings = Ratings.of(games);
-		long millis = (System.nanoTime() - start) / 1_000_000;
-
-		assertThat(ratings.elo("e0")).isFinite();
-		assertThat(millis).isLessThan(50);
 	}
 
 	@Test
