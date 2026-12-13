@@ -20,6 +20,13 @@ import { useKeptScroll } from '@/lib/useKeptScroll';
 import { useMediaQuery } from '@/lib/useToggle';
 
 /**
+ * The narrowest board column that holds both players' bars side by side: per bar a 10rem name column (longer
+ * names are cut), the engine figures, the clock, the gaps and padding (about 14.75rem), and the gap between the
+ * bars. Below it the bars stack, so the names are never cut shorter. Matches the @[50rem] classes.
+ */
+const SIDE_BY_SIDE_REM = 50;
+
+/**
  * One game. The board as large as the window allows, with the players' bars side by side above it (White left,
  * Black right, the clocks in the middle, the engines' numbers between) and each engine's lines side by side
  * below it. Beside it, as high as board and bars, the middle column and the live tournament, one compact and
@@ -46,14 +53,21 @@ export function GamePage({ id }: { id: string }) {
   const large = useMediaQuery('(min-width: 1024px)');
   const boardColumn = useRef<HTMLDivElement>(null);
   const [stackHeight, setStackHeight] = useState<number | null>(null);
+  const [barsStacked, setBarsStacked] = useState(false);
 
-  // The middle and the tournament column are as high as the players' bars and the board between them.
+  // The middle and the tournament column are as high as the players' bars and the board between them. Below
+  // SIDE_BY_SIDE_REM the bars and the lines stack (the @[50rem] classes), and the board leaves room for both.
   useEffect(() => {
     const element = boardColumn.current;
     if (!element) {
       return undefined;
     }
-    const observer = new ResizeObserver(() => setStackHeight(element.getBoundingClientRect().height));
+    const observer = new ResizeObserver(() => {
+      const box = element.getBoundingClientRect();
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      setStackHeight(box.height);
+      setBarsStacked(box.width < SIDE_BY_SIDE_REM * rem);
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, [view != null]);
@@ -160,13 +174,16 @@ export function GamePage({ id }: { id: string }) {
       data-tournament={tournamentId ? 'yes' : 'no'}
       style={
         {
-          '--lines-h': linesHeight(lineRows(slots)),
+          '--bars-h': barsStacked ? 'calc(2 * 4.125rem + 0.5rem)' : '4.125rem',
+          '--lines-h': barsStacked
+            ? `calc(2 * ${linesHeight(lineRows(slots))} + 0.5rem)`
+            : linesHeight(lineRows(slots)),
           ...(stackHeight ? { '--stack-h': `${stackHeight}px` } : {}),
         } as CSSProperties
       }
     >
       <div ref={boardColumn} className="board-column @container mx-auto flex w-full min-w-0 flex-col gap-2">
-        <div className="flex flex-col gap-2 @[30rem]:flex-row">
+        <div className="flex shrink-0 flex-col gap-2 @[50rem]:flex-row">
           {bar('white')}
           {bar('black')}
         </div>
@@ -178,7 +195,7 @@ export function GamePage({ id }: { id: string }) {
           lastMove={position.lastMove}
           arrows={shown}
         />
-        <div className="flex flex-col gap-2 @[30rem]:flex-row">
+        <div className="flex shrink-0 flex-col gap-2 @[50rem]:flex-row">
           {engine('white')}
           {engine('black')}
         </div>

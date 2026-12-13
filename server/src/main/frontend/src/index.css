@@ -173,11 +173,11 @@ body {
  * (data-wide), the other narrow. The board takes the height the window leaves after the header, the bars and
  * the lines (--board-chrome) and the width the other columns leave; they are as high as the board column
  * (--stack-h, measured). --board-chrome is the page's padding above and below (2 x 0.75rem), the header and its
- * margin (1.75rem + 0.75rem), the players' bars (4.125rem), the gaps (2 x 0.5rem) and the lines, as high as
- * their rows need (--lines-h, set by the page): any less and the page is taller than the window and scrolls too.
+ * margin (1.75rem + 0.75rem), the gaps (2 x 0.5rem), the players' bars (--bars-h) and the lines, as high as
+ * their rows need (--lines-h); the page sets both, twice as high where the bars stack: any less and the page is taller than the window and scrolls too.
  */
 .game-layout {
-  --board-chrome: calc(9.125rem + var(--lines-h, 1.5rem));
+  --board-chrome: calc(5rem + var(--bars-h, 4.125rem) + var(--lines-h, 1.5rem));
   --strip: 13rem;
   --wide-min: 22rem;
 }

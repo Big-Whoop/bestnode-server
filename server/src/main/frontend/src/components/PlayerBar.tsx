@@ -73,14 +73,14 @@ export function PlayerBar({
   return (
     <div
       className={cn(
-        'player-bar flex h-[4.125rem] min-w-0 flex-1 items-stretch gap-x-2 rounded-lg px-2 py-2',
-        mirrored && '@[30rem]:flex-row-reverse',
+        'player-bar flex h-[4.125rem] min-w-0 flex-none @[50rem]:flex-1 items-stretch gap-x-2 rounded-lg px-2 py-2',
+        mirrored && '@[50rem]:flex-row-reverse',
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
       )}
       data-turn={running || undefined}
     >
-      <div className={cn('flex min-w-0 shrink flex-col justify-between', mirrored && '@[30rem]:text-right')}>
-        <div className={cn('flex min-w-0 items-center gap-2 font-medium', mirrored && '@[30rem]:flex-row-reverse')}>
+      <div className={cn('flex min-w-0 shrink flex-col justify-between', mirrored && '@[50rem]:text-right')}>
+        <div className={cn('flex min-w-0 items-center gap-2 font-medium', mirrored && '@[50rem]:flex-row-reverse')}>
           <span
             className={cn(
               'inline-block h-3 w-3 shrink-0 rounded-full border border-border',
@@ -101,7 +101,7 @@ export function PlayerBar({
       <div
         className={cn(
           'flex w-[5.25rem] shrink-0 flex-col justify-between overflow-x-clip border-border text-[10px] tabular-nums whitespace-nowrap',
-          mirrored ? 'border-l pl-2 @[30rem]:border-l-0 @[30rem]:border-r @[30rem]:pr-2 @[30rem]:pl-0 @[30rem]:text-right' : 'border-l pl-2',
+          mirrored ? 'border-l pl-2 @[50rem]:border-l-0 @[50rem]:border-r @[50rem]:pr-2 @[50rem]:pl-0 @[50rem]:text-right' : 'border-l pl-2',
         )}
         aria-label={`${color} engine stats`}
         title={ponder ? `pondering on ${ponder.san}` : undefined}
@@ -118,7 +118,7 @@ export function PlayerBar({
       </div>
       {/* Keeps the engine figures at least 10px off the clock: longer names are cut instead. */}
       <div className="min-w-2.5 flex-1" />
-      <div className={cn('flex shrink-0 flex-col items-end', mirrored && '@[30rem]:items-start')}>
+      <div className={cn('flex shrink-0 flex-col items-end', mirrored && '@[50rem]:items-start')}>
         <div
           className={cn(
             'flex min-h-0 flex-1 items-center rounded-md px-2 font-mono text-[1.75rem] leading-none tabular-nums',
@@ -126,7 +126,7 @@ export function PlayerBar({
           )}
           aria-label={`${color} clock`}
         >
-          {formatClock(ms)}
+          <span className="[text-box:trim-both_cap_alphabetic]">{formatClock(ms)}</span>
         </div>
         {budget != null && (
           <span
@@ -169,7 +169,7 @@ export function EngineLines({
   return (
     <div
       className={cn(
-        'player-bar min-w-0 flex-1 rounded-lg px-2 py-1 text-[10px] leading-[0.875rem]',
+        'player-bar min-w-0 flex-none rounded-lg @[50rem]:flex-1 px-2 py-1 text-[10px] leading-[0.875rem]',
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
       )}
       style={{ height: linesHeight(rows) }}
