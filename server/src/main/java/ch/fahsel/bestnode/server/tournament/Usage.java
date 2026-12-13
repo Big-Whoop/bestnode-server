@@ -47,6 +47,11 @@ final class Usage {
 		});
 	}
 
+	/** The busy engines of a client over the games counted so far: the load of its machine (F20). */
+	int busy(String client) {
+		return busy.getOrDefault(client, 0);
+	}
+
 	/** Counts a game that runs or starts. */
 	void add(String white, String black, boolean ponder) {
 		cost(white, black, ponder).forEach((client, cost) -> {

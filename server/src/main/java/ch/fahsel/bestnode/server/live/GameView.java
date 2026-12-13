@@ -15,13 +15,21 @@ import java.util.List;
  * @param ponder the other side's analysis while it ponders, or {@code null}
  * @param end how it ended, or {@code null} while it runs
  * @param away the sides whose client lost its connection, while the game waits for them (F06)
+ * @param load how busy each side's machine is and was (F20)
  */
 public record GameView(GameHeader header, GameStatus status, List<MoveView> moves, Clocks clocks, Analysis analysis,
-		PonderView ponder, GameEnd end, List<AwayView> away) {
+		PonderView ponder, GameEnd end, List<AwayView> away, LoadView load) {
 
 	public GameView {
 		moves = List.copyOf(moves);
 		away = away == null ? List.of() : List.copyOf(away);
+		load = load == null ? LoadView.UNKNOWN : load;
+	}
+
+	/** A game without its machine load, as before F20. */
+	public GameView(GameHeader header, GameStatus status, List<MoveView> moves, Clocks clocks, Analysis analysis,
+			PonderView ponder, GameEnd end, List<AwayView> away) {
+		this(header, status, moves, clocks, analysis, ponder, end, away, null);
 	}
 
 	/** A game with no side away. */

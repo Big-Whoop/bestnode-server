@@ -146,7 +146,7 @@ class RankingStoreTests {
 		UUID id = UUID.randomUUID();
 		TournamentSettings settings = new TournamentSettings(name + " " + id, Format.DOUBLE_ROUND_ROBIN, 30_000L, 0L, 1,
 				false, Visibility.PUBLIC, List.of(), 0, List.of(), RoundMode.ROUND_BY_ROUND, variant, List.of(), null, null,
-				null, null, null, null, rated);
+				null, null, null, null, null, rated);
 		var tournament = new Tournament(id, settings, TournamentStatus.FINISHED, T0, T0, T0, List.of(), List.of());
 		repository.write(List.of(new Effects.SaveTournament(tournament))).block(Duration.ofSeconds(10));
 		return id;

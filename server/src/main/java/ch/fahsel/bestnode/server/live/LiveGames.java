@@ -32,6 +32,11 @@ public class LiveGames implements SmartLifecycle {
 
 	private final Map<UUID, LiveGame> games = new ConcurrentHashMap<>();
 
+	/** The machine load of games told before they started (F20), at most {@link #EARLY_LOADS}. */
+	private final Map<UUID, GameEvent.LoadChanged> earlyLoads = new ConcurrentHashMap<>();
+
+	private static final int EARLY_LOADS = 1_000;
+
 	private Disposable running;
 
 	public LiveGames(GameEvents events, LiveProperties properties) {
@@ -77,9 +82,25 @@ public class LiveGames implements SmartLifecycle {
 
 	private void apply(GameEvent event) {
 		if (event instanceof GameEvent.GameStarted started) {
-			games.put(started.gameId(), new LiveGame(started.header(), properties.subscriberBuffer()));
+			var game = new LiveGame(started.header(), properties.subscriberBuffer());
+			games.put(started.gameId(), game);
+			game.apply(event);
+			// The tournaments may tell the load before the game itself has started (F20).
+			Optional.ofNullable(earlyLoads.remove(started.gameId())).ifPresent(game::apply);
+			return;
 		}
 		LiveGame game = games.get(event.gameId());
+		if (game == null && event instanceof GameEvent.LoadChanged changed) {
+			if (earlyLoads.size() >= EARLY_LOADS && !earlyLoads.containsKey(changed.gameId())) {
+				// loads of launches that never started pile up only here: drop them, a later change tells them again
+				earlyLoads.clear();
+			}
+			earlyLoads.put(changed.gameId(), changed);
+			return;
+		}
+		if (event instanceof GameEvent.GameEnded) {
+			earlyLoads.remove(event.gameId());
+		}
 		if (game == null) {
 			LOG.debug("Event of a game that is not followed: {}", event);
 			return;

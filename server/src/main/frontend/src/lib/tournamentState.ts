@@ -188,7 +188,10 @@ export function wayIn(view: TournamentView, account: Account | null): Way {
 
 /** How a client's limits read: `2 loaded, 1 busy`. */
 export function limitsText(limits: ClientView['limits']): string {
-  return limits ? `${limits.loaded} loaded, ${limits.busy} busy` : '';
+  if (!limits) {
+    return '';
+  }
+  return `${limits.loaded} loaded, ${limits.busy} busy${limits.cores != null ? `, ${limits.cores} cores` : ''}`;
 }
 
 /** A game's result from its status: `1-0`, `+/−` for forfeits, `playing`, or empty while pending. */

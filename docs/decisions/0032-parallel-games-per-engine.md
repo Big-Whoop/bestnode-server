@@ -1,6 +1,6 @@
 # 0032: Parallel games per engine, allowed by both owners and recorded per game
 
-- **Status:** proposed (F20), open questions answered 2026-12-13
+- **Status:** accepted (F20 spec merged 2026-12-13)
 - **Date:** 2026-12-13
 - **Decided by:** Peter (F20 spec)
 - **Amends:** "an entry plays one game at a time" and the default limits 2/1 in ADR 0019

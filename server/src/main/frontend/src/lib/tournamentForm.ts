@@ -23,6 +23,8 @@ export interface TournamentForm {
   rated: boolean;
   /** Seconds a game waits for its followers: 0, or 10 to 30. */
   followWaitSeconds: number;
+  /** Games per engine at once (F20): 0 for automatic, or a number. */
+  maxParallel: number;
   visibility: TournamentSettings['visibility'];
   /** The owner's engines and the invited users, in order; a slot keeps its id so that its entry stays. */
   slots: Slot[];
@@ -151,6 +153,7 @@ export const emptyForm: TournamentForm = {
   ponder: false,
   rated: true,
   followWaitSeconds: 20,
+  maxParallel: 0,
   visibility: 'public',
   slots: [],
   openSlots: '0',
@@ -184,6 +187,7 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     // a clone is a new tournament: rated unless the original said no; an edit keeps what was stored
     rated: clone ? settings.rated !== false : settings.rated === true,
     followWaitSeconds: settings.followWaitSeconds ?? 20,
+    maxParallel: settings.maxParallel ?? 1,
     visibility: settings.visibility ?? 'public',
     slots,
     openSlots: String(settings.openSlots ?? 0),
@@ -284,6 +288,7 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       ponder: form.ponder,
       rated: form.rated,
       followWaitSeconds: form.followWaitSeconds,
+      maxParallel: form.maxParallel,
       visibility: form.visibility,
       slots,
       openSlots,

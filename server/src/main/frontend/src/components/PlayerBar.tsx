@@ -3,6 +3,7 @@ import { kinds } from '@/lib/arrows';
 import { formatClock, remaining } from '@/lib/clock';
 import { lineRows } from '@/lib/gameState';
 import { entrantOf } from '@/lib/names';
+import { loadTitle } from '@/lib/parallel';
 import { numberedLine } from '@/lib/positions';
 import { count, formatCp, formatScore, formatWdl } from '@/lib/score';
 import type { Analysis, Clocks, Color, Competitor, PonderView } from '@/lib/types';
@@ -38,6 +39,8 @@ export function PlayerBar({
   clocksAt,
   analysis,
   ponder,
+  load,
+  loadRunning = false,
 }: {
   color: Color;
   competitor: Competitor;
@@ -47,6 +50,10 @@ export function PlayerBar({
   clocksAt: number;
   analysis: Analysis | null;
   ponder?: PonderView | null;
+  /** The engines searching at once on this side's machine (F20), shown as a badge only above 1. */
+  load?: number | null;
+  /** Whether `load` is the load now (the game runs) or the most there was. */
+  loadRunning?: boolean;
 }) {
   const running = clocks.running === color;
   const [now, setNow] = useState(() => performance.now());
@@ -90,6 +97,11 @@ export function PlayerBar({
           <span className="[text-box:trim-both_cap_alphabetic] min-w-0 overflow-x-clip overflow-y-visible text-ellipsis whitespace-nowrap" title={entrantOf(competitor)}>
             {name}
           </span>
+          {load != null && (
+            <span className="text-muted-foreground shrink-0 text-xs tabular-nums" title={loadTitle(load, loadRunning)} data-load>
+              ×{load}
+            </span>
+          )}
         </div>
         <div className="[text-box:trim-both_cap_alphabetic] text-muted-foreground overflow-x-clip overflow-y-visible text-xs text-ellipsis whitespace-nowrap" title={competitor.idName ?? undefined}>
           {competitor.idName || competitor.engine}
