@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.support;
 
 import ch.fahsel.bestnode.protocol.Assign;
+import ch.fahsel.bestnode.protocol.AutoJoin;
 import ch.fahsel.bestnode.protocol.BestMove;
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.protocol.End;
@@ -38,6 +39,8 @@ public final class PlayingClient implements Function<Message, Flux<Message>> {
 
 	private final Random random;
 
+	private final AutoJoin autoJoin;
+
 	private final Map<UUID, String> startFens = new ConcurrentHashMap<>();
 
 	private final Set<UUID> games = new HashSet<>();
@@ -51,9 +54,15 @@ public final class PlayingClient implements Function<Message, Flux<Message>> {
 
 	/** A client with several engines and its limits. */
 	public PlayingClient(List<String> engines, Limits limits, long seed) {
+		this(engines, limits, seed, null);
+	}
+
+	/** A client whose engines join tournaments by themselves with these criteria (F21). */
+	public PlayingClient(List<String> engines, Limits limits, long seed, AutoJoin autoJoin) {
 		this.engines = List.copyOf(engines);
 		this.limits = limits;
 		this.random = new Random(seed);
+		this.autoJoin = autoJoin;
 	}
 
 	/** The most games this client held at the same time. */
@@ -79,7 +88,7 @@ public final class PlayingClient implements Function<Message, Flux<Message>> {
 		return switch (message) {
 			case Hello hello -> Flux.just(new Engines(engines.stream()
 				.map(engine -> new EngineDescription(engine, engine + " 1.0", "tests",
-						List.of(new UciOption.Spin("Hash", 16, 1, 1024))))
+						List.of(new UciOption.Spin("Hash", 16, 1, 1024)), autoJoin))
 				.toList(), limits));
 			case Ping ping -> Flux.just(new Pong(ping.nonce()));
 			case Assign assign -> {

@@ -7,6 +7,7 @@ import { booksApi, RequestFailed, tournamentsApi, usePolled } from '@/lib/api';
 import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
 import {
+  autoJoinFillable,
   choosableBooks,
   emptyForm,
   engineLack,
@@ -19,6 +20,7 @@ import {
   type TournamentForm,
 } from '@/lib/tournamentForm';
 import type { BookView, ClientView, Slot } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
 /**
  * Creates a tournament, changes one (`id`), or creates one with the settings of another (`from`: a clone, whose
@@ -196,6 +198,26 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
           </Field>
           <div className="sm:col-span-2">
             <Slots form={form} clients={clients ?? []} problem={problems.slots} onChange={(slots) => set('slots', slots)} />
+          </div>
+          <div className="sm:col-span-2">
+            <label className={cn('flex items-start gap-2 text-sm', !autoJoinFillable(form) && 'text-muted-foreground')}>
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={form.autoJoin}
+                disabled={!autoJoinFillable(form)}
+                onChange={(e) => set('autoJoin', e.target.checked)}
+                data-auto-join
+              />
+              <span>
+                <span className="font-medium">Fill free slots with auto-join engines at the start</span>
+                <span className="block text-muted-foreground text-xs">
+                  {autoJoinFillable(form)
+                    ? "Engines whose owners let them join matching tournaments by themselves take the open slots still free, and invited users' empty slots, when you start."
+                    : 'No open or invited slots'}
+                </span>
+              </span>
+            </label>
           </div>
           <div className="sm:col-span-2">
             <Positions form={form} books={books ?? []} problems={problems} set={set} setForm={setForm} />

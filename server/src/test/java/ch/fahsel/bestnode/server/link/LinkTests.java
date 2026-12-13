@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.link;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.fahsel.bestnode.protocol.AutoJoin;
 import ch.fahsel.bestnode.protocol.BestMove;
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.EngineDescription;
@@ -11,6 +12,7 @@ import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.Ping;
 import ch.fahsel.bestnode.protocol.Pong;
 import ch.fahsel.bestnode.protocol.ProtocolVersion;
+import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.protocol.Version;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.PlayerDirectory;
@@ -116,7 +118,15 @@ class LinkTests {
 					.mapToObj(i -> new EngineDescription("e" + i, "E", "tests", List.of()))
 					.toList()),
 				new Engines(List.of(a), new Limits(0, 1)), new Engines(List.of(a), new Limits(1, 0)),
-				new Engines(List.of(a), new Limits(1, 2)));
+				new Engines(List.of(a), new Limits(1, 2)),
+				// auto-join criteria out of range, an unknown variant, a format that is no format name (F21)
+				new Engines(List.of(autoJoining(new AutoJoin(null, null, null, null, null, null, null, 0, null)))),
+				new Engines(List.of(autoJoining(new AutoJoin(null, 600, 60, null, null, null, null, null, null)))),
+				new Engines(List.of(autoJoining(
+						new AutoJoin(java.util.Arrays.asList(Variant.STANDARD, null), null, null, null, null, null, null, null,
+								null)))),
+				new Engines(List.of(autoJoining(
+						new AutoJoin(null, null, null, null, null, List.of("Round Robin"), null, null, null)))));
 		for (Engines engines : refused) {
 			try (var client = TestClient.connect(uri())) {
 				client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
@@ -126,6 +136,25 @@ class LinkTests {
 				assertThat(client.closeStatus(WAIT).getCode()).as(engines.toString()).isEqualTo(4004);
 			}
 		}
+	}
+
+	@Test
+	void passesTheAutoJoinCriteriaOnToTheLobby() {
+		var criteria = new AutoJoin(List.of(Variant.STANDARD), 30, 600, 4, AutoJoin.Ponder.OFF, List.of("round-robin"), 200,
+				2, List.of("peter"));
+		try (var client = TestClient.connect(uri())) {
+			client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
+			client.next(Hello.class, WAIT);
+			client.send(new Engines(List.of(autoJoining(criteria))));
+
+			Lobby lobby = directory.lobby().filter(l -> l.reported("tester/two")).blockFirst(WAIT);
+			assertThat(lobby.players("tester/two")).singleElement()
+				.satisfies(player -> assertThat(player.engine().autoJoin()).isEqualTo(criteria));
+		}
+	}
+
+	private static EngineDescription autoJoining(AutoJoin criteria) {
+		return new EngineDescription("a", "A", "tests", List.of(), criteria);
 	}
 
 	@Test

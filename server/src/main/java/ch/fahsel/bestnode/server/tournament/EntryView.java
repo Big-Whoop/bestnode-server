@@ -17,9 +17,17 @@ import java.time.Instant;
  * @param connected whether its client is connected and announces its engine
  * @param absentSince since when it is absent while it has games to play, or {@code null}
  * @param slot the slot it fills: a slot's id, {@code open}, or {@code null} for an entry from before F05
+ * @param auto whether the engine joined by itself at the start (F21)
  */
 public record EntryView(String id, String client, String engine, int number, String engineIdName, String status, String withdrawnReason,
-		Instant withdrawnAt, boolean connected, Instant absentSince, String slot) {
+		Instant withdrawnAt, boolean connected, Instant absentSince, String slot, boolean auto) {
+
+	/** An entry made by hand. */
+	public EntryView(String id, String client, String engine, int number, String engineIdName, String status,
+			String withdrawnReason, Instant withdrawnAt, boolean connected, Instant absentSince, String slot) {
+		this(id, client, engine, number, engineIdName, status, withdrawnReason, withdrawnAt, connected, absentSince, slot,
+				false);
+	}
 
 	static final String REMOVED = "removed";
 }

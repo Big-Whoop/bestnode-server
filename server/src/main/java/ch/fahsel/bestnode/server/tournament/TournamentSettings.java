@@ -46,6 +46,8 @@ import java.util.stream.IntStream;
  * @param openings the opening book the start positions come from (F19); {@code null} for none
  * @param positionsPer whether each round or each encounter has its own start position (F19); {@code null} in
  *        settings stored before F19, which number them by round
+ * @param autoJoin whether free open slots and invited users' empty slots are filled with engines that join by
+ *        themselves at the start (F21); {@code null} in settings stored before F21, which do not
  *        <p>
  *        Settings stored before F12 also carry {@code absentTimeoutMs} and {@code overtimeMs}; they are read and
  *        ignored, since being away costs an entry nothing but its clock. Settings stored before F05 carry
@@ -55,7 +57,7 @@ import java.util.stream.IntStream;
 public record TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
 		Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
 		RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
-		Integer followWaitSeconds, Openings openings, PositionsPer positionsPer) {
+		Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Boolean autoJoin) {
 
 	/** The wait for followers unless a tournament says otherwise. */
 	static final int DEFAULT_FOLLOW_WAIT_SECONDS = 20;
@@ -80,6 +82,20 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		variant = Variant.orStandard(variant);
 		chess960Positions = chess960Positions == null ? List.of()
 				: chess960Positions.stream().filter(Objects::nonNull).toList();
+	}
+
+	/** Settings without auto-join, as before F21. */
+	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
+			Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
+			RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
+			Integer followWaitSeconds, Openings openings, PositionsPer positionsPer) {
+		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
+				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, null);
+	}
+
+	/** Whether engines join by themselves at the start (F21). */
+	boolean autoJoins() {
+		return Boolean.TRUE.equals(autoJoin);
 	}
 
 	/** Settings with the default wait for followers, as before ADR 0025. */
@@ -155,20 +171,21 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				roundMode == null ? RoundMode.ROUND_BY_ROUND : roundMode, variant, chess960Positions,
 				adjudication == null || adjudication.none() ? null : adjudication,
 				followWaitSeconds == null ? DEFAULT_FOLLOW_WAIT_SECONDS : followWaitSeconds,
-				openings == null ? null : openings.withDefaults(), PositionsPer.orRound(positionsPer));
+				openings == null ? null : openings.withDefaults(), PositionsPer.orRound(positionsPer),
+				autoJoin == null || autoJoin);
 	}
 
 	TournamentSettings withSlots(List<Slot> newSlots, int newOpenSlots) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, newSlots,
 				newOpenSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer);
+				positionsPer, autoJoin);
 	}
 
 	/** The same settings with the book's name as it is now (F19). */
 	TournamentSettings withBookName(String bookName) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds,
-				openings == null ? null : openings.named(bookName), positionsPer);
+				openings == null ? null : openings.named(bookName), positionsPer, autoJoin);
 	}
 
 	/** The slot with this id. */

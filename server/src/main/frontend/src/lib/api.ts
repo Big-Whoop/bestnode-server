@@ -6,6 +6,7 @@ import type {
   AccountClient,
   Analysis,
   AwayView,
+  Candidate,
   BookUpload,
   BookView,
   ClientView,
@@ -338,6 +339,7 @@ export function useTournamentStream(id: string): TournamentState {
     on<Pairing>('result', (game, version) => dispatch({ type: 'result', game, version }));
     on<Standings>('standings', (standings, version) => dispatch({ type: 'standings', standings, version }));
     on<SlotRequest[]>('requests', (requests, version) => dispatch({ type: 'requests', requests, version }));
+    on<Candidate[]>('candidates', (candidates, version) => dispatch({ type: 'candidates', candidates, version }));
     on<string>('deleted', () => {
       dispatch({ type: 'deleted' });
       source.close();

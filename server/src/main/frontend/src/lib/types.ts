@@ -247,6 +247,8 @@ export interface TournamentSettings {
   openings?: Openings | null;
   /** Whether all boards of a round share a position or each pairing has its own (F19); absent means round. */
   positionsPer?: PositionsPer | null;
+  /** Whether free open slots and invited users' empty slots are filled with auto-join engines at the start (F21); absent: no. */
+  autoJoin?: boolean | null;
 }
 
 export type PositionsPer = 'round' | 'encounter';
@@ -315,6 +317,16 @@ export interface EntryView {
   absentSince?: string | null;
   /** The slot it fills: a slot's id, `open`, or null for an entry from before F05. */
   slot?: string | null;
+  /** Whether the engine joined by itself at the start (F21). */
+  auto?: boolean;
+}
+
+/** A connected engine that would join the tournament by itself if it started now (F21). */
+export interface Candidate {
+  user: string;
+  client: string;
+  engine: string;
+  idName?: string | null;
 }
 
 export type PairingStatus = 'pending' | 'playing' | 'played' | 'forfeit' | 'bye' | 'aborted' | 'interrupted';
@@ -387,6 +399,8 @@ export interface TournamentView {
   owner?: string | null;
   /** The users' open requests for one more slot (F05). */
   requests: SlotRequest[];
+  /** The engines that would join by themselves if it started now (F21); empty unless registering with auto-join on. */
+  autoJoinCandidates?: Candidate[];
 }
 
 export interface TournamentSummary {

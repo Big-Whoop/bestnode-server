@@ -18,9 +18,11 @@ import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.Seat;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.reactive.socket.CloseStatus;
@@ -37,6 +39,9 @@ final class Connection {
 	private static final Logger LOG = LoggerFactory.getLogger(Connection.class);
 
 	private static final int MAX_NAME = 100;
+
+	/** A tournament format as the server names it, such as {@code round-robin}; the tournaments know which exist. */
+	private static final Pattern FORMAT = Pattern.compile("[a-z][a-z-]{0,39}");
 
 	private final String client;
 
@@ -168,6 +173,15 @@ final class Connection {
 			if (engine.idName() != null && !printable(engine.idName())
 					|| engine.idAuthor() != null && !printable(engine.idAuthor())) {
 				throw new LinkRefusal(LinkRefusal.MALFORMED, "engine ids must be printable");
+			}
+			if (engine.autoJoin() != null) {
+				Optional<String> problem = engine.autoJoin().problem()
+					.or(() -> engine.autoJoin().formats() == null ? Optional.empty()
+							: engine.autoJoin().formats().stream().filter(format -> !FORMAT.matcher(format).matches())
+								.findFirst().map(format -> "autoJoin.formats: not a format name: " + format));
+				if (problem.isPresent()) {
+					throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, engine.name() + ": " + problem.get());
+				}
 			}
 		}
 		return engines;
