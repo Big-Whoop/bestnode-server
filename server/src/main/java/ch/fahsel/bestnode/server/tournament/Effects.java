@@ -3,6 +3,7 @@ package ch.fahsel.bestnode.server.tournament;
 import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.game.GameSetup;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -91,8 +92,8 @@ final class Effects {
 	record DeleteTournament(UUID tournamentId) implements Write {
 	}
 
-	/** A game to play. */
-	record Launch(GameSetup setup) {
+	/** A game to play, whose first move waits for its followers at most {@code followWait} (ADR 0025). */
+	record Launch(GameSetup setup, Duration followWait) {
 	}
 
 	/** A running game to stop. */

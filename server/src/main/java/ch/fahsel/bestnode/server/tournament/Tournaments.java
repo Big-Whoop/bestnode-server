@@ -1171,7 +1171,7 @@ final class Tournaments {
 					: new GameSetup(gameId, tournament.id(), settings.name(), pairing.label(), white.get(), black.get(),
 							resume.fen(), settings.timeControl(), settings.multiPv(), settings.ponder(), resume.whiteMs(),
 							resume.blackMs(), pairing.gameId(), settings.variant(), settings.adjudication());
-			effects.launches.add(new Effects.Launch(setup));
+			effects.launches.add(new Effects.Launch(setup, settings.followWait()));
 			started.add(pairing.with(Pairing.Status.PLAYING, null, null, gameId));
 			playing.add(pairing.white());
 			playing.add(pairing.black());

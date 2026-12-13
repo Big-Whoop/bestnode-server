@@ -226,6 +226,8 @@ export interface TournamentSettings {
   roundMode?: RoundMode | null;
   /** The adjudication rules (F15); absent when none is on. */
   adjudication?: Adjudication | null;
+  /** How long a game waits for the spectators following into it: 0, or 10 to 30 s (ADR 0025); absent means 20. */
+  followWaitSeconds?: number | null;
 }
 
 export interface EntryView {

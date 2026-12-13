@@ -174,9 +174,9 @@ class GameRunnerTests {
 	void theFirstGoWaitsForTheStartGate() {
 		Sinks.Empty<Void> followersThere = Sinks.empty();
 		var held = new GameRunner(new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30)), events,
-				directory, GameJournal.NONE, game -> followersThere.asMono());
+				directory, GameJournal.NONE, (game, wait) -> followersThere.asMono());
 
-		StepVerifier.withVirtualTime(() -> held.play(setup))
+		StepVerifier.withVirtualTime(() -> held.play(setup, Mono.never(), Duration.ofSeconds(20)))
 			.then(this::bothReady)
 			.thenAwait(Duration.ofSeconds(5))
 			.then(() -> assertThat(white.sent).noneMatch(Go.class::isInstance))

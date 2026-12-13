@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Follow, endSentence, goingText, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
+import { type Follow, TOURNAMENT_PAGE, countdownSeconds, endSentence, goingText, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
 import type { Adjudication, GameEnd, GameView, Pairing, PairingStatus, TournamentView } from './types';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -188,5 +188,25 @@ describe('follow', () => {
     expect(stoppedText({ ...view, status: 'finished' }, sf)).toBe('The tournament has ended, and with it your follow.');
     const twins = { ...view, entries: view.entries.map((entry) => ({ ...entry, engineIdName: 'Stockfish 16' })) };
     expect(waitingText(twins, sf)).toBe('You are following sf into the next game as soon as it starts…');
+  });
+
+  it('follows from the tournament page into the first fitting game once the tournament starts', () => {
+    const registering = { ...tournament([], 'registering'), entries: [{ id: 'a', status: 'active' }, { id: 'x', status: 'withdrawn' }] } as TournamentView;
+    expect(hasGames(registering, TOURNAMENT_PAGE, { kind: 'next' })).toBe(true);
+    expect(hasGames(registering, TOURNAMENT_PAGE, { kind: 'engine', entrant: 'a' })).toBe(true);
+    expect(hasGames(registering, TOURNAMENT_PAGE, { kind: 'engine', entrant: 'x' })).toBe(false);
+    const chosen = follow({ kind: 'engine', entrant: 'b' }, TOURNAMENT_PAGE, []);
+    expect(step(registering, TOURNAMENT_PAGE, chosen)).toEqual({ action: 'wait', follow: chosen });
+    const started = tournament([game(1, 'a', 'c', 'playing', 'g1'), game(2, 'b', 'd', 'playing', 'g2')]);
+    expect(step(started, TOURNAMENT_PAGE, chosen)).toEqual({ action: 'go', gameId: 'g2' });
+    expect(step(started, TOURNAMENT_PAGE, follow({ kind: 'next' }, TOURNAMENT_PAGE, []))).toEqual({ action: 'go', gameId: 'g1' });
+  });
+
+  it('counts down the wait for followers less 5 s, at least 10 s', () => {
+    const view = tournament([]);
+    expect(countdownSeconds(view)).toBe(15);
+    expect(countdownSeconds({ ...view, settings: { ...view.settings, followWaitSeconds: 30 } })).toBe(25);
+    expect(countdownSeconds({ ...view, settings: { ...view.settings, followWaitSeconds: 10 } })).toBe(10);
+    expect(countdownSeconds({ ...view, settings: { ...view.settings, followWaitSeconds: 0 } })).toBe(10);
   });
 });

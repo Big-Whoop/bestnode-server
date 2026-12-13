@@ -50,6 +50,10 @@ const involves = (game: Pairing, entrant: string) => game.white === entrant || g
  * open game, an engine an open game of its own. Targets without one are greyed out.
  */
 export function hasGames(view: TournamentView, current: string, target: FollowTarget): boolean {
+  if (view.status === 'registering') {
+    // Before the start every game is still to come: any target fits but an engine that is out.
+    return target.kind !== 'engine' || view.entries.some((entry) => entry.id === target.entrant && entry.status === 'active');
+  }
   const others = view.games.filter((game) => open(game) && game.gameId !== current);
   switch (target.kind) {
     case 'next':
@@ -90,6 +94,10 @@ export function step(
   follow: Follow,
 ): { action: 'stop'; notice: boolean } | { action: 'wait'; follow: Follow } | { action: 'go'; gameId: string } {
   const waiting: Follow = follow.from === current ? follow : { ...follow, from: current, seen: null, to: null };
+  if (view.status === 'registering') {
+    // Chosen before the start: the first fitting game is new.
+    return { action: 'wait', follow: { ...waiting, seen: waiting.seen ?? [] } };
+  }
   if (view.status !== 'running') {
     return { action: 'stop', notice: waiting.seen != null };
   }
@@ -113,6 +121,17 @@ export function step(
     return { action: 'go', gameId: next };
   }
   return hasGames(view, current, target) ? { action: 'wait', follow: waiting } : { action: 'stop', notice: true };
+}
+
+/** The page that follows: a game's (its id), or the tournament's own (`TOURNAMENT_PAGE`), which has no game on screen. */
+export const TOURNAMENT_PAGE = '';
+
+/**
+ * Seconds the dialog counts down before it opens the game it follows into: the tournament's wait for followers
+ * less 5 s, so that the page is there before the game gives up waiting, and at least 10 s to read it.
+ */
+export function countdownSeconds(view: TournamentView): number {
+  return Math.max(10, (view.settings.followWaitSeconds ?? 20) - 5);
 }
 
 /**

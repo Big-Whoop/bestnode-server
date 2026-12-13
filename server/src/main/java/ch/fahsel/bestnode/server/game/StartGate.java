@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.game;
 
+import java.time.Duration;
 import reactor.core.publisher.Mono;
 
 /**
@@ -10,8 +11,8 @@ import reactor.core.publisher.Mono;
 public interface StartGate {
 
 	/** A gate that never holds a game. */
-	StartGate NONE = setup -> Mono.empty();
+	StartGate NONE = (setup, maxWait) -> Mono.empty();
 
-	/** Completes when the game may start, at the latest after the gate's own limit; it never fails. */
-	Mono<Void> open(GameSetup setup);
+	/** Completes when the game may start, at the latest after {@code maxWait}; it never fails. */
+	Mono<Void> open(GameSetup setup, Duration maxWait);
 }
