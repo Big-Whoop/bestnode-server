@@ -5,7 +5,9 @@ import java.util.List;
 
 /**
  * Round robin pairings from the Berger tables (FIDE Handbook C.05, Annex 1). Players are numbered 1 to n in
- * the order they entered; with an odd number a bye is added as the last number.
+ * the order they entered; with an odd number a bye is added as the last number. The table pairs the last number on
+ * its first board; the bye's board is numbered last instead, so that the games of a round start at board 1, as in
+ * the usual pairing lists.
  */
 final class Berger {
 
@@ -14,7 +16,8 @@ final class Berger {
 
 	/**
 	 * The schedule for the clients in entry order: n − 1 rounds of n/2 boards (n even, bye included), one game
-	 * per board, or two back to back with colours swapped. The bye's games have status {@code bye}.
+	 * per board, or two back to back with colours swapped, in playing order. The bye's games have status
+	 * {@code bye} and the last board of their round.
 	 */
 	static List<Pairing> pairings(List<String> clients, TournamentSettings settings) {
 		List<String> players = new ArrayList<>(clients);
@@ -23,6 +26,7 @@ final class Berger {
 		}
 		int n = players.size();
 		int half = n / 2;
+		boolean bye = n > clients.size();
 		List<Pairing> pairings = new ArrayList<>();
 		for (int round = 0; round < n - 1; round++) {
 			int shift = round * half;
@@ -43,10 +47,12 @@ final class Berger {
 					String w = players.get((game == 1 ? white : black) - 1);
 					String b = players.get((game == 1 ? black : white) - 1);
 					Pairing.Status status = w == null || b == null ? Pairing.Status.BYE : Pairing.Status.PENDING;
-					pairings.add(new Pairing(round + 1, board + 1, game, w, b, startFen, status, null, null, null));
+					int number = !bye ? board + 1 : board == 0 ? half : board;
+					pairings.add(new Pairing(round + 1, number, game, w, b, startFen, status, null, null, null));
 				}
 			}
 		}
+		pairings.sort(Tournament.PLAYING_ORDER);
 		return pairings;
 	}
 }
