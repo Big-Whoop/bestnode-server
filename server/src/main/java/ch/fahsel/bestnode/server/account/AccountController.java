@@ -186,6 +186,13 @@ public class AccountController {
 			.thenReturn(ResponseEntity.noContent().build());
 	}
 
+	@PutMapping("/account/clients/{name}/machine")
+	public Mono<ResponseEntity<Void>> clientMachine(@AuthenticationPrincipal Account account, @PathVariable String name,
+			@RequestBody MachineBody body) {
+		return signedIn(account).then(clients.machine(account, name, body.machine()))
+			.thenReturn(ResponseEntity.noContent().build());
+	}
+
 	@DeleteMapping("/account/clients/{name}")
 	public Mono<ResponseEntity<Void>> deleteClient(@AuthenticationPrincipal Account account, @PathVariable String name) {
 		return signedIn(account).then(clients.delete(account, name)).thenReturn(ResponseEntity.noContent().build());
@@ -327,6 +334,9 @@ public class AccountController {
 	}
 
 	public record NameBody(String name) {
+	}
+
+	public record MachineBody(String machine) {
 	}
 
 	public record DeviceCodeBody(String deviceCode) {

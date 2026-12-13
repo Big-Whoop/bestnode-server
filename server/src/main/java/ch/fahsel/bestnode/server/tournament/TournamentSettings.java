@@ -51,6 +51,8 @@ import java.util.stream.IntStream;
  *        before F17, which play 1, or 2 when their format was double round robin
  * @param cycles how often the whole schedule is played, 1 to 100 (F17); {@code null} in settings stored before F17,
  *        which play it once
+ * @param rated whether the tournament's games count for the rankings (F18); {@code true} unless a new tournament
+ *        says otherwise, {@code null} in settings stored before F18, which are not rated
  *        <p>
  *        Settings stored before F12 also carry {@code absentTimeoutMs} and {@code overtimeMs}; they are read and
  *        ignored, since being away costs an entry nothing but its clock. Settings stored before F05 carry
@@ -61,7 +63,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
 		RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
 		Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Integer gamesPerEncounter,
-		Integer cycles) {
+		Integer cycles, Boolean rated) {
 
 	/** The most cycles a tournament may play (F17). */
 	static final int MAX_CYCLES = 100;
@@ -102,7 +104,23 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 			RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
 			Integer followWaitSeconds, Openings openings, PositionsPer positionsPer) {
 		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
-				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, null, null);
+				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, null, null, null);
+	}
+
+	/** Settings without a word on the rankings, as before F18: not rated. */
+	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
+			Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
+			RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
+			Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Integer gamesPerEncounter,
+			Integer cycles) {
+		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
+				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, gamesPerEncounter,
+				cycles, null);
+	}
+
+	/** Whether the tournament's games count for the rankings (F18). */
+	boolean countsForRankings() {
+		return Boolean.TRUE.equals(rated);
 	}
 
 	/** Settings with the default wait for followers, as before ADR 0025. */
@@ -197,20 +215,20 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				adjudication == null || adjudication.none() ? null : adjudication,
 				followWaitSeconds == null ? DEFAULT_FOLLOW_WAIT_SECONDS : followWaitSeconds,
 				openings == null ? null : openings.withDefaults(), PositionsPer.orRound(positionsPer),
-				gamesPerEncounter == null ? 1 : gamesPerEncounter, cycles == null ? 1 : cycles);
+				gamesPerEncounter == null ? 1 : gamesPerEncounter, cycles == null ? 1 : cycles, rated == null || rated);
 	}
 
 	TournamentSettings withSlots(List<Slot> newSlots, int newOpenSlots) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, newSlots,
 				newOpenSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles);
+				positionsPer, gamesPerEncounter, cycles, rated);
 	}
 
 	/** The same settings with the book's name as it is now (F19). */
 	TournamentSettings withBookName(String bookName) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds,
-				openings == null ? null : openings.named(bookName), positionsPer, gamesPerEncounter, cycles);
+				openings == null ? null : openings.named(bookName), positionsPer, gamesPerEncounter, cycles, rated);
 	}
 
 	/** The slot with this id. */

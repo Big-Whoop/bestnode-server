@@ -60,7 +60,7 @@ class SecurityConfiguration {
 	private static final ServerWebExchangeMatcher SETUP_ALLOWED = new OrServerWebExchangeMatcher(
 			ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/account", "/api/site", "/api/clients",
 					"/api/games", "/api/games/*", "/api/games/*/events", "/api/games/*/pgn", "/api/tournaments",
-					"/api/tournaments/*", "/api/tournaments/*/events", "/api/tournaments/*/pgn"),
+					"/api/tournaments/*", "/api/tournaments/*/events", "/api/tournaments/*/pgn", "/api/rankings/**"),
 			ServerWebExchangeMatchers.pathMatchers(HttpMethod.PUT, "/api/account/setup", "/api/follows/*"),
 			ServerWebExchangeMatchers.pathMatchers(HttpMethod.DELETE, "/api/follows/*"),
 			ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/session"),
@@ -96,7 +96,8 @@ class SecurityConfiguration {
 			.authorizeExchange(exchanges -> {
 				if (!access.guestSpectating()) {
 					// a guest sees only the sign-in page
-					exchanges.pathMatchers(HttpMethod.GET, "/api/games/**", "/api/tournaments/**", "/api/clients")
+					exchanges.pathMatchers(HttpMethod.GET, "/api/games/**", "/api/tournaments/**", "/api/rankings/**",
+							"/api/clients")
 						.authenticated();
 				}
 				exchanges.anyExchange().permitAll();

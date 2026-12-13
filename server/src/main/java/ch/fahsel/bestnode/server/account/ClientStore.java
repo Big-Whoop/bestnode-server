@@ -22,14 +22,14 @@ class ClientStore {
 
 	Flux<StoredClient> clients(UUID userId) {
 		return database.sql("""
-				select id, name, token_hint, created_at, last_seen_at, last_engines::text as last_engines
+				select id, name, token_hint, created_at, last_seen_at, last_engines::text as last_engines, machine
 				from client where user_id = :user order by name
 				""").bind("user", userId).map(ClientStore::client).all();
 	}
 
 	Mono<StoredClient> client(UUID userId, String name) {
 		return database.sql("""
-				select id, name, token_hint, created_at, last_seen_at, last_engines::text as last_engines
+				select id, name, token_hint, created_at, last_seen_at, last_engines::text as last_engines, machine
 				from client where user_id = :user and name = :name
 				""").bind("user", userId).bind("name", name).map(ClientStore::client).one();
 	}
@@ -63,6 +63,12 @@ class ClientStore {
 
 	Mono<Void> rename(UUID clientId, String name) {
 		return database.sql("update client set name = :name where id = :id").bind("id", clientId).bind("name", name).then();
+	}
+
+	/** Sets or, with {@code null}, clears what a client's machine is (F18 part 2). */
+	Mono<Void> machine(UUID clientId, String machine) {
+		var update = database.sql("update client set machine = :machine where id = :id").bind("id", clientId);
+		return (machine == null ? update.bindNull("machine", String.class) : update.bind("machine", machine)).then();
 	}
 
 	Mono<Void> delete(UUID clientId) {
@@ -173,7 +179,7 @@ class ClientStore {
 	private static StoredClient client(Readable row) {
 		return new StoredClient(row.get("id", UUID.class), row.get("name", String.class), row.get("token_hint", String.class),
 				row.get("created_at", Instant.class), row.get("last_seen_at", Instant.class),
-				row.get("last_engines", String.class));
+				row.get("last_engines", String.class), row.get("machine", String.class));
 	}
 
 	private static StoredAuthorization authorization(Readable row) {
@@ -193,9 +199,10 @@ class ClientStore {
 	 * @param createdAt when it was created
 	 * @param lastSeenAt when it last connected or reported its engines, or {@code null}
 	 * @param lastEngines the engines it reported last, as JSON, or {@code null}
+	 * @param machine what its machine is, in its user's words (F18 part 2), or {@code null}
 	 */
 	record StoredClient(UUID id, String name, String tokenHint, Instant createdAt, Instant lastSeenAt,
-			String lastEngines) {
+			String lastEngines, String machine) {
 	}
 
 	/**

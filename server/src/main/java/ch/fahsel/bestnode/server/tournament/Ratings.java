@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -53,14 +54,22 @@ final class Ratings {
 	 * @param white the entrant with white
 	 * @param black the entrant with black
 	 * @param whiteHalves white's score in half points: 0, 1 or 2
-	 * @param unit the unit the game belongs to in the covariance: the same object for both games of a complete pair,
-	 *        a game's own for a game outside one
+	 * @param unit the unit the game belongs to in the covariance: the same key for both games of a complete pair, a
+	 *        game's own for a game outside one
 	 */
 	record Game(String white, String black, int whiteHalves, Object unit) {
 	}
 
-	/** Fits the ratings of every entrant that played at least one of {@code games}. */
+	/** Fits the ratings of every entrant that played at least one of {@code games}, relative to their mean. */
 	static Ratings of(List<Game> games) {
+		return of(games, entrant -> true);
+	}
+
+	/**
+	 * Fits the ratings of every entrant that played at least one of {@code games}, relative to the mean of those that
+	 * {@code anchor} accepts (all of them if it accepts none): the rankings centre on the listed setups (F18 part 2).
+	 */
+	static Ratings of(List<Game> games, Predicate<String> anchor) {
 		Map<String, Integer> index = new LinkedHashMap<>();
 		for (Game game : games) {
 			index.putIfAbsent(game.white(), index.size());
@@ -117,20 +126,31 @@ final class Ratings {
 			LOG.warn("Elo fit of {} entries and {} games did not converge in {} iterations", n, games.size(),
 					MAX_ITERATIONS);
 		}
+		double[] weights = new double[n];
+		int anchors = 0;
+		for (Map.Entry<String, Integer> entry : index.entrySet()) {
+			if (anchor.test(entry.getKey())) {
+				weights[entry.getValue()] = 1;
+				anchors++;
+			}
+		}
+		for (int i = 0; i < n; i++) {
+			weights[i] = anchors == 0 ? 1.0 / n : weights[i] / anchors;
+		}
 		double mean = 0;
-		for (double value : theta) {
-			mean += value / n;
+		for (int i = 0; i < n; i++) {
+			mean += weights[i] * theta[i];
 		}
 		double[] elo = new double[n];
 		for (int i = 0; i < n; i++) {
 			elo[i] = (theta[i] - mean) * ELO;
 		}
-		return new Ratings(index, elo, covariance(information, theta, games, white, black, score));
+		return new Ratings(index, elo, covariance(information, theta, games, white, black, score, weights));
 	}
 
-	/** The sandwich covariance of the ratings, centred to their mean, in Elo². */
+	/** The sandwich covariance of the ratings, relative to their weighted mean, in Elo². */
 	private static double[][] covariance(double[][] information, double[] theta, List<Game> games, int[] white,
-			int[] black, double[] score) {
+			int[] black, double[] score, double[] weights) {
 		int n = theta.length;
 		Map<Object, double[]> units = new HashMap<>();
 		for (int g = 0; g < score.length; g++) {
@@ -149,15 +169,15 @@ final class Ratings {
 		}
 		double[][] inverse = invert(information);
 		double[][] sandwich = multiply(multiply(inverse, meat), inverse);
-		// Centre: C = P S P with P = I − 11ᵀ/n, the covariance of the ratings relative to their mean.
+		// Centre: C = P S Pᵀ with P = I − 1wᵀ, the covariance of the ratings relative to their weighted mean.
 		double[] rowMeans = new double[n];
 		double[] columnMeans = new double[n];
 		double total = 0;
 		for (int i = 0; i < n; i++) {
 			for (int j = 0; j < n; j++) {
-				rowMeans[i] += sandwich[i][j] / n;
-				columnMeans[j] += sandwich[i][j] / n;
-				total += sandwich[i][j] / n / n;
+				rowMeans[i] += sandwich[i][j] * weights[j];
+				columnMeans[j] += weights[i] * sandwich[i][j];
+				total += weights[i] * sandwich[i][j] * weights[j];
 			}
 		}
 		double[][] centred = new double[n][n];
