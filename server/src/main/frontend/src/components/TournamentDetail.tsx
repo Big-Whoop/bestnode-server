@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, usePolled } from '@/lib/api';
 import { rulesText } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
+import { openingsText, positionsPerText } from '@/lib/openings';
 import { formatTimeControl } from '@/lib/clock';
 import { navigate } from '@/lib/router';
 import { detailOf, partsOf, shortNames } from '@/lib/names';
@@ -50,7 +51,8 @@ export function Settings({ view }: { view: TournamentView }) {
     VISIBILITIES[settings.visibility ?? 'public'],
     slotsText(settings.slots.length, settings.openSlots ?? 0),
     view.owner ? `by ${view.owner}` : null,
-    positionsText(settings),
+    settings.openings ? openingsText(settings.openings) : positionsText(settings),
+    positionsPerText(settings),
   ].filter(Boolean);
   const rules = rulesText(settings.adjudication);
   return (

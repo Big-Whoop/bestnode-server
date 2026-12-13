@@ -201,6 +201,16 @@ class BookApiTests {
 				.jsonPath("$.games.length()").isEqualTo(2)
 				.jsonPath("$.games[0].opening.name").isEqualTo("Sicilian")
 				.jsonPath("$.games[1].opening.moves").isEqualTo(List.of("e2e4", "c7c5", "g1f3"));
+			Map<String, Object> view = http.get().uri("/api/tournaments/{id}", id).exchange()
+				.expectBody(new ParameterizedTypeReference<Map<String, Object>>() {
+				}).returnResult().getResponseBody();
+			Object game = ((Map<?, ?>) ((List<?>) view.get("games")).getFirst()).get("gameId");
+			http.get().uri("/api/games/{id}", game).exchange().expectStatus().isOk().expectBody()
+				.jsonPath("$.header.opening.number").isEqualTo(1)
+				.jsonPath("$.moves[0].book").isEqualTo(true)
+				.jsonPath("$.moves[2].book").isEqualTo(true)
+				.jsonPath("$.moves[2].san").isEqualTo("Nf3")
+				.jsonPath("$.moves[3].book").doesNotExist();
 			String pgn = http.get().uri("/api/tournaments/{id}/pgn", id).exchange().expectStatus().isOk()
 				.expectBody(String.class).returnResult().getResponseBody();
 			assertThat(pgn).contains("[Opening \"Sicilian\"]").contains("1. e4 {book} c5 {book} 2. Nf3 {book} ");
