@@ -175,10 +175,6 @@ body {
  * (--stack-h, measured). --board-chrome is the page's padding above and below (2 x 0.75rem), the header and its
  * margin (1.75rem + 0.75rem), the players' bars (4.125rem), the gaps (2 x 0.5rem) and the lines, as high as
  * their rows need (--lines-h, set by the page): any less and the page is taller than the window and scrolls too.
- * The board column is never narrower than 50rem (--column), so that the bars side by side keep room for the
- * names; where the window's height makes the board narrower, it sits centred under the bars. Narrower than
- * 1452px (50rem + the compact and the wide column + the switch bar + gaps) the middle and the tournament are
- * both compact, without the switch bar. Desktop windows narrower than 1280px are not supported.
  */
 .game-layout {
   --board-chrome: calc(9.125rem + var(--lines-h, 1.5rem));
@@ -194,26 +190,20 @@ body {
 @media (min-width: 1024px) {
   .game-layout {
     --board: min(calc(100dvh - var(--board-chrome)), calc(100vw - var(--strip) - var(--wide-min) - 1.25rem - 4.5rem));
-    --column: max(var(--board), 50rem);
-    grid-template-columns: var(--column) minmax(0, 1fr);
+    grid-template-columns: var(--board) minmax(0, 1fr);
     align-items: start;
   }
 
   .game-layout[data-tournament='yes'][data-wide='tournament'] {
-    grid-template-columns: var(--column) var(--strip) 1.25rem minmax(var(--wide-min), 1fr);
+    grid-template-columns: var(--board) var(--strip) 1.25rem minmax(var(--wide-min), 1fr);
   }
 
   .game-layout[data-tournament='yes'][data-wide='moves'] {
-    grid-template-columns: var(--column) minmax(var(--wide-min), 1fr) 1.25rem var(--strip);
+    grid-template-columns: var(--board) minmax(var(--wide-min), 1fr) 1.25rem var(--strip);
   }
 
   .board-column {
     max-width: none;
-  }
-
-  .board-column .board-host {
-    width: var(--board);
-    margin-inline: auto;
   }
 
   .game-middle,
@@ -224,21 +214,6 @@ body {
   .game-tournament {
     max-height: var(--stack-h, calc(100dvh - var(--board-chrome)));
     overflow-y: auto;
-  }
-}
-
-/* Keep 1451.98px in step with FOLDED in GamePage.tsx. */
-@media (min-width: 1024px) and (max-width: 1451.98px) {
-  .game-layout {
-    --board: min(calc(100dvh - var(--board-chrome)), calc(100vw - 2 * var(--strip) - 3rem));
-  }
-
-  .game-layout[data-tournament='yes'][data-wide] {
-    grid-template-columns: var(--column) minmax(var(--strip), 1fr) minmax(var(--strip), 1fr);
-  }
-
-  .game-layout .game-switch {
-    display: none;
   }
 }
 

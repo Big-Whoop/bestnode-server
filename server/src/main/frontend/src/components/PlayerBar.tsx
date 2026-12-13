@@ -24,8 +24,8 @@ function shownOf(analysis: Analysis | null, ponder?: PonderView | null): Analysi
  * player in three rows (short name, the engine's own name, the client), beside it behind a hairline the engine's
  * numbers for its best line in four small rows (cp, wdl, nps, depth); the clock as high as the bar leaves it above
  * the tolerance budget for moves its client reports late (F12), which sits under it, halfway between the clock
- * and the bar's edge, flush with the clock's outer edge (right for White, left for Black). On a phone (a
- * window narrower than 1024px) the bars go below each other, White's above, both the same way round.
+ * and the bar's edge, flush with the clock's outer edge (right for White, left for Black). Where the
+ * board is narrow (a phone) the bars go below each other, White's above, both the same way round.
  * The three columns line up: the tops of the first rows' capitals with the clock's top, the baselines of the
  * last rows with the budget's (text-box trimmed to cap height and baseline). The running clock ticks every
  * 100 ms and its bar pulses gently.
@@ -73,14 +73,14 @@ export function PlayerBar({
   return (
     <div
       className={cn(
-        'player-bar flex h-[4.125rem] min-w-0 flex-none items-stretch lg:flex-1 gap-x-2 rounded-lg px-2 py-2',
-        mirrored && 'lg:flex-row-reverse',
+        'player-bar flex h-[4.125rem] min-w-0 flex-1 items-stretch gap-x-2 rounded-lg px-2 py-2',
+        mirrored && '@[30rem]:flex-row-reverse',
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
       )}
       data-turn={running || undefined}
     >
-      <div className={cn('flex min-w-0 shrink flex-col justify-between', mirrored && 'lg:text-right')}>
-        <div className={cn('flex min-w-0 items-center gap-2 font-medium', mirrored && 'lg:flex-row-reverse')}>
+      <div className={cn('flex min-w-0 shrink flex-col justify-between', mirrored && '@[30rem]:text-right')}>
+        <div className={cn('flex min-w-0 items-center gap-2 font-medium', mirrored && '@[30rem]:flex-row-reverse')}>
           <span
             className={cn(
               'inline-block h-3 w-3 shrink-0 rounded-full border border-border',
@@ -101,7 +101,7 @@ export function PlayerBar({
       <div
         className={cn(
           'flex w-[5.25rem] shrink-0 flex-col justify-between overflow-x-clip border-border text-[10px] tabular-nums whitespace-nowrap',
-          mirrored ? 'border-l pl-2 lg:border-l-0 lg:border-r lg:pr-2 lg:pl-0 lg:text-right' : 'border-l pl-2',
+          mirrored ? 'border-l pl-2 @[30rem]:border-l-0 @[30rem]:border-r @[30rem]:pr-2 @[30rem]:pl-0 @[30rem]:text-right' : 'border-l pl-2',
         )}
         aria-label={`${color} engine stats`}
         title={ponder ? `pondering on ${ponder.san}` : undefined}
@@ -118,7 +118,7 @@ export function PlayerBar({
       </div>
       {/* Keeps the engine figures at least 10px off the clock: longer names are cut instead. */}
       <div className="min-w-2.5 flex-1" />
-      <div className={cn('flex shrink-0 flex-col items-end', mirrored && 'lg:items-start')}>
+      <div className={cn('flex shrink-0 flex-col items-end', mirrored && '@[30rem]:items-start')}>
         <div
           className={cn(
             'flex min-h-0 flex-1 items-center rounded-md px-2 font-mono text-[1.75rem] leading-none tabular-nums',
@@ -169,7 +169,7 @@ export function EngineLines({
   return (
     <div
       className={cn(
-        'player-bar min-w-0 flex-none rounded-lg px-2 lg:flex-1 py-1 text-[10px] leading-[0.875rem]',
+        'player-bar min-w-0 flex-1 rounded-lg px-2 py-1 text-[10px] leading-[0.875rem]',
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
       )}
       style={{ height: linesHeight(rows) }}

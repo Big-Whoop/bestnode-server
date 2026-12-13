@@ -19,9 +19,6 @@ import type { Color } from '@/lib/types';
 import { useKeptScroll } from '@/lib/useKeptScroll';
 import { useMediaQuery } from '@/lib/useToggle';
 
-/** Desktop windows too narrow for a wide middle or tournament column beside the board column (index.css). */
-const FOLDED = '(min-width: 1024px) and (max-width: 1451.98px)';
-
 /**
  * One game. The board as large as the window allows, with the players' bars side by side above it (White left,
  * Black right, the clocks in the middle, the engines' numbers between) and each engine's lines side by side
@@ -47,7 +44,6 @@ export function GamePage({ id }: { id: string }) {
   const [wide, setWide] = useState<'moves' | 'tournament'>('tournament');
   const view = state.view;
   const large = useMediaQuery('(min-width: 1024px)');
-  const folded = useMediaQuery(FOLDED);
   const boardColumn = useRef<HTMLDivElement>(null);
   const [stackHeight, setStackHeight] = useState<number | null>(null);
 
@@ -111,8 +107,7 @@ export function GamePage({ id }: { id: string }) {
   const nameOf = (color: Color) => shortName(entrantOf(header[color]));
   const tournamentId = header.tournamentId;
   const shownWide = tournamentId ? wide : 'moves';
-  // Where the window is too narrow for one wide column beside the board column (folded), both are compact.
-  const middleWide = !large || !tournamentId || (shownWide === 'moves' && !folded);
+  const middleWide = shownWide === 'moves' || !large;
 
   const title = !tournamentId && (
     <div className="min-w-0">
@@ -171,7 +166,7 @@ export function GamePage({ id }: { id: string }) {
       }
     >
       <div ref={boardColumn} className="board-column @container mx-auto flex w-full min-w-0 flex-col gap-2">
-        <div className="flex shrink-0 flex-col gap-2 lg:flex-row">
+        <div className="flex flex-col gap-2 @[30rem]:flex-row">
           {bar('white')}
           {bar('black')}
         </div>
@@ -183,7 +178,7 @@ export function GamePage({ id }: { id: string }) {
           lastMove={position.lastMove}
           arrows={shown}
         />
-        <div className="flex shrink-0 flex-col gap-2 lg:flex-row">
+        <div className="flex flex-col gap-2 @[30rem]:flex-row">
           {engine('white')}
           {engine('black')}
         </div>
@@ -235,7 +230,7 @@ export function GamePage({ id }: { id: string }) {
             <PanelSwitch wide={shownWide} onSwap={() => setWide(shownWide === 'moves' ? 'tournament' : 'moves')} />
           </div>
           <div ref={tournamentColumn} className="game-tournament flex min-w-0 flex-col gap-3">
-            <LiveTournament id={tournamentId} current={id} wide={shownWide === 'tournament' && !folded} onDetails={folded ? undefined : () => setWide('tournament')} />
+            <LiveTournament id={tournamentId} current={id} wide={shownWide === 'tournament'} onDetails={() => setWide('tournament')} />
           </div>
         </>
       )}

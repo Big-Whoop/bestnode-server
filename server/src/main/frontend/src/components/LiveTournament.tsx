@@ -133,8 +133,7 @@ export function LiveTournament({
   id: string;
   current: string;
   wide: boolean;
-  /** Shows the tournament wide; without it (no room for a wide column) there is no Details button. */
-  onDetails?: () => void;
+  onDetails: () => void;
 }) {
   const state = useTournamentStream(id);
   const view = state.view;
@@ -176,21 +175,17 @@ export function LiveTournament({
           {view.games.length === 0 ? (
             <div className="flex items-center justify-between gap-2">
               <span>No rounds yet</span>
-              {onDetails && (
-                <Button variant="outline" className="h-7 px-2" onClick={onDetails}>
-                  Details
-                </Button>
-              )}
+              <Button variant="outline" className="h-7 px-2" onClick={onDetails}>
+                Details
+              </Button>
             </div>
           ) : (
             <RoundProgress
               view={view}
               action={
-                onDetails && (
-                  <Button variant="outline" className="h-7 px-2" onClick={onDetails}>
-                    Details
-                  </Button>
-                )
+                <Button variant="outline" className="h-7 px-2" onClick={onDetails}>
+                  Details
+                </Button>
               }
             />
           )}
