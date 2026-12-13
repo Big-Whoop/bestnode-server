@@ -36,3 +36,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0025](0025-games-wait-for-their-followers.md) | Games wait for the spectators following into them | accepted |
 | [0026](0026-chess960.md) | Chess960 in the protocol and the rules | proposed (F14) |
 | [0027](0027-adjudication-from-engine-scores.md) | Adjudication from the engines' own scores | proposed (F15) |
+| [0028](0028-format-encounters-cycles.md) | A schedule is format, games per encounter and cycles | proposed (F17) |
