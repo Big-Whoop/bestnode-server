@@ -88,7 +88,8 @@ export function EvalGraph({
     const value = {
       min: -500,
       max: 500,
-      ticks: { color: text },
+      // lying, a tick every 100 centipawns as enginetournament's axis had; upright there is no room for them
+      ticks: vertical ? { color: text } : { color: text, stepSize: 100, autoSkip: false },
       display: true,
       grid: {
         lineWidth: 1,
@@ -123,6 +124,9 @@ export function EvalGraph({
       options: {
         animation: { duration: 250 },
         elements: { point: { radius: 0 } },
+        // A move without an evaluation (none reached the server) leaves no hole: the line goes on from the
+        // move before, as enginetournament's always did.
+        spanGaps: true,
         responsive: true,
         maintainAspectRatio: false,
         plugins: { legend: { display: false } },
