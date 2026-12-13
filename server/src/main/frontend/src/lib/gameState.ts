@@ -190,15 +190,6 @@ export function scoreChart(view: GameView): ScoreChart {
   return chart;
 }
 
-/** How many lines an analysis panel keeps room for: the most any analysis of the game had, at least one. */
-export function lineSlots(view: GameView): number {
-  let most = Math.max(1, view.analysis?.lines.length ?? 0, view.ponder?.analysis.lines.length ?? 0);
-  for (const move of view.moves) {
-    most = Math.max(most, move.analysis?.lines.length ?? 0);
-  }
-  return most;
-}
-
 /** The ponder analysis to show in a side's panel: only while following a running game. */
 export function shownPonder(state: GameState, color: 'white' | 'black'): PonderView | null {
   const ponder = state.view?.ponder;
@@ -220,3 +211,57 @@ export function endText(end: GameEnd | null | undefined): string {
   return end.interrupted ? `Interrupted${why}` : `Not counted · ${end.termination}${why}`;
 }
 
+
+/** The standard start position's FEN. */
+export const STANDARD_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+/** Whether a game starts from the standard position (move counters aside), or from a FEN of its own. */
+export function isStandardStart(startFen: string): boolean {
+  return startFen.trim().split(/\s+/).slice(0, 4).join(' ') === STANDARD_FEN.split(' ').slice(0, 4).join(' ');
+}
+
+/** A game's status in a word: Running, the result (½ for a draw), Interrupted or Not counted. */
+export function statusText(view: Pick<GameView, 'status' | 'end'>): string {
+  if (view.status === 'running') {
+    return 'Running';
+  }
+  const end = view.end;
+  if (end?.result) {
+    return end.result === '1/2-1/2' ? '½–½' : end.result.replace('-', '–');
+  }
+  return end?.interrupted ? 'Interrupted' : 'Not counted';
+}
+
+const REASONS: Record<string, string> = {
+  checkmate: 'Mate',
+  stalemate: 'Stalemate',
+  'insufficient material': 'Insufficient material',
+  'threefold repetition': 'Repeated position',
+  'fifty-move rule': '50 moves',
+};
+
+/**
+ * Why a game ended, short: Mate, Stalemate, Clock, 50 moves, Repeated position, Insufficient material; for
+ * anything else the server's reason (or its termination), capitalised. Empty while the game runs.
+ */
+export function endReason(end: GameEnd | null | undefined): string {
+  if (!end) {
+    return '';
+  }
+  if (end.termination === 'time forfeit') {
+    return 'Clock';
+  }
+  const known = end.reason ? REASONS[end.reason] : undefined;
+  if (known) {
+    return known;
+  }
+  const text = end.reason || end.termination;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** How long a game took or, while it runs, has taken until `now` (ms since the epoch). */
+export function gameDurationMs(view: Pick<GameView, 'header' | 'end'>, now: number): number {
+  const started = Date.parse(view.header.startedAt);
+  const ended = view.end?.endedAt ? Date.parse(view.end.endedAt) : now;
+  return Number.isNaN(started) ? 0 : Math.max(0, (Number.isNaN(ended) ? now : ended) - started);
+}

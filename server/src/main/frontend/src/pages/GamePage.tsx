@@ -1,20 +1,17 @@
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
-import { AnalysisPanel } from '@/components/AnalysisPanel';
 import { Board } from '@/components/Board';
-import { ClockView } from '@/components/ClockView';
-import { EngineInfo } from '@/components/EngineInfo';
 import { EvalGraph } from '@/components/EvalGraph';
+import { GameInfo } from '@/components/GameInfo';
 import { GameInterruption } from '@/components/Interruption';
 import { LiveTournament } from '@/components/LiveTournament';
 import { MoveList } from '@/components/MoveList';
+import { MoveNavigation } from '@/components/MoveNavigation';
 import { PanelSwitch } from '@/components/PanelSwitch';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { Switch } from '@/components/ui/switch';
+import { PlayerBar } from '@/components/PlayerBar';
+import { Card, CardContent } from '@/components/ui/card';
 import { useGameStream } from '@/lib/api';
 import { arrows } from '@/lib/arrows';
-import { formatTimeControl } from '@/lib/clock';
-import { endText, following, lineSlots, panelAnalysis, scoreChart, shownAnalysis, shownPly, shownPonder } from '@/lib/gameState';
+import { following, panelAnalysis, scoreChart, shownAnalysis, shownPly, shownPonder } from '@/lib/gameState';
 import { positions } from '@/lib/positions';
 import { entrantOf, shortNames } from '@/lib/names';
 import { navigate } from '@/lib/router';
@@ -23,11 +20,11 @@ import { useKeptScroll } from '@/lib/useKeptScroll';
 import { useMediaQuery, useStoredToggle } from '@/lib/useToggle';
 
 /**
- * One game. The board as large as the window allows between the players' bars (controls and toggles between
- * name and clock). Beside it, as high as board and bars, the middle column and the live tournament, one compact
- * and one wide, swapped by a bar between them and by stepping back. The middle column has each engine's info
- * level with its clock, between them the moves and the evaluation graph: compact a short move list and the
- * graph turned upright, wide every line of each engine, the full move list and the graph lying.
+ * One game. The board as large as the window allows between the players' bars (clock, engine, its numbers and
+ * its lines). Beside it, as high as board and bars, the middle column and the live tournament, one compact and
+ * one wide, swapped by a bar between them and by stepping back. The middle column has the game's info box with
+ * the board's options on top, then the moves with the buttons to step through them and the evaluation graph:
+ * compact a short move list and the graph turned upright, wide the full move list and the graph lying.
  */
 export function GamePage({ id }: { id: string }) {
   const [state, select] = useGameStream(id);
@@ -94,97 +91,38 @@ export function GamePage({ id }: { id: string }) {
   }
 
   const position = all[Math.min(ply, all.length - 1)];
-  const slots = lineSlots(view);
   const shown = arrows(shownAnalysis(state), { arrows: showArrows, reply: showReply });
   const top: Color = orientation === 'white' ? 'black' : 'white';
   const bottom: Color = orientation;
   const { header } = view;
   const shortName = shortNames([entrantOf(header.white), entrantOf(header.black)]);
   const nameOf = (color: Color) => shortName(entrantOf(header[color]));
-  const status = view.status === 'running' ? 'Live' : endText(view.end);
-
-  const controls = (
-    <>
-      <Button variant="outline" className="h-8 px-2.5" onClick={() => select(ply - 1)} aria-label="previous move">
-        ‹
-      </Button>
-      <Button variant="outline" className="h-8 px-2.5" onClick={() => select(ply + 1)} aria-label="next move">
-        ›
-      </Button>
-      {!follows && (
-        <Button className="h-8 px-2.5" onClick={() => select(null)}>
-          {view.status === 'running' ? 'Live' : 'Last move'}
-        </Button>
-      )}
-      <Button variant="outline" className="h-8 px-2.5" onClick={() => setOrientation(orientation === 'white' ? 'black' : 'white')}>
-        Flip
-      </Button>
-    </>
-  );
-  const toggles = (
-    <>
-      <Switch checked={showArrows} onCheckedChange={setShowArrows} label="Arrows" />
-      <Switch checked={showReply} onCheckedChange={setShowReply} label="Expected reply" />
-    </>
-  );
   const tournamentId = header.tournamentId;
   const shownWide = tournamentId ? wide : 'moves';
-
-  const gameCard = (
-    <Card>
-      <CardHeader className="border-b-0">
-        <div className="min-w-0">
-          {!tournamentId && (
-            <button type="button" className="text-muted-foreground text-xs hover:underline" onClick={() => navigate('/')}>
-              ← All games
-            </button>
-          )}
-          <h1 className="truncate font-semibold">
-            {nameOf('white')} – {nameOf('black')}
-          </h1>
-          <p className="text-muted-foreground text-xs">
-            Round {header.round} · {formatTimeControl(header.timeControl.initialMs, header.timeControl.incrementMs)}
-          </p>
-        </div>
-        <div className="flex flex-col items-end gap-1 text-sm">
-          <span className={view.status === 'running' ? 'rounded bg-info-strong px-2 font-semibold text-info-foreground' : 'font-semibold'}>
-            {status}
-          </span>
-          {view.status === 'finished' && (view.end?.result || view.end?.interrupted) && (
-            <a className="text-xs underline" href={`/api/games/${encodeURIComponent(id)}/pgn`}>
-              PGN
-            </a>
-          )}
-        </div>
-      </CardHeader>
-      {state.error && <CardContent className="text-sm text-danger">{state.error}</CardContent>}
-    </Card>
-  );
-
   const middleWide = shownWide === 'moves' || !large;
-  const info = (color: Color) =>
-    middleWide ? (
-      <Card>
-        <CardContent>
-          <AnalysisPanel
-            competitor={header[color]}
-            name={nameOf(color)}
-            analysis={panelAnalysis(state, color)}
-            ponder={shownPonder(state, color)}
-            live={follows && view.status === 'running' && view.clocks.running === color}
-            startFen={header.startFen}
-            slots={slots}
-            scroll={!follows}
-          />
-        </CardContent>
-      </Card>
-    ) : (
-      <Card className="shrink-0">
-        <CardContent className="px-2 py-1.5">
-          <EngineInfo analysis={panelAnalysis(state, color)} ponder={shownPonder(state, color)} startFen={header.startFen} />
-        </CardContent>
-      </Card>
-    );
+
+  const title = !tournamentId && (
+    <div className="min-w-0">
+      <button type="button" className="text-muted-foreground hover:underline" onClick={() => navigate('/')}>
+        ← All games
+      </button>
+      <h1 className="truncate text-sm font-semibold">
+        {nameOf('white')} – {nameOf('black')}
+      </h1>
+    </div>
+  );
+  const bar = (color: Color) => (
+    <PlayerBar
+      color={color}
+      competitor={header[color]}
+      name={nameOf(color)}
+      clocks={view.clocks}
+      clocksAt={state.clocksAt}
+      analysis={panelAnalysis(state, color)}
+      ponder={shownPonder(state, color)}
+      startFen={header.startFen}
+    />
+  );
   const moveList = (
     <MoveList
       moves={view.moves}
@@ -193,6 +131,9 @@ export function GamePage({ id }: { id: string }) {
       onSelect={(target) => select(target)}
       compact={!middleWide}
     />
+  );
+  const navigation = (
+    <MoveNavigation ply={ply} last={view.moves.length} follows={follows} running={view.status === 'running'} select={select} />
   );
 
   return (
@@ -203,9 +144,7 @@ export function GamePage({ id }: { id: string }) {
       style={stackHeight ? ({ '--stack-h': `${stackHeight}px` } as CSSProperties) : undefined}
     >
       <div ref={boardColumn} className="board-column mx-auto flex w-full min-w-0 flex-col gap-2">
-        <ClockView color={top} competitor={header[top]} name={nameOf(top)} clocks={view.clocks} clocksAt={state.clocksAt}>
-          {controls}
-        </ClockView>
+        {bar(top)}
         <Board
           fen={position.fen}
           orientation={orientation}
@@ -214,19 +153,31 @@ export function GamePage({ id }: { id: string }) {
           lastMove={position.lastMove}
           arrows={shown}
         />
-        <ClockView color={bottom} competitor={header[bottom]} name={nameOf(bottom)} clocks={view.clocks} clocksAt={state.clocksAt}>
-          {toggles}
-        </ClockView>
+        {bar(bottom)}
       </div>
       <div className="game-middle flex min-w-0 flex-col gap-2">
-        {!tournamentId && gameCard}
+        <GameInfo
+          id={id}
+          view={view}
+          title={title}
+          orientation={orientation}
+          options={{
+            arrows: showArrows,
+            reply: showReply,
+            flipped: orientation === 'black',
+            setArrows: setShowArrows,
+            setReply: setShowReply,
+            setFlipped: (on) => setOrientation(on ? 'black' : 'white'),
+          }}
+        />
+        {state.error && <p className="text-danger text-sm">{state.error}</p>}
         <GameInterruption id={id} view={view} />
-        {info(top)}
         {middleWide ? (
           <>
             <Card className="game-moves-list min-h-24 flex-1 overflow-y-auto">
               <CardContent>{moveList}</CardContent>
             </Card>
+            {navigation}
             <Card className="shrink-0">
               <CardContent className="p-1.5">
                 <EvalGraph chart={chart!} shownPly={ply} onSelect={(target) => select(target)} />
@@ -234,18 +185,18 @@ export function GamePage({ id }: { id: string }) {
             </Card>
           </>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col gap-2">
-            <Card className="max-h-[50%] shrink-0 overflow-y-auto">
+          <>
+            <Card className="min-h-16 flex-1 basis-0 overflow-y-auto">
               <CardContent className="px-2">{moveList}</CardContent>
             </Card>
-            <Card className="min-h-0 flex-1">
+            {navigation}
+            <Card className="min-h-24 flex-1 basis-0">
               <CardContent className="h-full p-1.5">
                 <EvalGraph chart={chart!} shownPly={ply} onSelect={(target) => select(target)} vertical />
               </CardContent>
             </Card>
-          </div>
+          </>
         )}
-        {info(bottom)}
       </div>
       {tournamentId && (
         <>

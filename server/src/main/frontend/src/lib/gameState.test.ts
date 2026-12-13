@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  endReason,
   endText,
-  lineSlots,
+  gameDurationMs,
+  isStandardStart,
+  statusText,
   scoreChart,
   following,
   initialState,
@@ -118,11 +121,6 @@ describe('game state', () => {
     expect(scoreChart(view)).toEqual({ moves: [1], white: [10], black: [-20], whitePly: [1], blackPly: [2] });
   });
 
-  it('keeps room in the panels for the most lines any analysis had', () => {
-    expect(lineSlots(view)).toBe(1);
-    expect(lineSlots({ ...view, moves: [] , analysis: null })).toBe(1);
-  });
-
   it('shows the ponder analysis of the side that just moved until the next move', () => {
     const ponder = { color: 'black' as const, move: 'g1f3', san: 'Nf3', analysis: analysis(3, 'black', -20) };
     const pondering = reduce(live, { type: 'ponder', ponder });
@@ -163,5 +161,40 @@ describe('away sides and interrupted games', () => {
     expect(endText({ result: '1-0', termination: 'normal', reason: 'checkmate', endedAt: '' })).toBe('1-0 · normal (checkmate)');
     expect(endText({ termination: 'aborted', endedAt: '' })).toBe('Not counted · aborted');
     expect(endText(null)).toBe('');
+  });
+
+  it('tells the standard start from a FEN of its own, move counters aside', () => {
+    expect(isStandardStart('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')).toBe(true);
+    expect(isStandardStart('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 3 7')).toBe(true);
+    expect(isStandardStart('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1')).toBe(false);
+  });
+
+  it('gives the status in a word', () => {
+    expect(statusText({ status: 'running' })).toBe('Running');
+    expect(statusText({ status: 'finished', end: { result: '1-0', termination: 'normal', endedAt: '' } })).toBe('1–0');
+    expect(statusText({ status: 'finished', end: { result: '0-1', termination: 'normal', endedAt: '' } })).toBe('0–1');
+    expect(statusText({ status: 'finished', end: { result: '1/2-1/2', termination: 'normal', endedAt: '' } })).toBe('½–½');
+    expect(statusText({ status: 'finished', end: { termination: 'aborted', endedAt: '', interrupted: true } })).toBe('Interrupted');
+    expect(statusText({ status: 'finished', end: { termination: 'aborted', endedAt: '' } })).toBe('Not counted');
+  });
+
+  it('says short why a game ended', () => {
+    const end = (termination: string, reason?: string) => ({ termination, reason, endedAt: '' });
+    expect(endReason(end('normal', 'checkmate'))).toBe('Mate');
+    expect(endReason(end('normal', 'stalemate'))).toBe('Stalemate');
+    expect(endReason(end('normal', 'fifty-move rule'))).toBe('50 moves');
+    expect(endReason(end('normal', 'threefold repetition'))).toBe('Repeated position');
+    expect(endReason(end('normal', 'insufficient material'))).toBe('Insufficient material');
+    expect(endReason(end('time forfeit', "white's flag fell"))).toBe('Clock');
+    expect(endReason(end('abandoned', "black's engine failed: crash"))).toBe("Black's engine failed: crash");
+    expect(endReason(end('aborted'))).toBe('Aborted');
+    expect(endReason(null)).toBe('');
+  });
+
+  it('measures how long a game took, or has taken while it runs', () => {
+    const header = { ...view.header, startedAt: '2026-12-12T10:00:00Z' };
+    const now = Date.parse('2026-12-12T10:05:00Z');
+    expect(gameDurationMs({ header }, now)).toBe(300_000);
+    expect(gameDurationMs({ header, end: { termination: 'normal', endedAt: '2026-12-12T10:01:30Z' } }, now)).toBe(90_000);
   });
 });
