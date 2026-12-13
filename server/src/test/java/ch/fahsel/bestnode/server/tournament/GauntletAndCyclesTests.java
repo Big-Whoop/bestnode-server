@@ -246,6 +246,11 @@ class GauntletAndCyclesTests {
 
 		UUID noField = create(ALICE, gauntlet("No field", List.of(engine("alice/pc", true)), 2, 1, 1));
 		assertRefused(tournaments.start(noField, ALICE, T0), "at least 2 entries");
+		UUID onlyChallengers = create(ALICE, gauntlet("Only challengers",
+				List.of(engine("alice/pc", true), user("bob", true)), 1, 1, 1));
+		enter(onlyChallengers, BOB, view(tournaments.view(onlyChallengers)).settings().slots().get(1).id(), "bob/pc");
+		assertRefused(tournaments.start(onlyChallengers, ALICE, T0), "at least one challenger and one other engine");
+		tournaments.delete(onlyChallengers, ALICE);
 		tournaments.delete(noField, ALICE);
 		tournaments.delete(noChallenger, ALICE);
 
