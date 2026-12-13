@@ -16,11 +16,17 @@ final class FakeSeat implements Seat {
 
 	private final Sinks.Empty<Void> gone = Sinks.empty();
 
+	/** Whether each message was sent from a virtual thread, in the order of {@link #sent}. */
+	final List<Boolean> sentFromVirtualThread = new CopyOnWriteArrayList<>();
+
 	volatile long roundTrip;
 
 	@Override
 	public Mono<Void> send(SeatMessage message) {
-		return Mono.fromRunnable(() -> sent.add(message));
+		return Mono.fromRunnable(() -> {
+			sentFromVirtualThread.add(Thread.currentThread().isVirtual());
+			sent.add(message);
+		});
 	}
 
 	@Override

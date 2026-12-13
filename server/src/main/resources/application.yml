@@ -60,6 +60,9 @@ bestnode:
   tournament:
     max-entrants: 64               # the most slots and entries of a tournament
     max-games: 10000               # the most games one tournament may schedule, at most 100 000 (F17)
+  tablebases:                      # Syzygy tables for adjudication (F16); only the WDL files (*.rtbw) are read
+    syzygy-paths: ${BESTNODE_SYZYGY_PATHS:}  # directories, comma-separated; empty: no tablebases
+    max-pieces: 7                  # use at most this many pieces of the largest complete set, 3 to 7
 
   shutdown:
     timeout: 10s                   # how long interrupting and storing the running games may take (F06)

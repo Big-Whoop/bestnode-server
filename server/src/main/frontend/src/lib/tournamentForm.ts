@@ -55,6 +55,11 @@ export interface TournamentForm {
   winBothAgree: boolean;
   limitOn: boolean;
   maxMoves: string;
+  /** Adjudication by Syzygy tablebases (F16). */
+  tablebaseOn: boolean;
+  tablebasePieces: string;
+  tablebaseResults: 'all' | 'decisive' | 'draws';
+  tablebaseIgnore50: boolean;
 }
 
 /** The rules' fields when they are off: the values a rule starts with when it is switched on by hand. */
@@ -71,12 +76,28 @@ const rulesOff = {
   winBothAgree: true,
   limitOn: false,
   maxMoves: '200',
+  tablebaseOn: false,
+  tablebasePieces: '',
+  tablebaseResults: 'all' as const,
+  tablebaseIgnore50: false,
 };
+
+/** The tablebase fields switched on: up to the pieces the server has, all verdicts, the 50-move rule observed. */
+export function tablebasesOn(form: TournamentForm, serverPieces: number): TournamentForm {
+  return {
+    ...form,
+    tablebaseOn: true,
+    tablebasePieces: form.tablebasePieces === '' ? String(serverPieces) : form.tablebasePieces,
+  };
+}
 
 export type Preset = 'fishtest' | 'tcec';
 
-/** The adjudication fields of a preset: Fishtest's rules, or TCEC's of Season 20. */
-export function preset(form: TournamentForm, which: Preset): TournamentForm {
+/**
+ * The adjudication fields of a preset: Fishtest's rules, or TCEC's of Season 20, which adjudicates by tablebases too
+ * when the server has them (`serverPieces` above 0).
+ */
+export function preset(form: TournamentForm, which: Preset, serverPieces = 0): TournamentForm {
   if (which === 'fishtest') {
     return {
       ...form,
@@ -86,7 +107,7 @@ export function preset(form: TournamentForm, which: Preset): TournamentForm {
       winBothAgree: false,
     };
   }
-  return {
+  const tcec = {
     ...form,
     ...rulesOff,
     drawOn: true,
@@ -95,6 +116,7 @@ export function preset(form: TournamentForm, which: Preset): TournamentForm {
     drawWithin: '0.15',
     drawQuietOnly: true,
   };
+  return serverPieces > 0 ? tablebasesOn(tcec, serverPieces) : tcec;
 }
 
 /** The adjudication fields of stored rules. */
@@ -115,6 +137,12 @@ function rulesForm(rules: Adjudication | null | undefined) {
       winBothAgree: rules.win.bothAgree,
     }),
     ...(rules?.maxMoves != null && { limitOn: true, maxMoves: String(rules.maxMoves) }),
+    ...(rules?.tablebase && {
+      tablebaseOn: true,
+      tablebasePieces: String(rules.tablebase.maxPieces),
+      tablebaseResults: rules.tablebase.results ?? 'all',
+      tablebaseIgnore50: rules.tablebase.ignore50 ?? false,
+    }),
   };
 }
 
@@ -367,7 +395,14 @@ function rulesOf(form: TournamentForm, problems: Record<string, string>): Adjudi
   if (form.limitOn) {
     rules.maxMoves = whole(form.maxMoves, 'maxMoves', 20, 1000);
   }
-  return rules.draw || rules.win || rules.maxMoves != null ? rules : null;
+  if (form.tablebaseOn) {
+    rules.tablebase = {
+      maxPieces: whole(form.tablebasePieces, 'tablebasePieces', 3, 7),
+      results: form.tablebaseResults,
+      ignore50: form.tablebaseIgnore50,
+    };
+  }
+  return rules.draw || rules.win || rules.maxMoves != null || rules.tablebase ? rules : null;
 }
 
 /**
@@ -429,6 +464,7 @@ export function formField(field: string | null | undefined): string | null {
     'adjudication.win.moves': 'winMoves',
     'adjudication.win.atLeastCp': 'winMargin',
     'adjudication.maxMoves': 'maxMoves',
+    'adjudication.tablebase.maxPieces': 'tablebasePieces',
     openings: 'book',
     'openings.book': 'book',
     'openings.start': 'bookStart',

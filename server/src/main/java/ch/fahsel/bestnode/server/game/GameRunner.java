@@ -1,13 +1,18 @@
 package ch.fahsel.bestnode.server.game;
 
+import ch.fahsel.bestnode.protocol.BestMove;
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.server.game.Arbiter.Away;
 import ch.fahsel.bestnode.server.game.Arbiter.Deadline;
 import ch.fahsel.bestnode.server.game.Arbiter.Input;
 import ch.fahsel.bestnode.server.game.Arbiter.Step;
+import ch.fahsel.bestnode.server.reactive.BlockingEdge;
+import ch.fahsel.bestnode.server.tablebase.Tablebases;
+import ch.fahsel.bestnode.server.tablebase.Wdl;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -34,13 +39,19 @@ public class GameRunner {
 
 	private final StartGate gate;
 
+	private final Tablebases tablebases;
+
+	private final BlockingEdge edge;
+
 	public GameRunner(ArbiterProperties properties, GameEvents events, PlayerDirectory directory, GameJournal running,
-			StartGate gate) {
+			StartGate gate, Tablebases tablebases, BlockingEdge edge) {
 		this.properties = properties;
 		this.events = events;
 		this.directory = directory;
 		this.running = running;
 		this.gate = gate;
+		this.tablebases = tablebases;
+		this.edge = edge;
 	}
 
 	/** Plays the game to its end; cancelling the subscription abandons it without a result. */
@@ -62,6 +73,8 @@ public class GameRunner {
 	 * the spectators following into it (ADR 0025).
 	 */
 	public Mono<FinishedGame> play(GameSetup setup, Mono<Abort> abort, Duration followWait) {
+		TablebaseProbe tablebase = setup.adjudication().tablebase() == null ? TablebaseProbe.NONE
+				: new TablesProbe(tablebases);
 		return Flux.defer(() -> {
 			Map<Color, Player> players = new ConcurrentHashMap<>(
 					Map.of(Color.WHITE, setup.white(), Color.BLACK, setup.black()));
@@ -69,7 +82,8 @@ public class GameRunner {
 					Color.BLACK, setup.black().seat(setup.id(), Color.BLACK)));
 			Instant startedAt = Instant.now();
 			// The first go waits for the spectators following into the game as well (ADR 0025).
-			var arbiter = new Arbiter(setup, properties, color -> seats.get(color).roundTripMillis(), startedAt, true);
+			var arbiter = new Arbiter(setup, properties, color -> seats.get(color).roundTripMillis(), startedAt, true,
+					tablebase);
 			Sinks.Many<Deadline> deadlines = Sinks.many().unicast().onBackpressureBuffer();
 			Sinks.Many<Away> aways = Sinks.many().unicast().onBackpressureBuffer();
 			Flux<Input> inputs = Flux.merge(seatInputs(seats.get(Color.WHITE), Color.WHITE),
@@ -85,11 +99,36 @@ public class GameRunner {
 					// Last, so that the seats are listened to before anything is assigned.
 					Mono.just(new Input.Start()));
 			return inputs.timestamp()
-				.concatMap(input -> carryOut(setup, startedAt, arbiter.on(input.getT2(), input.getT1()), arbiter, seats,
-						deadlines, aways))
+				.concatMap(input -> step(arbiter, input.getT2(), input.getT1(), tablebase)
+					.flatMap(step -> carryOut(setup, startedAt, step, arbiter, seats, deadlines, aways)))
 				.takeUntil(step -> step.finished() != null)
 				.mapNotNull(Step::finished);
 		}).next();
+	}
+
+	/**
+	 * Feeds the arbiter one input. A move of a game with tablebases may make the arbiter read the tables, which can
+	 * wait for the disk: it goes to the arbiter on a virtual thread (F16).
+	 */
+	private Mono<Step> step(Arbiter arbiter, Input input, long now, TablebaseProbe tablebase) {
+		if (tablebase != TablebaseProbe.NONE && input instanceof Input.FromSeat(Color color, BestMove move)) {
+			return edge.blocking(() -> arbiter.on(input, now));
+		}
+		return Mono.just(arbiter.on(input, now));
+	}
+
+	/** The server's tables as an arbiter asks them: none until they have been listed at the start. */
+	private record TablesProbe(Tablebases tablebases) implements TablebaseProbe {
+
+		@Override
+		public int pieces() {
+			return tablebases.current().pieces();
+		}
+
+		@Override
+		public Optional<Wdl> probe(String fen) {
+			return tablebases.current().probe(fen);
+		}
 	}
 
 	/**

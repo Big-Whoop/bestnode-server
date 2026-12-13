@@ -13,6 +13,7 @@ import ch.fahsel.bestnode.protocol.SeatMessage;
 import ch.fahsel.bestnode.protocol.Stop;
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.protocol.Variant;
+import ch.fahsel.bestnode.server.tablebase.SyzygyTablebase;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,6 +21,7 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.ToLongFunction;
@@ -51,6 +53,9 @@ final class Arbiter {
 	private final ToLongFunction<Color> roundTripMs;
 
 	private final Instant startedAt;
+
+	/** The endgame tables for the tablebase rule (F16). */
+	private final TablebaseProbe tablebase;
 
 	/** The position now, under the game's rules. */
 	private final Position board;
@@ -131,7 +136,14 @@ final class Arbiter {
 	 */
 	Arbiter(GameSetup setup, ArbiterProperties properties, ToLongFunction<Color> roundTripMs, Instant startedAt,
 			boolean held) {
+		this(setup, properties, roundTripMs, startedAt, held, TablebaseProbe.NONE);
+	}
+
+	/** An arbiter that asks {@code tablebase} for the tablebase rule of its game (F16). */
+	Arbiter(GameSetup setup, ArbiterProperties properties, ToLongFunction<Color> roundTripMs, Instant startedAt,
+			boolean held, TablebaseProbe tablebase) {
 		this.setup = setup;
+		this.tablebase = tablebase;
 		this.held = held;
 		this.maxLagCompensationMs = properties.maxLagCompensation().toMillis();
 		this.roundTripMs = roundTripMs;
@@ -452,9 +464,25 @@ final class Arbiter {
 		if (board.halfMoveClock() >= 100) {
 			return finish(Result.DRAW, Termination.NORMAL, "fifty-move rule", List.of(made));
 		}
-		return Adjudicator.verdict(setup.adjudication(), plies)
+		// The tables are exact where they hold the position, so they come before the engines' scores (F16).
+		return tablebaseVerdict().or(() -> Adjudicator.verdict(setup.adjudication(), plies))
 			.map(verdict -> finish(verdict.result(), Termination.ADJUDICATION, verdict.reason(), List.of(made)))
 			.orElse(null);
+	}
+
+	/** The tablebase rule's verdict on the position now (F16), if it ends the game. */
+	private Optional<Adjudicator.Verdict> tablebaseVerdict() {
+		Adjudication.TablebaseRule rule = setup.adjudication().tablebase();
+		if (rule == null || rule.maxPieces() == null) {
+			return Optional.empty();
+		}
+		String fen = board.fen();
+		if (!SyzygyTablebase.probeable(fen, Math.min(rule.maxPieces(), tablebase.pieces()))) {
+			return Optional.empty();
+		}
+		return tablebase.probe(fen)
+			.flatMap(wdl -> TablebaseAdjudicator.verdict(rule, wdl, board.halfMoveClock(), board.sideToMove(),
+					SyzygyTablebase.material(fen)));
 	}
 
 	private Step info(Color color, Info info, long now) {

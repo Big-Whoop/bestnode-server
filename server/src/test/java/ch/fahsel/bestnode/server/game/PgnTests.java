@@ -102,6 +102,18 @@ class PgnTests {
 	}
 
 	@Test
+	void namesTheTableOfATablebaseAdjudication() {
+		var setup = new GameSetup(UUID.randomUUID(), 1, new TestPlayer("w", "one"), new TestPlayer("b", "two"),
+				"4k3/8/8/8/8/8/3r4/3QK3 w - - 5 1", new TimeControl(60_000, 0));
+		var game = new FinishedGame(setup, Result.WHITE_WINS, Termination.ADJUDICATION, "tablebase: KQvK, win for white",
+				List.of(), Instant.now(), Instant.now(), true);
+
+		String pgn = Pgn.write(game, "BestNode");
+
+		assertThat(pgn).contains("[Termination \"adjudication\"]", "{Adjudicated: tablebase, KQvK, win for white} 1-0");
+	}
+
+	@Test
 	void namesTheRuleOfAnAdjudicatedGame() {
 		var setup = new GameSetup(UUID.randomUUID(), 1, new TestPlayer("w", "one"), new TestPlayer("b", "two"),
 				Notation.START_FEN, new TimeControl(60_000, 0));

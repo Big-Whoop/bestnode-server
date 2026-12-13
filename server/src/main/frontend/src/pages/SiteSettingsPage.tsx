@@ -4,9 +4,9 @@ import { Switch } from '@/components/ui/switch';
 import { accountApi } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
-/** The site's settings, for admins: whether anyone may register. */
+/** The site's settings, for admins: whether anyone may register; and which tablebases the server has (F16). */
 export function SiteSettingsPage() {
-  const { account, refresh } = useSession();
+  const { site, account, refresh } = useSession();
   const [open, setOpen] = useState<boolean | null>(null);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const submit = useSubmit();
@@ -41,6 +41,14 @@ export function SiteSettingsPage() {
           />
           <span className="text-muted-foreground text-xs">When closed, nobody can register and the link is hidden.</span>
         </div>
+      )}
+      {site && (
+        <p className="text-sm" data-tablebases>
+          {site.tablebasePieces > 0
+            ? `Syzygy tablebases: complete up to ${site.tablebasePieces} pieces.`
+            : 'Syzygy tablebases: none.'}{' '}
+          <span className="text-muted-foreground text-xs">Set in the server's configuration (bestnode.tablebases).</span>
+        </p>
       )}
     </Panel>
   );

@@ -142,6 +142,25 @@ describe('follow', () => {
     );
   });
 
+  it('says what the tablebases showed (F16)', () => {
+    const adjudicated = (result: GameEnd['result'], reason: string): Pick<GameView, 'header' | 'moves' | 'end'> => ({
+      header: { startFen: START, adjudication: { tablebase: { maxPieces: 5, results: 'all', ignore50: false } } } as GameView['header'],
+      moves: [],
+      end: { termination: 'adjudication', endedAt: '2026-12-13T00:00:00Z', result, reason },
+    });
+
+    expect(endSentence(adjudicated('1-0', 'tablebase: KQvK, win for white'))).toBe(
+      'White wins by adjudication: the tablebase shows the position (KQvK) as won for White.',
+    );
+    expect(endSentence(adjudicated('1/2-1/2', 'tablebase: KRvKR, draw'))).toBe('Drawn by adjudication: the tablebase shows the position (KRvKR) as drawn.');
+    expect(endSentence(adjudicated('1/2-1/2', 'tablebase: KBNvK, draw, cursed win for black'))).toBe(
+      'Drawn by adjudication: the tablebase shows the position (KBNvK) as won for Black, but not within the 50-move rule.',
+    );
+    expect(endSentence(adjudicated('0-1', 'tablebase: KBNvK, win for black, 50-move rule ignored'))).toBe(
+      'Black wins by adjudication: the tablebase shows the position (KBNvK) as won for Black, the 50-move rule ignored.',
+    );
+  });
+
   it('says how a game ended in a sentence', () => {
     const ended = (end: Partial<GameEnd>, moves = 0, fen = START): Pick<GameView, 'header' | 'moves' | 'end'> => ({
       header: { startFen: fen } as GameView['header'],

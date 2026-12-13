@@ -182,7 +182,7 @@ export function GameInfo({
 
 /**
  * How far the adjudication rules (F15) have got in the position on screen, such as "Draw 5/8 · Win 2/3 (white) ·
- * Moves 61/200 · 50 moves 12/50"; without rules only the 50-move count, once it is above 0.
+ * Moves 61/200 · Tablebases ≤5 · 50 moves 12/50"; without rules only the 50-move count, once it is above 0.
  */
 function adjudicationText(view: GameView, fens: string[], ply: number): { label: string; value: ReactNode; title: string } | null {
   const rules = view.header.adjudication;
@@ -199,8 +199,13 @@ function adjudicationText(view: GameView, fens: string[], ply: number): { label:
     shown.draw ? `Draw ${shown.draw.count}/${shown.draw.of}` : null,
     shown.win ? `Win ${shown.win.count}/${shown.win.of}${shown.win.winner && shown.win.count > 0 ? ` (${shown.win.winner})` : ''}` : null,
     shown.moves ? `Moves ${shown.moves.number}/${shown.moves.of}` : null,
+    // the tablebase rule (F16) has no count: it names its piece limit, so that the line says it is on
+    rules.tablebase ? `Tablebases ≤${rules.tablebase.maxPieces}` : null,
     fifty,
   ].filter(Boolean);
+  if (parts.length === 0) {
+    return null;
+  }
   return {
     label: 'Adjudication',
     // each count stays whole (no-break spaces) when the narrow column wraps the line between counts

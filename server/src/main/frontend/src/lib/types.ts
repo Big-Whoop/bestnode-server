@@ -99,12 +99,23 @@ export interface WinRule {
   bothAgree: boolean;
 }
 
+/** Adjudication by Syzygy tablebases (F16): which verdicts end a game, from how many pieces. */
+export interface TablebaseRule {
+  /** Probed from this many pieces down, 3 to 7; never above what the server has. */
+  maxPieces: number;
+  /** Wins and losses and draws, wins and losses only, or draws only. */
+  results: 'all' | 'decisive' | 'draws';
+  /** Cursed wins count as wins and blessed losses as losses. */
+  ignore50: boolean;
+}
+
 /** A tournament's adjudication rules (F15); each is absent or null when it is off. */
 export interface Adjudication {
   draw?: DrawRule | null;
   win?: WinRule | null;
   /** The game is drawn after Black's move with this number. */
   maxMoves?: number | null;
+  tablebase?: TablebaseRule | null;
 }
 
 export interface MoveView {
@@ -508,6 +519,8 @@ export interface Site {
   yolo: boolean;
   registrationOpen: boolean;
   guestSpectating: boolean;
+  /** The pieces of the largest complete set of Syzygy tables the server has, 0 when it has none (F16). */
+  tablebasePieces: number;
 }
 
 /** The signed-in user; in yolo mode the one built-in admin. */

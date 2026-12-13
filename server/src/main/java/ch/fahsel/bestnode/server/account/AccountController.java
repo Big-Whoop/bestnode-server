@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.account;
 
+import ch.fahsel.bestnode.server.tablebase.Tablebases;
 import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Map;
@@ -42,9 +43,12 @@ public class AccountController {
 
 	private final ch.fahsel.bestnode.server.game.SiteProperties site;
 
+	private final Tablebases tablebases;
+
 	AccountController(AccountService accounts, ClientAccounts clients, UserDirectory users, AccountProperties properties,
-			AccessProperties access, ch.fahsel.bestnode.server.game.SiteProperties site) {
+			AccessProperties access, ch.fahsel.bestnode.server.game.SiteProperties site, Tablebases tablebases) {
 		this.accounts = accounts;
+		this.tablebases = tablebases;
 		this.clients = clients;
 		this.users = users;
 		this.properties = properties;
@@ -58,7 +62,9 @@ public class AccountController {
 	@GetMapping("/site")
 	public Mono<SiteView> site() {
 		return accounts.registrationOpen()
-			.map(open -> new SiteView(site.siteName(), properties.yolo(), open, access.guestSpectating()));
+			.zipWith(tablebases.pieces())
+			.map(both -> new SiteView(site.siteName(), properties.yolo(), both.getT1(), access.guestSpectating(),
+					both.getT2()));
 	}
 
 	@GetMapping("/site-settings")
@@ -289,8 +295,10 @@ public class AccountController {
 	 * @param yolo whether everyone is the one admin
 	 * @param registrationOpen whether anyone may register
 	 * @param guestSpectating whether guests see public tournaments
+	 * @param tablebasePieces the most pieces of the server's Syzygy tables, 0 without (F16)
 	 */
-	public record SiteView(String name, boolean yolo, boolean registrationOpen, boolean guestSpectating) {
+	public record SiteView(String name, boolean yolo, boolean registrationOpen, boolean guestSpectating,
+			int tablebasePieces) {
 	}
 
 	/** @param registrationOpen whether anyone may register */

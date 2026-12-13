@@ -77,7 +77,9 @@ class AccountApiTests {
 	void registrationIsClosedByDefaultAndOpenedByAnAdmin() {
 		TestAccounts.http(port, database, "root").put().uri("/api/site-settings").bodyValue(Map.of("registrationOpen", false))
 			.exchange().expectStatus().isOk();
-		guest().get().uri("/api/site").exchange().expectBody().jsonPath("$.registrationOpen").isEqualTo(false);
+		guest().get().uri("/api/site").exchange().expectBody()
+			.jsonPath("$.registrationOpen").isEqualTo(false)
+			.jsonPath("$.tablebasePieces").isEqualTo(0);
 		register("closed", "closed@example.org", PASSWORD).expectStatus().isForbidden();
 
 		TestAccounts.http(port, database, "someone").put().uri("/api/site-settings")

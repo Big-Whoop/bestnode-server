@@ -19,6 +19,7 @@ import {
   preset,
   settingsOf,
   slotLacks,
+  tablebasesOn,
   type TournamentForm,
 } from '@/lib/tournamentForm';
 import { sizeText, totalGames } from '@/lib/schedule';
@@ -35,7 +36,8 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const { account, loaded: sessionLoaded } = useSession();
+  const { site, account, loaded: sessionLoaded } = useSession();
+  const serverPieces = site?.tablebasePieces ?? 0;
   const { data: clients } = usePolled(() => (account ? tournamentsApi.clients() : Promise.resolve([])), null, [account?.username]);
   const { data: books } = usePolled(() => (account ? booksApi.list() : Promise.resolve([])), null, [account?.username]);
 
@@ -240,7 +242,14 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
             </select>
           </Field>
           <div className="sm:col-span-2">
-            <AdjudicationSection form={form} problems={problems} set={set} onPreset={(which) => setForm((previous) => preset(previous, which))} />
+            <AdjudicationSection
+              form={form}
+              problems={problems}
+              set={set}
+              serverPieces={serverPieces}
+              onPreset={(which) => setForm((previous) => preset(previous, which, serverPieces))}
+              onTablebases={(on) => setForm((previous) => (on ? tablebasesOn(previous, serverPieces) : { ...previous, tablebaseOn: false }))}
+            />
           </div>
           <Field label="Who may watch" hint="The tournament, its games and their streams">
             <select className={input} value={form.visibility} onChange={(e) => set('visibility', e.target.value as TournamentForm['visibility'])}>
@@ -558,6 +567,12 @@ function Positions({
   );
 }
 
+/** The piece limits to choose from: 3 to what the server has, and a stored limit above that, kept as it was. */
+function pieceChoices(serverPieces: number, current: string): string[] {
+  const choices = Array.from({ length: Math.max(serverPieces - 2, 0) }, (_, i) => String(i + 3));
+  return current !== '' && !choices.includes(current) ? [...choices, current] : choices;
+}
+
 type Setter = <K extends keyof TournamentForm>(key: K, value: TournamentForm[K]) => void;
 
 /** One rule of the adjudication section: a switch and, while it is on, its fields. */
@@ -573,17 +588,24 @@ function Rule({ label, on, onChange, children }: { label: string; on: boolean; o
   );
 }
 
-/** The adjudication rules (F15): draw rule, win rule and move limit, with the Fishtest and TCEC presets. */
+/**
+ * The adjudication rules (F15): draw rule, win rule and move limit, with the Fishtest and TCEC presets; and the
+ * tablebases (F16) when the server has them or the settings already use them.
+ */
 function AdjudicationSection({
   form,
   problems,
   set,
+  serverPieces,
   onPreset,
+  onTablebases,
 }: {
   form: TournamentForm;
   problems: Record<string, string>;
   set: Setter;
+  serverPieces: number;
   onPreset: (which: 'fishtest' | 'tcec') => void;
+  onTablebases: (on: boolean) => void;
 }) {
   return (
     <section className="flex flex-col gap-2" data-section="adjudication">
@@ -631,6 +653,41 @@ function AdjudicationSection({
           <input className={input} inputMode="numeric" value={form.maxMoves} onChange={(e) => set('maxMoves', e.target.value)} />
         </Field>
       </Rule>
+      {(serverPieces > 0 || form.tablebaseOn) && (
+        <Rule label="Tablebases: the Syzygy tables decide" on={form.tablebaseOn} onChange={onTablebases}>
+          <Field
+            label="Up to"
+            problem={problems.tablebasePieces}
+            hint={serverPieces > 0 ? `This server has up to ${serverPieces}` : 'This server has no tablebases now'}
+          >
+            <select className={input} value={form.tablebasePieces} onChange={(e) => set('tablebasePieces', e.target.value)}>
+              {pieceChoices(serverPieces, form.tablebasePieces).map((pieces) => (
+                <option key={pieces} value={pieces}>
+                  {pieces} pieces
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Decide">
+            <select
+              className={input}
+              value={form.tablebaseResults}
+              onChange={(e) => set('tablebaseResults', e.target.value as TournamentForm['tablebaseResults'])}
+            >
+              <option value="all">wins and draws</option>
+              <option value="decisive">only wins</option>
+              <option value="draws">only draws</option>
+            </select>
+          </Field>
+          <label
+            className="col-span-2 flex items-center gap-2 self-end pb-2 text-sm"
+            title="A win the 50-move rule would turn into a draw still counts as a win"
+          >
+            <input type="checkbox" checked={form.tablebaseIgnore50} onChange={(e) => set('tablebaseIgnore50', e.target.checked)} />
+            <span>Ignore the 50-move rule</span>
+          </label>
+        </Rule>
+      )}
     </section>
   );
 }
