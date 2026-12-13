@@ -87,11 +87,17 @@ function UserMenu() {
   }
   if (site?.yolo) {
     return (
-      <span
-        className="rounded bg-warning px-2 py-0.5 text-xs font-semibold text-card uppercase"
-        title="No accounts: everyone who reaches this site is the admin, and clients connect with a name only"
-      >
-        yolo mode
+      <span className="flex items-center gap-3 text-sm">
+        {/* yolo mode has no menu: its one page of the user's own is linked here (F19) */}
+        <Link href="/opening-books" className="text-muted-foreground hover:text-foreground">
+          Opening books
+        </Link>
+        <span
+          className="rounded bg-warning px-2 py-0.5 text-xs font-semibold text-card uppercase"
+          title="No accounts: everyone who reaches this site is the admin, and clients connect with a name only"
+        >
+          yolo mode
+        </span>
       </span>
     );
   }

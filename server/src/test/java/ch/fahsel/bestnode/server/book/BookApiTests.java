@@ -94,7 +94,8 @@ class BookApiTests {
 	}
 
 	@Test
-	void uploadsPgnPlainGzippedAndZippedAndRefusesBadFiles() {
+	void uploadsPgnPlainGzippedAndZippedAndRefusesBadFiles() throws IOException {
+		long tempsBefore = temporaryFiles();
 		WebTestClient owner = TestAccounts.http(port, database, "packer");
 
 		Map<String, Object> plain = book(upload(owner, "lines.pgn", bytes(PGN), Map.of("name", "My lines")));
@@ -115,6 +116,14 @@ class BookApiTests {
 		refused(owner, "empty.epd", bytes("# nothing\n"), Map.of(), 400, "file");
 		refused(owner, "big.epd", bytes(EPD.repeat(40)), Map.of(), 400, "file");
 		refused(owner, "x.epd", bytes(EPD), Map.of("variant", "atomic"), 400, "variant");
+		// the packed files went through a temporary file each, deleted afterwards, also after a refusal
+		assertThat(temporaryFiles()).isEqualTo(tempsBefore);
+	}
+
+	private static long temporaryFiles() throws IOException {
+		try (var files = java.nio.file.Files.list(java.nio.file.Path.of(System.getProperty("java.io.tmpdir")))) {
+			return files.filter(file -> file.getFileName().toString().startsWith("bestnode-book-")).count();
+		}
 	}
 
 	@Test
@@ -215,6 +224,12 @@ class BookApiTests {
 				.expectBody(String.class).returnResult().getResponseBody();
 			assertThat(pgn).contains("[Opening \"Sicilian\"]").contains("1. e4 {book} c5 {book} 2. Nf3 {book} ");
 			assertThat(pgn.split("\\{book\\}", -1)).hasSize(7);
+			// a started tournament has its openings in its pairings: the book can go
+			http.delete().uri("/api/books/{id}", book).exchange().expectStatus().isNoContent();
+			http.get().uri("/api/tournaments/{id}", id).exchange().expectBody()
+				.jsonPath("$.games[1].opening.name").isEqualTo("Sicilian");
+			http.get().uri("/api/tournaments/{id}/pgn", id).exchange().expectStatus().isOk().expectBody(String.class)
+				.value(again -> assertThat(again).isEqualTo(pgn));
 		}
 		finally {
 			client.close();
