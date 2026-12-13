@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrows, BAD_MOVE_THRESHOLD, centre, geometry, kinds, weights } from './arrows';
+import { arrowOptions, arrows, BAD_MOVE_THRESHOLD, centre, geometry, kinds, storedArrowMode, weights } from './arrows';
 import type { Analysis, AnalysisLine } from './types';
 
 function line(rank: number, pv: string[], score: AnalysisLine['score']): AnalysisLine {
@@ -81,5 +81,15 @@ describe('arrows', () => {
     expect([g.x2, g.y2]).toEqual([4.5, 4.7]);
     expect(g.head).toBe('4.5,4.5 4.6,4.7 4.4,4.7');
     expect(geometry({ orig: 'e2', dest: 'e4', kind: 'bad', weight: 0 }, 'white').opacity).toBeCloseTo(0.2);
+  });
+
+  it('turns the arrow mode into options, and the old switches into a mode', () => {
+    expect(arrowOptions('active')).toEqual({ arrows: true, reply: false });
+    expect(arrowOptions('both')).toEqual({ arrows: true, reply: true });
+    expect(arrowOptions('none')).toEqual({ arrows: false, reply: false });
+    expect(storedArrowMode('active', 'false', 'false')).toBe('active');
+    expect(storedArrowMode(null, null, null)).toBe('both');
+    expect(storedArrowMode(null, 'true', 'false')).toBe('active');
+    expect(storedArrowMode(null, 'false', 'true')).toBe('none');
   });
 });

@@ -10,14 +10,14 @@ import { PanelSwitch } from '@/components/PanelSwitch';
 import { PlayerBar } from '@/components/PlayerBar';
 import { Card, CardContent } from '@/components/ui/card';
 import { useGameStream } from '@/lib/api';
-import { arrows } from '@/lib/arrows';
+import { type ArrowMode, arrowOptions, arrows, storedArrowMode } from '@/lib/arrows';
 import { following, panelAnalysis, scoreChart, shownAnalysis, shownPly, shownPonder } from '@/lib/gameState';
 import { positions } from '@/lib/positions';
 import { entrantOf, shortNames } from '@/lib/names';
 import { navigate } from '@/lib/router';
 import type { Color } from '@/lib/types';
 import { useKeptScroll } from '@/lib/useKeptScroll';
-import { useMediaQuery, useStoredToggle } from '@/lib/useToggle';
+import { useMediaQuery } from '@/lib/useToggle';
 
 /**
  * One game. The board as large as the window allows between the players' bars (clock, engine, its numbers and
@@ -29,8 +29,17 @@ import { useMediaQuery, useStoredToggle } from '@/lib/useToggle';
 export function GamePage({ id }: { id: string }) {
   const [state, select] = useGameStream(id);
   const [orientation, setOrientation] = useState<Color>('white');
-  const [showArrows, setShowArrows] = useStoredToggle('bestnode.arrows', true);
-  const [showReply, setShowReply] = useStoredToggle('bestnode.reply', true);
+  const [arrowMode, setArrowMode] = useState<ArrowMode>(() =>
+    storedArrowMode(
+      window.localStorage.getItem('bestnode.arrowMode'),
+      window.localStorage.getItem('bestnode.arrows'),
+      window.localStorage.getItem('bestnode.reply'),
+    ),
+  );
+  const chooseArrows = (mode: ArrowMode) => {
+    window.localStorage.setItem('bestnode.arrowMode', mode);
+    setArrowMode(mode);
+  };
   const [wide, setWide] = useState<'moves' | 'tournament'>('tournament');
   const view = state.view;
   const large = useMediaQuery('(min-width: 1024px)');
@@ -91,7 +100,7 @@ export function GamePage({ id }: { id: string }) {
   }
 
   const position = all[Math.min(ply, all.length - 1)];
-  const shown = arrows(shownAnalysis(state), { arrows: showArrows, reply: showReply });
+  const shown = arrows(shownAnalysis(state), arrowOptions(arrowMode));
   const top: Color = orientation === 'white' ? 'black' : 'white';
   const bottom: Color = orientation;
   const { header } = view;
@@ -162,11 +171,9 @@ export function GamePage({ id }: { id: string }) {
           title={title}
           orientation={orientation}
           options={{
-            arrows: showArrows,
-            reply: showReply,
+            arrows: arrowMode,
             flipped: orientation === 'black',
-            setArrows: setShowArrows,
-            setReply: setShowReply,
+            setArrows: chooseArrows,
             setFlipped: (on) => setOrientation(on ? 'black' : 'white'),
           }}
         />

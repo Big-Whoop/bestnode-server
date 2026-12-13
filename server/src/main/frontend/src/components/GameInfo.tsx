@@ -1,25 +1,25 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { MiniBoard } from '@/components/MiniBoard';
+import { StartPosition } from '@/components/StartPosition';
 import { Switch } from '@/components/ui/switch';
+import { ARROW_MODES, type ArrowMode } from '@/lib/arrows';
 import { formatDuration, formatTimeControl } from '@/lib/clock';
 import { endReason, endText, gameDurationMs, isStandardStart, statusText } from '@/lib/gameState';
 import type { Color, GameView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-/** The options of the game page, each a switch of the same kind. */
+/** The options of the game page: which arrows, and whether the board is flipped. */
 export interface BoardOptions {
-  arrows: boolean;
-  reply: boolean;
+  arrows: ArrowMode;
   flipped: boolean;
-  setArrows: (on: boolean) => void;
-  setReply: (on: boolean) => void;
+  setArrows: (mode: ArrowMode) => void;
   setFlipped: (on: boolean) => void;
 }
 
 /**
  * The game at a glance, on top of the middle column: mode (Standard or FEN), status, time control, how long it
- * took or, counting, has taken, why it ended, and the start position as FEN. Below it the board's options as
- * switches, and the start position as a small board when it is not the standard one, larger under the pointer.
+ * took or, counting, has taken, why it ended, and the start position to copy as FEN or to view as a board.
+ * Below it the board's options side by side, small enough for the narrow column: the arrows (active player,
+ * both or none; the word Arrows only where there is room) and Flip.
  */
 export function GameInfo({
   id,
@@ -79,16 +79,11 @@ export function GameInfo({
     { label: 'Duration', value: <span className="tabular-nums">{duration == null ? '–' : formatDuration(duration)}</span> },
     ...(reason ? [{ label: 'Reason', value: reason, title: view.end?.reason ?? undefined }] : []),
     { label: 'Round', value: header.round },
-    {
-      label: 'Start',
-      value: <span className="line-clamp-3 font-mono text-[11px] leading-4 break-all select-all" title={header.startFen}>
-          {header.startFen}
-        </span>,
-    },
+    { label: 'Start', value: <StartPosition fen={header.startFen} orientation={orientation} /> },
   ];
 
   return (
-    <div className="game-info bg-card text-card-foreground shrink-0 rounded-lg border border-border text-xs shadow-sm">
+    <div className="game-info @container bg-card text-card-foreground shrink-0 rounded-lg border border-border text-xs shadow-sm">
       {title && <div className="border-b border-border px-2.5 py-1.5">{title}</div>}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 px-2.5 py-1.5 leading-5">
         {rows.map((row) => (
@@ -98,16 +93,29 @@ export function GameInfo({
           </div>
         ))}
       </dl>
-      <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-border px-2.5 py-1.5">
-        <Switch checked={options.arrows} onCheckedChange={options.setArrows} label="Arrows" />
-        <Switch checked={options.reply} onCheckedChange={options.setReply} label="Expected reply" />
-        <Switch checked={options.flipped} onCheckedChange={options.setFlipped} label="Flip" />
-      </div>
-      {!standard && (
-        <div className="border-t border-border px-2.5 py-1.5">
-          <MiniBoard fen={header.startFen} orientation={orientation} label="Start position" />
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-border px-2.5 py-1.5">
+        <span className="text-muted-foreground hidden @[15rem]:inline">Arrows</span>
+        <div className="flex rounded-md border border-border" role="radiogroup" aria-label="Arrows" title="Arrows">
+          {ARROW_MODES.map((choice, index) => (
+            <button
+              key={choice.mode}
+              type="button"
+              role="radio"
+              aria-checked={options.arrows === choice.mode}
+              title={choice.title}
+              onClick={() => options.setArrows(choice.mode)}
+              className={cn(
+                'px-1 leading-5',
+                index > 0 && 'border-l border-border',
+                options.arrows === choice.mode ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
+              )}
+            >
+              {choice.label}
+            </button>
+          ))}
         </div>
-      )}
+        <Switch small className="ml-auto" checked={options.flipped} onCheckedChange={options.setFlipped} label="Flip" />
+      </div>
     </div>
   );
 }

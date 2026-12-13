@@ -33,6 +33,30 @@ export interface ArrowOptions {
   reply: boolean;
 }
 
+/** Which arrows the board shows: the side to move's lines, those and the expected reply of the other side, or none. */
+export type ArrowMode = 'active' | 'both' | 'none';
+
+export const ARROW_MODES: { mode: ArrowMode; label: string; title: string }[] = [
+  { mode: 'active', label: 'Active', title: 'Arrows of the active player' },
+  { mode: 'both', label: 'Both', title: 'Arrows of the active player and the expected reply' },
+  { mode: 'none', label: 'None', title: 'No arrows' },
+];
+
+export function arrowOptions(mode: ArrowMode): ArrowOptions {
+  return { arrows: mode !== 'none', reply: mode === 'both' };
+}
+
+/** A stored mode, or the one the two switches before it stood for (`bestnode.arrows`, `bestnode.reply`). */
+export function storedArrowMode(stored: string | null, arrows: string | null, reply: string | null): ArrowMode {
+  if (stored === 'active' || stored === 'both' || stored === 'none') {
+    return stored;
+  }
+  if (arrows === 'false') {
+    return 'none';
+  }
+  return reply === 'false' ? 'active' : 'both';
+}
+
 /** The weight of each line, by rank, against the best score among the lines (calculateWeights). */
 export function weights(lines: AnalysisLine[], threshold = BAD_MOVE_THRESHOLD): Map<number, number> {
   const scores = lines.map((line) => (line.score && (line.score.cp != null || line.score.mate != null) ? numeric(line.score) : 0));

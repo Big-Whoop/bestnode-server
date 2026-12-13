@@ -216,34 +216,6 @@ body {
   }
 }
 
-/*
- * The start position as a small board in the game's info box; under the pointer or in focus it grows over its
- * neighbours (from its top left corner) so the position can be read, without moving anything around it.
- */
-.mini-board-slot {
-  width: 6rem;
-  height: 6rem;
-  position: relative;
-}
-
-.mini-board {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 6rem;
-  height: 6rem;
-  transform-origin: top left;
-  transition: transform 120ms ease-out;
-  outline: none;
-}
-
-.mini-board:hover,
-.mini-board:focus-visible {
-  z-index: 20;
-  transform: scale(2.75);
-  box-shadow: 0 0.2rem 0.6rem var(--shade-10);
-}
-
 @media (max-width: 1023px) {
   .game-moves-list {
     max-height: 20rem;
