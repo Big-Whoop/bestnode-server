@@ -55,7 +55,7 @@ function ActiveGame({
         <span
           className={cn(
             'mt-1 inline-block h-3 w-3 shrink-0 rounded-full border border-border',
-            color === 'white' ? 'bg-white' : 'bg-neutral-900',
+            color === 'white' ? 'bg-[var(--bar-white-background)]' : 'bg-[var(--bar-black-background)]',
           )}
         />
         <div className="min-w-0" title={entrant}>
@@ -75,7 +75,7 @@ function ActiveGame({
             </span>
             <Link
               href={`/games/${encodeURIComponent(game.gameId!)}`}
-              className="rounded bg-blue-600 px-1.5 text-xs font-semibold text-white uppercase hover:bg-blue-700"
+              className="rounded bg-info-strong px-1.5 text-xs font-semibold text-info-foreground uppercase hover:bg-info-strong/85"
             >
               live
             </Link>

@@ -5,14 +5,14 @@ import { cn } from '@/lib/utils';
 
 /** The colours everyone knows (Peter, 2026-12-12): completed green, running blue, pending grey. */
 export const STATE_TEXT = {
-  completed: 'text-green-600 dark:text-green-500',
-  running: 'text-blue-600 dark:text-blue-500',
-  pending: 'text-zinc-500 dark:text-zinc-400',
+  completed: 'text-success',
+  running: 'text-info',
+  pending: 'text-muted-foreground',
 } as const;
 
 const STATE_FILL = {
-  completed: 'bg-green-600 dark:bg-green-500',
-  running: 'bg-blue-600 dark:bg-blue-500',
+  completed: 'bg-success',
+  running: 'bg-info-strong',
 } as const;
 
 /** Above this many rounds the segments get too thin: one plain bar instead. */
@@ -38,7 +38,7 @@ function Fill({ counts, title, outlined }: { counts: GameCounts; title?: string;
   const share = (n: number) => (total === 0 ? 0 : (100 * n) / total);
   return (
     <span
-      className={cn('relative min-w-0 flex-1 overflow-hidden rounded-sm bg-zinc-300 dark:bg-zinc-700', outlined && 'outline-muted-foreground outline outline-1 outline-offset-1')}
+      className={cn('relative min-w-0 flex-1 overflow-hidden rounded-sm bg-track', outlined && 'outline-muted-foreground outline outline-1 outline-offset-1')}
       title={title}
     >
       <span className={cn('absolute inset-y-0 left-0', STATE_FILL.completed)} style={{ width: `${share(counts.completed)}%` }} />

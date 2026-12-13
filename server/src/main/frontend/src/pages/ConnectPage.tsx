@@ -87,7 +87,7 @@ function Approve({ code }: { code: string }) {
           {pending.userCode}
         </span>
       </div>
-      <p className="rounded-md bg-amber-500/10 px-3 py-2 text-sm">
+      <p className="rounded-md bg-warning/10 px-3 py-2 text-sm">
         Only approve if you started this yourself and the code matches the one your client shows.
       </p>
       <Field label="Client name" problem={submit.problems.name} hint={`The client proposed ${pending.proposedName}; it plays as yourname/name.`}>

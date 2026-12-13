@@ -57,7 +57,7 @@ export function SignInPage() {
         </label>
         <Problem text={submit.failure} />
         {unconfirmed && (
-          <div className="flex flex-col gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-sm">
+          <div className="flex flex-col gap-2 rounded-md bg-warning/10 px-3 py-2 text-sm">
             <span>{unconfirmed}</span>
             {resent ? (
               <span>If the address belongs to an account, a new confirmation mail is on its way.</span>

@@ -154,7 +154,7 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
               />
             </Field>
           </div>
-          {failure && <p className="text-sm text-red-700 sm:col-span-2 dark:text-red-400">{failure}</p>}
+          {failure && <p className="text-sm text-danger sm:col-span-2">{failure}</p>}
           <div className="flex gap-2 sm:col-span-2">
             <Button type="submit" disabled={busy}>
               {id ? 'Save' : 'Create'}
@@ -228,7 +228,7 @@ function Slots({
           </div>
         ))}
       </div>
-      {problem && <span className="text-xs text-red-700 dark:text-red-400">{problem}</span>}
+      {problem && <span className="text-xs text-danger">{problem}</span>}
       <div className="grid gap-2 sm:grid-cols-2">
         <div className="flex gap-2">
           <select

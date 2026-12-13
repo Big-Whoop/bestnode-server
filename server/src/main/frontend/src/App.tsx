@@ -82,7 +82,7 @@ function UserMenu() {
   if (site?.yolo) {
     return (
       <span
-        className="rounded bg-amber-500 px-2 py-0.5 text-xs font-semibold text-black uppercase"
+        className="rounded bg-warning px-2 py-0.5 text-xs font-semibold text-card uppercase"
         title="No accounts: everyone who reaches this site is the admin, and clients connect with a name only"
       >
         yolo mode

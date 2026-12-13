@@ -3,50 +3,151 @@
 @import '@lichess-org/chessground/assets/chessground.brown.css';
 @import '@lichess-org/chessground/assets/chessground.cburnett.css';
 
-/* shadcn/ui-style tokens; the dark theme follows the system. */
-@theme {
-  --color-background: #ffffff;
-  --color-foreground: #0a0a0a;
-  --color-card: #ffffff;
-  --color-card-foreground: #0a0a0a;
-  --color-muted: #f4f4f5;
-  --color-muted-foreground: #71717a;
-  --color-border: #e4e4e7;
-  --color-primary: #2563eb;
-  --color-primary-foreground: #ffffff;
-  --color-ring: #2563eb;
+/*
+ * The palette: every colour the UI uses, by name. A name is the colour family and its OKLCH lightness in
+ * percent. Slate (neutrals tinted towards the board's blue), mist and graphite (near white and grey-black),
+ * blue (board, graph, running), indigo (the accent), and green, amber and red for completed, warnings
+ * and errors at matching lightness and chroma; no pure black or white except the graph's series lines (ADR 0017).
+ * The theme tokens below take only these names. A colour outside the palette needs a reason in its pull
+ * request and an entry here; palette.test.ts fails on a colour literal anywhere else.
+ */
+:root {
+  --slate-20: #0a152c;
+  --slate-24: #151f32;
+  --slate-27: #182645;
+  --slate-33: #243457;
+  --slate-40: #34476e;
+  --slate-44: #475369;
+  --slate-72: #9ba5b8;
+  --slate-80: #b4bed2;
+  --slate-84: #c2cbdb;
+  --slate-88: #cdd8ec;
+  --slate-91: #d7e2f6;
+  --slate-92: #dfe6f4;
+  --slate-94: #e7ebf3;
+  --slate-96: #eef2f9;
+  --mist-95: #edeef1;
+  --mist-99: #f8faff;
+  --graphite-16: #0c0d10;
+  --graphite-24: #1d1f23;
+  --graphite-32: #313337;
+  --graphite-40: #45484c;
+  --graphite-74: #a9abaf;
+  --blue-48: #3e5c96;
+  --blue-56: #5774a9;
+  --blue-62: #6586c3;
+  --blue-74: #88abea;
+  --blue-78: #9fb8e5;
+  --bright-blue-62: #4680f1;
+  --indigo-39: #2727af;
+  --indigo-50: #4b4bd7;
+  --indigo-68: #7f8cf9;
+  --green-53: #00832e;
+  --green-75: #53ca6d;
+  --amber-56: #ae5c00;
+  --amber-80: #faab3f;
+  --red-53: #c51e21;
+  --red-72: #fd7468;
+  --series-white: #ffffff;
+  --series-black: #1a1818;
+  --shade-10: rgb(0 0 0 / 10%);
+  --glare-14: rgb(255 255 255 / 14%);
 }
 
-/* MultiPV arrows (enginetournament's PvDrawer colours) and the evaluation graph (its GameScore). */
+/*
+ * The theme tokens, light and dark (the dark theme follows the system): the Tailwind colours (bg-card,
+ * text-success, ...), then the board, graph, arrows and players' bars.
+ */
+@theme {
+  --color-info-strong: var(--indigo-50);
+  --color-background: var(--slate-92);
+  --color-foreground: var(--slate-24);
+  --color-card: var(--mist-99);
+  --color-card-foreground: var(--slate-24);
+  --color-muted: var(--slate-96);
+  --color-muted-foreground: var(--slate-44);
+  --color-border: var(--slate-84);
+  --color-primary: var(--indigo-50);
+  --color-primary-foreground: var(--mist-99);
+  --color-ring: var(--indigo-50);
+  --color-success: var(--green-53);
+  --color-info: var(--indigo-50);
+  --color-info-foreground: var(--mist-99);
+  --color-warning: var(--amber-56);
+  --color-danger: var(--red-53);
+  --color-track: var(--slate-88);
+}
+
 :root {
-  --arrow-best: #2ba808;
-  --arrow-good: #067eee;
-  --arrow-bad: #ba4141;
-  --arrow-reply: #52525b;
-  --graph-background: #b9d4ff;
-  --graph-text: #000000;
-  --graph-grid: rgba(0, 0, 0, 0.1);
-  --graph-marker: #1d4ed8;
+  --board-light: var(--slate-91);
+  --board-dark: var(--blue-62);
+  --board-coord-on-light: var(--slate-40);
+  --board-coord-on-dark: var(--slate-94);
+  --board-black-piece-outline: transparent;
+  --graph-background: var(--blue-78);
+  --graph-text: var(--slate-24);
+  --graph-grid: var(--shade-10);
+  --graph-marker: var(--indigo-39);
+  --arrow-best: var(--green-53);
+  --arrow-good: var(--indigo-39);
+  --arrow-bad: var(--red-53);
+  --arrow-reply: var(--slate-44);
+  --bar-white-background: var(--mist-99);
+  --bar-white-foreground: var(--slate-24);
+  --bar-white-muted: var(--slate-94);
+  --bar-white-muted-foreground: var(--slate-44);
+  --bar-white-border: var(--slate-80);
+  --bar-black-background: var(--graphite-24);
+  --bar-black-foreground: var(--mist-95);
+  --bar-black-muted: var(--graphite-32);
+  --bar-black-muted-foreground: var(--graphite-74);
+  --bar-black-border: var(--graphite-40);
+  --board-last-move: color-mix(in oklab, var(--bright-blue-62) 40%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-background: #09090b;
-    --color-foreground: #fafafa;
-    --color-card: #18181b;
-    --color-card-foreground: #fafafa;
-    --color-muted: #27272a;
-    --color-muted-foreground: #a1a1aa;
-    --color-border: #3f3f46;
-    --color-primary: #3b82f6;
-    --arrow-best: #3cc414;
-    --arrow-good: #2b95ff;
-    --arrow-bad: #e05252;
-    --arrow-reply: #71717a;
-    --graph-background: #5a7299;
-    --graph-text: #e4e4e7;
-    --graph-grid: rgba(255, 255, 255, 0.12);
-    --graph-marker: #fbbf24;
+    --color-info-strong: var(--blue-48); /* running: the graph's blue */
+    --color-background: var(--slate-20);
+    --color-foreground: var(--slate-94);
+    --color-card: var(--slate-27);
+    --color-card-foreground: var(--slate-94);
+    --color-muted: var(--slate-33);
+    --color-muted-foreground: var(--slate-80);
+    --color-border: var(--slate-40);
+    --color-primary: var(--indigo-50);
+    --color-primary-foreground: var(--mist-99);
+    --color-ring: var(--indigo-68);
+    --color-success: var(--green-75);
+    --color-info: var(--blue-74);
+    --color-info-foreground: var(--mist-99);
+    --color-warning: var(--amber-80);
+    --color-danger: var(--red-72);
+    --color-track: var(--slate-40);
+    --board-light: var(--blue-56);
+    --board-dark: var(--slate-27); /* the cards' background */
+    --board-coord-on-light: var(--slate-88);
+    --board-coord-on-dark: var(--slate-80);
+    --board-black-piece-outline: var(--slate-80);
+    --graph-background: var(--blue-48);
+    --graph-text: var(--slate-94);
+    --graph-grid: var(--glare-14);
+    --graph-marker: var(--amber-80);
+    --arrow-best: var(--green-75);
+    --arrow-good: var(--blue-74);
+    --arrow-bad: var(--red-72);
+    --arrow-reply: var(--slate-72);
+    --bar-white-background: var(--slate-94);
+    --bar-white-foreground: var(--slate-20);
+    --bar-white-muted: var(--slate-88);
+    --bar-white-muted-foreground: var(--slate-44);
+    --bar-white-border: var(--slate-80);
+    --bar-black-background: var(--graphite-16);
+    --bar-black-foreground: var(--slate-94);
+    --bar-black-muted: var(--graphite-24);
+    --bar-black-muted-foreground: var(--graphite-74);
+    --bar-black-border: var(--graphite-32);
+    --board-last-move: color-mix(in oklab, var(--blue-74) 35%, transparent);
   }
 }
 
@@ -120,30 +221,9 @@ body {
 }
 
 /*
- * The board in the theme's colours: slate blue squares, a faint cyan last move (a marked dark square stays
- * darker than an unmarked light one); black pieces get a light outline so they stand out on the dark theme's
- * squares.
+ * The board in the theme's colours: slate blue squares, the last move tinted with the accent; black pieces get
+ * a light outline so they stand out on the dark theme's squares.
  */
-:root {
-  --board-light: #e6edf5;
-  --board-dark: #8fa3bd;
-  --board-last-move: rgba(56, 189, 248, 0.3);
-  --board-coord-on-light: rgba(51, 65, 85, 0.85);
-  --board-coord-on-dark: rgba(255, 255, 255, 0.85);
-  --board-black-piece-outline: transparent;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --board-light: #2d3a4e;
-    --board-dark: #1c2636;
-    --board-last-move: rgba(56, 189, 248, 0.14);
-    --board-coord-on-light: rgba(203, 213, 225, 0.75);
-    --board-coord-on-dark: rgba(203, 213, 225, 0.75);
-    --board-black-piece-outline: #cbd5e1;
-  }
-}
-
 .board-host cg-board {
   background-color: var(--board-light);
   background-image: repeating-conic-gradient(var(--board-dark) 0 25%, var(--board-light) 0 50%);
@@ -184,30 +264,37 @@ body {
 }
 
 .player-bar-white {
-  --color-background: #f8fafc;
-  --color-foreground: #0f172a;
-  --color-card: #f8fafc;
-  --color-muted: #e2e8f0;
-  --color-muted-foreground: #475569;
-  --color-border: #cbd5e1;
+  --color-background: var(--bar-white-background);
+  --color-foreground: var(--bar-white-foreground);
+  --color-card: var(--bar-white-background);
+  --color-muted: var(--bar-white-muted);
+  --color-muted-foreground: var(--bar-white-muted-foreground);
+  --color-border: var(--bar-white-border);
 }
 
 .player-bar-black {
-  --color-background: #0b0f17;
-  --color-foreground: #f1f5f9;
-  --color-card: #0b0f17;
-  --color-muted: #1e293b;
-  --color-muted-foreground: #94a3b8;
-  --color-border: #475569;
+  --color-background: var(--bar-black-background);
+  --color-foreground: var(--bar-black-foreground);
+  --color-card: var(--bar-black-background);
+  --color-muted: var(--bar-black-muted);
+  --color-muted-foreground: var(--bar-black-muted-foreground);
+  --color-border: var(--bar-black-border);
+}
+
+/* In the dark theme the black side's turn glows in the graph's blue. */
+@media (prefers-color-scheme: dark) {
+  .player-bar-black {
+    --turn-glow: var(--graph-background);
+  }
 }
 
 @keyframes player-turn {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 0%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--turn-glow, var(--color-primary)) 0%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-primary) 75%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--turn-glow, var(--color-primary)) 75%, transparent);
   }
 }
 
@@ -219,6 +306,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .player-bar[data-turn] {
     animation: none;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 45%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--turn-glow, var(--color-primary)) 45%, transparent);
   }
 }

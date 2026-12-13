@@ -14,7 +14,7 @@ export function Field({ label, problem, hint, children }: { label: string; probl
       <span className="font-medium">{label}</span>
       {children}
       {problem ? (
-        <span className="text-xs text-red-700 dark:text-red-400">{problem}</span>
+        <span className="text-xs text-danger">{problem}</span>
       ) : (
         hint && <span className="text-muted-foreground text-xs">{hint}</span>
       )}
@@ -35,11 +35,11 @@ export function Panel({ title, children, className }: { title: string; children:
 }
 
 export function Problem({ text }: { text: string | null | undefined }) {
-  return text ? <p className="rounded-md bg-red-600/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">{text}</p> : null;
+  return text ? <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{text}</p> : null;
 }
 
 export function Notice({ children }: { children: ReactNode }) {
-  return <p className="rounded-md bg-green-600/10 px-3 py-2 text-sm text-green-800 dark:text-green-300">{children}</p>;
+  return <p className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">{children}</p>;
 }
 
 /** A new password with the four rules, ticked off while typing. */
@@ -61,7 +61,7 @@ export function NewPassword({
         {PASSWORD_RULES.map((rule) => {
           const met = rule.met(value);
           return (
-            <li key={rule.label} className={met ? 'text-green-700 dark:text-green-400' : 'text-muted-foreground'}>
+            <li key={rule.label} className={met ? 'text-success' : 'text-muted-foreground'}>
               {met ? '✓' : '○'} {rule.label}
             </li>
           );

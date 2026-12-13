@@ -21,7 +21,7 @@ function when(iso: string | null | undefined): string {
 function TokenShown({ token, onClose }: { token: NewToken; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+    <div className="flex flex-col gap-2 rounded-md border border-warning/50 bg-warning/10 p-3 text-sm">
       <span className="font-medium">The token of {token.name}. It is shown only now.</span>
       <div className="flex gap-2">
         <code className="bg-background min-w-0 flex-1 truncate rounded border border-border px-2 py-1 font-mono text-xs" data-testid="token">
