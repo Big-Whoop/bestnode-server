@@ -19,6 +19,7 @@ import { positions } from '@/lib/positions';
 import { entrantOf, shortNames } from '@/lib/names';
 import { navigate } from '@/lib/router';
 import type { Color } from '@/lib/types';
+import { useKeptScroll } from '@/lib/useKeptScroll';
 import { useMediaQuery, useStoredToggle } from '@/lib/useToggle';
 
 /**
@@ -82,6 +83,9 @@ export function GamePage({ id }: { id: string }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [ply, view, select]);
+
+  // The tournament column keeps its scroll position when another game of the tournament is opened from it.
+  const tournamentColumn = useKeptScroll(view?.header.tournamentId ? `${view.header.tournamentId}.${wide}` : null);
 
   if (!view) {
     return (
@@ -248,7 +252,7 @@ export function GamePage({ id }: { id: string }) {
           <div className="game-switch hidden lg:flex">
             <PanelSwitch wide={shownWide} onSwap={() => setWide(shownWide === 'moves' ? 'tournament' : 'moves')} />
           </div>
-          <div className="game-tournament flex min-w-0 flex-col gap-3">
+          <div ref={tournamentColumn} className="game-tournament flex min-w-0 flex-col gap-3">
             <LiveTournament id={tournamentId} current={id} wide={shownWide === 'tournament'} onDetails={() => setWide('tournament')} />
           </div>
         </>
