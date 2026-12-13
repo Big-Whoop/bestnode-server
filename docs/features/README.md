@@ -46,3 +46,4 @@ numbers in merged specs stay valid.
 | F11 | Round modes | A tournament plays round by round (a round starts when the round before is done) or with available opponents (today's greedy schedule); progress shown per round. |
 | F12 | Disconnects on the clock | A lost connection costs only the engine's own clock: games go on and due games start without it, no absence withdrawal; a 5 % tolerance budget per side for late moves. Replaces F04's absence and F06's client interruption. |
 | F13 | Initial admin | On an empty database the server creates `admin` with a random password in the log and asks for a new password and an e-mail address at the first sign-in; replaces F05's bootstrap account. |
+| F14 | Chess960 | Chess960 tournaments: positions by number, as FENs or drawn at the start, played with both colours in a double round robin; Chess960 castling on the server, `UCI_Chess960` on the client, the position on the game page. |
