@@ -1,8 +1,10 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.server.game.FinishedGame;
+import ch.fahsel.bestnode.server.game.GameEvent;
 import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.game.GameSetup;
+import ch.fahsel.bestnode.server.game.MachineLoad;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +27,9 @@ final class Effects {
 	final List<AbortGame> aborts = new ArrayList<>();
 
 	final List<TournamentEvent> events = new ArrayList<>();
+
+	/** Changes of running games' machine load, for their spectators (F20). */
+	final List<GameEvent.LoadChanged> loads = new ArrayList<>();
 
 	Effects reply(Object value) {
 		this.reply = value;
@@ -75,7 +80,11 @@ final class Effects {
 	}
 
 	/** A finished game that counts, with its tournament. */
-	record SaveGame(FinishedGame game) implements Write {
+	record SaveGame(FinishedGame game, MachineLoad load) implements Write {
+
+		SaveGame(FinishedGame game) {
+			this(game, MachineLoad.UNKNOWN);
+		}
 	}
 
 	/** The rows of a game written while it was played, once it has ended (F06). */

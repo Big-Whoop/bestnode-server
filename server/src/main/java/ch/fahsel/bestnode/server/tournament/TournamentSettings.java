@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.Notation;
 import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.protocol.Variant;
@@ -25,7 +26,8 @@ import java.util.stream.IntStream;
  * {@link #withDefaults} fills them.
  *
  * @param name 1 to 80 characters, unique
- * @param format round robin or double round robin
+ * @param format round robin or gauntlet (F17); {@code double-round-robin} is read as round robin with two games per
+ *        encounter
  * @param initialMs base time, 1 s to 6 h
  * @param incrementMs increment, 0 to 60 s
  * @param multiPv lines each engine searches, 1 to 8
@@ -46,6 +48,13 @@ import java.util.stream.IntStream;
  * @param openings the opening book the start positions come from (F19); {@code null} for none
  * @param positionsPer whether each round or each encounter has its own start position (F19); {@code null} in
  *        settings stored before F19, which number them by round
+ * @param gamesPerEncounter 1, or 2 played back to back with colours swapped (F17); {@code null} in settings stored
+ *        before F17, which play 1, or 2 when their format was double round robin
+ * @param cycles how often the whole schedule is played, 1 to 100 (F17); {@code null} in settings stored before F17,
+ *        which play it once
+ * @param maxParallel how many games each entry may play at once (F20): {@value #AUTO_PARALLEL} for automatic, half
+ *        the cores of the entry's machine between 1 and 4, or 1 to {@code bestnode.tournament.max-parallel};
+ *        {@code null} in settings stored before F20, which play one game per entry at a time
  * @param autoJoin whether free open slots and invited users' empty slots are filled with engines that join by
  *        themselves at the start (F21); {@code null} in settings stored before F21, which do not
  *        <p>
@@ -57,7 +66,14 @@ import java.util.stream.IntStream;
 public record TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
 		Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
 		RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
-		Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Boolean autoJoin) {
+		Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Integer gamesPerEncounter,
+		Integer cycles, Integer maxParallel, Boolean autoJoin) {
+
+	/** The most cycles a tournament may play (F17). */
+	static final int MAX_CYCLES = 100;
+
+	/** {@code maxParallel} for half the cores of each entry's machine, between 1 and 4 (F20). */
+	public static final int AUTO_PARALLEL = 0;
 
 	/** The wait for followers unless a tournament says otherwise. */
 	static final int DEFAULT_FOLLOW_WAIT_SECONDS = 20;
@@ -82,15 +98,42 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		variant = Variant.orStandard(variant);
 		chess960Positions = chess960Positions == null ? List.of()
 				: chess960Positions.stream().filter(Objects::nonNull).toList();
+		if (format == Format.DOUBLE_ROUND_ROBIN) {
+			// the format before F17, from stored settings or an older request (ADR 0029)
+			format = Format.ROUND_ROBIN;
+			gamesPerEncounter = gamesPerEncounter == null ? 2 : gamesPerEncounter;
+		}
+	}
+
+	/** Settings with one cycle of the format's games, as before F17. */
+	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
+			Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
+			RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
+			Integer followWaitSeconds, Openings openings, PositionsPer positionsPer) {
+		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
+				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, null, null, null);
+	}
+
+	/** Settings without parallel games, as before F20: one game per entry at a time. */
+	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
+			Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
+			RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
+			Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Integer gamesPerEncounter,
+			Integer cycles) {
+		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
+				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, gamesPerEncounter,
+				cycles, null);
 	}
 
 	/** Settings without auto-join, as before F21. */
 	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
 			Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
 			RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
-			Integer followWaitSeconds, Openings openings, PositionsPer positionsPer) {
+			Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Integer gamesPerEncounter,
+			Integer cycles, Integer maxParallel) {
 		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
-				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, null);
+				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, gamesPerEncounter,
+				cycles, maxParallel, null);
 	}
 
 	/** Whether engines join by themselves at the start (F21). */
@@ -113,6 +156,24 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 			Integer followWaitSeconds) {
 		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
 				variant, chess960Positions, adjudication, followWaitSeconds, null, null);
+	}
+
+	/**
+	 * How many games at once an entry may play whose machine has this many cores (F20): the number set, or half the
+	 * cores between 1 and 4 for {@code auto}; 1 for settings stored before F20.
+	 */
+	int maxParallelFor(int cores) {
+		if (maxParallel == null) {
+			return 1;
+		}
+		return maxParallel == AUTO_PARALLEL ? Limits.automatic(cores) : maxParallel;
+	}
+
+	/** The same settings with another number of games per entry at once (F20). */
+	TournamentSettings withMaxParallel(int newMaxParallel) {
+		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
+				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
+				positionsPer, gamesPerEncounter, cycles, newMaxParallel);
 	}
 
 	/** How long a game waits for the spectators following into it (ADR 0025). */
@@ -154,6 +215,21 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		return PositionsPer.orRound(positionsPer);
 	}
 
+	/** The games of one encounter (F17): 1, or 2 with colours swapped. */
+	int encounterGames() {
+		return gamesPerEncounter == null ? 1 : gamesPerEncounter;
+	}
+
+	/** How often the schedule is played (F17). */
+	int cycleCount() {
+		return cycles == null ? 1 : cycles;
+	}
+
+	/** Whether challengers play against a field (F17). */
+	boolean gauntlet() {
+		return format == Format.GAUNTLET;
+	}
+
 	/** Whether a round starts only when the round before is done (F11); settings stored before F11 say no. */
 	boolean roundByRound() {
 		return roundMode == RoundMode.ROUND_BY_ROUND;
@@ -165,27 +241,31 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				initialMs == null ? 60_000L : initialMs, incrementMs == null ? 1_000L : incrementMs,
 				multiPv == null ? 1 : multiPv, ponder != null && ponder, visibility == null ? Visibility.PUBLIC : visibility,
 				slots.stream()
-					.map(slot -> slot.user() == null ? slot : new Slot(slot.id(), slot.engine(), slot.user().strip()))
+					.map(slot -> slot.user() == null ? slot
+							: new Slot(slot.id(), slot.engine(), slot.user().strip(), slot.challenger()))
+					// a round robin has no challengers: the mark is dropped, so that nothing hidden stays (F17)
+					.map(slot -> format == Format.GAUNTLET ? slot : slot.unmarked())
 					.toList(),
 				openSlots == null ? 0 : openSlots, startFens.stream().map(String::strip).filter(fen -> !fen.isEmpty()).toList(),
 				roundMode == null ? RoundMode.ROUND_BY_ROUND : roundMode, variant, chess960Positions,
 				adjudication == null || adjudication.none() ? null : adjudication,
 				followWaitSeconds == null ? DEFAULT_FOLLOW_WAIT_SECONDS : followWaitSeconds,
 				openings == null ? null : openings.withDefaults(), PositionsPer.orRound(positionsPer),
-				autoJoin == null || autoJoin);
+				gamesPerEncounter == null ? 1 : gamesPerEncounter, cycles == null ? 1 : cycles,
+				maxParallel == null ? AUTO_PARALLEL : maxParallel, autoJoin == null || autoJoin);
 	}
 
 	TournamentSettings withSlots(List<Slot> newSlots, int newOpenSlots) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, newSlots,
 				newOpenSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, autoJoin);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, autoJoin);
 	}
 
 	/** The same settings with the book's name as it is now (F19). */
 	TournamentSettings withBookName(String bookName) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds,
-				openings == null ? null : openings.named(bookName), positionsPer, autoJoin);
+				openings == null ? null : openings.named(bookName), positionsPer, gamesPerEncounter, cycles, maxParallel, autoJoin);
 	}
 
 	/** The slot with this id. */
@@ -243,6 +323,16 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				break;
 			}
 		}
+		if (gamesPerEncounter != 1 && gamesPerEncounter != 2) {
+			problems.add(Failure.invalid("gamesPerEncounter", "1, or 2 with colours swapped"));
+		}
+		if (cycles < 1 || cycles > MAX_CYCLES) {
+			problems.add(Failure.invalid("cycles", "between 1 and " + MAX_CYCLES));
+		}
+		if (gauntlet() && openSlots == 0 && !slots.isEmpty() && slots.stream().allMatch(Slot::isChallenger)) {
+			problems.add(Failure.invalid("slots", "a gauntlet needs engines in the field: leave a slot unmarked, "
+					+ "or open slots"));
+		}
 		if (startFens.size() > MAX_START_FENS) {
 			problems.add(Failure.invalid("startFens", "at most " + MAX_START_FENS + " positions"));
 		}
@@ -270,6 +360,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 			problems.add(Failure.invalid("followWaitSeconds", "0 for no wait, or " + MIN_FOLLOW_WAIT_SECONDS + " to "
 					+ MAX_FOLLOW_WAIT_SECONDS + " s"));
 		}
+		maxParallelProblem(maxParallel, properties).ifPresent(problems::add);
 		if (adjudication != null) {
 			adjudicationProblem(adjudication).ifPresent(problems::add);
 		}
@@ -277,6 +368,15 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 			openingsProblem().ifPresent(problems::add);
 		}
 		return problems.stream().findFirst();
+	}
+
+	/** Whether a number of games per entry at once is out of range (F20). */
+	static Optional<Failure> maxParallelProblem(Integer value, TournamentProperties properties) {
+		if (value != null && value != AUTO_PARALLEL && (value < 1 || value > properties.maxParallel())) {
+			return Optional.of(Failure.invalid("maxParallel", AUTO_PARALLEL + " for automatic (half the cores of each "
+					+ "engine's machine, 1 to 4), or 1 to " + properties.maxParallel()));
+		}
+		return Optional.empty();
 	}
 
 	/** The first problem of the openings (F19) that the settings alone show, if any; the book is checked apart. */

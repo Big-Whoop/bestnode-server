@@ -1,11 +1,11 @@
 # F21: Auto-join
 
-- **Status:** draft
+- **Status:** built (server, protocol 0.11 and client), see `verification.md`
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F05 (slots, open slots, invited users, one open slot per user), F09 (engines per client, limits),
   F10 (client web UI), F12 (away engines), F14 (variants). Interacts with F17 (gauntlet: auto-joined engines form
   the field, specified in parallel) and F20 (parallel games per engine).
-- **Decision record:** [ADR 0033](../../decisions/0033-auto-join-from-client-criteria.md) (proposed), which
+- **Decision record:** [ADR 0033](../../decisions/0033-auto-join-from-client-criteria.md), which
   replaces F04's "Clients are entered from the UI, not from the client's configuration".
 
 ## Goal

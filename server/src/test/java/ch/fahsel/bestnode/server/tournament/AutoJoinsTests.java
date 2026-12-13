@@ -57,7 +57,7 @@ class AutoJoinsTests {
 			.contains("pondering, which it does not want");
 		assertThat(AutoJoins.mismatch(withPonder(AutoJoin.Ponder.ON), BLITZ, "alice")).isEmpty();
 		assertThat(AutoJoins.mismatch(withPonder(AutoJoin.Ponder.ANY), BLITZ, "alice")).isEmpty();
-		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, List.of("double-round-robin", "gauntlet"), null,
+		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, List.of("gauntlet"), null,
 				null, null), BLITZ, "alice")).contains("not a format it plays");
 		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, List.of("round-robin"), null, null, null), BLITZ,
 				"alice")).isEmpty();
@@ -81,6 +81,18 @@ class AutoJoinsTests {
 		TournamentSettings doubled = new TournamentSettings("Double", Format.DOUBLE_ROUND_ROBIN, null, null, null, null,
 				null, List.of(new Slot("a", null, "bob")), 5, null, null).withDefaults(new TournamentProperties(64));
 		assertThat(AutoJoins.gamesPerEntry(doubled)).isEqualTo(10);
+		// F17: games per encounter and cycles; in a gauntlet's field one encounter per challenger slot
+		TournamentSettings cycled = new TournamentSettings("Cycled", Format.ROUND_ROBIN, null, null, null, null, null,
+				List.of(), 4, null, null, null, List.of(), null, null, null, null, 2, 3, null, null)
+			.withDefaults(new TournamentProperties(64));
+		assertThat(AutoJoins.gamesPerEntry(cycled)).isEqualTo(3 * 2 * 3);
+		TournamentSettings gauntlet = new TournamentSettings("Gauntlet", Format.GAUNTLET, null, null, null, null, null,
+				List.of(new Slot("c1", null, "alice", true), new Slot("c2", null, "bob", true)), 6, null, null, null,
+				List.of(), null, null, null, null, 2, 1, null, null)
+			.withDefaults(new TournamentProperties(64));
+		assertThat(AutoJoins.gamesPerEntry(gauntlet)).isEqualTo(2 * 2);
+		assertThat(AutoJoins.formatName(gauntlet.format())).isEqualTo("gauntlet");
+		assertThat(AutoJoins.formatName(doubled.format())).isEqualTo("round-robin");
 	}
 
 	@Test

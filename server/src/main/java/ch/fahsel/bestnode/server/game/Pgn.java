@@ -22,6 +22,11 @@ final class Pgn {
 	}
 
 	static String write(FinishedGame game, String site) {
+		return write(game, site, MachineLoad.UNKNOWN);
+	}
+
+	/** The PGN with the machine load of each side (F20) as {@code WhiteLoad} and {@code BlackLoad} where known. */
+	static String write(FinishedGame game, String site, MachineLoad load) {
 		GameSetup setup = game.setup();
 		var pgn = new StringBuilder();
 		tag(pgn, "Event", setup.event() == null ? "BestNode match" : setup.event());
@@ -48,6 +53,12 @@ final class Pgn {
 		}
 		if (setup.black().engine().idName() != null) {
 			tag(pgn, "BlackEngine", setup.black().engine().idName());
+		}
+		if (load.white() != null) {
+			tag(pgn, "WhiteLoad", load.white().toString());
+		}
+		if (load.black() != null) {
+			tag(pgn, "BlackLoad", load.black().toString());
 		}
 		pgn.append('\n');
 		movetext(pgn, game);

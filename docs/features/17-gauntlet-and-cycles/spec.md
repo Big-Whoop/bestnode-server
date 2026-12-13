@@ -1,6 +1,6 @@
 # F17: Gauntlet and cycles
 
-- **Status:** draft
+- **Status:** built (see `verification.md`)
 - **Repositories:** server (the spec lives here). The client and the protocol do not change.
 - **Builds on:** F04 (tournaments, Berger schedule, standings), F05 (slots), F09 (limits, one game per entry at a
   time), F11 (round modes) and the rounds list that shows who sits a round out (PR 43). Interacts with F14

@@ -27,4 +27,7 @@ record LiveEvent(String type, long id, Object data) {
 	static final String BACK = "back";
 
 	static final String INTERRUPTED = "interrupted";
+
+	/** The machine load of the sides changed (F20): {@link LoadView}. */
+	static final String LOAD = "load";
 }

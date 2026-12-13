@@ -2,25 +2,22 @@ package ch.fahsel.bestnode.server.tournament;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** How often each pair of entries meets. */
+/** Who meets whom (F17, ADR 0029); how often and how is {@code gamesPerEncounter} and {@code cycles}. */
 public enum Format {
 
-	/** Once, colours from the Berger table. */
+	/** Everyone meets everyone, from the Berger table. */
 	@JsonProperty("round-robin")
-	ROUND_ROBIN(1),
+	ROUND_ROBIN,
 
-	/** Twice, back to back, with colours swapped in the second game. */
+	/** The challengers meet every engine of the field; the field engines do not meet each other (F17). */
+	@JsonProperty("gauntlet")
+	GAUNTLET,
+
+	/**
+	 * The format before F17 that played two games per encounter. It is still read, from stored settings and from
+	 * requests, and {@link TournamentSettings} turns it into {@link #ROUND_ROBIN} with two games per encounter at
+	 * once, so it is never written.
+	 */
 	@JsonProperty("double-round-robin")
-	DOUBLE_ROUND_ROBIN(2);
-
-	private final int gamesPerPairing;
-
-	Format(int gamesPerPairing) {
-		this.gamesPerPairing = gamesPerPairing;
-	}
-
-	/** The games each pairing plays. */
-	public int gamesPerPairing() {
-		return gamesPerPairing;
-	}
+	DOUBLE_ROUND_ROBIN
 }

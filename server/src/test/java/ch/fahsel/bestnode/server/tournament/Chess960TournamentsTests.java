@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 /** Chess960 tournaments (F14): settings, positions by round, their secrecy and the capability check. */
 class Chess960TournamentsTests {
 
-	private static final TournamentProperties PROPERTIES = new TournamentProperties(64);
+	private static final TournamentProperties PROPERTIES = new TournamentProperties(64, 10_000);
 
 	private static final Instant T0 = Instant.parse("2026-12-13T10:00:00Z");
 

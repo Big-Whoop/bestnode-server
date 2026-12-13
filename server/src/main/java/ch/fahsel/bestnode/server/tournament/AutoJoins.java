@@ -64,14 +64,20 @@ final class AutoJoins {
 	/** The format as the protocol and the API name it. */
 	static String formatName(Format format) {
 		return switch (format) {
-			case ROUND_ROBIN -> "round-robin";
-			case DOUBLE_ROUND_ROBIN -> "double-round-robin";
+			// settings turn a double round robin into a round robin with two games per encounter (F17)
+			case ROUND_ROBIN, DOUBLE_ROUND_ROBIN -> "round-robin";
+			case GAUNTLET -> "gauntlet";
 		};
 	}
 
-	/** The games one entry plays when every slot is filled. */
-	static int gamesPerEntry(TournamentSettings settings) {
-		return Math.max(0, settings.totalSlots() - 1) * settings.format().gamesPerPairing();
+	/**
+	 * The games an engine that joins by itself plays when every slot is filled: in a round robin one encounter with
+	 * each other slot, in a gauntlet's field one with each challenger slot; each encounter in every cycle (F17).
+	 */
+	static long gamesPerEntry(TournamentSettings settings) {
+		long opponents = settings.gauntlet() ? settings.slots().stream().filter(Slot::isChallenger).count()
+				: Math.max(0, settings.totalSlots() - 1);
+		return opponents * settings.encounterGames() * settings.cycleCount();
 	}
 
 	/** Who an engine's client counts as for "one open slot per user": its user, in yolo mode the client itself. */

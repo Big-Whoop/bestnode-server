@@ -175,6 +175,20 @@ export interface GameView {
   ponder?: PonderView | null;
   end?: GameEnd | null;
   away?: AwayView[] | null;
+  /** How busy each side's machine is and was (F20); absent from servers before F20. */
+  load?: LoadView | null;
+}
+
+/** How many engines searched at once on each side's machine, this game's included (F20); null where unknown. */
+export interface MachineLoad {
+  white?: number | null;
+  black?: number | null;
+}
+
+/** The machine load now, while the game runs, and the most since it started (F20): the `load` event. */
+export interface LoadView {
+  now: MachineLoad;
+  peak: MachineLoad;
 }
 
 export interface GameListEntry {
@@ -183,11 +197,14 @@ export interface GameListEntry {
   moves: number;
   toMove?: Color | null;
   end?: GameEnd | null;
+  /** The most engines that searched at once on each side's machine so far (F20). */
+  load?: MachineLoad | null;
 }
 
 // Tournaments, as `tournament` writes them (see docs/features/04-tournaments/spec.md).
 
-export type Format = 'round-robin' | 'double-round-robin';
+/** Who meets whom (F17); the server reads the old `double-round-robin` as round robin with 2 games per encounter. */
+export type Format = 'round-robin' | 'gauntlet';
 /** The rules a tournament's games are played by (F14). */
 export type Variant = 'standard' | 'chess960';
 /** When the games of a round may start (F11). */
@@ -208,6 +225,8 @@ export interface Slot {
   id?: string;
   engine?: EngineRef;
   user?: string;
+  /** A challenger of a gauntlet (F17); absent for the field. */
+  challenger?: boolean | null;
 }
 
 /** A user's request for one more slot (F05). */
@@ -247,6 +266,13 @@ export interface TournamentSettings {
   openings?: Openings | null;
   /** Whether all boards of a round share a position or each pairing has its own (F19); absent means round. */
   positionsPer?: PositionsPer | null;
+  /** 1, or 2 back to back with colours swapped (F17); absent in settings stored before F17, which mean 1. */
+  gamesPerEncounter?: number | null;
+  /** How often the whole schedule is played, 1 to 100 (F17); absent means 1. */
+  cycles?: number | null;
+  /** Games per entry at once (F20): 0 for automatic (half the cores of each engine's machine, 1 to 4), or a number;
+   *  absent in settings stored before F20, which mean 1. */
+  maxParallel?: number | null;
   /** Whether free open slots and invited users' empty slots are filled with auto-join engines at the start (F21); absent: no. */
   autoJoin?: boolean | null;
 }
@@ -317,6 +343,8 @@ export interface EntryView {
   absentSince?: string | null;
   /** The slot it fills: a slot's id, `open`, or null for an entry from before F05. */
   slot?: string | null;
+  /** How many games it may play at once in this tournament (F20); absent from servers before F20, which mean 1. */
+  maxParallel?: number | null;
   /** Whether the engine joined by itself at the start (F21). */
   auto?: boolean;
 }
@@ -372,6 +400,24 @@ export interface Standing {
   wins: number;
   played: number;
   withdrawn: boolean;
+  /** Rating relative to the field mean, in Elo; null without a counted game (F18). */
+  elo?: number | null;
+  /** Half the width of the 95 % interval, in Elo; null without a counted game. */
+  eloError?: number | null;
+  /** Likelihood of being stronger than the next entry in the standings, 0 to 1; null for the last place. */
+  losNext?: number | null;
+  /** Points in per cent of the games played or forfeited (F17). */
+  percentage?: number;
+  /** In a gauntlet, which table the entry is in (F17). */
+  group?: 'challenger' | 'field' | null;
+}
+
+/** The counted games of a tournament by result (F18). */
+export interface StandingsSummary {
+  games: number;
+  whiteWins: number;
+  draws: number;
+  blackWins: number;
 }
 
 export interface CrossRow {
@@ -382,6 +428,7 @@ export interface CrossRow {
 export interface Standings {
   standings: Standing[];
   crosstable: CrossRow[];
+  summary?: StandingsSummary | null;
 }
 
 export interface TournamentView {
@@ -399,6 +446,8 @@ export interface TournamentView {
   owner?: string | null;
   /** The users' open requests for one more slot (F05). */
   requests: SlotRequest[];
+  /** The rounds of one cycle (F17); 0 before the start. */
+  roundsPerCycle?: number;
   /** The engines that would join by themselves if it started now (F21); empty unless registering with auto-join on. */
   autoJoinCandidates?: Candidate[];
 }
@@ -416,6 +465,8 @@ export interface TournamentSummary {
   owner?: string | null;
   /** Whether the viewer has an empty user slot in it. */
   invited: boolean;
+  /** The challengers of a gauntlet, in entry order (F17). */
+  challengers: string[];
 }
 
 export interface StatusView {
@@ -428,6 +479,8 @@ export interface StatusView {
 export interface Limits {
   loaded: number;
   busy: number;
+  /** The machine's physical cores (F20); absent from older clients. */
+  cores?: number | null;
 }
 
 /** An engine a connected client announces. */
@@ -438,6 +491,11 @@ export interface EngineView {
   ponder: boolean;
   /** Whether it can play Chess960: it has UCI_Chess960 and its client speaks protocol 0.8 (F14). */
   chess960?: boolean;
+  /** How many games it may play at once; absent when its owner set no cap of its own (F20). */
+  parallel?: number | null;
+  /** Its `Threads` and `Hash` (MB), as its client sets them (F20). */
+  threads?: number | null;
+  hashMb?: number | null;
 }
 
 export interface ClientView {

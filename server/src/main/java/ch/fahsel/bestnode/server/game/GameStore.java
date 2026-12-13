@@ -33,7 +33,7 @@ public class GameStore {
 			g.black_engine_id_name, g.start_fen, g.initial_ms, g.increment_ms, g.started_at, g.ended_at, g.result,
 			g.termination, (select count(*) from game_move m where m.game_id = g.id) as moves, g.start_white_ms,
 			g.start_black_ms, g.continues, g.reason, g.variant, g.adjudication::text as adjudication, g.opening::text as opening,
-			(select c.id from game c where c.continues = g.id limit 1) as continued_by
+			(select c.id from game c where c.continues = g.id limit 1) as continued_by, g.white_load, g.black_load
 			""";
 
 	private final DatabaseClient database;
@@ -57,15 +57,20 @@ public class GameStore {
 	 * in one transaction, which joins the caller's transaction if there is one.
 	 */
 	public Mono<Void> save(FinishedGame game) {
+		return save(game, MachineLoad.UNKNOWN);
+	}
+
+	/** Stores a game as {@link #save(FinishedGame)} does, with the machine load of its sides (F20). */
+	public Mono<Void> save(FinishedGame game, MachineLoad load) {
 		GameSetup setup = game.setup();
 		DatabaseClient.GenericExecuteSpec insert = database.sql("""
 				insert into game (id, tournament_id, event, round, white_client, white_engine, white_engine_id_name, black_client, black_engine,
 				    black_engine_id_name, start_fen, initial_ms, increment_ms, started_at, ended_at, result, termination, pgn,
-				    continues, start_white_ms, start_black_ms, reason, variant, adjudication, opening)
+				    continues, start_white_ms, start_black_ms, reason, variant, adjudication, opening, white_load, black_load)
 				values (:id, :tournamentId, :event, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :blackClient, :blackEngine,
 				    :blackEngineIdName, :startFen, :initialMs, :incrementMs, :startedAt, :endedAt, :result, :termination, :pgn,
 				    :continues, :startWhiteMs, :startBlackMs, :reason, :variant, cast(:adjudication as jsonb),
-				    cast(:opening as jsonb))
+				    cast(:opening as jsonb), :whiteLoad, :blackLoad)
 				""")
 			.bind("id", setup.id())
 			.bind("round", setup.round())
@@ -79,7 +84,7 @@ public class GameStore {
 			.bind("startedAt", game.startedAt())
 			.bind("endedAt", game.endedAt())
 			.bind("termination", game.termination().pgn())
-			.bind("pgn", Pgn.write(game, site.siteName()))
+			.bind("pgn", Pgn.write(game, site.siteName(), load))
 			.bind("variant", setup.variant().value());
 		insert = setup.tournamentId() == null ? insert.bindNull("tournamentId", UUID.class)
 				: insert.bind("tournamentId", setup.tournamentId());
@@ -91,6 +96,10 @@ public class GameStore {
 		insert = nullable(insert, "opening", setup.opening() == null ? null : json.writeValueAsString(setup.opening()));
 		insert = setup.continues() == null ? insert.bindNull("continues", UUID.class)
 				: insert.bind("continues", setup.continues());
+		insert = load.white() == null ? insert.bindNull("whiteLoad", Short.class)
+				: insert.bind("whiteLoad", load.white().shortValue());
+		insert = load.black() == null ? insert.bindNull("blackLoad", Short.class)
+				: insert.bind("blackLoad", load.black().shortValue());
 		insert = number(insert, "startWhiteMs", setup.whiteStartMs());
 		insert = number(insert, "startBlackMs", setup.blackStartMs());
 		insert = nullable(insert, "whiteEngineIdName", setup.white().engine().idName());
@@ -229,7 +238,13 @@ public class GameStore {
 		return new GameSummary(header, result == null ? null : byPgn(Result.values(), Result::pgn, result),
 				byPgn(Termination.values(), Termination::pgn, row.get("termination", String.class)),
 				row.get("ended_at", Instant.class), row.get("moves", Long.class).intValue(),
-				row.get("continued_by", UUID.class), row.get("reason", String.class));
+				row.get("continued_by", UUID.class), row.get("reason", String.class),
+				new MachineLoad(load(row, "white_load"), load(row, "black_load")));
+	}
+
+	private static Integer load(Readable row, String column) {
+		Short value = row.get(column, Short.class);
+		return value == null ? null : value.intValue();
 	}
 
 	private static <T> T byPgn(T[] values, Function<T, String> pgn, String value) {

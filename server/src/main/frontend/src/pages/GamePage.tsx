@@ -14,6 +14,7 @@ import { type ArrowMode, arrowOptions, arrows, storedArrowMode } from '@/lib/arr
 import { following, lineRows, lineSlots, panelAnalysis, scoreChart, shownAnalysis, shownPly, shownPonder } from '@/lib/gameState';
 import { positions } from '@/lib/positions';
 import { entrantOf, shortNames } from '@/lib/names';
+import { loadBadge } from '@/lib/parallel';
 import { navigate } from '@/lib/router';
 import type { Color } from '@/lib/types';
 import { useKeptScroll } from '@/lib/useKeptScroll';
@@ -138,6 +139,8 @@ export function GamePage({ id }: { id: string }) {
       clocksAt={state.clocksAt}
       analysis={panelAnalysis(state, color)}
       ponder={shownPonder(state, color)}
+      load={loadBadge(view, color)}
+      loadRunning={view.status === 'running'}
     />
   );
   const engine = (color: Color) => (

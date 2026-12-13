@@ -185,7 +185,8 @@ class ClientSocketHandler implements WebSocketHandler {
 		}
 		return identify(hello).map(identity -> {
 			var connection = new Connection(identity.client(), identity.clientId(), outbound,
-					new RoundTrips(properties.rttSamples()), registry, properties.maxEnginesPerClient(), hello.protocol());
+					new RoundTrips(properties.rttSamples()), registry, properties.maxEnginesPerClient(), hello.protocol(),
+					properties.maxParallelPerEngine());
 			registry.register(connection);
 			LOG.info("Client {} connected with {}, protocol {}.{}", identity.client(), hello.software(),
 					hello.protocol().major(), hello.protocol().minor());

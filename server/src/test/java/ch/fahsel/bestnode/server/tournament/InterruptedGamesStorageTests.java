@@ -89,7 +89,7 @@ class InterruptedGamesStorageTests {
 
 		var restart = new Effects();
 		var tournaments = new Tournaments(List.of(tournament), List.of(leftBehind),
-				new TournamentProperties(64), UUID::randomUUID, restart, T0);
+				new TournamentProperties(64, 10_000), UUID::randomUUID, restart, T0);
 		repository.write(restart.writes).block(WAIT);
 
 		assertThat(repository.leftBehind().block(WAIT)).noneMatch(game -> game.setup().id().equals(gameId));
@@ -163,7 +163,7 @@ class InterruptedGamesStorageTests {
 		assertThat(leftBehind.setup().variant()).isEqualTo(Variant.CHESS960);
 
 		var restart = new Effects();
-		var tournaments = new Tournaments(List.of(tournament), List.of(leftBehind), new TournamentProperties(64),
+		var tournaments = new Tournaments(List.of(tournament), List.of(leftBehind), new TournamentProperties(64, 10_000),
 				UUID::randomUUID, restart, T0);
 		repository.write(restart.writes).block(WAIT);
 		Effects connected = tournaments.lobby(new Fakes.Clients().connect("a", Fakes.chess960Engine("a 1"))
@@ -217,7 +217,7 @@ class InterruptedGamesStorageTests {
 		assertThat(leftBehind.setup().adjudication()).isEqualTo(rules);
 
 		var restart = new Effects();
-		var tournaments = new Tournaments(List.of(tournament), List.of(leftBehind), new TournamentProperties(64),
+		var tournaments = new Tournaments(List.of(tournament), List.of(leftBehind), new TournamentProperties(64, 10_000),
 				UUID::randomUUID, restart, T0);
 		repository.write(restart.writes).block(WAIT);
 		Effects connected = tournaments.lobby(new Fakes.Clients().connect("a", Fakes.engine("a 1", 1, false))

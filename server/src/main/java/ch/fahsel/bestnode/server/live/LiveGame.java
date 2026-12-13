@@ -51,6 +51,8 @@ final class LiveGame {
 
 	private boolean interrupted;
 
+	private LoadView load = LoadView.UNKNOWN;
+
 	private long sequence;
 
 	LiveGame(GameHeader header, int subscriberBuffer) {
@@ -110,6 +112,10 @@ final class LiveGame {
 				away.remove(seatBack.color());
 				emit(LiveEvent.BACK, new Back(seatBack.color()));
 			}
+			case GameEvent.LoadChanged changed -> {
+				load = new LoadView(changed.now(), changed.peak());
+				emit(LiveEvent.LOAD, load);
+			}
 			case GameEvent.GameInterrupted gameInterrupted -> {
 				interrupted = true;
 				emit(LiveEvent.INTERRUPTED, new Interrupted(gameInterrupted.reason(),
@@ -135,13 +141,13 @@ final class LiveGame {
 	/** The game now. */
 	synchronized GameView view() {
 		return new GameView(header, end == null ? GameStatus.RUNNING : GameStatus.FINISHED, moves, clocks(), analysis,
-				ponder, end, List.copyOf(away.values()));
+				ponder, end, List.copyOf(away.values()), load);
 	}
 
 	/** The game in the list of games. */
 	synchronized GameListEntry entry() {
 		return new GameListEntry(header, end == null ? GameStatus.RUNNING : GameStatus.FINISHED, moves.size(),
-				running, end);
+				running, end, load.peak());
 	}
 
 	GameHeader header() {

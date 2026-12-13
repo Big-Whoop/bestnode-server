@@ -1,6 +1,6 @@
 # 0029: A schedule is format, games per encounter and cycles
 
-- **Status:** proposed (F17)
+- **Status:** accepted (F17)
 - **Date:** 2026-12-13
 - **Decided by:** Peter (merging the F17 spec)
 

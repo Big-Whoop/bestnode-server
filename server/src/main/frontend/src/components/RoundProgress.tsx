@@ -1,5 +1,6 @@
 import type { GameCounts, RoundCounts } from '@/lib/tournamentState';
 import { progressOf } from '@/lib/tournamentState';
+import { cycleOf, roundInCycle } from '@/lib/schedule';
 import type { TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -66,7 +67,11 @@ export function RoundProgress({ view, action }: { view: TournamentView; action?:
   return (
     <div className="flex flex-col gap-1.5 text-sm" data-testid="round-progress">
       <span className="whitespace-nowrap">
-        {released ? `Round ${released.round}, Games: ` : 'Games: '}
+        {released
+          ? (view.settings.cycles ?? 1) > 1 && view.roundsPerCycle
+            ? `Cycle ${cycleOf(released.round, view.roundsPerCycle)}, round ${roundInCycle(released.round, view.roundsPerCycle)}, Games: `
+            : `Round ${released.round}, Games: `
+          : 'Games: '}
         <Counts counts={released ?? progress.total} />
       </span>
       <div className="flex h-2 gap-0.5">

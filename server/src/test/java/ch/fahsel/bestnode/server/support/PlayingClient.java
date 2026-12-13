@@ -88,7 +88,7 @@ public final class PlayingClient implements Function<Message, Flux<Message>> {
 		return switch (message) {
 			case Hello hello -> Flux.just(new Engines(engines.stream()
 				.map(engine -> new EngineDescription(engine, engine + " 1.0", "tests",
-						List.of(new UciOption.Spin("Hash", 16, 1, 1024)), autoJoin))
+						List.of(new UciOption.Spin("Hash", 16, 1, 1024)), null, null, null, autoJoin))
 				.toList(), limits));
 			case Ping ping -> Flux.just(new Pong(ping.nonce()));
 			case Assign assign -> {

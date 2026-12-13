@@ -18,6 +18,11 @@ public class GameEvents {
 		return sink.asFlux();
 	}
 
+	/** Tells the spectators of a game how busy its sides' machines are (F20); the tournaments know it, not the game. */
+	public void publishLoad(GameEvent.LoadChanged changed) {
+		publish(changed);
+	}
+
 	/** Publishes an event; serialized, because games run on different threads. */
 	synchronized void publish(GameEvent event) {
 		sink.tryEmitNext(event);

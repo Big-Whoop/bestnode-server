@@ -59,6 +59,7 @@ bestnode:
       grace: 5s                    # a tab still counts this long after its last stream closed
   tournament:
     max-entrants: 64               # the most slots and entries of a tournament
+    max-games: 10000               # the most games one tournament may schedule, at most 100 000 (F17)
 
   shutdown:
     timeout: 10s                   # how long interrupting and storing the running games may take (F06)

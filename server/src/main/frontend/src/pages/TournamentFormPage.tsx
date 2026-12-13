@@ -4,6 +4,7 @@ import { Link } from '@/components/Link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { booksApi, RequestFailed, tournamentsApi, usePolled } from '@/lib/api';
+import { parallelChoices, parallelChoiceText, roundByRoundHint } from '@/lib/parallel';
 import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
 import {
@@ -14,11 +15,14 @@ import {
   formField,
   lackLabel,
   formOf,
+  MAX_CYCLES,
+  MAX_GAMES,
   preset,
   settingsOf,
   slotLacks,
   type TournamentForm,
 } from '@/lib/tournamentForm';
+import { sizeText, totalGames } from '@/lib/schedule';
 import type { BookView, ClientView, Slot } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -113,12 +117,48 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
           </div>
           <Field
             label="Format"
-            hint={form.variant === 'chess960' ? 'Double round robin plays every position with both colours.' : undefined}
+            hint={
+              form.format === 'gauntlet'
+                ? 'Challengers play every other engine; the other engines do not play each other.'
+                : 'Everyone plays everyone.'
+            }
           >
-            <select className={input} value={form.format} onChange={(e) => set('format', e.target.value as TournamentForm['format'])}>
+            <select
+              className={input}
+              value={form.format}
+              onChange={(e) => {
+                const format = e.target.value as TournamentForm['format'];
+                // Once, when Gauntlet is chosen: game pairs, each position with both colours (F17).
+                setForm((previous) => ({
+                  ...previous,
+                  format,
+                  gamesPerEncounter: format === 'gauntlet' && previous.format !== 'gauntlet' ? 2 : previous.gamesPerEncounter,
+                }));
+              }}
+            >
               <option value="round-robin">Round robin</option>
-              <option value="double-round-robin">Double round robin</option>
+              <option value="gauntlet">Gauntlet</option>
             </select>
+          </Field>
+          <Field
+            label="Games per encounter"
+            hint={
+              form.variant === 'chess960' || form.source === 'book'
+                ? '2 games per encounter play every position with both colours.'
+                : 'With 2, the second game swaps the colours from the same position.'
+            }
+          >
+            <select
+              className={input}
+              value={form.gamesPerEncounter}
+              onChange={(e) => set('gamesPerEncounter', Number(e.target.value))}
+            >
+              <option value={1}>1</option>
+              <option value={2}>2 (colours swapped, same position)</option>
+            </select>
+          </Field>
+          <Field label="Cycles" problem={problems.cycles} hint="How often the whole schedule is played; every second cycle swaps the colours">
+            <input className={input} type="number" min={1} max={MAX_CYCLES} value={form.cycles} onChange={(e) => set('cycles', e.target.value)} />
           </Field>
           <Field label="Variant" hint="Chess960: the back rank in one of 960 arrangements; engines need UCI_Chess960">
             <select
@@ -126,11 +166,11 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
               value={form.variant}
               onChange={(e) => {
                 const variant = e.target.value as TournamentForm['variant'];
-                // Once, when Chess960 is chosen: a double round robin plays every position with both colours.
+                // Once, when Chess960 is chosen: 2 games per encounter play every position with both colours.
                 setForm((previous) => ({
                   ...previous,
                   variant,
-                  format: variant === 'chess960' && previous.variant !== 'chess960' ? 'double-round-robin' : previous.format,
+                  gamesPerEncounter: variant === 'chess960' && previous.variant !== 'chess960' ? 2 : previous.gamesPerEncounter,
                   // a book is of one variant (F19)
                   book: variant === previous.variant ? previous.book : '',
                 }));
@@ -179,6 +219,21 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
               ))}
             </select>
           </Field>
+          <Field
+            label="Games per engine at once"
+            hint={
+              roundByRoundHint(form.roundMode, form.maxParallel) ??
+              'Engines play up to this many games at the same time if their owner allows it. Parallel games cost an engine speed: see each game\'s machine load.'
+            }
+          >
+            <select className={input} value={form.maxParallel} onChange={(e) => set('maxParallel', Number(e.target.value))}>
+              {parallelChoices(form.maxParallel).map((choice) => (
+                <option key={choice} value={choice}>
+                  {parallelChoiceText(choice)}
+                </option>
+              ))}
+            </select>
+          </Field>
           <div className="sm:col-span-2">
             <AdjudicationSection form={form} problems={problems} set={set} onPreset={(which) => setForm((previous) => preset(previous, which))} />
           </div>
@@ -192,12 +247,17 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
           <Field
             label="Open slots"
             problem={problems.openSlots}
-            hint="Any signed-in user may fill one, with one engine; 0 keeps the tournament private for players"
+            hint={
+              form.format === 'gauntlet'
+                ? 'Any signed-in user may fill one, with one engine, in the field; 0 keeps the tournament private for players'
+                : 'Any signed-in user may fill one, with one engine; 0 keeps the tournament private for players'
+            }
           >
             <input className={input} type="number" min={0} max={64} value={form.openSlots} onChange={(e) => set('openSlots', e.target.value)} />
           </Field>
           <div className="sm:col-span-2">
             <Slots form={form} clients={clients ?? []} problem={problems.slots} onChange={(slots) => set('slots', slots)} />
+            <Size form={form} />
           </div>
           <div className="sm:col-span-2">
             <label className={cn('flex items-start gap-2 text-sm', !autoJoinFillable(form) && 'text-muted-foreground')}>
@@ -231,6 +291,26 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+/** The schedule's size as the slots and settings stand (F17), in red over the limit. */
+function Size({ form }: { form: TournamentForm }) {
+  const settings = {
+    format: form.format,
+    gamesPerEncounter: form.gamesPerEncounter,
+    cycles: Number(form.cycles) || 1,
+    slots: form.slots,
+    openSlots: Number(form.openSlots) || 0,
+  };
+  const entrants = settings.slots.length + settings.openSlots;
+  const challengers = form.format === 'gauntlet' ? form.slots.filter((slot) => slot.challenger).length : 0;
+  const total = totalGames(settings, entrants, challengers);
+  return (
+    <p className={cn('mt-2 text-xs', total > MAX_GAMES ? 'text-danger' : 'text-muted-foreground')} data-size>
+      {sizeText(settings)}
+      {total > MAX_GAMES ? `, more than the ${MAX_GAMES} a tournament may have` : ''}
+    </p>
   );
 }
 
@@ -300,6 +380,18 @@ function Slots({
                 <span className="text-xs text-danger">{lacks.get(`${slot.engine.client}/${slot.engine.engine}`)}</span>
               )}
             </span>
+            {form.format === 'gauntlet' && (
+              <label className="flex items-center gap-1.5 text-xs" title="A challenger plays every engine of the field">
+                <input
+                  type="checkbox"
+                  checked={slot.challenger === true}
+                  onChange={(e) =>
+                    onChange(slots.map((other, at) => (at === index ? { ...other, challenger: e.target.checked || undefined } : other)))
+                  }
+                />
+                Challenger
+              </label>
+            )}
             <Button type="button" variant="ghost" onClick={() => onChange(slots.filter((_, other) => other !== index))}>
               Remove
             </Button>
@@ -390,11 +482,11 @@ function Positions({
             value={form.source}
             onChange={(e) => {
               const source = e.target.value as TournamentForm['source'];
-              // Once, when a book is chosen: a double round robin plays every opening with both colours.
+              // Once, when a book is chosen: 2 games per encounter play every opening with both colours.
               setForm((previous) => ({
                 ...previous,
                 source,
-                format: source === 'book' && previous.source !== 'book' ? 'double-round-robin' : previous.format,
+                gamesPerEncounter: source === 'book' && previous.source !== 'book' ? 2 : previous.gamesPerEncounter,
               }));
             }}
           >
@@ -404,7 +496,7 @@ function Positions({
         </Field>
         <Field
           label="Positions"
-          hint={form.positionsPer === 'encounter' ? 'Each pairing gets its own position, played with both colours in a double round robin.' : 'All boards of a round play the same position.'}
+          hint={form.positionsPer === 'encounter' ? 'Each pairing gets its own position, played with both colours with 2 games per encounter.' : 'All boards of a round play the same position.'}
         >
           <select className={input} value={form.positionsPer} onChange={(e) => set('positionsPer', e.target.value as TournamentForm['positionsPer'])}>
             <option value="round">Per round (all boards the same)</option>
@@ -471,9 +563,9 @@ function Positions({
             <span />
           )}
           <p className="text-muted-foreground text-xs sm:col-span-3">
-            {form.format === 'double-round-robin'
-              ? 'Two games per pairing play every opening with both colours.'
-              : 'A single round robin plays each opening with one colour only.'}
+            {form.gamesPerEncounter === 2
+              ? 'Two games per encounter play every opening with both colours.'
+              : 'One game per encounter plays each opening with one colour; a second cycle plays it with the other.'}
           </p>
         </div>
       )}

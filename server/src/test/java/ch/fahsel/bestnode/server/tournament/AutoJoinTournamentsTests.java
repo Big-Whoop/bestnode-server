@@ -95,6 +95,34 @@ class AutoJoinTournamentsTests {
 	}
 
 	@Test
+	void aGauntletGetsItsFieldFromAutoJoinAndNeverAChallenger() {
+		clients.connect("alice/pc", Limits.ONE_GAME, Fakes.engine("own", "own 1", 8, true));
+		clients.connect("bob/pc", Limits.ONE_GAME, auto("sf", ANY));
+		clients.connect("carol/box", Limits.ONE_GAME, auto("sf", ANY));
+		clients.connect("dave/pi", Limits.ONE_GAME, auto("sf", ANY));
+		lobby();
+		// alice's engine is the challenger; bob is invited as a second challenger but enters nothing by hand
+		UUID id = create(ALICE, new TournamentSettings("Me against everyone", Format.GAUNTLET, null, null, null, null,
+				null, List.of(new Slot(null, new Slot.EngineRef("alice/pc", "own"), null, true),
+						new Slot(null, null, "bob", true)),
+				2, null, null, null, List.of(), null, null, null, null, null, null, null, true));
+
+		TournamentView view = view(tournaments.start(id, ALICE, T0));
+
+		assertThat(view.status()).isEqualTo(TournamentStatus.RUNNING);
+		assertThat(view.entries()).hasSize(3);
+		assertThat(view.entries().getFirst().id()).isEqualTo("alice/pc/own");
+		assertThat(view.entries().subList(1, 3)).allSatisfy(entry -> {
+			assertThat(entry.auto()).isTrue();
+			assertThat(entry.slot()).isEqualTo(Entry.OPEN);
+		});
+		// bob's challenger slot stays empty and is dropped: an engine that joins by itself is never a challenger
+		assertThat(view.settings().slots()).hasSize(1);
+		assertThat(view.games()).allSatisfy(pairing -> assertThat(List.of(pairing.white(), pairing.black()))
+			.contains("alice/pc/own"));
+	}
+
+	@Test
 	void withAutoJoinOffOrWithoutCriteriaTheStartIsAsBefore() {
 		clients.connect("bob/pc", Limits.ONE_GAME, auto("sf", ANY));
 		clients.connect("carol/box", Limits.ONE_GAME, auto("sf", ANY));
@@ -194,7 +222,7 @@ class AutoJoinTournamentsTests {
 	@Test
 	void aCandidateMustBeAbleToEnter() {
 		// no MultiPV 4, two engines of a client that plays one at a time, a disconnected client
-		clients.connect("bob/pc", Limits.ONE_GAME, new EngineDescription("weak", "weak 1", "tests", List.of(), ANY));
+		clients.connect("bob/pc", Limits.ONE_GAME, new EngineDescription("weak", "weak 1", "tests", List.of(), null, null, null, ANY));
 		clients.connect("carol/box", Limits.ONE_GAME, auto("sf", ANY), auto("lc0", ANY));
 		lobby();
 		UUID id = create(ALICE, new TournamentSettings("MultiPV", null, null, null, 4, null, null,
@@ -218,7 +246,7 @@ class AutoJoinTournamentsTests {
 
 	private static EngineDescription auto(String name, AutoJoin criteria) {
 		EngineDescription engine = Fakes.engine(name, name + " 1", 8, true);
-		return new EngineDescription(engine.name(), engine.idName(), engine.idAuthor(), engine.options(), criteria);
+		return new EngineDescription(engine.name(), engine.idName(), engine.idAuthor(), engine.options(), engine.parallel(), engine.threads(), engine.hashMb(), criteria);
 	}
 
 	private void lobby() {
@@ -233,7 +261,7 @@ class AutoJoinTournamentsTests {
 
 	private static TournamentSettings settings(String name, int openSlots, Boolean autoJoin) {
 		return new TournamentSettings(name, null, null, null, null, null, null, List.of(), openSlots, null, null, null,
-				List.of(), null, null, null, null, autoJoin);
+				List.of(), null, null, null, null, null, null, null, autoJoin);
 	}
 
 	private static TournamentView view(Effects effects) {

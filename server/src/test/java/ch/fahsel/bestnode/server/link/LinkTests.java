@@ -118,7 +118,9 @@ class LinkTests {
 					.mapToObj(i -> new EngineDescription("e" + i, "E", "tests", List.of()))
 					.toList()),
 				new Engines(List.of(a), new Limits(0, 1)), new Engines(List.of(a), new Limits(1, 0)),
-				new Engines(List.of(a), new Limits(1, 2)),
+				new Engines(List.of(a), new Limits(1, 2)), new Engines(List.of(a), new Limits(2, 1, 0)),
+				new Engines(List.of(new EngineDescription("p", "P", "tests", List.of(), 0, null, null))),
+				new Engines(List.of(new EngineDescription("p", "P", "tests", List.of(), 65, null, null))),
 				// auto-join criteria out of range, an unknown variant, a format that is no format name (F21)
 				new Engines(List.of(autoJoining(new AutoJoin(null, null, null, null, null, null, null, 0, null)))),
 				new Engines(List.of(autoJoining(new AutoJoin(null, 600, 60, null, null, null, null, null, null)))),
@@ -154,7 +156,7 @@ class LinkTests {
 	}
 
 	private static EngineDescription autoJoining(AutoJoin criteria) {
-		return new EngineDescription("a", "A", "tests", List.of(), criteria);
+		return new EngineDescription("a", "A", "tests", List.of(), null, null, null, criteria);
 	}
 
 	@Test
