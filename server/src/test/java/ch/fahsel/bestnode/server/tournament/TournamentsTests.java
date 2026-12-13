@@ -373,9 +373,9 @@ class TournamentsTests {
 
 		assertThat(known).extracting(ClientView::name).containsExactly("a", "visitor");
 		assertThat(known.get(0)).isEqualTo(new ClientView("a", true, new Limits(1, 1),
-				List.of(new EngineView("engine", "a 1.0", 500L, true))));
+				List.of(new EngineView("engine", "a 1.0", 500L, true, false))));
 		assertThat(known.get(1)).isEqualTo(new ClientView("visitor", true, new Limits(1, 1),
-				List.of(new EngineView("engine", "V 1", 4L, false))));
+				List.of(new EngineView("engine", "V 1", 4L, false, false))));
 	}
 
 	private Effects lastStart;

@@ -21,7 +21,8 @@ function Title({ view }: { view: TournamentView }) {
         {settings.name}
       </Link>
       <p className="text-muted-foreground truncate text-xs">
-        {FORMATS[settings.format]} · {formatTimeControl(settings.initialMs, settings.incrementMs)}
+        {FORMATS[settings.format]}
+        {settings.variant === 'chess960' ? ' · Chess960' : ''} · {formatTimeControl(settings.initialMs, settings.incrementMs)}
       </p>
       <p className="text-muted-foreground truncate text-xs">
         MultiPV {settings.multiPv} · Ponder {settings.ponder ? 'on' : 'off'}

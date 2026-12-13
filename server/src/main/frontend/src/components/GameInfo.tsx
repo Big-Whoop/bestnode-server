@@ -1,8 +1,10 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { StartPosition } from '@/components/StartPosition';
+import { pliesOf, progress } from '@/lib/adjudication';
 import { Switch } from '@/components/ui/switch';
 import { ARROW_MODES, type ArrowMode } from '@/lib/arrows';
 import { formatDuration, formatTimeControl } from '@/lib/clock';
+import { chess960Label, numberOf } from '@/lib/chess960';
 import { endReason, endText, gameDurationMs, isStandardStart, statusText } from '@/lib/gameState';
 import type { Color, GameView } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -16,7 +18,29 @@ export interface BoardOptions {
 }
 
 /**
- * The game at a glance, on top of the middle column: mode (Standard or FEN), status, time control, how long it
+ * The mode of a game: Standard, or FEN with its start position; Chess960 with its number, or "Chess960, FEN" from
+ * another position such as a replacement game's (F14).
+ */
+function Mode({ fen, chess960, orientation }: { fen: string; chess960: boolean; orientation: Color }) {
+  if (chess960) {
+    const n = numberOf(fen);
+    return (
+      <span>
+        {n == null ? 'Chess960, FEN' : `Chess960 #${n}`} <StartPosition fen={fen} orientation={orientation} title={chess960Label(fen)} />
+      </span>
+    );
+  }
+  return isStandardStart(fen) ? (
+    'Standard'
+  ) : (
+    <span>
+      FEN <StartPosition fen={fen} orientation={orientation} />
+    </span>
+  );
+}
+
+/**
+ * The game at a glance, on top of the middle column: mode (Standard, FEN or Chess960), status, time control, how long it
  * took or, counting, has taken, and why it ended; a game from a FEN can show its start position.
  * Below it the board's options side by side, small enough for the narrow column: the arrows (active player,
  * both or none) and Flip board, each with a small caption that says what it sets.
@@ -27,6 +51,8 @@ export function GameInfo({
   title,
   options,
   orientation,
+  fens,
+  ply,
 }: {
   id: string;
   view: GameView;
@@ -34,6 +60,10 @@ export function GameInfo({
   title?: ReactNode;
   options: BoardOptions;
   orientation: Color;
+  /** The positions of the game, `fens[p]` after p moves, for the adjudication line (F15). */
+  fens: string[];
+  /** The ply on screen. */
+  ply: number;
 }) {
   const { header } = view;
   const running = view.status === 'running';
@@ -46,22 +76,13 @@ export function GameInfo({
     return () => window.clearInterval(timer);
   }, [running]);
 
+  const rules = adjudicationText(view, fens, ply);
   const duration = gameDurationMs(view, now);
-  const standard = isStandardStart(header.startFen);
   const status = statusText(view);
   const reason = running ? '' : endReason(view.end);
   const pgn = view.status === 'finished' && (view.end?.result || view.end?.interrupted);
   const rows: { label: string; value: ReactNode; title?: string }[] = [
-    {
-      label: 'Mode',
-      value: standard ? (
-        'Standard'
-      ) : (
-        <span>
-          FEN <StartPosition fen={header.startFen} orientation={orientation} />
-        </span>
-      ),
-    },
+    { label: 'Mode', value: <Mode fen={header.startFen} chess960={header.variant === 'chess960'} orientation={orientation} /> },
     {
       label: 'Status',
       value: (
@@ -100,6 +121,12 @@ export function GameInfo({
             <dd className="min-w-0">{row.value}</dd>
           </div>
         ))}
+        {rules && (
+          // across the whole box, so that the counts fit in one line beside the label where the column allows
+          <div className="col-span-2" title={rules.title}>
+            <span className="text-muted-foreground">{rules.label}</span> {rules.value}
+          </div>
+        )}
       </dl>
       <div className="flex items-end justify-between gap-x-2 border-t border-border px-2.5 py-1.5 @[15rem]:justify-start @[15rem]:gap-x-6">
         <div className="flex flex-col gap-0.5">
@@ -134,4 +161,33 @@ export function GameInfo({
       </div>
     </div>
   );
+}
+
+/**
+ * How far the adjudication rules (F15) have got in the position on screen, such as "Draw 5/8 · Win 2/3 (white) ·
+ * Moves 61/200 · 50 moves 12/50"; without rules only the 50-move count, once it is above 0.
+ */
+function adjudicationText(view: GameView, fens: string[], ply: number): { label: string; value: ReactNode; title: string } | null {
+  const rules = view.header.adjudication;
+  const fen = fens[Math.min(ply, fens.length - 1)];
+  if (fen == null) {
+    return null;
+  }
+  const shown = progress(rules, pliesOf(view.moves.slice(0, ply), fens.slice(0, ply + 1)), fen);
+  const fifty = shown.fifty > 0 ? `50 moves ${shown.fifty}/50` : null;
+  if (!rules) {
+    return fifty ? { label: '50 moves', value: <span className="tabular-nums">{`${shown.fifty}/50`}</span>, title: 'Moves without a capture or pawn move' } : null;
+  }
+  const parts = [
+    shown.draw ? `Draw ${shown.draw.count}/${shown.draw.of}` : null,
+    shown.win ? `Win ${shown.win.count}/${shown.win.of}${shown.win.winner && shown.win.count > 0 ? ` (${shown.win.winner})` : ''}` : null,
+    shown.moves ? `Moves ${shown.moves.number}/${shown.moves.of}` : null,
+    fifty,
+  ].filter(Boolean);
+  return {
+    label: 'Adjudication',
+    // each count stays whole (no-break spaces) when the narrow column wraps the line between counts
+    value: <span className="tabular-nums">{parts.map((part) => part!.replaceAll(' ', '\u00a0')).join('\u00a0· ')}</span>,
+    title: 'How far each rule has got in the position on screen',
+  };
 }

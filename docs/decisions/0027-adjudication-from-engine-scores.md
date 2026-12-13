@@ -1,6 +1,6 @@
 # 0027: Adjudication from the engines' own scores
 
-- **Status:** accepted when the F15 spec is merged
+- **Status:** accepted
 - **Date:** 2026-12-13
 - **Decided by:** Peter (merging the F15 spec)
 

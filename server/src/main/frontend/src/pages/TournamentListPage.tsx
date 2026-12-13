@@ -21,7 +21,8 @@ export function TournamentRow({ tournament }: { tournament: TournamentSummary })
         {formatTimeControl(settings.initialMs, settings.incrementMs)}
       </span>
       <span className="text-muted-foreground">
-        {FORMATS[settings.format]} · MultiPV {settings.multiPv}
+        {FORMATS[settings.format]}
+        {settings.variant === 'chess960' ? ' · Chess960' : ''} · MultiPV {settings.multiPv}
         {settings.ponder ? ' · Ponder' : ''}
         {settings.visibility && settings.visibility !== 'public' ? ` · ${settings.visibility} only` : ''}
         {settings.openSlots > 0 ? ` · ${settings.openSlots} open` : ''}

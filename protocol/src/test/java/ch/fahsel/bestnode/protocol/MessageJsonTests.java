@@ -44,6 +44,7 @@ class MessageJsonTests {
 				new BestMove(GAME, Color.BLACK, "e7e5", 1_234), new BestMove(GAME, Color.BLACK, "e7e5", 1_234, "g1f3"),
 				new End(GAME, Color.WHITE, null, Termination.ABORTED, "tournament cancelled"), new Stop(GAME, Color.WHITE),
 				new End(GAME, Color.WHITE, Result.DRAW, Termination.TIME_FORFEIT, "white's flag fell"),
+				new End(GAME, Color.BLACK, Result.DRAW, Termination.ADJUDICATION, "move limit: 200 moves"),
 				new End(GAME, Color.BLACK, null, null, "engine exited"), new Ping(7), new Pong(7));
 	}
 
@@ -84,6 +85,20 @@ class MessageJsonTests {
 			assertThat(read.pondering()).isFalse();
 		});
 		assertThat(bestMove).isEqualTo(new BestMove(GAME, Color.WHITE, "e2e4", 5));
+	}
+
+	@Test
+	void carriesTheVariantOfAnAssign() {
+		var assign = new Assign(GAME, Color.WHITE, "sf", "bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1",
+				new TimeControl(1_000, 0), "x", null, null, null, null, null, null, Variant.CHESS960);
+
+		String written = json.writeValueAsString(assign);
+
+		assertThat(written).contains("\"variant\":\"chess960\"");
+		assertThat(json.readValue(written, Message.class)).isEqualTo(assign);
+		assertThat(assign.rules()).isEqualTo(Variant.CHESS960);
+		assertThat(new Assign(GAME, Color.WHITE, "sf", Notation.START_FEN, new TimeControl(1_000, 0), "x").rules())
+			.isEqualTo(Variant.STANDARD);
 	}
 
 	@Test

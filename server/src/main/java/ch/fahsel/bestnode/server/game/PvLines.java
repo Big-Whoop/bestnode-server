@@ -1,11 +1,7 @@
 package ch.fahsel.bestnode.server.game;
 
 import ch.fahsel.bestnode.protocol.Info;
-import ch.fahsel.bestnode.protocol.Notation;
-import com.github.bhlangonijr.chesslib.Board;
-import com.github.bhlangonijr.chesslib.move.Move;
-import com.github.bhlangonijr.chesslib.move.MoveConversionException;
-import com.github.bhlangonijr.chesslib.move.MoveList;
+import ch.fahsel.bestnode.protocol.Variant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -19,25 +15,25 @@ final class PvLines {
 	private PvLines() {
 	}
 
-	/**
-	 * The line of {@code info} in the position {@code fen}: the PV cut before its first illegal move and after
-	 * {@link #MAX_LENGTH} moves; empty when no move is left.
-	 */
+	/** The line of {@code info} in the standard position {@code fen}; see {@link #line(Position, Info)}. */
 	static Optional<AnalysisLine> line(String fen, Info info) {
-		var board = new Board();
-		board.loadFromFen(fen);
-		var moves = new MoveList(fen);
+		return line(Position.of(fen, Variant.STANDARD), info);
+	}
+
+	/**
+	 * The line of {@code info} in {@code position}, which is left as it is: the PV cut before its first illegal
+	 * move and after {@link #MAX_LENGTH} moves; empty when no move is left.
+	 */
+	static Optional<AnalysisLine> line(Position position, Info info) {
+		var board = position.copy();
 		List<String> pv = new ArrayList<>();
+		List<String> san = new ArrayList<>();
 		for (String uci : info.pv()) {
-			if (pv.size() == MAX_LENGTH || !Notation.isUciMove(uci)) {
+			if (pv.size() == MAX_LENGTH || !board.isLegal(uci)) {
 				break;
 			}
-			var move = new Move(uci, board.getSideToMove());
-			if (!board.legalMoves().contains(move)) {
-				break;
-			}
-			board.doMove(move);
-			moves.add(move);
+			san.add(board.san(uci));
+			board.play(uci);
 			pv.add(uci);
 		}
 		if (pv.isEmpty()) {
@@ -45,22 +41,6 @@ final class PvLines {
 		}
 		int rank = info.multiPv() == null ? 1 : info.multiPv();
 		return Optional.of(new AnalysisLine(rank, info.depth(), info.selDepth(), info.score(), info.nodes(), info.nps(),
-				info.timeMs(), pv, List.of(san(moves))));
-	}
-
-	/** One move in SAN, in the position {@code fen}. */
-	static String san(String fen, Move move) {
-		var list = new MoveList(fen);
-		list.add(move);
-		return san(list)[0];
-	}
-
-	private static String[] san(MoveList moves) {
-		try {
-			return moves.toSanArray();
-		}
-		catch (MoveConversionException e) {
-			throw new IllegalStateException("chesslib cannot write legal moves as SAN", e);
-		}
+				info.timeMs(), pv, san));
 	}
 }

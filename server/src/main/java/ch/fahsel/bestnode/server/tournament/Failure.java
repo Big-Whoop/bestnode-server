@@ -33,4 +33,8 @@ public record Failure(int status, String field, String reason) {
 	static Failure refused(String reason) {
 		return new Failure(422, null, reason);
 	}
+
+	static Failure refused(String field, String reason) {
+		return new Failure(422, field, reason);
+	}
 }

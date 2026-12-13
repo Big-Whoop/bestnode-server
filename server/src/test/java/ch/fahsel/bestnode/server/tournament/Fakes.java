@@ -39,6 +39,27 @@ final class Fakes {
 		return new EngineDescription(name, idName, "tests", options);
 	}
 
+	/** An engine with the UCI_Chess960 option, MultiPV up to 500 and Ponder (F14). */
+	static EngineDescription chess960Engine(String idName) {
+		List<UciOption> options = new ArrayList<>(engine(idName, 500, true).options());
+		options.add(new UciOption.Check("UCI_Chess960", false));
+		return new EngineDescription("engine", idName, "tests", options);
+	}
+
+	/** An engine of a client that speaks a protocol older than 0.8, which knows no variants (F14). */
+	record OldClientPlayer(String client, EngineDescription engine) implements Player {
+
+		@Override
+		public Seat seat(UUID gameId, Color color) {
+			throw new UnsupportedOperationException("the tournament tests play no games");
+		}
+
+		@Override
+		public boolean knowsVariants() {
+			return false;
+		}
+	}
+
 	/** A connected client with an engine; {@code connection} tells two connections of one client apart. */
 	record FakePlayer(String client, EngineDescription engine, int connection) implements Player {
 
@@ -68,6 +89,13 @@ final class Fakes {
 				players.add(new FakePlayer(client, engine, connection));
 			}
 			present.put(client, new Present(List.copyOf(players), limits));
+			return this;
+		}
+
+		/** A client with one engine that speaks a protocol older than 0.8 (F14). */
+		Clients connectOld(String client, EngineDescription engine) {
+			++connections;
+			present.put(client, new Present(List.of(new OldClientPlayer(client, engine)), Limits.ONE_GAME));
 			return this;
 		}
 

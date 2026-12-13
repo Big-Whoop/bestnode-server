@@ -116,6 +116,9 @@ export function whyNotEnter(client: ClientView, engine: EngineView, view: Tourna
   if (settings.ponder && !engine.ponder) {
     return 'lacks Ponder';
   }
+  if (settings.variant === 'chess960' && !engine.chess960) {
+    return 'lacks Chess960';
+  }
   const own = view.entries.filter((entry) => entry.client === client.name && entry.status === 'active').length;
   const limits = client.limits ?? { loaded: 1, busy: 1 };
   if (own > 0 && limits.loaded < 2) {

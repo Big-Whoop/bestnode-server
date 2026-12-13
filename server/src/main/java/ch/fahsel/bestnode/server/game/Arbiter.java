@@ -12,11 +12,7 @@ import ch.fahsel.bestnode.protocol.Result;
 import ch.fahsel.bestnode.protocol.SeatMessage;
 import ch.fahsel.bestnode.protocol.Stop;
 import ch.fahsel.bestnode.protocol.Termination;
-import com.github.bhlangonijr.chesslib.Board;
-import com.github.bhlangonijr.chesslib.Piece;
-import com.github.bhlangonijr.chesslib.PieceType;
-import com.github.bhlangonijr.chesslib.Side;
-import com.github.bhlangonijr.chesslib.move.Move;
+import ch.fahsel.bestnode.protocol.Variant;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -56,9 +52,13 @@ final class Arbiter {
 
 	private final Instant startedAt;
 
-	private final Board board = new Board();
+	/** The position now, under the game's rules. */
+	private final Position board;
 
 	private final List<PlayedMove> moves = new ArrayList<>();
+
+	/** The moves as the adjudication rules see them (F15). */
+	private final List<Adjudicator.Ply> plies = new ArrayList<>();
 
 	private final Map<Color, Long> remainingMs = new EnumMap<>(Color.class);
 
@@ -136,7 +136,7 @@ final class Arbiter {
 		this.maxLagCompensationMs = properties.maxLagCompensation().toMillis();
 		this.roundTripMs = roundTripMs;
 		this.startedAt = startedAt;
-		board.loadFromFen(setup.startFen());
+		board = Position.of(setup.startFen(), setup.variant());
 		remainingMs.put(Color.WHITE, setup.startMs(Color.WHITE));
 		remainingMs.put(Color.BLACK, setup.startMs(Color.BLACK));
 		var tolerance = properties.tolerance();
@@ -195,7 +195,8 @@ final class Arbiter {
 	private Assign assign(Color color) {
 		return new Assign(setup.id(), color, setup.player(color).engine().name(), setup.startFen(),
 				setup.timeControl(), setup.player(color.opponent()).displayName(), setup.multiPv(), setup.ponder(),
-				setup.event(), setup.round(), setup.whiteStartMs(), setup.blackStartMs());
+				setup.event(), setup.round(), setup.whiteStartMs(), setup.blackStartMs(),
+				setup.variant() == Variant.STANDARD ? null : setup.variant());
 	}
 
 	private Step fromSeat(Color color, SeatMessage message, long now) {
@@ -361,18 +362,16 @@ final class Arbiter {
 			return finish(Result.winner(color.opponent()), Termination.RULES_INFRACTION,
 					color.name().toLowerCase() + " sent a move that is not UCI notation", List.of());
 		}
-		Move move = new Move(uci, board.getSideToMove());
-		if (!board.legalMoves().contains(move)) {
+		if (!board.isLegal(uci)) {
 			return finish(Result.winner(color.opponent()), Termination.RULES_INFRACTION,
 					color.name().toLowerCase() + " played the illegal move " + uci, List.of());
 		}
-		String fenBefore = board.getFen();
 		// Engines often print their deepest line just before bestmove; one that was held back still counts.
-		pendingInfo.forEach((rank, pending) -> PvLines.line(fenBefore, pending)
-			.ifPresent(line -> lines.put(rank, line)));
+		pendingInfo.forEach((rank, pending) -> PvLines.line(board, pending).ifPresent(line -> lines.put(rank, line)));
 		pendingInfo.clear();
-		String san = PvLines.san(fenBefore, move);
-		board.doMove(move);
+		String san = board.san(uci);
+		int moveNumber = board.moveNumber();
+		board.play(uci);
 		pondering.clear();
 		ponderLines.clear();
 		ponderAcceptedAt.clear();
@@ -392,9 +391,11 @@ final class Arbiter {
 		lineAcceptedAt.clear();
 		var played = new PlayedMove(uci, san, after, charged, credit, analysis, tolerance, given);
 		moves.add(played);
+		// The half-move clock restarts on a capture or pawn move only; a Chess960 castle (king onto its rook) is quiet.
+		plies.add(new Adjudicator.Ply(color, moveNumber, Adjudicator.score(analysis), board.halfMoveClock() > 0));
 		LOG.info("Game {} ply {}: {} {} in {} ms (lag credit {} ms, tolerance {} ms, {} ms to the opponent), {} ms left",
 				setup.id(), moves.size(), color.name().toLowerCase(), uci, charged, credit, tolerance, given, after);
-		var made = new GameEvent.MoveMade(setup.id(), moves.size(), color, played, board.getFen(),
+		var made = new GameEvent.MoveMade(setup.id(), moves.size(), color, played, board.fen(),
 				remainingMs.get(Color.WHITE), remainingMs.get(Color.BLACK), budgetMs.get(Color.WHITE),
 				budgetMs.get(Color.BLACK));
 		Step end = gameEnd(color, made);
@@ -406,22 +407,24 @@ final class Arbiter {
 	}
 
 	private Step gameEnd(Color mover, GameEvent made) {
-		if (board.isMated()) {
+		if (board.isMate()) {
 			return finish(Result.winner(mover), Termination.NORMAL, "checkmate", List.of(made));
 		}
-		if (board.isStaleMate()) {
+		if (board.isStalemate()) {
 			return finish(Result.DRAW, Termination.NORMAL, "stalemate", List.of(made));
 		}
 		if (board.isInsufficientMaterial()) {
 			return finish(Result.DRAW, Termination.NORMAL, "insufficient material", List.of(made));
 		}
-		if (board.isRepetition(3)) {
+		if (board.isThreefoldRepetition()) {
 			return finish(Result.DRAW, Termination.NORMAL, "threefold repetition", List.of(made));
 		}
-		if (board.getHalfMoveCounter() >= 100) {
+		if (board.halfMoveClock() >= 100) {
 			return finish(Result.DRAW, Termination.NORMAL, "fifty-move rule", List.of(made));
 		}
-		return null;
+		return Adjudicator.verdict(setup.adjudication(), plies)
+			.map(verdict -> finish(verdict.result(), Termination.ADJUDICATION, verdict.reason(), List.of(made)))
+			.orElse(null);
 	}
 
 	private Step info(Color color, Info info, long now) {
@@ -448,15 +451,12 @@ final class Arbiter {
 		if (!setup.ponder() || ponder == null || !Notation.isUciMove(ponder)) {
 			return;
 		}
-		Move move = new Move(ponder, board.getSideToMove());
-		if (!board.legalMoves().contains(move)) {
+		if (!board.isLegal(ponder)) {
 			return;
 		}
-		String fen = board.getFen();
-		var after = new Board();
-		after.loadFromFen(fen);
-		after.doMove(move);
-		pondering.put(color, new Pondering(moves.size() + 2, ponder, PvLines.san(fen, move), after.getFen()));
+		var after = board.copy();
+		after.play(ponder);
+		pondering.put(color, new Pondering(moves.size() + 2, ponder, board.san(ponder), after));
 	}
 
 	/**
@@ -475,7 +475,7 @@ final class Arbiter {
 		if (last != null && now - last < MIN_INFO_INTERVAL_MS) {
 			return Step.NOTHING;
 		}
-		var line = PvLines.line(ponder.fen(), info);
+		var line = PvLines.line(ponder.position(), info);
 		if (line.isEmpty()) {
 			return Step.NOTHING;
 		}
@@ -503,7 +503,7 @@ final class Arbiter {
 			return Step.NOTHING;
 		}
 		pendingInfo.remove(rank);
-		var line = PvLines.line(board.getFen(), info);
+		var line = PvLines.line(board, info);
 		if (line.isEmpty()) {
 			return Step.NOTHING;
 		}
@@ -554,13 +554,7 @@ final class Arbiter {
 
 	/** A lone king, king and knight, or king and bishop cannot mate; everything else counts as able to. */
 	private boolean hasMatingMaterial(Color color) {
-		Side side = side(color);
-		long heavyOrPawns = board.getBitboard(Piece.make(side, PieceType.PAWN))
-				| board.getBitboard(Piece.make(side, PieceType.ROOK))
-				| board.getBitboard(Piece.make(side, PieceType.QUEEN));
-		long minors = board.getBitboard(Piece.make(side, PieceType.KNIGHT))
-				| board.getBitboard(Piece.make(side, PieceType.BISHOP));
-		return heavyOrPawns != 0 || Long.bitCount(minors) >= 2;
+		return board.hasMatingMaterial(color);
 	}
 
 	private Step finish(Result result, Termination termination, String reason, List<GameEvent> before) {
@@ -583,7 +577,7 @@ final class Arbiter {
 	 */
 	private Step interrupt(String reason) {
 		phase = Phase.FINISHED;
-		var interruption = new Interruption(board.getFen(), remainingMs.get(Color.WHITE), remainingMs.get(Color.BLACK),
+		var interruption = new Interruption(board.fen(), remainingMs.get(Color.WHITE), remainingMs.get(Color.BLACK),
 				null);
 		LOG.info("Game {} interrupted after {} moves: {}", setup.id(), moves.size(), reason);
 		List<Outgoing> messages = List.of(
@@ -603,11 +597,7 @@ final class Arbiter {
 	}
 
 	private Color sideToMove() {
-		return board.getSideToMove() == Side.WHITE ? Color.WHITE : Color.BLACK;
-	}
-
-	private static Side side(Color color) {
-		return color == Color.WHITE ? Side.WHITE : Side.BLACK;
+		return board.sideToMove();
 	}
 
 	/** Text from a client, made safe for logs and PGN: no control characters, at most 200 characters. */
@@ -677,9 +667,9 @@ final class Arbiter {
 	 * @param ply the number of moves played once the ponder move is played
 	 * @param uci the ponder move
 	 * @param san the ponder move in SAN
-	 * @param fen the position after the ponder move
+	 * @param position the position after the ponder move
 	 */
-	private record Pondering(int ply, String uci, String san, String fen) {
+	private record Pondering(int ply, String uci, String san, Position position) {
 	}
 
 	/** A message for the client of a seat. */

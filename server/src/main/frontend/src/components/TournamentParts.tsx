@@ -1,6 +1,8 @@
 import { Link } from '@/components/Link';
 import { Counts } from '@/components/RoundProgress';
+import { StartPosition } from '@/components/StartPosition';
 import { Card, CardHeader } from '@/components/ui/card';
+import { chess960Label, numberOf } from '@/lib/chess960';
 import { shortNames } from '@/lib/names';
 import { gameResult, labelOf, progressOf, rounds } from '@/lib/tournamentState';
 import type { Pairing, TournamentView } from '@/lib/types';
@@ -74,7 +76,10 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
         {rounds(view.games).map(({ round, games, sittingOut }) => (
           <div key={round} className="py-1">
             <h3 className="text-muted-foreground flex justify-between px-3 text-xs font-semibold">
-              <span>Round {round}</span>
+              <span>
+                Round {round}
+                {view.settings.variant === 'chess960' && <RoundPosition fen={games.find((game) => game.startFen)?.startFen ?? null} />}
+              </span>
               <Counts counts={progress.rounds.find((counts) => counts.round === round) ?? { completed: 0, running: 0, pending: 0 }} />
             </h3>
             {games.map((game) => (
@@ -92,5 +97,19 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
         ))}
       </div>
     </Card>
+  );
+}
+
+/** " · #12" after a round of a Chess960 tournament, opening its start position; "drawn" while it is secret (F14). */
+function RoundPosition({ fen }: { fen: string | null }) {
+  if (fen == null) {
+    return <span title="Drawn at the start, shown when the round's first game starts"> · drawn</span>;
+  }
+  const n = numberOf(fen);
+  return (
+    <>
+      {' · '}
+      <StartPosition fen={fen} orientation="white" label={n == null ? 'FEN' : `#${n}`} title={chess960Label(fen)} bare />
+    </>
   );
 }

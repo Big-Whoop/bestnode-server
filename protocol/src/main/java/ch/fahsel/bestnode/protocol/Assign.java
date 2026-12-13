@@ -18,20 +18,29 @@ import java.util.UUID;
  * @param whiteMs white's clock at the start when it differs from {@code timeControl.initialMs}, as in a replacement
  *        game that continues an interrupted one, or {@code null} (since 0.6)
  * @param blackMs black's clock at the start likewise, or {@code null} (since 0.6)
+ * @param variant the rules of the game; {@code null} means standard (since 0.8, F14)
  */
 public record Assign(UUID gameId, Color color, String engine, String startFen, TimeControl timeControl,
-		String opponent, Integer multiPv, Boolean ponder, String tournament, String round, Long whiteMs, Long blackMs)
-		implements SeatMessage {
+		String opponent, Integer multiPv, Boolean ponder, String tournament, String round, Long whiteMs, Long blackMs,
+		Variant variant) implements SeatMessage {
+
+	/** A standard game, as before 0.8. */
+	public Assign(UUID gameId, Color color, String engine, String startFen, TimeControl timeControl, String opponent,
+			Integer multiPv, Boolean ponder, String tournament, String round, Long whiteMs, Long blackMs) {
+		this(gameId, color, engine, startFen, timeControl, opponent, multiPv, ponder, tournament, round, whiteMs,
+				blackMs, null);
+	}
 
 	/** An assignment whose clocks both start at {@code timeControl.initialMs}. */
 	public Assign(UUID gameId, Color color, String engine, String startFen, TimeControl timeControl, String opponent,
 			Integer multiPv, Boolean ponder, String tournament, String round) {
-		this(gameId, color, engine, startFen, timeControl, opponent, multiPv, ponder, tournament, round, null, null);
+		this(gameId, color, engine, startFen, timeControl, opponent, multiPv, ponder, tournament, round, null, null,
+				null);
 	}
 
 	/** An assignment without tournament settings: MultiPV 1, no pondering. */
 	public Assign(UUID gameId, Color color, String engine, String startFen, TimeControl timeControl, String opponent) {
-		this(gameId, color, engine, startFen, timeControl, opponent, null, null, null, null, null, null);
+		this(gameId, color, engine, startFen, timeControl, opponent, null, null, null, null, null, null, null);
 	}
 
 	/** The number of lines to search: {@link #multiPv()}, or 1. */
@@ -42,5 +51,10 @@ public record Assign(UUID gameId, Color color, String engine, String startFen, T
 	/** Whether to ponder: {@link #ponder()}, or false. */
 	public boolean pondering() {
 		return Boolean.TRUE.equals(ponder);
+	}
+
+	/** The rules of the game: {@link #variant()}, or standard. */
+	public Variant rules() {
+		return Variant.orStandard(variant);
 	}
 }
