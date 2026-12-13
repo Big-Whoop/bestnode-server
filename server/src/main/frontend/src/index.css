@@ -52,11 +52,11 @@
   --bar-white-muted: #e3e8f2;
   --bar-white-muted-foreground: #4d586f;
   --bar-white-border: #b6bece;
-  --bar-black-background: #191970;
-  --bar-black-foreground: #ebeff5;
-  --bar-black-muted: #17397b;
-  --bar-black-muted-foreground: #b1bed8;
-  --bar-black-border: #264a8e;
+  --bar-black-background: #202226;
+  --bar-black-foreground: #edeef1;
+  --bar-black-muted: #313337;
+  --bar-black-muted-foreground: #b5b7bb;
+  --bar-black-border: #45484c;
   --board-last-move: color-mix(in oklab, #4680f1 40%, transparent);
 }
 
@@ -82,7 +82,7 @@
     --color-danger-foreground: #fffbfa;
     --color-track: #374768;
     --board-light: #5774a9;
-    --board-dark: #213d74;
+    --board-dark: #191970;
     --board-coord-on-light: #cdd8ec;
     --board-coord-on-dark: #b6c5df;
     --board-black-piece-outline: #b3bed2;
@@ -99,11 +99,11 @@
     --bar-white-muted: #cad1df;
     --bar-white-muted-foreground: #475369;
     --bar-white-border: #aeb8cb;
-    --bar-black-background: #0d0d3a;
+    --bar-black-background: #0c0d10;
     --bar-black-foreground: #e7ebf3;
-    --bar-black-muted: #0f2352;
-    --bar-black-muted-foreground: #a4b1cb;
-    --bar-black-border: #1c346b;
+    --bar-black-muted: #1d1f23;
+    --bar-black-muted-foreground: #a9abaf;
+    --bar-black-border: #313337;
     --board-last-move: color-mix(in oklab, #68a1ff 35%, transparent);
   }
 }
