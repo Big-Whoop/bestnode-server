@@ -249,14 +249,13 @@ bestnode:
 1. **Do challengers play each other?** Recommendation: no, as in cutechess-cli's gauntlet; whoever wants that plays
    a round robin among them as a second tournament.
 2. **Several games of one entry at the same time.** A gauntlet with one challenger plays one game after another,
-   however many machines the field has, because an entry plays one game at a time (F09). cutechess-cli and fastchess
-   run the same engine several times in parallel on one big machine. In BestNode an entry is an engine on one
-   machine, usually with its whole CPU, so parallel games may weaken it and make its results depend on the load; how
-   much is to be measured (Peter, 2026-12-13: nps and results of one engine alone and with 6 parallel games on a
-   16-core machine). Recommendation for F17: keep one game per entry; the distribution across the field's machines is BestNode's
-   parallelism, and a gauntlet with one challenger is sequential by design. If more speed is ever wanted, the way
-   that fits BestNode is the same engine as challenger on several identical machines (one entry each), optionally
-   counted as one row; that would be its own feature.
+   however many machines the field has, because an entry plays one game at a time (F09). In BestNode an entry is an
+   engine on one machine, so parallel games cost it speed. Peter measured it on 2026-12-13 (Ryzen 9 9950X, 16 cores,
+   Stockfish 19, Threads 1, idle machine): per copy 98 % of the nps with 2 copies, 96 % with 6, 94 % with 8, 85 %
+   with 16 (one per core), 64 % with 24 and 51 % with 32. Up to the number of cores, parallel games are therefore
+   cheap. Recommendation: keep F17 at one game per entry and specify "several games per entry" as its own feature
+   right after it: the engine's owner allows up to n games at once per engine, the client starts one process per
+   game, and F09's `loaded` and `busy` count each of them.
 3. **Single games and cycles in pairs.** With 1 game per encounter, cycle 2 replays cycle 1's positions with colours
    swapped (see "Start positions"). Recommendation: yes; the alternative, new positions in every cycle, gives more
    variety but loses the colour balance per position.
