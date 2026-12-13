@@ -72,4 +72,23 @@ class GameStoreTests {
 		assertThat(stored.summary().termination()).isEqualTo(Termination.ABANDONED);
 		assertThat(store.game(UUID.randomUUID()).blockOptional(Duration.ofSeconds(10))).isEmpty();
 	}
+
+	@Test
+	void storesTheAdjudicationRulesAndTheTerminationAdjudication() {
+		var rules = new Adjudication(new Adjudication.DrawRule(34, 8, 20, true), new Adjudication.WinRule(3, 600, false),
+				200);
+		var setup = new GameSetup(UUID.randomUUID(), null, "Cup", "1.1.1", new TestPlayer("w", "one"),
+				new TestPlayer("b", "two"), Notation.START_FEN, new TimeControl(60_000, 0), 1, false, null, null, null,
+				ch.fahsel.bestnode.protocol.Variant.STANDARD, rules);
+		var game = new FinishedGame(setup, Result.DRAW, Termination.ADJUDICATION, "move limit: 200 moves", List.of(),
+				Instant.parse("2026-12-13T10:00:00Z"), Instant.parse("2026-12-13T10:01:00Z"), true);
+
+		store.save(game).block(Duration.ofSeconds(10));
+
+		StoredGame stored = store.game(setup.id()).block(Duration.ofSeconds(10));
+		assertThat(stored.summary().header().adjudication()).isEqualTo(rules);
+		assertThat(stored.summary().termination()).isEqualTo(Termination.ADJUDICATION);
+		assertThat(stored.summary().reason()).isEqualTo("move limit: 200 moves");
+		assertThat(store.pgn(setup.id()).block(Duration.ofSeconds(10))).contains("[Termination \"adjudication\"]");
+	}
 }

@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.game;
 
 import ch.fahsel.bestnode.protocol.TimeControl;
+import ch.fahsel.bestnode.protocol.Variant;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -19,15 +20,31 @@ import java.util.UUID;
  * @param whiteStartMs white's clock at the start of a replacement game, else {@code null} (F06)
  * @param blackStartMs black's clock at the start of a replacement game, else {@code null}
  * @param continues the interrupted part a replacement game continues, else {@code null}
+ * @param variant the rules the game is played under (F14)
+ * @param adjudication the adjudication rules (F15), {@code null} when none is on
  */
 public record GameHeader(UUID id, UUID tournamentId, String event, String round, Competitor white, Competitor black,
 		String startFen, TimeControl timeControl, Instant startedAt, Long whiteStartMs, Long blackStartMs,
-		UUID continues) {
+		UUID continues, Variant variant, Adjudication adjudication) {
+
+	public GameHeader {
+		variant = Variant.orStandard(variant);
+		adjudication = adjudication == null || adjudication.none() ? null : adjudication;
+	}
+
+	/** A header of a game without adjudication, as every game before F15. */
+	public GameHeader(UUID id, UUID tournamentId, String event, String round, Competitor white, Competitor black,
+			String startFen, TimeControl timeControl, Instant startedAt, Long whiteStartMs, Long blackStartMs,
+			UUID continues, Variant variant) {
+		this(id, tournamentId, event, round, white, black, startFen, timeControl, startedAt, whiteStartMs, blackStartMs,
+				continues, variant, null);
+	}
 
 	/** A header of a game whose clocks start at the time control's initial time. */
 	public GameHeader(UUID id, UUID tournamentId, String event, String round, Competitor white, Competitor black,
 			String startFen, TimeControl timeControl, Instant startedAt) {
-		this(id, tournamentId, event, round, white, black, startFen, timeControl, startedAt, null, null, null);
+		this(id, tournamentId, event, round, white, black, startFen, timeControl, startedAt, null, null, null,
+				Variant.STANDARD);
 	}
 
 	/** A header of a game outside a tournament. */
@@ -39,6 +56,7 @@ public record GameHeader(UUID id, UUID tournamentId, String event, String round,
 	static GameHeader of(GameSetup setup, Instant startedAt) {
 		return new GameHeader(setup.id(), setup.tournamentId(), setup.event(), setup.round(),
 				Competitor.of(setup.white()), Competitor.of(setup.black()), setup.startFen(), setup.timeControl(),
-				startedAt, setup.whiteStartMs(), setup.blackStartMs(), setup.continues());
+				startedAt, setup.whiteStartMs(), setup.blackStartMs(), setup.continues(), setup.variant(),
+				setup.adjudication());
 	}
 }

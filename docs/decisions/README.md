@@ -34,6 +34,6 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0023](0023-accounts-on-spring-security.md) | Accounts on Spring Security, sessions in PostgreSQL, device authorization for clients | accepted |
 | [0024](0024-named-colour-palette.md) | One named colour palette for the web UI | accepted |
 | [0025](0025-games-wait-for-their-followers.md) | Games wait for the spectators following into them | accepted |
-| [0026](0026-chess960.md) | Chess960 in the protocol and the rules | proposed (F14) |
-| [0027](0027-adjudication-from-engine-scores.md) | Adjudication from the engines' own scores | proposed (F15) |
+| [0026](0026-chess960.md) | Chess960 in the protocol and the rules | accepted |
+| [0027](0027-adjudication-from-engine-scores.md) | Adjudication from the engines' own scores | accepted |
 | [0031](0031-opening-books.md) | Opening books as suites, one opening per round, book moves in the game | proposed (F19) |

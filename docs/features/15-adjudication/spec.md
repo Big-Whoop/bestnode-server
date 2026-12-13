@@ -1,6 +1,6 @@
 # F15: Adjudication
 
-- **Status:** approved when this pull request is merged
+- **Status:** approved
 - **Repositories:** server (the spec lives here), protocol (one enum value). The client changes only by taking
   the new protocol version.
 - **Builds on:** F02 (the arbiter, `End`, `Termination`), F03 (scores per move, the game page), F04 (tournament
