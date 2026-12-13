@@ -249,7 +249,7 @@ function EntryStandings({
                           </Link>
                         )}
                       </div>
-                      <div className="text-muted-foreground text-xs">
+                      <div className="text-muted-foreground text-xs wrap-anywhere">
                         {detailOf(entry?.engineIdName, entry?.client ?? partsOf(entrant).client)}
                         {entry && entryParallelText(entry, gamesRunning(view.games, entrant)) && (
                           <span className="ml-2">{entryParallelText(entry, gamesRunning(view.games, entrant))}</span>

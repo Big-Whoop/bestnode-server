@@ -120,10 +120,10 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
                   />
                 ))}
                 {sittingOut.map((entrant) => (
-                  <div key={entrant} className="text-muted-foreground col-span-full grid grid-cols-subgrid px-3 py-1.5 italic">
+                  <div key={entrant} className="text-muted-foreground col-span-full grid grid-cols-subgrid py-1.5 pl-3 italic">
                     <span />
                     <span
-                      className="col-span-4 truncate"
+                      className="col-span-4 truncate pr-3"
                       title={`${entrant} sits this round out (${gauntlet ? 'no opponent in this round' : 'odd number of entries'})`}
                     >
                       {name(entrant)} sits out
