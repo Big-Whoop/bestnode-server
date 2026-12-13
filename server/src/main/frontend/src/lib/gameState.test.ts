@@ -4,6 +4,8 @@ import {
   endText,
   gameDurationMs,
   isStandardStart,
+  lineRows,
+  lineSlots,
   statusText,
   scoreChart,
   following,
@@ -197,5 +199,11 @@ describe('away sides and interrupted games', () => {
     expect(gameDurationMs({ header, status: 'running' }, now)).toBe(300_000);
     expect(gameDurationMs({ header, status: 'finished', end: { termination: 'normal', endedAt: '2026-12-12T10:01:30Z' } }, now)).toBe(90_000);
     expect(gameDurationMs({ header, status: 'finished', end: null }, now)).toBeNull();
+  });
+
+  it('keeps room for the most lines any analysis had, two a row', () => {
+    expect(lineSlots(view)).toBe(1);
+    expect(lineSlots({ ...view, moves: [], analysis: null })).toBe(1);
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map(lineRows)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
   });
 });

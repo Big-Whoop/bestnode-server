@@ -168,16 +168,16 @@ body {
 }
 
 /*
- * The game page. On a wide screen: the board column (players' bars above the board, the engines below it), the
- * middle column, the switch bar and the tournament; the middle or the tournament column is wide (data-wide),
- * the other narrow. The board takes the height the window leaves after the header, the bars and the engines
- * (--board-chrome) and the width the other columns leave; they are as high as the board column (--stack-h,
- * measured). --board-chrome is the page's padding above and below (2 x 0.75rem), the header and its margin
- * (1.75rem + 0.75rem), the players' bars (3.125rem), the engines (6.25rem) and their gaps (2 x 0.5rem): any
- * less and the page is taller than the window and scrolls too.
+ * The game page. On a wide screen: the board column (players' bars above the board, the engines' lines below
+ * it), the middle column, the switch bar and the tournament; the middle or the tournament column is wide
+ * (data-wide), the other narrow. The board takes the height the window leaves after the header, the bars and
+ * the lines (--board-chrome) and the width the other columns leave; they are as high as the board column
+ * (--stack-h, measured). --board-chrome is the page's padding above and below (2 x 0.75rem), the header and its
+ * margin (1.75rem + 0.75rem), the players' bars (4.125rem), the gaps (2 x 0.5rem) and the lines, as high as
+ * their rows need (--lines-h, set by the page): any less and the page is taller than the window and scrolls too.
  */
 .game-layout {
-  --board-chrome: 14.375rem;
+  --board-chrome: calc(9.125rem + var(--lines-h, 1.875rem));
   --strip: 13rem;
   --wide-min: 22rem;
 }
@@ -266,7 +266,11 @@ body {
   border: 1px solid var(--color-border);
 }
 
+/* The lines' scores in the arrows' colours, in the shade that reads on the bar: dark on White's, light on Black's. */
 .player-bar-white {
+  --line-best: var(--green-53);
+  --line-good: var(--indigo-39);
+  --line-bad: var(--red-53);
   --color-background: var(--bar-white-background);
   --color-foreground: var(--bar-white-foreground);
   --color-card: var(--bar-white-background);
@@ -276,6 +280,9 @@ body {
 }
 
 .player-bar-black {
+  --line-best: var(--green-75);
+  --line-good: var(--blue-74);
+  --line-bad: var(--red-72);
   --color-background: var(--bar-black-background);
   --color-foreground: var(--bar-black-foreground);
   --color-card: var(--bar-black-background);

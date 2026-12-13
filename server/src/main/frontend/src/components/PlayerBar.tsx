@@ -1,20 +1,28 @@
 import { useEffect, useState } from 'react';
-import { ARROW_COLORS, kinds } from '@/lib/arrows';
+import { kinds } from '@/lib/arrows';
 import { formatClock, remaining } from '@/lib/clock';
-import { detailOf, entrantOf } from '@/lib/names';
+import { lineRows } from '@/lib/gameState';
+import { entrantOf } from '@/lib/names';
 import { numberedLine } from '@/lib/positions';
 import { count, formatCp, formatScore, formatWdl } from '@/lib/score';
 import type { Analysis, Clocks, Color, Competitor, PonderView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-/** The most lines a bar shows: the main line across the top row, then three rows of two. */
-const MAX_LINES = 7;
+/** How the engine's numbers sit in the bar: four rows, or two columns of two. */
+export type StatsLayout = 'rows' | 'columns';
+
+/** The analysis a side shows: its ponder analysis while it ponders, else its own. */
+function shownOf(analysis: Analysis | null, ponder?: PonderView | null): Analysis | null {
+  return ponder ? ponder.analysis : analysis;
+}
 
 /**
  * A side's bar in the colour of its pieces, half the board's width, above the board beside the other side's:
- * White's name on the left and clock on the right, Black's mirrored, so the clocks meet in the middle. The
- * running clock ticks every 100 ms and its bar pulses gently; beside the clock, while the game runs, the side's
- * tolerance budget for moves its client reports late (F12).
+ * White's player on the left and clock on the right, Black's mirrored, so the clocks meet in the middle; between
+ * them the engine's numbers for its best line (cp, wdl, nps, depth). The player in three rows (short name, the
+ * engine's own name, the client), the tolerance budget for moves its client reports late (F12) under the clock.
+ * The running clock ticks every 100 ms and its bar pulses gently. Where the board is narrow (a phone) the bars
+ * go below each other.
  */
 export function PlayerBar({
   color,
@@ -22,6 +30,9 @@ export function PlayerBar({
   name,
   clocks,
   clocksAt,
+  analysis,
+  ponder,
+  statsLayout,
 }: {
   color: Color;
   competitor: Competitor;
@@ -29,6 +40,9 @@ export function PlayerBar({
   name: string;
   clocks: Clocks;
   clocksAt: number;
+  analysis: Analysis | null;
+  ponder?: PonderView | null;
+  statsLayout: StatsLayout;
 }) {
   const running = clocks.running === color;
   const [now, setNow] = useState(() => performance.now());
@@ -42,17 +56,27 @@ export function PlayerBar({
   const ms = remaining(clocks, color, clocksAt, running ? now : clocksAt);
   const budget = color === 'white' ? clocks.whiteBudgetMs : clocks.blackBudgetMs;
   const mirrored = color === 'black';
+
+  const shown = shownOf(analysis, ponder);
+  const best = shown ? [...shown.lines].sort((a, b) => a.rank - b.rank)[0] : undefined;
+  const stats = [
+    { text: (best && formatCp(best.score, shown!.color)) || 'cp –', strong: true },
+    { text: (best && formatWdl(best.score, shown!.color)) || 'wdl –' },
+    { text: `nps ${count(best?.nps)}`, title: `nodes ${count(best?.nodes)}` },
+    { text: `depth ${best?.depth ?? '–'}/${best?.selDepth ?? '–'}` },
+  ];
+
   return (
     <div
       className={cn(
-        'player-bar flex min-w-0 flex-1 items-center justify-between gap-x-2 rounded-lg px-2 py-1',
+        'player-bar flex h-[4.125rem] min-w-0 flex-1 items-center gap-x-2 rounded-lg px-2 py-1',
         mirrored && 'flex-row-reverse',
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
       )}
       data-turn={running || undefined}
     >
-      <div className={cn('min-w-0', mirrored && 'text-right')}>
-        <div className={cn('flex items-center gap-2 font-medium', mirrored && 'flex-row-reverse')}>
+      <div className={cn('min-w-0 flex-1 leading-4', mirrored && 'text-right')}>
+        <div className={cn('flex items-center gap-2 leading-6 font-medium', mirrored && 'flex-row-reverse')}>
           <span
             className={cn(
               'inline-block h-3 w-3 shrink-0 rounded-full border border-border',
@@ -63,111 +87,113 @@ export function PlayerBar({
             {name}
           </span>
         </div>
-        <div className="text-muted-foreground truncate text-xs">{detailOf(competitor.idName, competitor.client)}</div>
+        <div className="text-muted-foreground truncate text-xs" title={competitor.idName ?? undefined}>
+          {competitor.idName || competitor.engine}
+        </div>
+        <div className="text-muted-foreground truncate text-xs" title={competitor.client}>
+          {competitor.client}
+        </div>
       </div>
-      <div className={cn('flex shrink-0 items-center gap-2', mirrored && 'flex-row-reverse')}>
-        {budget != null && (
-          <span
-            className="text-muted-foreground hidden font-mono text-xs tabular-nums @[30rem]:inline"
-            title="Tolerance budget left: how much later than its engine's own time this side may report a move"
-            aria-label={`${color} tolerance budget`}
-          >
-            ±{(budget / 1000).toFixed(2)} s
-          </span>
+      <div
+        className={cn(
+          'shrink-0 overflow-hidden tabular-nums whitespace-nowrap',
+          statsLayout === 'rows'
+            ? 'flex w-[5.25rem] flex-col text-[10px] leading-[0.875rem]'
+            : 'grid w-[10.5rem] grid-cols-[auto_auto] gap-x-2 text-[11px] leading-5',
+          mirrored && statsLayout === 'rows' && 'text-right',
         )}
+        aria-label={`${color} engine stats`}
+        title={ponder ? `pondering on ${ponder.san}` : undefined}
+      >
+        {(statsLayout === 'rows' ? stats : [stats[0], stats[2], stats[1], stats[3]]).map((stat) => (
+          <span
+            key={stat.text.split(' ')[0]}
+            className={cn('truncate', stat.strong ? 'font-semibold' : 'text-muted-foreground')}
+            title={stat.title}
+          >
+            {stat.text}
+          </span>
+        ))}
+      </div>
+      <div className="flex shrink-0 flex-col items-center gap-0.5">
         <div
           className={cn(
-            'rounded-md px-2 py-1 font-mono text-xl tabular-nums',
+            'rounded-md px-2 py-0.5 font-mono text-xl tabular-nums',
             running ? 'bg-info-strong text-info-foreground' : 'bg-muted',
           )}
           aria-label={`${color} clock`}
         >
           {formatClock(ms)}
         </div>
+        {budget != null && (
+          <span
+            className="text-muted-foreground font-mono text-[10px] leading-3 tabular-nums"
+            title="Tolerance budget left: how much later than its engine's own time this side may report a move"
+            aria-label={`${color} tolerance budget`}
+          >
+            ±{(budget / 1000).toFixed(2)} s
+          </span>
+        )}
       </div>
     </div>
   );
 }
 
 /**
- * A side's engine below the board, in the colour of its pieces and half the board's width: a small box with the
- * best line's score, win/draw/loss chances, speed and depth, and beside it the lines the engine found in up to
- * four rows, each cut where it overflows: the main line across the top, more than three others in two columns.
- * Sizes follow importance: the numbers medium to small, the main line small, the others tiny. While the engine
- * ponders, its ponder analysis, marked on the main line. Where the board is narrow (under 30rem, a phone) the
- * two go below each other.
+ * A side's lines below the board, in the colour of its pieces and half the board's width: two lines a row, as
+ * many rows as the most lines the game had need (MultiPV 1 or 2 one row, 3 or 4 two, ...), all the same small
+ * size, each cut where it overflows. The score is coloured like the line's arrow (best, good, bad), in a shade
+ * that reads on the bar's colour. While the engine ponders, its
+ * ponder analysis, marked.
  */
-export function EngineAnalysis({
+export function EngineLines({
   color,
   analysis,
   ponder,
   startFen,
+  slots,
 }: {
   color: Color;
   analysis: Analysis | null;
   ponder?: PonderView | null;
   startFen: string;
+  slots: number;
 }) {
-  const shown = ponder ? ponder.analysis : analysis;
-  const lines = shown ? [...shown.lines].sort((a, b) => a.rank - b.rank).slice(0, MAX_LINES) : [];
-  const best = lines[0];
+  const shown = shownOf(analysis, ponder);
+  const lines = shown ? [...shown.lines].sort((a, b) => a.rank - b.rank).slice(0, slots) : [];
   const marks = kinds(shown);
+  const rows = lineRows(slots);
   return (
     <div
       className={cn(
-        'player-bar flex min-w-0 flex-1 items-stretch gap-2 rounded-lg px-2 py-1.5 text-xs leading-5 @[30rem]:h-[6.25rem]',
+        'player-bar min-w-0 flex-1 rounded-lg px-2 py-1 text-xs leading-5',
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
       )}
-      aria-label={`${color} engine`}
+      style={{ height: `calc(${rows} * 1.25rem + 0.625rem)` }}
+      aria-label={`${color} lines`}
     >
-      <div
-        className="bg-muted flex w-[5.5rem] shrink-0 flex-col justify-center overflow-hidden rounded-md px-1.5 tabular-nums whitespace-nowrap"
-        aria-label={`${color} engine stats`}
-      >
-        <div className="text-sm font-semibold">{(best && formatCp(best.score, shown!.color)) || 'cp –'}</div>
-        <div className="text-muted-foreground">{(best && formatWdl(best.score, shown!.color)) || 'wdl –'}</div>
-        <div className="text-muted-foreground" title={`nodes ${count(best?.nodes)}`}>
-          nps {count(best?.nps)}
-        </div>
-        <div className="text-muted-foreground">
-          depth {best?.depth ?? '–'}/{best?.selDepth ?? '–'}
-        </div>
-      </div>
-      <div className="min-w-0 flex-1" aria-label={`${color} lines`}>
-        {lines.length === 0 ? (
-          <p className="text-muted-foreground flex h-full items-center">No analysis.</p>
-        ) : (
-          <div className={cn('grid grid-cols-1 gap-x-2', lines.length > 4 && 'grid-cols-2')}>
-            {lines.map((line, index) => {
-              const text = numberedLine(line.san, startFen, shown!.ply);
-              return (
-                <div
-                  key={line.rank}
-                  className={cn(
-                    'flex min-w-0 items-center gap-1 whitespace-nowrap',
-                    index === 0 ? 'col-span-full text-xs' : 'text-[10px]',
-                  )}
-                  title={text}
-                >
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ background: ARROW_COLORS[marks.get(line.rank) ?? 'bad'] }}
-                  />
-                  <span className={cn('shrink-0 tabular-nums', index === 0 ? 'w-11 font-semibold' : 'w-9 font-medium')}>
-                    {formatScore(line.score, shown!.color) || '–'}
+      {lines.length === 0 ? (
+        <p className="text-muted-foreground truncate">{ponder ? `pondering on ${ponder.san}` : 'No analysis.'}</p>
+      ) : (
+        <div className={cn('grid gap-x-3', slots > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
+          {lines.map((line, index) => {
+            const text = numberedLine(line.san, startFen, shown!.ply);
+            return (
+              <div key={line.rank} className="flex min-w-0 gap-1.5 whitespace-nowrap" title={text}>
+                <span className="shrink-0 font-semibold tabular-nums" style={{ color: `var(--line-${marks.get(line.rank) ?? 'bad'})` }}>
+                  {formatScore(line.score, shown!.color) || '–'}
+                </span>
+                {index === 0 && ponder && (
+                  <span className="text-warning shrink-0" title={`pondering on ${ponder.san}`}>
+                    (ponder {ponder.san})
                   </span>
-                  {index === 0 && ponder && (
-                    <span className="bg-warning/15 text-warning shrink-0 rounded px-1 font-medium" title={`pondering on ${ponder.san}`}>
-                      ponder {ponder.san}
-                    </span>
-                  )}
-                  <span className={cn('truncate', index === 0 ? 'font-medium' : 'text-muted-foreground')}>{text}</span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                )}
+                <span className="truncate">{text}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

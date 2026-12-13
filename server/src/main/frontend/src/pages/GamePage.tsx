@@ -7,11 +7,11 @@ import { LiveTournament } from '@/components/LiveTournament';
 import { MoveList } from '@/components/MoveList';
 import { MoveNavigation } from '@/components/MoveNavigation';
 import { PanelSwitch } from '@/components/PanelSwitch';
-import { EngineAnalysis, PlayerBar } from '@/components/PlayerBar';
+import { EngineLines, PlayerBar, type StatsLayout } from '@/components/PlayerBar';
 import { Card, CardContent } from '@/components/ui/card';
 import { useGameStream } from '@/lib/api';
 import { type ArrowMode, arrowOptions, arrows, storedArrowMode } from '@/lib/arrows';
-import { following, panelAnalysis, scoreChart, shownAnalysis, shownPly, shownPonder } from '@/lib/gameState';
+import { following, lineRows, lineSlots, panelAnalysis, scoreChart, shownAnalysis, shownPly, shownPonder } from '@/lib/gameState';
 import { positions } from '@/lib/positions';
 import { entrantOf, shortNames } from '@/lib/names';
 import { navigate } from '@/lib/router';
@@ -21,11 +21,15 @@ import { useMediaQuery } from '@/lib/useToggle';
 
 /**
  * One game. The board as large as the window allows, with the players' bars side by side above it (White left,
- * Black right, the clocks in the middle) and each engine's numbers and lines side by side below it. Beside it, as high as board and bars, the middle column and the live tournament, one compact and
+ * Black right, the clocks in the middle, the engines' numbers between) and each engine's lines side by side
+ * below it. Beside it, as high as board and bars, the middle column and the live tournament, one compact and
  * one wide, swapped by a bar between them and by stepping back. The middle column has the game's info box with
  * the board's options on top, then the moves with the buttons to step through them and the evaluation graph:
  * compact a short move list and the graph turned upright, wide the full move list and the graph lying.
  */
+/** How the engine's numbers sit in the players' bars; two variants to choose from. */
+const STATS_LAYOUT: StatsLayout = 'rows';
+
 export function GamePage({ id }: { id: string }) {
   const [state, select] = useGameStream(id);
   const [orientation, setOrientation] = useState<Color>('white');
@@ -118,15 +122,26 @@ export function GamePage({ id }: { id: string }) {
       </h1>
     </div>
   );
+  const slots = lineSlots(view);
   const bar = (color: Color) => (
-    <PlayerBar color={color} competitor={header[color]} name={nameOf(color)} clocks={view.clocks} clocksAt={state.clocksAt} />
+    <PlayerBar
+      color={color}
+      competitor={header[color]}
+      name={nameOf(color)}
+      clocks={view.clocks}
+      clocksAt={state.clocksAt}
+      analysis={panelAnalysis(state, color)}
+      ponder={shownPonder(state, color)}
+      statsLayout={STATS_LAYOUT}
+    />
   );
   const engine = (color: Color) => (
-    <EngineAnalysis
+    <EngineLines
       color={color}
       analysis={panelAnalysis(state, color)}
       ponder={shownPonder(state, color)}
       startFen={header.startFen}
+      slots={slots}
     />
   );
   const moveList = (
@@ -147,10 +162,15 @@ export function GamePage({ id }: { id: string }) {
       className="game-layout grid gap-3"
       data-wide={shownWide}
       data-tournament={tournamentId ? 'yes' : 'no'}
-      style={stackHeight ? ({ '--stack-h': `${stackHeight}px` } as CSSProperties) : undefined}
+      style={
+        {
+          '--lines-h': `calc(${lineRows(slots)} * 1.25rem + 0.625rem)`,
+          ...(stackHeight ? { '--stack-h': `${stackHeight}px` } : {}),
+        } as CSSProperties
+      }
     >
       <div ref={boardColumn} className="board-column @container mx-auto flex w-full min-w-0 flex-col gap-2">
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-2 @[30rem]:flex-row">
           {bar('white')}
           {bar('black')}
         </div>

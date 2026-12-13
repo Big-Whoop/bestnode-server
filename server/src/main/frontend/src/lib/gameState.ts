@@ -190,6 +190,20 @@ export function scoreChart(view: GameView): ScoreChart {
   return chart;
 }
 
+/** How many lines the engines' boxes keep room for: the most any analysis of the game had, at least one. */
+export function lineSlots(view: GameView): number {
+  let most = Math.max(1, view.analysis?.lines.length ?? 0, view.ponder?.analysis.lines.length ?? 0);
+  for (const move of view.moves) {
+    most = Math.max(most, move.analysis?.lines.length ?? 0);
+  }
+  return most;
+}
+
+/** The rows of an engine's box: two lines a row, so MultiPV 1 or 2 take one row, 3 or 4 two, and so on. */
+export function lineRows(slots: number): number {
+  return Math.max(1, Math.ceil(slots / 2));
+}
+
 /** The ponder analysis to show in a side's panel: only while following a running game. */
 export function shownPonder(state: GameState, color: 'white' | 'black'): PonderView | null {
   const ponder = state.view?.ponder;
