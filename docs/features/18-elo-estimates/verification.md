@@ -1,7 +1,7 @@
-# F18: Verification (part 1)
+# F18: Verification
 
-- **Pull requests:** server from branch `claude/project-thread-wwtdc1` (link in its description). Part 2 (rankings
-  across tournaments) follows in its own pull request and adds its rows here.
+- **Pull requests:** part 1 server PR 61; part 2 (rankings across tournaments) its own pull request from the same
+  branch `claude/project-thread-wwtdc1` (link in its description).
 - **Built by:** Claude (the F18 spec thread).
 - **Reviewed by:** a second Claude agent: no blockers. Fixed after the review: one pair or results without spread
   show `±∞` instead of `±0`; a game waiting for its pair is left out of the counts too; criteria 1, 3, 4 and 10 got
@@ -24,6 +24,18 @@
 | 10 | `Standings.of` for 64 entries and 4032 games under 50 ms | `StandingsTests#computesSixtyFourEntriesAndADoubleRoundRobinQuickly` (best of five) | pass |
 | 11 | No new colour; screenshots light and dark, phone | `palette.test.ts`; screenshots below | pass |
 
+### Part 2
+
+| # | Criterion | Checked by | Result |
+|---|---|---|---|
+| 12 | `rated` stored, `true` for new tournaments, `false` for stored ones; unrated games and test matches change no ranking | `TournamentRepositoryTests#newTournamentsAreRatedUnlessTheySayOtherwiseAndOldOnesAreNot`, `RankingStoreTests#readsOnlyCountedGamesOfRatedTournamentsOfTheVariantInTheWindow` (an unrated tournament, a forfeit, the other variant); F02 test matches are not tournament games, which the query starts from; settings change only while `registering`, as every setting already does; `tournamentForm.test.ts` (new and cloned tournaments rated, an edit keeps the stored value) | pass |
+| 13 | Ranking = part 1 fit over the same games; older than 180 days left out; 19 games provisional, 20 listed | `RankingsTests#ratesLikeTheFitOverTheSameGamesCentredOnTheListedSetups`, `#listsASetupFromTwentyGames`; the window: `RankingStoreTests` (a game after the window is left out) and `RankingsLifecycleTests` (reads from now − 180 days) | pass |
+| 14 | Two separate groups: only the larger rated, the other *not connected*; one game connects them | `RankingsTests#ratesOnlyTheLargestConnectedGroupUntilAGameConnectsThem` | pass |
+| 15 | Each user once, with their best listed setup | `RankingsTests#showsEachUserOnceWithTheirBestSetup` | pass |
+| 16 | A new `id name` keeps the setup; the setup page lists both with first and last game | `RankingsTests#keepsASetupAcrossEngineVersionsAndNamesThemOnItsPage`; `rankings.test.ts` (the change as a point on the chart) | pass |
+| 17 | Recomputed at most once a minute after rated games end and once at start; one snapshot per listed setup and day, replaced on the same day | `RankingsLifecycleTests` (virtual time; snapshots of listed setups only), `RankingStoreTests#keepsOneSnapshotPerSetupAndDay` | pass |
+| 18 | Rankings page (tabs, variant switch, provisional rows), setup page with chart, *machine* field, *Rated* switch | screenshots 08–16; `router.test.ts`, `rankings.test.ts`, `tournamentForm.test.ts`; the machine endpoint and `/api/rankings` over HTTP in `AccountApiTests#aClientDescribesItsMachineForTheRankings` | pass |
+
 `./gradlew build` passes (all server and frontend tests).
 
 ## Screenshots
@@ -38,6 +50,17 @@ above (a four-entry double round robin of 48 games, and a two-entry match of 49 
 - [05-match-dark.png](screenshots/05-match-dark.png), [06-match-light.png](screenshots/06-match-light.png): the match
   box of a running two-entry tournament, with *1 game waiting for its pair*.
 - [07-standings-phone-dark.png](screenshots/07-standings-phone-dark.png): the phone keeps its columns; *Compare* is there.
+
+Part 2, against mocked API answers:
+
+- [08-rankings-setups-light.png](screenshots/08-rankings-setups-light.png), [09-rankings-setups-dark.png](screenshots/09-rankings-setups-dark.png):
+  the setups with machine and engine, a provisional setup muted with `?`, two setups *not connected yet* below.
+- [10-rankings-users-light.png](screenshots/10-rankings-users-light.png): the users with their best setup.
+- [11-setup-light.png](screenshots/11-setup-light.png), [12-setup-dark.png](screenshots/12-setup-dark.png): the daily
+  rating with its interval band, the point where Stockfish 17.1 became Stockfish 18, the versions and tournaments.
+- [13-rankings-phone-dark.png](screenshots/13-rankings-phone-dark.png), [14-setup-phone-light.png](screenshots/14-setup-phone-light.png): phone.
+- [15-account-machine-light.png](screenshots/15-account-machine-light.png): a client's machine, shown and edited.
+- [16-tournament-form-rated-dark.png](screenshots/16-tournament-form-rated-dark.png): *Rated* next to *Ponder*.
 
 ## Deviations from the spec
 
@@ -56,9 +79,23 @@ above (a four-entry double round robin of 48 games, and a two-entry match of 49 
 - The ratings take a complete pair as both games of one encounter (`round.board`) that were counted, as F19 defines an
   encounter; gauntlet cycles (F17) give their encounters the same key when they are built.
 
+Part 2:
+
+- The lists are recomputed by a check **once a minute** whether a rated game ended since (the count and last end of
+  rated games, read from the database) instead of a `sample` of a game-end `Flux`: the server has no stream of all
+  game ends that also covers games ended while another server instance or a restart was running, and a query per
+  minute is cheap. The result is the same: at most once a minute after games end, and once at start.
+- The API has `from` and `to` at the top level of the ranking instead of a `window` object.
+- The setup page's route is `/rankings/{variant}/setups/{user}/{client}/{engine}`; setups always have three parts.
+- The setup page lists only rated tournaments the viewer may see and says how many others there are.
+- Snapshots are written for listed (connected, not provisional) setups only, so the chart starts on the day a setup
+  is first listed; provisional setups have no history.
+- `rated` of settings stored before F18 is `null` (not rated); a clone of such a tournament is rated, as a new one is.
+
 ## Notes for later features
 
 - `Ratings` is a pure function of `Ratings.Game`s; part 2 (rankings) feeds it the rated games of 180 days.
 - `lib/elo.ts` is the only head-to-head; the server has none.
-- `Ratings.Game.unit` is an `Object` (an `Encounter` or a pairing `Key`); part 2 needs a unit that spans
-  tournaments, so it should become a small key type then.
+- `Ratings.Game.unit` is an `Object`; the rankings use a key of tournament, round and board, so pairs never span
+  tournaments.
+- Auto-join (F21) and a user ranking per time control (seasons, later) can build on `Rankings.of`, which is pure.

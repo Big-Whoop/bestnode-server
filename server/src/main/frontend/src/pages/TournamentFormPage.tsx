@@ -203,10 +203,16 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
           <Field label="MultiPV" problem={problems.multiPv} hint="Lines each engine searches, 1 to 8">
             <input className={input} type="number" min={1} max={8} value={form.multiPv} onChange={(e) => set('multiPv', e.target.value)} />
           </Field>
-          <label className="flex items-center gap-2 self-end pb-2 text-sm">
-            <input type="checkbox" checked={form.ponder} onChange={(e) => set('ponder', e.target.checked)} />
-            <span className="font-medium">Ponder</span>
-          </label>
+          <div className="flex items-center gap-6 self-end pb-2 text-sm">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={form.ponder} onChange={(e) => set('ponder', e.target.checked)} />
+              <span className="font-medium">Ponder</span>
+            </label>
+            <label className="flex items-center gap-2" title="Its games count for the rankings of setups and users">
+              <input type="checkbox" checked={form.rated} onChange={(e) => set('rated', e.target.checked)} />
+              <span className="font-medium">Rated</span>
+            </label>
+          </div>
           <Field label="Wait for followers" hint="How long a game waits before its first move for the spectators following into it">
             <select className={input} value={form.followWaitSeconds} onChange={(e) => set('followWaitSeconds', Number(e.target.value))}>
               <option value={0}>Off</option>

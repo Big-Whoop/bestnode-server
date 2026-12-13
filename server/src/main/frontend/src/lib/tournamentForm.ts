@@ -19,6 +19,8 @@ export interface TournamentForm {
   incrementMs: string;
   multiPv: string;
   ponder: boolean;
+  /** Whether its games count for the rankings (F18). */
+  rated: boolean;
   /** Seconds a game waits for its followers: 0, or 10 to 30. */
   followWaitSeconds: number;
   visibility: TournamentSettings['visibility'];
@@ -147,6 +149,7 @@ export const emptyForm: TournamentForm = {
   incrementMs: '1000',
   multiPv: '1',
   ponder: false,
+  rated: true,
   followWaitSeconds: 20,
   visibility: 'public',
   slots: [],
@@ -178,6 +181,8 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     incrementMs: String(settings.incrementMs),
     multiPv: String(settings.multiPv),
     ponder: settings.ponder,
+    // a clone is a new tournament: rated unless the original said no; an edit keeps what was stored
+    rated: clone ? settings.rated !== false : settings.rated === true,
     followWaitSeconds: settings.followWaitSeconds ?? 20,
     visibility: settings.visibility ?? 'public',
     slots,
@@ -277,6 +282,7 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       incrementMs,
       multiPv,
       ponder: form.ponder,
+      rated: form.rated,
       followWaitSeconds: form.followWaitSeconds,
       visibility: form.visibility,
       slots,

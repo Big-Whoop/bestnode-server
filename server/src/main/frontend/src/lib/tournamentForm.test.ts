@@ -63,6 +63,17 @@ describe('tournament form', () => {
     expect(formOf(settings).slots).toHaveLength(3);
   });
 
+  it('rates new tournaments and clones, and keeps what an edit stored (F18)', () => {
+    const rated = settingsOf({ ...emptyForm, name: 'x' }).settings!;
+    expect(rated.rated).toBe(true);
+    expect(settingsOf({ ...emptyForm, name: 'x', rated: false }).settings!.rated).toBe(false);
+    const before = { ...rated, rated: undefined } satisfies TournamentSettings;
+    expect(formOf(before).rated).toBe(false);
+    expect(formOf(before, { owner: null }).rated).toBe(true);
+    expect(formOf({ ...rated, rated: false }, { owner: null }).rated).toBe(false);
+    expect(formOf(rated).rated).toBe(true);
+  });
+
   it('maps server fields', () => {
     expect(formField('initialMs')).toBe('seconds');
     expect(formField('incrementMs')).toBe('incrementMs');

@@ -74,6 +74,8 @@ export type Route =
   | { page: 'tournament'; id: string }
   | { page: 'editTournament'; id: string }
   | { page: 'cloneTournament'; id: string }
+  | { page: 'rankings'; variant: 'standard' | 'chess960'; tab: 'setups' | 'users' }
+  | { page: 'setup'; variant: 'standard' | 'chess960'; setup: string }
   | { page: AccountPage };
 
 /** The pages of accounts (F05), each at `/<name>`. */
@@ -119,5 +121,27 @@ export function route(path: string): Route {
   if (tournament) {
     return { page: 'tournament', id: decodeURIComponent(tournament[1]) };
   }
+  const rankings = /^\/rankings(?:\/(standard|chess960)(?:\/(users|setups))?)?\/?$/.exec(path);
+  if (rankings) {
+    return { page: 'rankings', variant: (rankings[1] ?? 'standard') as 'standard' | 'chess960', tab: rankings[2] === 'users' ? 'users' : 'setups' };
+  }
+  const setup = /^\/rankings\/(standard|chess960)\/setups\/([^/]+)\/([^/]+)\/([^/]+)\/?$/.exec(path);
+  if (setup) {
+    return {
+      page: 'setup',
+      variant: setup[1] as 'standard' | 'chess960',
+      setup: [setup[2], setup[3], setup[4]].map(decodeURIComponent).join('/'),
+    };
+  }
   return { page: 'games' };
+}
+
+/** The path of a ranking's tab (F18). */
+export function rankingsPath(variant: 'standard' | 'chess960', tab: 'setups' | 'users' = 'setups'): string {
+  return tab === 'users' ? `/rankings/${variant}/users` : variant === 'standard' ? '/rankings' : `/rankings/${variant}`;
+}
+
+/** The path of a setup's page, `<user>/<client>/<engine>` (F18). */
+export function setupPath(variant: 'standard' | 'chess960', setup: string): string {
+  return `/rankings/${variant}/setups/${setup.split('/').map(encodeURIComponent).join('/')}`;
 }
