@@ -42,11 +42,18 @@ export function moveNumber(startFen: string, ply: number): { number: number; col
   return { number: startNumber + Math.floor(half / 2), color: half % 2 === 0 ? 'white' : 'black' };
 }
 
-/** A line in SAN with move numbers, starting in the position after `ply` moves: `12. Nf3 Nc6`, `12... Nc6 13. Bb5`. */
-export function numberedLine(san: string[], startFen: string, ply: number): string {
+/**
+ * A line in SAN with move numbers, starting in the position after `ply` moves: `12. Nf3 Nc6`, `12... Nc6 13. Bb5`.
+ * Without `lead` the first move has no number (`Nc6 13. Bb5`), where something else stands before it.
+ */
+export function numberedLine(san: string[], startFen: string, ply: number, lead = true): string {
   const parts: string[] = [];
   san.forEach((move, index) => {
     const { number, color } = moveNumber(startFen, ply + index);
+    if (index === 0 && !lead) {
+      parts.push(move);
+      return;
+    }
     if (color === 'white') {
       parts.push(`${number}.`);
     } else if (index === 0) {

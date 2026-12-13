@@ -145,7 +145,8 @@ export function PlayerBar({
 /**
  * A side's lines below the board, in the colour of its pieces and half the board's width: two lines a row, as
  * many rows as the most lines the game had need (MultiPV 1 or 2 one row, 3 or 4 two, ...), all the same tiny
- * size, each cut where it overflows. The score is coloured like the line's arrow (best, good, bad), in a shade
+ * size, each cut where it overflows. Each line starts with its rank (MultiPV) in place of the move number of its
+ * first move, which is the same in every line. The score is coloured like the line's arrow (best, good, bad), in a shade
  * that reads on the bar's colour. While the engine ponders, its
  * ponder analysis, marked.
  */
@@ -180,9 +181,16 @@ export function EngineLines({
       ) : (
         <div className={cn('grid gap-x-3', slots > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
           {lines.map((line, index) => {
-            const text = numberedLine(line.san, startFen, shown!.ply);
+            const text = numberedLine(line.san, startFen, shown!.ply, false);
             return (
-              <div key={line.rank} className="flex min-w-0 gap-1.5 whitespace-nowrap" title={text}>
+              <div
+                key={line.rank}
+                className="flex min-w-0 gap-1.5 whitespace-nowrap"
+                title={`${line.rank}: ${numberedLine(line.san, startFen, shown!.ply)}`}
+              >
+                <span className={cn('text-muted-foreground shrink-0 text-right tabular-nums', slots > 9 ? 'w-[2ch]' : 'w-[1ch]')}>
+                  {line.rank}
+                </span>
                 <span className="shrink-0 font-semibold tabular-nums" style={{ color: `var(--line-${marks.get(line.rank) ?? 'bad'})` }}>
                   {formatScore(line.score, shown!.color) || '–'}
                 </span>
