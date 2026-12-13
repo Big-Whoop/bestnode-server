@@ -1,6 +1,6 @@
 # F20: Parallel games per engine
 
-- **Status:** draft
+- **Status:** draft (open questions answered by Peter on 2026-12-13)
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F09 (engines per client, limits `loaded` and `busy`, ADR 0019), F10 (client web UI), F11 (round
   modes), F12 (away engines), F05 (slots). Split out of F17 (gauntlet and cycles, open question 2) on Peter's ask,
@@ -71,7 +71,7 @@ bestnode:
     - name: stockfish-17
       enabled: true
       command: /usr/games/stockfish
-      parallel: 6           # new: games of this engine at once; default 1, at least 1, at most 64
+      parallel: 6           # new: games of this engine at once; empty = no cap of its own, else 1 to 64
       options:
         Hash: 256
         Threads: 1
@@ -81,7 +81,8 @@ bestnode:
 ```
 
 - `parallel` is per engine, because one engine may be cheap (Stockfish, 1 thread) and another expensive (Lc0 on the
-  only GPU). Default 1, which is the behaviour of today.
+  only GPU, which its owner sets to 1). Empty, the default, means the engine sets no cap of its own: the
+  tournament's `maxParallel` and the client's limits decide.
 - Each game of the engine is its own process with the configured options, so 6 parallel games with `Threads` 1 and
   `Hash` 256 use up to 6 search threads and 6 × 256 MB of hash (twice the threads with pondering).
 - F09's limits stay the machine's frame: every game process counts as one loaded engine and, while it searches or
@@ -98,9 +99,11 @@ bestnode:
   8 × 256 MB = 2 GB of 64 GB." Search threads at most = the smaller of `busy` × the largest `Threads` among the
   enabled engines and the sum over the enabled engines of `parallel` × `Threads`; hash the same with `Hash`. A hint
   says that pondering doubles the threads, since pondering is the tournament's choice.
-- **Warnings** (yellow note, the save still works, open question 5):
-  - search threads above the physical cores: "Above 16 cores the engines share cores (hyperthreading); each game
-    then searches clearly slower (measured: about half the speed at 32 on 32 threads).";
+- **Refused:** a save whose search threads exceed the logical CPUs (all hardware threads) is refused with 400:
+  "Up to 40 search threads, but this machine has 32 threads." (Peter, 2026-12-13: at most all threads; the two
+  threads of each core may be used.) The client also stops at startup with such a configuration, naming the
+  property. Pondering is not counted here, since it is the tournament's choice; the hint says it doubles the threads.
+- **Warnings** (yellow note, the save still works):
   - hash above 75 % of the memory: "Up to 48 GB of hash on a machine with 64 GB.";
   - `parallel` above `busy`: "stockfish-17 may play 6 games at once, but the client lets only 1 engine search at
     once (Limits)." with a link to the limits;
@@ -108,7 +111,7 @@ bestnode:
     default and says so.
 - Physical cores, logical CPUs and memory are read once at startup: logical CPUs and memory from the JVM
   (`availableProcessors`, `OperatingSystemMXBean`); physical cores from `/proc/cpuinfo` on Linux (blocking file I/O
-  on the virtual-thread scheduler); elsewhere the line says "cores unknown" and uses logical CPUs.
+  on the virtual-thread scheduler); elsewhere the line says "cores unknown" and counts logical CPUs as cores.
 - **Status page:** each running game already shows its engine (F10); an engine with several games shows them as
   "stockfish-17 · 3 of 6 games".
 
@@ -118,9 +121,12 @@ bestnode:
 
 | Field | Meaning |
 |---|---|
-| `parallel` | the engine's `parallel`; missing means 1 |
+| `parallel` | the engine's `parallel`; missing means no cap of its own |
 | `threads` | the `Threads` value the client sets for this engine (configured or the engine's default); missing when the engine has no `Threads` option |
 | `hashMb` | the same for `Hash`, in MB |
+
+and F09's `limits` gains `cores`, the machine's physical cores (logical CPUs where unknown), which the tournament's
+automatic `maxParallel` uses. A client without it counts as 2 cores, so `auto` gives it 1 game per engine.
 
 0.10 is the next free minor version on `main` today; if another feature takes it first, this one takes the next.
 The server closes a client with 4004 (invalid engines) when `parallel` is below 1 or above
@@ -145,14 +151,18 @@ never plays itself (an entry is never paired with itself).
 
 | Setting | Values | Default |
 |---|---|---|
-| `maxParallel` | 1 to `bestnode.tournament.max-parallel` (default 32) | 1 |
+| `maxParallel` | `auto`, or 1 to `bestnode.tournament.max-parallel` (default 32) | `auto` |
+
+`auto` (Peter, 2026-12-13) gives each entry its own value from its client's machine: physical cores / 2, at least 1
+and at most 4. A machine with 16 cores gets 4, one with 4 cores 2, one with 2 cores 1. A number sets the same cap for
+every entry; 1 means today's behaviour, one game at a time.
 
 - The form shows it as "Games per engine at once" with the hint "Engines play up to this many games at the same time
   if their owner allows it. Parallel games cost an engine speed: see each game's machine load."
-- 1 means today's behaviour: every entry plays one game at a time, whatever its engine allows (open question 2).
+- The entries list shows each entry's resulting cap ("up to 4 games at once").
 - It can be changed while `registering` and, unlike most settings, while `running`: lowering it starts no new games
   beyond the new value and stops none; raising it takes effect at the next scheduling step.
-- Old settings without the field read as 1.
+- Old settings without the field read as 1, so tournaments that already exist keep their conditions.
 
 ### Scheduling
 
@@ -160,8 +170,8 @@ An entry may now hold several running games. F09's rule "the game's cost fits bo
 `busy`" stays, and "both entries are free" becomes:
 
 - **per tournament:** the entry's running games in this tournament < min(its engine's `parallel`, the tournament's
-  `maxParallel`);
-- **per engine:** the engine's running games across all tournaments < its `parallel`. An engine entered in two
+  `maxParallel` for this entry);
+- **per engine:** the engine's running games across all tournaments < its `parallel`, if it set one. An engine entered in two
   tournaments shares its `parallel` between them, tournaments in the order they started, as F09's limits are shared.
 
 Everything else stays as in F11 and F12: replacement games first, then pending games, tournaments in the order they
@@ -172,7 +182,8 @@ clock runs) but not against its client's limits (F12). What changes per round mo
   The greedy schedule fills an engine's slots with the earliest pending games in playing order, so it runs ahead
   of the others no more than its slots allow. This is where parallel games pay off: a gauntlet with one challenger
   and `maxParallel` 6 plays up to 6 field engines at once.
-- **Round by round (F11):** only the released round's games start, as today. A round has one encounter per entry,
+- **Round by round (F11):** only the released round's games start, as today (Peter 2026-12-13: whoever wants more
+  uses available opponents). A round has one encounter per entry,
   so parallel games help only with 2 games per encounter (F17): both games of an encounter, same position, colours
   swapped, start together when both engines allow 2. A gauntlet with one challenger stays one game per round
   (open question 3).
@@ -227,9 +238,9 @@ else"), `live` and the frontend (settings, badge, entries, clients). Client: `en
 ## Acceptance criteria
 
 1. Protocol: `engines` with and without `parallel`, `threads`, `hashMb` round-trips through JSON; 0.9 messages
-   still parse and mean `parallel` 1.
+   still parse and mean no engine cap; `limits` with and without `cores`.
 2. Link: a client with `parallel` 0 or above `max-parallel-per-engine` is closed with 4004; a client without the
-   field is treated as `parallel` 1.
+   field has no engine cap; a client without `cores` counts as 2 cores.
 3. Scheduling (state machine tests):
    - a gauntlet with one challenger (`parallel` 6) and six field engines on six clients, available opponents,
      `maxParallel` 6: six games run at once, never seven, and the tournament finishes;
@@ -244,9 +255,11 @@ else"), `live` and the frontend (settings, badge, entries, clients). Client: `en
 4. Machine load (unit tests): one game alone gives load 1/1; a client with three running games of which one ends
    gives the remaining games load 3; a game of two own engines without pondering counts 1, with pondering 2; an
    interrupted game and its replacement keep the maximum; the values reach the PGN tags and the API.
-5. Settings: `maxParallel` defaults to 1, is validated (1..max, 400 with the field otherwise), old settings read as
-   1, and it can be changed while running.
-6. Client: `parallel` out of range stops the client naming the property and is refused by the web UI with 400; an
+5. Settings: `maxParallel` defaults to `auto`, is validated (`auto` or 1..max, 400 with the field otherwise), old
+   settings read as 1, and it can be changed while running. `auto` gives 1 for 1–3 cores, 2 for 4–5, 3 for 6–7 and 4
+   from 8 cores (unit test), and the scheduler uses each entry's own value.
+6. Client: `parallel` out of range, or search threads above the logical CPUs, stops the client naming the property
+   and is refused by the web UI with 400; an
    `assign` beyond the engine's `parallel` is answered with `end` (fake engine); six assignments of one engine with
    `parallel` 6 start six processes; `engines` carries `parallel`, `threads` and `hashMb` (configured value, else
    the engine's default).
@@ -263,11 +276,13 @@ else"), `live` and the frontend (settings, badge, entries, clients). Client: `en
 
 ## Decisions
 
-- **Two settings, the smaller wins** (ADR 0032): the engine's owner knows the machine and the engine and says how
-  many games it can bear (`parallel`); the tournament owner decides whether games of the tournament may be played
-  in parallel at all (`maxParallel`). Neither can push the other's engines into parallel games.
-- **Default 1 on both sides,** so nothing changes for existing clients, tournaments and results until both owners
-  opt in.
+- **Two settings, the smaller wins** (ADR 0032, Peter 2026-12-13): the engine's owner knows the machine and the
+  engine and may cap its games (`parallel`); the tournament owner decides how many games per entry the tournament
+  allows (`maxParallel`).
+- **Automatic default per machine** (Peter 2026-12-13): `maxParallel` defaults to `auto`, physical cores / 2,
+  between 1 and 4, computed per entry from the cores its client reports. Up to half the cores the measured cost is
+  at most about 6 % nps; the cap of 4 keeps a big machine from dominating the schedule. Existing tournaments read
+  as 1.
 - **One process per game,** as since F02. Separate processes keep games independent (own hash, own clock, a crash
   ends only its game) and need no protocol for multiplexing; UCI has no notion of several games in one process.
   The price is memory: `parallel` × `Hash`.
@@ -280,26 +295,25 @@ else"), `live` and the frontend (settings, badge, entries, clients). Client: `en
   see and filter it.
 - **Threads and hash are reported, not enforced.** The server shows them; limiting them per tournament is the later
   hardware-limits feature, which can build on these fields.
-- **Warnings, not refusals, in the client** for threads above the cores and hash near the memory: the owner may
-  have reasons (a dedicated machine, short tests), and Peter's measurement shows a gradual cost, not a cliff.
+- **At most all hardware threads** (Peter 2026-12-13): the client refuses a configuration whose search threads
+  exceed the logical CPUs; using both threads of each core is allowed. Hash near the memory and `parallel` above
+  `busy` only warn.
 - The feature is F20 with ADR 0032: F16 to F19 and ADRs 0028 to 0031 are taken by open or merged specs.
 
 ## Open questions
 
-1. **Where the cap lives.** Recommended: both, the engine's `parallel` in the client and the tournament's
-   `maxParallel`, the smaller wins. Alternative: only the client's `parallel` (simpler, but a tournament owner who
-   wants one-game-at-a-time conditions could not get them).
-2. **Default of `maxParallel`.** Recommended: 1, so parallel play is opt-in per tournament. Alternative: unlimited
-   by default, so that engines whose owners allow it always play in parallel (faster tournaments without thinking
-   about it, but results then depend on settings the tournament owner never saw).
-3. **Round by round.** Recommended: as written, parallel games only within the released round (in practice: the two
-   games of an encounter). Alternative: let an entry play ahead into the next rounds up to its slots, which breaks
-   F11's promise that a round starts only when the one before is done. Whoever wants speed uses available opponents.
-4. **Report `Threads` and `Hash` to the server and show them publicly.** Recommended: yes, it explains a lot about
-   a result and costs nothing. Alternative: keep engine settings private to their owner.
-5. **Warnings or limits in the client.** Recommended: warnings only (above the physical cores, above 75 % of the
-   memory, `parallel` above `busy`). Alternative: refuse a save whose search threads exceed the logical CPUs.
-6. **Machine load: what and where.** Recommended: the peak of busy engines on the side's client during the game,
-   badge "×n" on the game page when above 1, PGN tags `WhiteLoad` / `BlackLoad` on every game. Alternatives: the
-   number of games of the same engine only (narrower, misses other engines of the client); or the value at the
-   game's start (simpler, but misses games that started later).
+Answered by Peter on 2026-12-13:
+
+1. Both caps, the smaller wins: yes.
+2. Default of `maxParallel`: physical cores / 2, at least 1, at most 4 (`auto`).
+3. Round by round does not run ahead; available opponents is the mode for that.
+4. `Threads` and `Hash` are reported and shown publicly: yes.
+5. The client allows at most all hardware threads (both threads of each core) and refuses more.
+6. Machine load as recommended: peak busy engines per side, badge "×n", PGN tags `WhiteLoad` / `BlackLoad`.
+
+Still open:
+
+7. **F09's default `busy` 1.** With it a client still plays one game at a time, so `auto` has no effect until the
+   owner raises `busy`. Recommended: change F09's defaults to `busy` = the same automatic value (physical cores / 2,
+   1 to 4) and `loaded` = `busy` + 1, so that the defaults play in parallel as Peter's answer to question 2
+   intends. Alternative: keep 2/1 and let each owner raise them.
