@@ -153,6 +153,16 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
             <input type="checkbox" checked={form.ponder} onChange={(e) => set('ponder', e.target.checked)} />
             <span className="font-medium">Ponder</span>
           </label>
+          <Field label="Wait for followers" hint="How long a game waits before its first move for the spectators following into it">
+            <select className={input} value={form.followWaitSeconds} onChange={(e) => set('followWaitSeconds', Number(e.target.value))}>
+              <option value={0}>Off</option>
+              {[10, 15, 20, 25, 30].map((seconds) => (
+                <option key={seconds} value={seconds}>
+                  {seconds} s
+                </option>
+              ))}
+            </select>
+          </Field>
           <div className="sm:col-span-2">
             <AdjudicationSection form={form} problems={problems} set={set} onPreset={(which) => setForm((previous) => preset(previous, which))} />
           </div>

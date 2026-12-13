@@ -20,7 +20,7 @@ import reactor.core.publisher.Mono;
 
 /**
  * The spectators who follow a tournament from game to game (the game page's Follow), and the {@link StartGate} that
- * holds a tournament game until those following into it have opened it, at most {@code max-wait} (ADR 0025).
+ * holds a tournament game until those following into it have opened it, at most the tournament's wait (ADR 0025).
  * <p>
  * A viewer is one browser tab, named by a random id it chooses. It tells what it follows ({@link Follow}); its
  * streams of the tournament and of games, opened with its id, say where it is. It counts while one of them is
@@ -170,12 +170,12 @@ public class Followers implements StartGate {
 
 	/**
 	 * Waits until every viewer following into the game has opened it, polling every {@code poll}, at most
-	 * {@code max-wait}. A viewer follows into the game when it has chosen it, or when it has none chosen yet, the
+	 * {@code maxWait}, the tournament's setting. A viewer follows into the game when it has chosen it, or when it has none chosen yet, the
 	 * game it was on has ended and its target fits the game.
 	 */
 	@Override
-	public Mono<Void> open(GameSetup setup) {
-		if (setup.tournamentId() == null) {
+	public Mono<Void> open(GameSetup setup, Duration maxWait) {
+		if (setup.tournamentId() == null || !maxWait.isPositive()) {
 			return Mono.empty();
 		}
 		return Flux.interval(Duration.ZERO, properties.poll())
@@ -186,7 +186,7 @@ public class Followers implements StartGate {
 					LOG.info("Game {} starts: its followers are there", setup.id());
 				}
 			})
-			.timeout(properties.maxWait(), Mono.<Long>fromRunnable(() -> LOG
+			.timeout(maxWait, Mono.<Long>fromRunnable(() -> LOG
 				.info("Game {} starts without {} of its followers", setup.id(), expected(setup, Instant.now()).size())))
 			.then();
 	}
@@ -210,10 +210,10 @@ public class Followers implements StartGate {
 
 	/**
 	 * Whether a game is no longer played; one that is not live any more has ended long ago. Without a game the viewer
-	 * is on none and waits for nothing.
+	 * is on the tournament's page, waiting for a game to start.
 	 */
 	private boolean ended(UUID game) {
-		return game != null && games.game(game).map(live -> live.entry().status() != GameStatus.RUNNING).orElse(true);
+		return game == null || games.game(game).map(live -> live.entry().status() != GameStatus.RUNNING).orElse(true);
 	}
 
 	/** Forgets the viewers that follow but are gone. */

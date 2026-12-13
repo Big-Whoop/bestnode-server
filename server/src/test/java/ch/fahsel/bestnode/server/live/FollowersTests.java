@@ -25,6 +25,8 @@ class FollowersTests {
 
 	private static final UUID ENDED = UUID.randomUUID();
 
+	private static final Duration TEN = Duration.ofSeconds(10);
+
 	private final GameEvents events = new GameEvents();
 
 	private final LiveGames games = new LiveGames(events, new LiveProperties(Duration.ofSeconds(30), 16, Duration.ofMinutes(1)));
@@ -114,12 +116,26 @@ class FollowersTests {
 	}
 
 	@Test
-	void aFollowAloneWithoutAStreamOrAGameHoldsNothing() {
+	void aFollowAloneWithoutAStreamHoldsNothing() {
 		UUID stranger = UUID.randomUUID();
 		followers.follow(stranger, new Follow(TOURNAMENT, Target.parse("any"), ENDED, null));
-		followers.follow(viewer, new Follow(TOURNAMENT, Target.parse("any"), null, null));
 
 		assertThat(followers.expected(alphaGame, Instant.now())).isEmpty();
+	}
+
+	@Test
+	void aFollowerOnTheTournamentPageIsWaitedForAtTheFirstGame() {
+		followers.follow(viewer, new Follow(TOURNAMENT, Target.parse("engine:a/alpha"), null, null));
+
+		assertThat(followers.expected(alphaGame, Instant.now())).containsExactly(viewer);
+		assertThat(followers.expected(gammaGame, Instant.now())).isEmpty();
+	}
+
+	@Test
+	void aTournamentWithoutWaitOpensAtOnce() {
+		followers.follow(viewer, new Follow(TOURNAMENT, Target.parse("any"), ENDED, null));
+
+		StepVerifier.create(followers.open(alphaGame, Duration.ZERO)).verifyComplete();
 	}
 
 	@Test
@@ -145,7 +161,7 @@ class FollowersTests {
 		followers.follow(viewer, new Follow(TOURNAMENT, Target.parse("next"), ENDED, null));
 		Sinks.Empty<Void> page = Sinks.empty();
 
-		StepVerifier.withVirtualTime(() -> followers.open(gammaGame))
+		StepVerifier.withVirtualTime(() -> followers.open(gammaGame, TEN))
 			.thenAwait(Duration.ofSeconds(3))
 			.expectNoEvent(Duration.ofMillis(100))
 			.then(() -> followers.watched(viewer, gammaGame.id(), page.asMono().flux()).subscribe())
@@ -153,7 +169,7 @@ class FollowersTests {
 			.verifyComplete();
 		page.tryEmitEmpty();
 
-		StepVerifier.withVirtualTime(() -> followers.open(game("a/alpha", "c/gamma", null)))
+		StepVerifier.withVirtualTime(() -> followers.open(game("a/alpha", "c/gamma", null), TEN))
 			.thenAwait(Duration.ofSeconds(9))
 			.expectNoEvent(Duration.ofMillis(500))
 			.thenAwait(Duration.ofMillis(500))
@@ -162,15 +178,15 @@ class FollowersTests {
 
 	@Test
 	void aGameWithoutFollowersOrOutsideATournamentOpensAtOnce() {
-		StepVerifier.withVirtualTime(() -> followers.open(alphaGame)).thenAwait(Duration.ZERO).verifyComplete();
+		StepVerifier.withVirtualTime(() -> followers.open(alphaGame, TEN)).thenAwait(Duration.ZERO).verifyComplete();
 		GameSetup alone = new GameSetup(UUID.randomUUID(), null, null, "1", alphaGame.white(), alphaGame.black(),
 				alphaGame.startFen(), alphaGame.timeControl(), 1, false, null, null, null);
-		StepVerifier.create(followers.open(alone)).verifyComplete();
+		StepVerifier.create(followers.open(alone, TEN)).verifyComplete();
 	}
 
 	@Test
 	void keepsNoMoreViewersThanItMay() {
-		Followers few = new Followers(games, new FollowProperties(Duration.ofSeconds(10), Duration.ofMillis(200),
+		Followers few = new Followers(games, new FollowProperties(Duration.ofMillis(200),
 				Duration.ofSeconds(5), 1));
 		Follow follow = new Follow(TOURNAMENT, Target.parse("any"), ENDED, null);
 		few.watched(viewer, null, Flux.never()).subscribe();
@@ -181,7 +197,7 @@ class FollowersTests {
 	}
 
 	private Followers followers(Duration grace) {
-		return new Followers(games, new FollowProperties(Duration.ofSeconds(10), Duration.ofMillis(200), grace, 100));
+		return new Followers(games, new FollowProperties(Duration.ofMillis(200), grace, 100));
 	}
 
 	private static GameSetup game(String white, String black, UUID continues) {

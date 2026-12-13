@@ -21,6 +21,8 @@ export interface Follow {
   from: string | null;
   seen: string[] | null;
   to?: string | null;
+  /** Set when the page chose the follow by itself (a tournament not started yet follows "next"); no leave guard then. */
+  auto?: boolean;
 }
 
 /** The value of a target in the dropdown. */
@@ -50,6 +52,10 @@ const involves = (game: Pairing, entrant: string) => game.white === entrant || g
  * open game, an engine an open game of its own. Targets without one are greyed out.
  */
 export function hasGames(view: TournamentView, current: string, target: FollowTarget): boolean {
+  if (view.status === 'registering') {
+    // Before the start every game is still to come: any target fits but an engine that is out.
+    return target.kind !== 'engine' || view.entries.some((entry) => entry.id === target.entrant && entry.status === 'active');
+  }
   const others = view.games.filter((game) => open(game) && game.gameId !== current);
   switch (target.kind) {
     case 'next':
@@ -89,7 +95,13 @@ export function step(
   current: string,
   follow: Follow,
 ): { action: 'stop'; notice: boolean } | { action: 'wait'; follow: Follow } | { action: 'go'; gameId: string } {
-  const waiting: Follow = follow.from === current ? follow : { ...follow, from: current, seen: null, to: null };
+  // On the tournament's page there is no game to see being played: what plays now is not new for "next".
+  const fresh = current === TOURNAMENT_PAGE ? playingIds(view, current) : null;
+  const waiting: Follow = follow.from === current ? follow : { ...follow, from: current, seen: fresh, to: null };
+  if (view.status === 'registering') {
+    // Chosen before the start: the first fitting game is new.
+    return { action: 'wait', follow: { ...waiting, seen: waiting.seen ?? [] } };
+  }
   if (view.status !== 'running') {
     return { action: 'stop', notice: waiting.seen != null };
   }
@@ -103,9 +115,14 @@ export function step(
   }
   const { target } = follow;
   const byId = (id: string) => view.games.find((game) => game.gameId === id)!;
+  const order = (a: string, b: string) => {
+    const [x, y] = [byId(a), byId(b)];
+    return x.round - y.round || x.board - y.board || x.game - y.game;
+  };
   const next =
     target.kind === 'next'
-      ? playing.find((id) => !seen.includes(id) && !byId(id).resume)
+      ? // The first by round, board and game, so that "next" from the start always opens 1.1.1.
+        [...playing].sort(order).find((id) => !seen.includes(id) && !byId(id).resume)
       : target.kind === 'any'
         ? playing[0]
         : playing.find((id) => involves(byId(id), target.entrant));
@@ -113,6 +130,31 @@ export function step(
     return { action: 'go', gameId: next };
   }
   return hasGames(view, current, target) ? { action: 'wait', follow: waiting } : { action: 'stop', notice: true };
+}
+
+/**
+ * How far the OK button of the countdown has moved from its own colours (0) to Unfollow's (1), `elapsed` seconds
+ * into a countdown of `total`: it swings to and fro once in 5 s, and over the last 5 s it speeds up evenly to once
+ * a second, so that it catches the eye even when one does not look at it.
+ */
+export function pulse(elapsed: number, total: number): number {
+  const t = Math.min(Math.max(elapsed, 0), total);
+  const ramp = Math.min(5, total);
+  const late = Math.max(0, t - (total - ramp));
+  // The phase is the integral of the frequency: 1/5 per second, then rising evenly to 1 over the ramp.
+  const phase = t / 5 + (ramp > 0 ? ((1 - 1 / 5) * late * late) / (2 * ramp) : 0);
+  return (1 - Math.cos(2 * Math.PI * phase)) / 2;
+}
+
+/** The page that follows: a game's (its id), or the tournament's own (`TOURNAMENT_PAGE`), which has no game on screen. */
+export const TOURNAMENT_PAGE = '';
+
+/**
+ * Seconds the dialog counts down before it opens the game it follows into: the tournament's wait for followers
+ * less 5 s, so that the page is there before the game gives up waiting, and at least 10 s to read it.
+ */
+export function countdownSeconds(view: TournamentView): number {
+  return Math.max(10, (view.settings.followWaitSeconds ?? 20) - 5);
 }
 
 /**
