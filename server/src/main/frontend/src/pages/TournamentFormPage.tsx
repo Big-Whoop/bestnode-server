@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { RequestFailed, tournamentsApi, usePolled } from '@/lib/api';
 import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
-import { emptyForm, formField, formOf, preset, settingsOf, type TournamentForm } from '@/lib/tournamentForm';
+import { emptyForm, engineLack, formField, lackLabel, formOf, preset, settingsOf, slotLacks, type TournamentForm } from '@/lib/tournamentForm';
 import type { ClientView, Slot } from '@/lib/types';
 
 /**
@@ -43,9 +43,13 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
 
   const submit = async () => {
     const { settings, problems: found } = settingsOf(form);
+    const lacks = slotLacks(form, clients ?? []);
+    if (lacks.size > 0 && !found.slots) {
+      found.slots = `${lacks.size === 1 ? 'an engine cannot' : `${lacks.size} engines cannot`} play with these settings; remove ${lacks.size === 1 ? 'it' : 'them'} or change the settings`;
+    }
     setProblems(found);
     setFailure(null);
-    if (!settings) {
+    if (!settings || lacks.size > 0) {
       return;
     }
     setBusy(true);
@@ -167,7 +171,7 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
             <input className={input} type="number" min={0} max={64} value={form.openSlots} onChange={(e) => set('openSlots', e.target.value)} />
           </Field>
           <div className="sm:col-span-2">
-            <Slots slots={form.slots} clients={clients ?? []} chess960={form.variant === 'chess960'} problem={problems.slots} onChange={(slots) => set('slots', slots)} />
+            <Slots form={form} clients={clients ?? []} problem={problems.slots} onChange={(slots) => set('slots', slots)} />
           </div>
           <div className="sm:col-span-2">
             <Field
@@ -200,16 +204,14 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
 
 /** The slots section: the owner's own engines and invited users, each one entry; open slots are only a number. */
 function Slots({
-  slots,
+  form,
   clients,
-  chess960,
   problem,
   onChange,
 }: {
-  slots: Slot[];
+  /** The form: its slots, and its MultiPV, Ponder and variant, which engines that cannot meet are greyed out for. */
+  form: TournamentForm;
   clients: ClientView[];
-  /** Whether the tournament is Chess960: engines that cannot play it are greyed out. */
-  chess960: boolean;
   problem?: string;
   onChange: (slots: Slot[]) => void;
 }) {
@@ -233,9 +235,11 @@ function Slots({
       window.clearTimeout(timer);
     };
   }, [user]);
+  const slots = form.slots;
   const engines = clients.flatMap((client) =>
-    client.engines.map((engine) => ({ client: client.name, engine: engine.name, chess960: engine.chess960 ?? false })),
+    client.engines.map((engine) => ({ client: client.name, engine: engine.name, lack: engineLack(engine, form) })),
   );
+  const lacks = slotLacks(form, clients);
   const free = engines.filter(
     (candidate) => !slots.some((slot) => slot.engine?.client === candidate.client && slot.engine.engine === candidate.engine),
   );
@@ -258,7 +262,12 @@ function Slots({
         {slots.map((slot, index) => (
           <div key={slot.id ?? `new-${index}`} className="flex items-center gap-2 px-2 py-1">
             <span className="text-muted-foreground w-14 text-xs">{slot.engine ? 'engine' : 'user'}</span>
-            <span className="min-w-0 flex-1 truncate">{slot.engine ? `${slot.engine.client}/${slot.engine.engine}` : slot.user}</span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate">{slot.engine ? `${slot.engine.client}/${slot.engine.engine}` : slot.user}</span>
+              {slot.engine && lacks.has(`${slot.engine.client}/${slot.engine.engine}`) && (
+                <span className="text-xs text-danger">{lacks.get(`${slot.engine.client}/${slot.engine.engine}`)}</span>
+              )}
+            </span>
             <Button type="button" variant="ghost" onClick={() => onChange(slots.filter((_, other) => other !== index))}>
               Remove
             </Button>
@@ -284,11 +293,11 @@ function Slots({
               <option
                 key={`${candidate.client}/${candidate.engine}`}
                 value={index}
-                disabled={chess960 && !candidate.chess960}
-                title={chess960 && !candidate.chess960 ? 'the engine has no UCI_Chess960 option, or its client is too old' : undefined}
+                disabled={candidate.lack != null}
+                title={candidate.lack ?? undefined}
               >
                 {candidate.client}/{candidate.engine}
-                {chess960 && !candidate.chess960 ? ' (no Chess960)' : ''}
+                {candidate.lack ? ` (${lackLabel(candidate.lack)})` : ''}
               </option>
             ))}
           </select>

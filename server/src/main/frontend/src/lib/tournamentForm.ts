@@ -1,4 +1,4 @@
-import type { Adjudication, Slot, TournamentSettings, Variant } from './types';
+import type { Adjudication, ClientView, EngineView, Slot, TournamentSettings, Variant } from './types';
 
 /** The form's fields as typed: numbers as text, the time in seconds and the increment in milliseconds. */
 export interface TournamentForm {
@@ -254,6 +254,54 @@ function rulesOf(form: TournamentForm, problems: Record<string, string>): Adjudi
     rules.maxMoves = whole(form.maxMoves, 'maxMoves', 20, 1000);
   }
   return rules.draw || rules.win || rules.maxMoves != null ? rules : null;
+}
+
+/**
+ * What an engine lacks for the form's MultiPV, Ponder and variant, in the server's words (its `Capabilities`), or null
+ * when it can play.
+ */
+export function engineLack(engine: EngineView, form: Pick<TournamentForm, 'multiPv' | 'ponder' | 'variant'>): string | null {
+  const multiPv = Number(form.multiPv);
+  if (Number.isInteger(multiPv) && multiPv >= 2) {
+    if (engine.multiPvMax == null) {
+      return 'the engine has no MultiPV option';
+    }
+    if (engine.multiPvMax < multiPv) {
+      return `the engine offers MultiPV up to ${engine.multiPvMax}, the tournament needs ${multiPv}`;
+    }
+  }
+  if (form.ponder && !engine.ponder) {
+    return 'the engine has no Ponder option';
+  }
+  if (form.variant === 'chess960' && !engine.chess960) {
+    return 'the engine has no UCI_Chess960 option, or its client is too old';
+  }
+  return null;
+}
+
+/** A lack in a few words, for the engine picker: "no MultiPV", "MultiPV up to 2", "no Ponder", "no Chess960". */
+export function lackLabel(lack: string): string {
+  const upTo = /MultiPV up to (\d+)/.exec(lack);
+  if (upTo) {
+    return `MultiPV up to ${upTo[1]}`;
+  }
+  return lack.includes('UCI_Chess960') ? 'no Chess960' : lack.replace(/^the engine has (no \w+) option$/, '$1');
+}
+
+/**
+ * What each listed engine slot's engine lacks, by `client/engine`, for the engines its client announces now; a slot
+ * whose engine is not announced is the server's to judge.
+ */
+export function slotLacks(form: TournamentForm, clients: ClientView[]): Map<string, string> {
+  const lacks = new Map<string, string>();
+  for (const slot of form.slots) {
+    const engine = slot.engine && clients.find((client) => client.name === slot.engine!.client)?.engines.find((each) => each.name === slot.engine!.engine);
+    const lack = engine ? engineLack(engine, form) : null;
+    if (lack) {
+      lacks.set(`${slot.engine!.client}/${slot.engine!.engine}`, lack);
+    }
+  }
+  return lacks;
 }
 
 /** The form field of a server field. */

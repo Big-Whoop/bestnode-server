@@ -750,6 +750,7 @@ final class Tournaments {
 				? new Tournament(UUID.randomUUID(), settings, TournamentStatus.REGISTERING, Instant.EPOCH, null, null,
 						List.of(), List.of())
 				: tournament.withSettings(settings);
+		Set<String> refusals = new LinkedHashSet<>();
 		for (Slot slot : settings.slots()) {
 			if (!slot.forEngine() || tournament != null && tournament.filling(slot.id())
 				.filter(entry -> entry.client().equals(slot.engine().client()) && slot.engine().engine().equals(entry.engine()))
@@ -760,12 +761,14 @@ final class Tournaments {
 			if (!actor.yolo() && !owner.equals(Account.userOf(client))) {
 				return Optional.of(Failure.invalid("slots", "engine slots hold the owner's own engines, not " + client));
 			}
-			Optional<String> why = whyNot(check, client, slot.engine().engine());
-			if (why.isPresent()) {
-				return Optional.of(Failure.refused(why.get()));
-			}
+			// What the engine or its client lacks (Capabilities) is named with the engine; the other reasons name
+			// what they concern themselves and are named once
+			whyNot(check, client, slot.engine().engine()).ifPresent(why -> refusals
+				.add(why.startsWith("the engine ") || why.startsWith("the client ")
+						? Entry.id(client, slot.engine().engine()) + ": " + why : why));
 		}
-		return Optional.empty();
+		// Every engine that cannot enter, each with its reason, so that the form names all of them at once
+		return refusals.isEmpty() ? Optional.empty() : Optional.of(Failure.refused("slots", String.join("; ", refusals)));
 	}
 
 	/** Enters the engines of the engine slots that are not filled yet. */

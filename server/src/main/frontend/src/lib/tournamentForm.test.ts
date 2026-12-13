@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { emptyForm, formField, formOf, preset, settingsOf } from './tournamentForm';
-import type { TournamentSettings } from './types';
+import { emptyForm, engineLack, formField, lackLabel, formOf, preset, settingsOf, slotLacks } from './tournamentForm';
+import type { ClientView, EngineView, TournamentSettings } from './types';
 
 describe('tournament form', () => {
   it('turns the fields into settings', () => {
@@ -91,6 +91,51 @@ describe('tournament form', () => {
     const settings = settingsOf({ ...emptyForm, name: 'x' }).settings!;
     const { variant: _variant, chess960Positions: _positions, ...old } = settings;
     expect(formOf(old as TournamentSettings).variant).toBe('standard');
+  });
+
+  it('checks engines as the server does: MultiPV, Ponder and Chess960', () => {
+    const plain: EngineView = { name: 'plain', ponder: false };
+    const full: EngineView = { name: 'full', multiPvMax: 500, ponder: true, chess960: true };
+    const few: EngineView = { name: 'few', multiPvMax: 3, ponder: true, chess960: true };
+    expect(engineLack(plain, emptyForm)).toBeNull();
+    expect(engineLack(plain, { ...emptyForm, multiPv: '4' })).toBe('the engine has no MultiPV option');
+    expect(engineLack(few, { ...emptyForm, multiPv: '4' })).toBe('the engine offers MultiPV up to 3, the tournament needs 4');
+    expect(engineLack(few, { ...emptyForm, multiPv: '3' })).toBeNull();
+    expect(engineLack(plain, { ...emptyForm, ponder: true })).toBe('the engine has no Ponder option');
+    expect(engineLack(plain, { ...emptyForm, variant: 'chess960' })).toContain('UCI_Chess960');
+    expect(engineLack(full, { ...emptyForm, multiPv: '8', ponder: true, variant: 'chess960' })).toBeNull();
+    expect(lackLabel('the engine has no MultiPV option')).toBe('no MultiPV');
+    expect(lackLabel('the engine offers MultiPV up to 3, the tournament needs 4')).toBe('MultiPV up to 3');
+    expect(lackLabel('the engine has no Ponder option')).toBe('no Ponder');
+    expect(lackLabel(engineLack(plain, { ...emptyForm, variant: 'chess960' })!)).toBe('no Chess960');
+    // A MultiPV that is not a number yet is the field's own problem
+    expect(engineLack(plain, { ...emptyForm, multiPv: '' })).toBeNull();
+  });
+
+  it('names every listed engine that cannot play', () => {
+    const clients: ClientView[] = [
+      {
+        name: 'alice/box',
+        connected: true,
+        engines: [
+          { name: 'sf', multiPvMax: 500, ponder: true },
+          { name: 'lc0', ponder: true },
+          { name: 'old', ponder: false },
+        ],
+      },
+    ];
+    const form = {
+      ...emptyForm,
+      multiPv: '4',
+      slots: [
+        { engine: { client: 'alice/box', engine: 'sf' } },
+        { engine: { client: 'alice/box', engine: 'lc0' } },
+        { engine: { client: 'alice/box', engine: 'old' } },
+        { engine: { client: 'alice/away', engine: 'x' } },
+        { user: 'bob' },
+      ],
+    };
+    expect([...slotLacks(form, clients).keys()]).toEqual(['alice/box/lc0', 'alice/box/old']);
   });
 });
 

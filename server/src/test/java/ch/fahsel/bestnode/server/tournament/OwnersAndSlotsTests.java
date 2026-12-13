@@ -98,6 +98,26 @@ class OwnersAndSlotsTests {
 	}
 
 	@Test
+	void anEngineSlotRefusalNamesEveryEngineThatCannotPlay() {
+		clients.connect("alice/pc", new Limits(3, 3), Fakes.engine("sf", "sf 17", 8, true),
+				Fakes.engine("lc0", "lc0 1", 0, true), Fakes.engine("old", "old 1", 2, true));
+		connect();
+		var slots = List.of(engine("alice/pc", "sf"), engine("alice/pc", "lc0"), engine("alice/pc", "old"));
+
+		Effects refused = tournaments.create(
+				new TournamentSettings("MultiPV", null, null, null, 4, null, null, slots, 0, null, null), ALICE, T0);
+
+		assertRefused(refused, 422);
+		assertThat(refused.failure().field()).isEqualTo("slots");
+		assertThat(refused.failure().reason()).isEqualTo("alice/pc/lc0: the engine has no MultiPV option; "
+				+ "alice/pc/old: the engine offers MultiPV up to 2, the tournament needs 4");
+		// a client that is away is named once, not once per engine
+		Effects away = tournaments.create(new TournamentSettings("Away", null, null, null, null, null, null,
+				List.of(engine("alice/laptop", "sf"), engine("alice/laptop", "lc0")), 0, null, null), ALICE, T0);
+		assertThat(away.failure().reason()).isEqualTo("alice/laptop is not connected");
+	}
+
+	@Test
 	void aUserSlotIsFilledOnlyByItsUserWithTheirOwnEngine() {
 		connect("alice/pc", "bob/pc", "bob/laptop", "carol/pc");
 		UUID id = create(ALICE, settings("Invitational", List.of(user("bob"), user("bob")), 0));
