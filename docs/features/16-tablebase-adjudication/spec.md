@@ -138,8 +138,8 @@ With the 50-move rule observed, a win or loss with a halfmove clock above 0 is n
 already used may turn it into a draw: the game goes on and is probed again after every move, and is decided at
 the next capture or pawn move (when the counter is 0 again) or by the rules of chess. Draw verdicts hold at any
 counter, since a running counter can only turn wins into draws. A position normally enters the tables by a
-capture, so this case comes up only for start positions and for positions with too many pieces for `maxPieces`
-before a pawn move; it costs nothing but moves played out.
+capture, so this case comes up only for start positions and when the last castling right is lost by a king or rook
+move; it costs nothing but moves played out.
 
 `results` then filters: `decisive` ignores draw verdicts, `draws` ignores win and loss verdicts. An ignored
 verdict lets the game go on, and the F15 rules still apply.
