@@ -24,7 +24,7 @@
 | 13 | Form, TCEC preset, tournament page line, end sentences, screenshots, no new colour | `tournamentForm.test.ts` ("tablebases in the tournament form"), `adjudication.test.ts`, `follow.test.ts` ("says what the tablebases showed"), `gameState.test.ts` (Reason "Tablebase KQvK"), `palette.test.ts`; screenshots below | pass |
 | 14 | Compose proposal with the volume, operations notes with sizes | not built: the repository has no Compose proposal or operations notes yet (F07). The F07 backlog row now carries the Syzygy volume and `BESTNODE_SYZYGY_PATHS`; the sizes are in the spec | deferred to F07 |
 
-`./gradlew build` locally: 2831 tests, 1870 of them skipped (the full-set cases without `BESTNODE_TEST_SYZYGY`), none
+`./gradlew build` locally: 2886 tests, 1870 of them skipped (the full-set cases without `BESTNODE_TEST_SYZYGY`), none
 failed; with `BESTNODE_TEST_SYZYGY=/path/to/3-4-5` they run and pass.
 
 ## By hand
