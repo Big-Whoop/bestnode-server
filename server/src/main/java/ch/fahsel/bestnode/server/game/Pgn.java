@@ -10,7 +10,7 @@ import java.util.Locale;
 
 /**
  * Writes a finished game as PGN, with the mover's evaluation as {@code [%eval]} and the remaining clock as
- * {@code [%clk]} after each move.
+ * {@code [%clk]} after each move, and {@code {book}} after a book move (F19).
  */
 final class Pgn {
 
@@ -37,6 +37,9 @@ final class Pgn {
 		if (setup.variant() != Variant.STANDARD || !Notation.START_FEN.equals(setup.startFen())) {
 			tag(pgn, "SetUp", "1");
 			tag(pgn, "FEN", setup.startFen());
+		}
+		if (setup.opening() != null && setup.opening().name() != null) {
+			tag(pgn, "Opening", setup.opening().name());
 		}
 		tag(pgn, "TimeControl", timeControl(setup));
 		tag(pgn, "Termination", game.termination().pgn());
@@ -67,6 +70,16 @@ final class Pgn {
 			}
 			else if (i == 0) {
 				token.append(number).append("... ");
+			}
+			if (move.book()) {
+				// a book move, as cutechess-cli marks it: no clock and no evaluation (F19)
+				token.append(move.san()).append(" {book}");
+				append(pgn, line, token.toString());
+				if (!white) {
+					number++;
+				}
+				white = !white;
+				continue;
 			}
 			token.append(move.san()).append(" {");
 			String eval = eval(move.analysis());

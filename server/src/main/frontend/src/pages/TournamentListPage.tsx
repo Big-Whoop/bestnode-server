@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, usePolled } from '@/lib/api';
 import { formatTimeControl } from '@/lib/clock';
+import { openingsText } from '@/lib/openings';
 import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
 import type { TournamentStatus, TournamentSummary } from '@/lib/types';
@@ -23,6 +24,7 @@ export function TournamentRow({ tournament }: { tournament: TournamentSummary })
       <span className="text-muted-foreground">
         {FORMATS[settings.format]}
         {settings.variant === 'chess960' ? ' · Chess960' : ''} · MultiPV {settings.multiPv}
+        {settings.openings ? ` · ${openingsText(settings.openings)}` : ''}
         {settings.ponder ? ' · Ponder' : ''}
         {settings.visibility && settings.visibility !== 'public' ? ` · ${settings.visibility} only` : ''}
         {settings.openSlots > 0 ? ` · ${settings.openSlots} open` : ''}

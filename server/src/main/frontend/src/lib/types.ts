@@ -67,6 +67,19 @@ export interface GameHeader {
   continues?: string | null;
   /** The adjudication rules (F15); absent when none is on. */
   adjudication?: Adjudication | null;
+  /** The opening from a book (F19): its book moves are the game's first moves. */
+  opening?: Opening | null;
+}
+
+/** An opening from a book (F19), as a pairing and a game carry it. */
+export interface Opening {
+  /** The book's name when the tournament started. */
+  book: string;
+  /** The opening's line in the book, from 1. */
+  number: number;
+  name?: string | null;
+  /** The book moves in UCI notation, played before the engines' moves. */
+  moves: string[];
 }
 
 /** The draw rule (F15): from move `fromMove` on, both engines within ±`withinCp` on their last `moves` moves each. */
@@ -108,6 +121,8 @@ export interface MoveView {
   toleranceMs?: number | null;
   /** What the opponent's clock gained for it (F12). */
   creditMs?: number | null;
+  /** A book move (F19): played by the server before the engines, without a clock or a score. */
+  book?: boolean | null;
 }
 
 export interface Clocks {
@@ -228,6 +243,59 @@ export interface TournamentSettings {
   adjudication?: Adjudication | null;
   /** How long a game waits for the spectators following into it: 0, or 10 to 30 s (ADR 0025); absent means 20. */
   followWaitSeconds?: number | null;
+  /** The opening book (F19); absent without one. */
+  openings?: Openings | null;
+  /** Whether all boards of a round share a position or each pairing has its own (F19); absent means round. */
+  positionsPer?: PositionsPer | null;
+}
+
+export type PositionsPer = 'round' | 'encounter';
+
+/** Where a tournament's openings come from (F19). */
+export interface Openings {
+  book: string;
+  /** The book's name; set by the server. */
+  bookName?: string | null;
+  order?: 'sequential' | 'random' | null;
+  /** The first line in order, from 1. */
+  start?: number | null;
+  /** The most book moves of a line, or none for the whole line. */
+  plies?: number | null;
+}
+
+export type BookFormat = 'epd' | 'pgn';
+
+/** A book as the signed-in user sees it (F19). */
+export interface BookView {
+  id: string;
+  name: string;
+  format: BookFormat;
+  variant: Variant;
+  openings: number;
+  skipped: number;
+  owner: string;
+  shared: boolean;
+  uploadedAt: string;
+  mine: boolean;
+  /** The tournaments that have not started and use it; only for its owner and the admin. */
+  usedBy?: string[] | null;
+}
+
+export interface BookUpload {
+  book: BookView;
+  /** The first problems of the skipped lines, with their line numbers. */
+  problems: string[];
+}
+
+/** One opening of a book's preview. */
+export interface OpeningView {
+  number: number;
+  fen: string;
+  moves: string[];
+  san: string[];
+  name?: string | null;
+  /** The position after the moves. */
+  endFen: string;
 }
 
 export interface EntryView {
@@ -277,6 +345,8 @@ export interface Pairing {
   termination?: string | null;
   gameId?: string | null;
   resume?: Resume | null;
+  /** The opening from a book (F19); null while it is secret, before its round or pairing starts. */
+  opening?: Opening | null;
 }
 
 export interface Standing {

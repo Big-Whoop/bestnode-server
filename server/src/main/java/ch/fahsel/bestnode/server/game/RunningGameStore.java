@@ -51,11 +51,12 @@ public class RunningGameStore implements GameJournal {
 		var spec = database.sql("""
 				insert into running_game (id, tournament_id, event, round, white_client, white_engine, white_engine_id_name,
 				    black_client, black_engine, black_engine_id_name, start_fen, initial_ms, increment_ms, start_white_ms,
-				    start_black_ms, multi_pv, ponder, continues, started_at, fen, white_ms, black_ms, variant, adjudication)
+				    start_black_ms, multi_pv, ponder, continues, started_at, fen, white_ms, black_ms, variant, adjudication,
+				    opening)
 				values (:id, :tournamentId, :event, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :blackClient,
 				    :blackEngine, :blackEngineIdName, :startFen, :initialMs, :incrementMs, :startWhiteMs, :startBlackMs,
 				    :multiPv, :ponder, :continues, :startedAt, :fen, :whiteMs, :blackMs, :variant,
-				    cast(:adjudication as jsonb))
+				    cast(:adjudication as jsonb), cast(:opening as jsonb))
 				on conflict (id) do nothing
 				""")
 			.bind("id", setup.id())
@@ -78,6 +79,7 @@ public class RunningGameStore implements GameJournal {
 		spec = text(spec, "event", setup.event());
 		spec = text(spec, "adjudication",
 				setup.adjudication().none() ? null : json.writeValueAsString(setup.adjudication()));
+		spec = text(spec, "opening", setup.opening() == null ? null : json.writeValueAsString(setup.opening()));
 		spec = text(spec, "whiteEngineIdName", setup.white().engine().idName());
 		spec = text(spec, "blackEngineIdName", setup.black().engine().idName());
 		spec = number(spec, "startWhiteMs", setup.whiteStartMs());
@@ -95,9 +97,9 @@ public class RunningGameStore implements GameJournal {
 		PlayedMove move = made.move();
 		var insert = database.sql("""
 				insert into running_game_move (game_id, ply, uci, san, think_ms, clock_ms, lag_credit_ms, tolerance_ms, credit_ms,
-				    analysis)
+				    analysis, book)
 				values (:gameId, :ply, :uci, :san, :thinkMs, :clockMs, :lagCreditMs, :toleranceMs, :creditMs,
-				    cast(:analysis as jsonb))
+				    cast(:analysis as jsonb), :book)
 				on conflict (game_id, ply) do nothing
 				""")
 			.bind("gameId", setup.id())
@@ -108,7 +110,8 @@ public class RunningGameStore implements GameJournal {
 			.bind("clockMs", move.clockAfterMs())
 			.bind("lagCreditMs", move.lagCreditMs())
 			.bind("toleranceMs", move.toleranceMs())
-			.bind("creditMs", move.creditMs());
+			.bind("creditMs", move.creditMs())
+			.bind("book", move.book());
 		insert = text(insert, "analysis", move.analysis() == null ? null : json.writeValueAsString(move.analysis()));
 		Mono<Void> position = database
 			.sql("update running_game set fen = :fen, white_ms = :whiteMs, black_ms = :blackMs where id = :id")
@@ -128,20 +131,22 @@ public class RunningGameStore implements GameJournal {
 	/** Every game left behind by an earlier run, with its moves. */
 	public Flux<RunningGame> load() {
 		Mono<Map<UUID, List<PlayedMove>>> moves = database.sql("""
-				select game_id, uci, san, think_ms, clock_ms, lag_credit_ms, tolerance_ms, credit_ms, analysis::text as analysis
+				select game_id, uci, san, think_ms, clock_ms, lag_credit_ms, tolerance_ms, credit_ms, analysis::text as analysis,
+				    book
 				from running_game_move order by game_id, ply
 				""")
 			.map(row -> Map.entry(row.get("game_id", UUID.class), move(row)))
 			.all()
 			.collect(HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>())
 				.add(pair.getValue()));
-		return moves.flatMapMany(byGame -> database.sql("select *, adjudication::text as adjudication_json from running_game")
+		return moves.flatMapMany(byGame -> database.sql("select *, adjudication::text as adjudication_json, opening::text as opening_json from running_game")
 			.map(row -> game(row, byGame.getOrDefault(row.get("id", UUID.class), List.of())))
 			.all());
 	}
 
 	private RunningGame game(Readable row, List<PlayedMove> moves) {
 		String adjudication = row.get("adjudication_json", String.class);
+		String opening = row.get("opening_json", String.class);
 		var setup = new GameSetup(row.get("id", UUID.class), row.get("tournament_id", UUID.class),
 				row.get("event", String.class), row.get("round", String.class),
 				new RecordedPlayer(row.get("white_client", String.class), row.get("white_engine", String.class),
@@ -153,7 +158,8 @@ public class RunningGameStore implements GameJournal {
 				row.get("multi_pv", Integer.class), row.get("ponder", Boolean.class), row.get("start_white_ms", Long.class),
 				row.get("start_black_ms", Long.class), row.get("continues", UUID.class),
 				Variant.of(row.get("variant", String.class)).orElseThrow(),
-				adjudication == null ? null : json.readValue(adjudication, Adjudication.class));
+				adjudication == null ? null : json.readValue(adjudication, Adjudication.class),
+				opening == null ? null : json.readValue(opening, Opening.class));
 		return new RunningGame(setup, row.get("started_at", Instant.class), row.get("fen", String.class),
 				row.get("white_ms", Long.class), row.get("black_ms", Long.class), moves);
 	}
@@ -163,7 +169,7 @@ public class RunningGameStore implements GameJournal {
 		return new PlayedMove(row.get("uci", String.class), row.get("san", String.class),
 				row.get("clock_ms", Long.class), row.get("think_ms", Long.class), row.get("lag_credit_ms", Long.class),
 				analysis == null ? null : json.readValue(analysis, Analysis.class), row.get("tolerance_ms", Long.class),
-				row.get("credit_ms", Long.class));
+				row.get("credit_ms", Long.class), Boolean.TRUE.equals(row.get("book", Boolean.class)));
 	}
 
 	private static Mono<Void> logged(Mono<Void> write, UUID gameId, String what) {

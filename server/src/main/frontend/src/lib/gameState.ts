@@ -1,3 +1,4 @@
+import { bookPlies } from './openings';
 import { graphValue } from './score';
 import type { Analysis, AwayView, Clocks, Color, GameEnd, GameView, MoveView, PonderView } from './types';
 
@@ -167,10 +168,15 @@ export interface ScoreChart {
 
 export function scoreChart(view: GameView): ScoreChart {
   const chart: ScoreChart = { moves: [], white: [], black: [], whitePly: [], blackPly: [] };
+  // the graph starts at the first engine move: full moves made of book moves only are left out (F19)
+  const skipped = Math.floor(bookPlies(view.moves) / 2);
   for (const move of view.moves) {
-    const index = Math.ceil(move.ply / 2) - 1;
+    if (move.book) {
+      continue;
+    }
+    const index = Math.ceil(move.ply / 2) - 1 - skipped;
     while (chart.moves.length <= index) {
-      chart.moves.push(chart.moves.length + 1);
+      chart.moves.push(skipped + chart.moves.length + 1);
       chart.white.push(null);
       chart.black.push(null);
       chart.whitePly.push(null);

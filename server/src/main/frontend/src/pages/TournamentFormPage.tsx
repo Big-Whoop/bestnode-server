@@ -3,11 +3,22 @@ import { Field, input, Redirect } from '@/components/Form';
 import { Link } from '@/components/Link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { RequestFailed, tournamentsApi, usePolled } from '@/lib/api';
+import { booksApi, RequestFailed, tournamentsApi, usePolled } from '@/lib/api';
 import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
-import { emptyForm, engineLack, formField, lackLabel, formOf, preset, settingsOf, slotLacks, type TournamentForm } from '@/lib/tournamentForm';
-import type { ClientView, Slot } from '@/lib/types';
+import {
+  choosableBooks,
+  emptyForm,
+  engineLack,
+  formField,
+  lackLabel,
+  formOf,
+  preset,
+  settingsOf,
+  slotLacks,
+  type TournamentForm,
+} from '@/lib/tournamentForm';
+import type { BookView, ClientView, Slot } from '@/lib/types';
 
 /**
  * Creates a tournament, changes one (`id`), or creates one with the settings of another (`from`: a clone, whose
@@ -21,6 +32,7 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
   const [busy, setBusy] = useState(false);
   const { account, loaded: sessionLoaded } = useSession();
   const { data: clients } = usePolled(() => (account ? tournamentsApi.clients() : Promise.resolve([])), null, [account?.username]);
+  const { data: books } = usePolled(() => (account ? booksApi.list() : Promise.resolve([])), null, [account?.username]);
 
   useEffect(() => {
     const source = id ?? from;
@@ -117,6 +129,8 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
                   ...previous,
                   variant,
                   format: variant === 'chess960' && previous.variant !== 'chess960' ? 'double-round-robin' : previous.format,
+                  // a book is of one variant (F19)
+                  book: variant === previous.variant ? previous.book : '',
                 }));
               }}
             >
@@ -184,21 +198,7 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
             <Slots form={form} clients={clients ?? []} problem={problems.slots} onChange={(slots) => set('slots', slots)} />
           </div>
           <div className="sm:col-span-2">
-            <Field
-              label={form.variant === 'chess960' ? 'Chess960 positions' : 'Start positions'}
-              problem={problems.startFens}
-              hint={
-                form.variant === 'chess960'
-                  ? 'Numbers 0–959, separated by commas or one per line; or one FEN per line; empty: one drawn per round at the start'
-                  : 'One FEN per line, used round by round; empty for the standard position'
-              }
-            >
-              <textarea
-                className={`${input} h-24 py-1 font-mono text-xs`}
-                value={form.startFens}
-                onChange={(e) => set('startFens', e.target.value)}
-              />
-            </Field>
+            <Positions form={form} books={books ?? []} problems={problems} set={set} setForm={setForm} />
           </div>
           {failure && <p className="text-sm text-danger sm:col-span-2">{failure}</p>}
           <div className="flex gap-2 sm:col-span-2">
@@ -337,6 +337,125 @@ function Slots({
         </div>
       </div>
     </fieldset>
+  );
+}
+
+/**
+ * Where start positions come from: the start position, FENs or Chess960 positions, or an opening book (F19); and
+ * whether all boards of a round share one or each pairing has its own.
+ */
+function Positions({
+  form,
+  books,
+  problems,
+  set,
+  setForm,
+}: {
+  form: TournamentForm;
+  books: BookView[];
+  problems: Record<string, string>;
+  set: Setter;
+  setForm: (update: (previous: TournamentForm) => TournamentForm) => void;
+}) {
+  const choosable = choosableBooks(books, form.variant);
+  const chosen = choosable.find((book) => book.id === form.book);
+  return (
+    <section className="flex flex-col gap-2" data-section="positions">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Field label="Start positions from">
+          <select
+            className={input}
+            value={form.source}
+            onChange={(e) => {
+              const source = e.target.value as TournamentForm['source'];
+              // Once, when a book is chosen: a double round robin plays every opening with both colours.
+              setForm((previous) => ({
+                ...previous,
+                source,
+                format: source === 'book' && previous.source !== 'book' ? 'double-round-robin' : previous.format,
+              }));
+            }}
+          >
+            <option value="positions">{form.variant === 'chess960' ? 'Chess960 positions or FENs' : 'Start position or FENs'}</option>
+            <option value="book">Opening book</option>
+          </select>
+        </Field>
+        <Field
+          label="Positions"
+          hint={form.positionsPer === 'encounter' ? 'Each pairing gets its own position, played with both colours in a double round robin.' : 'All boards of a round play the same position.'}
+        >
+          <select className={input} value={form.positionsPer} onChange={(e) => set('positionsPer', e.target.value as TournamentForm['positionsPer'])}>
+            <option value="round">Per round (all boards the same)</option>
+            <option value="encounter">Per pairing</option>
+          </select>
+        </Field>
+      </div>
+      {form.source === 'positions' ? (
+        <Field
+          label={form.variant === 'chess960' ? 'Chess960 positions' : 'Start positions'}
+          problem={problems.startFens}
+          hint={
+            form.variant === 'chess960'
+              ? `Numbers 0–959, separated by commas or one per line; or one FEN per line; empty: one drawn per ${form.positionsPer === 'encounter' ? 'pairing' : 'round'} at the start`
+              : `One FEN per line, used ${form.positionsPer === 'encounter' ? 'pairing by pairing' : 'round by round'}; empty for the standard position`
+          }
+        >
+          <textarea className={`${input} h-24 py-1 font-mono text-xs`} value={form.startFens} onChange={(e) => set('startFens', e.target.value)} />
+        </Field>
+      ) : (
+        <div className="grid gap-2 rounded-md border border-border p-2 sm:grid-cols-3">
+          <div className="sm:col-span-3">
+            <Field
+              label="Opening book"
+              problem={problems.book}
+              hint={
+                choosable.length === 0 ? (
+                  <>
+                    No {form.variant === 'chess960' ? 'Chess960 ' : ''}book yet: <Link href="/opening-books" className="underline">upload one</Link>
+                  </>
+                ) : chosen ? (
+                  `${chosen.openings} openings · ${chosen.format.toUpperCase()}${chosen.mine ? '' : ` · shared by ${chosen.owner}`}`
+                ) : undefined
+              }
+            >
+              <select className={input} value={form.book} onChange={(e) => set('book', e.target.value)}>
+                <option value="">Choose a book…</option>
+                {choosable.map((book) => (
+                  <option key={book.id} value={book.id}>
+                    {book.name} ({book.openings}){book.mine ? '' : ' · shared'}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <Field label="Order">
+            <select className={input} value={form.bookOrder} onChange={(e) => set('bookOrder', e.target.value as TournamentForm['bookOrder'])}>
+              <option value="sequential">In order</option>
+              <option value="random">Random</option>
+            </select>
+          </Field>
+          {form.bookOrder === 'sequential' ? (
+            <Field label="From line" problem={problems.bookStart}>
+              <input className={input} inputMode="numeric" value={form.bookStart} onChange={(e) => set('bookStart', e.target.value)} />
+            </Field>
+          ) : (
+            <span />
+          )}
+          {chosen?.format !== 'epd' ? (
+            <Field label="At most plies" problem={problems.bookPlies} hint="Of each PGN line; empty for the whole line">
+              <input className={input} inputMode="numeric" value={form.bookPlies} onChange={(e) => set('bookPlies', e.target.value)} />
+            </Field>
+          ) : (
+            <span />
+          )}
+          <p className="text-muted-foreground text-xs sm:col-span-3">
+            {form.format === 'double-round-robin'
+              ? 'Two games per pairing play every opening with both colours.'
+              : 'A single round robin plays each opening with one colour only.'}
+          </p>
+        </div>
+      )}
+    </section>
   );
 }
 
