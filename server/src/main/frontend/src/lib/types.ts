@@ -360,6 +360,20 @@ export interface Standing {
   wins: number;
   played: number;
   withdrawn: boolean;
+  /** Rating relative to the field mean, in Elo; null without a counted game (F18). */
+  elo?: number | null;
+  /** Half the width of the 95 % interval, in Elo; null without a counted game. */
+  eloError?: number | null;
+  /** Likelihood of being stronger than the next entry in the standings, 0 to 1; null for the last place. */
+  losNext?: number | null;
+}
+
+/** The counted games of a tournament by result (F18). */
+export interface StandingsSummary {
+  games: number;
+  whiteWins: number;
+  draws: number;
+  blackWins: number;
 }
 
 export interface CrossRow {
@@ -370,6 +384,7 @@ export interface CrossRow {
 export interface Standings {
   standings: Standing[];
   crosstable: CrossRow[];
+  summary?: StandingsSummary | null;
 }
 
 export interface TournamentView {

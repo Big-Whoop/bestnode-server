@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react';
+import { HeadToHeadDialog, MatchBox, summaryText } from '@/components/HeadToHead';
 import { Link } from '@/components/Link';
 import { RoundProgress } from '@/components/RoundProgress';
 import { Rounds } from '@/components/TournamentParts';
@@ -9,6 +10,7 @@ import { rulesText } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
 import { openingsText, positionsPerText } from '@/lib/openings';
 import { formatTimeControl } from '@/lib/clock';
+import { formatElo, formatError, formatPercent } from '@/lib/elo';
 import { navigate } from '@/lib/router';
 import { detailOf, partsOf, shortNames } from '@/lib/names';
 import { manages, useSession } from '@/lib/session';
@@ -91,7 +93,8 @@ export function entryRows(view: TournamentView): { entry: EntryView | null; stan
 
 /**
  * Entries and standings in one list: place, the entry with connection, engine and absence or withdrawal,
- * points, Sonneborn-Berger, wins, games and (where the list is wide enough) the crosstable, and the entry's actions.
+ * points, Elo with its interval and LOS to the next place (F18), Sonneborn-Berger, wins, games and (where the list is wide
+ * enough) the crosstable, whose cells open the head-to-head, and the entry's actions.
  */
 function EntryStandings({
   view,
@@ -112,12 +115,25 @@ function EntryStandings({
   const rows = entryRows(view);
   const scored = view.standings.standings.length > 0;
   const name = shortNames(rows.map((row) => row.entrant));
+  const [pair, setPair] = useState<[string, string] | null>(null);
+  const summary = summaryText(view.standings.summary);
   return (
     <Card className="@container">
-      <CardHeader>
-        <h2 className="font-semibold">{scored ? 'Standings' : 'Entries'}</h2>
-        <span className="text-muted-foreground text-sm">{view.entries.filter((entry) => entry.status === 'active').length} entries</span>
+      <CardHeader className="flex-wrap">
+        <div className="min-w-0">
+          <h2 className="font-semibold">{scored ? 'Standings' : 'Entries'}</h2>
+          {summary && <p className="text-muted-foreground text-xs">{summary}</p>}
+        </div>
+        <div className="flex items-center gap-2">
+          {summary && rows.length >= 2 && (
+            <Button variant="ghost" className="h-7 text-xs" title="Elo difference, LOS and results of two entries" onClick={() => setPair([rows[0].entrant, rows[1].entrant])}>
+              Compare
+            </Button>
+          )}
+          <span className="text-muted-foreground text-sm">{view.entries.filter((entry) => entry.status === 'active').length} entries</span>
+        </div>
       </CardHeader>
+      {pair && <HeadToHeadDialog view={view} pair={pair} onPair={setPair} onClose={() => setPair(null)} name={name} />}
       {rows.length === 0 && <CardContent className="text-muted-foreground text-sm">No entry yet.</CardContent>}
       {rows.length > 0 && (
         <div className="overflow-x-auto">
@@ -128,6 +144,12 @@ function EntryStandings({
                   <th className="px-3 py-1 text-left">#</th>
                   <th className="px-2 py-1 text-left">Entry</th>
                   <th className="px-2 py-1 text-right">Pts</th>
+                  <th className="hidden px-2 py-1 text-right @xl:table-cell" title="Elo relative to the field average, with its 95 % interval">
+                    Elo
+                  </th>
+                  <th className="hidden px-2 py-1 text-right @xl:table-cell" title="Likelihood of being stronger than the entry below">
+                    LOS
+                  </th>
                   <th className="hidden px-2 py-1 text-right @xl:table-cell" title="Sonneborn-Berger">
                     SB
                   </th>
@@ -202,6 +224,16 @@ function EntryStandings({
                     {scored && (
                       <>
                         <td className="px-2 py-1.5 text-right align-top font-semibold">{standing ? formatPoints(standing.points) : ''}</td>
+                        <td className="hidden px-2 py-1.5 text-right align-top whitespace-nowrap @xl:table-cell">
+                          {standing?.elo != null && standing.eloError != null && (
+                            <>
+                              {formatElo(standing.elo)} <span className="text-muted-foreground">{formatError(standing.eloError)}</span>
+                            </>
+                          )}
+                        </td>
+                        <td className="hidden px-2 py-1.5 text-right align-top whitespace-nowrap @xl:table-cell">
+                          {standing?.losNext != null ? formatPercent(standing.losNext) : ''}
+                        </td>
                         <td className="hidden px-2 py-1.5 text-right align-top @xl:table-cell">{standing?.sonnebornBerger.toFixed(2) ?? ''}</td>
                         <td className="px-2 py-1.5 text-right align-top">{standing?.wins ?? ''}</td>
                         <td className="px-2 py-1.5 text-right align-top">{standing?.played ?? ''}</td>
@@ -209,9 +241,16 @@ function EntryStandings({
                           <td key={opponent.entrant} className="hidden px-2 py-1.5 text-center align-top whitespace-nowrap @3xl:table-cell">
                             {opponent.entrant === entrant ? (
                               <span className="text-muted-foreground">×</span>
-                            ) : (
-                              (cross?.results[opponent.entrant] ?? []).join(' ')
-                            )}
+                            ) : (cross?.results[opponent.entrant] ?? []).length > 0 ? (
+                              <button
+                                type="button"
+                                className="rounded px-1 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                title={`Head-to-head: ${name(entrant)} vs ${name(opponent.entrant)}`}
+                                onClick={() => setPair([entrant, opponent.entrant])}
+                              >
+                                {(cross?.results[opponent.entrant] ?? []).join(' ')}
+                              </button>
+                            ) : null}
                           </td>
                         ))}
                       </>
@@ -460,6 +499,7 @@ export function TournamentDetail({
         )}
       </Card>
       {single && <Rounds view={view} current={current} single />}
+      <MatchBox view={view} name={shortNames(entryRows(view).map((row) => row.entrant))} />
       <EntryStandings view={view} act={act} current={current} liveLinks={!single} />
       <Requests view={view} act={act} />
       {actions.includes('enter') && account && !(owner && wayIn(view, account).kind === 'none') && <Enter view={view} act={act} />}
