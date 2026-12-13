@@ -29,6 +29,8 @@ describe('chess960', () => {
   it('reads Shredder castling rights and refuses other positions', () => {
     expect(numberOf('qnrbbnkr/pppppppp/8/8/8/8/PPPPPPPP/QNRBBNKR w HChc - 0 1')).toBe(105);
     expect(numberOf('qnrbbnkr/pppppppp/8/8/8/8/PPPPPPPP/QNRBBNKR w K - 0 1')).toBeNull();
+    expect(numberOf('qnrbbnkr/pppppppp/8/8/8/8/PPPPPPPP/QNRBBNKR w CHch - 0 1')).toBeNull();
+    expect(numberOf('qnrbbnkr/pppppppp/8/8/8/8/PPPPPPPP/QNRBBNKR w KQkq - 3 1')).toBeNull();
     expect(numberOf('qnrbbnkr/pppppppp/8/8/4P3/8/PPPP1PPP/QNRBBNKR b KQkq - 0 1')).toBeNull();
     expect(numberOf('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBKQBNR w KQkq - 0 1')).toBeNull();
     expect(chess960Label(startFen(345))).toBe('Chess960 #345');

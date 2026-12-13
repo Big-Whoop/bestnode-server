@@ -28,6 +28,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -1202,18 +1203,27 @@ final class Tournaments {
 				tournament.requests());
 	}
 
-	/** The pairings as spectators see them: a drawn Chess960 position only once a game of its round has started (F14). */
+	/**
+	 * The pairings as spectators see them: a drawn Chess960 position only once a game of its round has started, or
+	 * once the tournament is over (F14).
+	 */
 	private static List<Pairing> shown(Tournament tournament, List<Pairing> pairings) {
-		return pairings.stream().map(pairing -> shown(tournament, pairing)).toList();
+		if (!tournament.settings().drawsPositions() || tournament.status() == TournamentStatus.FINISHED
+				|| tournament.status() == TournamentStatus.CANCELLED) {
+			return pairings;
+		}
+		Set<Integer> started = tournament.pairings()
+			.stream()
+			.filter(pairing -> pairing.gameId() != null)
+			.map(Pairing::round)
+			.collect(Collectors.toSet());
+		return pairings.stream()
+			.map(pairing -> started.contains(pairing.round()) ? pairing : pairing.withoutStartFen())
+			.toList();
 	}
 
 	private static Pairing shown(Tournament tournament, Pairing pairing) {
-		if (!tournament.settings().drawsPositions() || tournament.pairings()
-			.stream()
-			.anyMatch(other -> other.round() == pairing.round() && other.gameId() != null)) {
-			return pairing;
-		}
-		return pairing.withoutStartFen();
+		return shown(tournament, List.of(pairing)).getFirst();
 	}
 
 	private EntryView entryView(Tournament tournament, Entry entry) {

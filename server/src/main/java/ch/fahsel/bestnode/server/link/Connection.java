@@ -208,7 +208,7 @@ final class Connection {
 
 		@Override
 		public boolean knowsVariants() {
-			return connection.protocol.minor() >= Variant.SINCE_MINOR;
+			return connection.protocol.major() > 0 || connection.protocol.minor() >= Variant.SINCE_MINOR;
 		}
 	}
 

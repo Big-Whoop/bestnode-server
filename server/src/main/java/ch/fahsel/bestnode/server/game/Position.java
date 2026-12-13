@@ -388,6 +388,14 @@ public final class Position {
 		if (rook == Square.NONE || rook.getFile() == king.getFile() || castlingRooks.contains(rook)) {
 			throw new IllegalArgumentException("castling right " + right + " names no rook of its own");
 		}
+		int kingFile = king.getFile().ordinal();
+		boolean towardsH = rook.getFile().ordinal() > kingFile;
+		Rank rank = rook.getRank();
+		boolean sideTaken = castlingRooks.stream()
+			.anyMatch(other -> other.getRank() == rank && other.getFile().ordinal() > kingFile == towardsH);
+		if (sideTaken) {
+			throw new IllegalArgumentException("castling right " + right + " is a second right on one side of the king");
+		}
 		return rook;
 	}
 
@@ -422,8 +430,9 @@ public final class Position {
 
 	/** Placement, side to move, castling rights and en passant square. */
 	private String key() {
-		String[] fields = fen().split(" ");
-		return fields[0] + " " + fields[1] + " " + fields[2] + " " + fields[3];
+		// the en passant square only where a capture is possible, so that a double push repeats like any move
+		String[] fields = board.getFen(false, true).split(" ");
+		return fields[0] + " " + fields[1] + " " + castlingField() + " " + fields[3];
 	}
 
 	private static Rank backRank(Side side) {

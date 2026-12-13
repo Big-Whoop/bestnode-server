@@ -80,6 +80,11 @@ class Chess960TournamentsTests {
 			.allSatisfy(pairing -> assertThat(pairing.startFen()).isNotNull());
 		assertThat(shown.games()).filteredOn(pairing -> pairing.round() > 1)
 			.allSatisfy(pairing -> assertThat(pairing.startFen()).isNull());
+
+		// once the tournament is over, every position is shown, also of rounds never played
+		assertThat(tournaments.cancel(id, YOLO, T0).failure()).isNull();
+		TournamentView over = (TournamentView) tournaments.view(id).reply();
+		assertThat(over.games()).allSatisfy(pairing -> assertThat(pairing.startFen()).isNotNull());
 	}
 
 	@Test

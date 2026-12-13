@@ -135,6 +135,30 @@ class PositionTests {
 	}
 
 	@Test
+	void countsAPositionAfterADoublePushLikeAnyOther() {
+		var position = Position.of(Chess960.startFen(0), Variant.CHESS960);
+		position.play("e2e4");
+
+		for (int i = 0; i < 2; i++) {
+			assertThat(position.isThreefoldRepetition()).isFalse();
+			position.play("d8c6");
+			position.play("d1c3");
+			position.play("c6d8");
+			position.play("c3d1");
+		}
+		assertThat(position.isThreefoldRepetition()).isTrue();
+	}
+
+	@Test
+	void refusesTwoCastlingRightsOnOneSideOfTheKing() {
+		assertThatThrownBy(() -> Position.of("1k4rr/8/8/8/8/8/8/1K4RR w HG - 0 1", Variant.CHESS960))
+			.isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("second right");
+		assertThat(Position.of("rk4rr/8/8/8/8/8/8/RK4RR w GA - 0 1", Variant.CHESS960).fen().split(" ")[2])
+			.isEqualTo("GQ");
+	}
+
+	@Test
 	void aCastleThatIsTheOnlyLegalMoveIsNoStalemate() {
 		// f1 and f2 are attacked, the bishop is pinned, the pawn blocked: only the castle with the king on g1 is left
 		var position = Position.of("k4rr1/8/8/8/8/7p/6BP/6KR w H - 0 1", Variant.CHESS960);

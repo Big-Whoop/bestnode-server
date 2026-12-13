@@ -3,7 +3,12 @@
 - **Pull requests:** server and client, both from branch `claude/project-thread-25uraw` (links in the PR
   descriptions). The client PR needs protocol 0.8.0, which the server PR publishes when it merges.
 - **Built by:** Claude (the F14 spec thread).
-- **Reviewed by:** a second Claude agent (see the PR conversation).
+- **Reviewed by:** a second Claude agent: no blockers. Fixed after the review: hiding drawn positions is no longer
+  quadratic in the number of pairings; all positions are shown once the tournament is over (a round whose games were
+  all forfeited would otherwise stay "drawn"); repetitions in Chess960 count an en passant square only where a
+  capture is possible, as chesslib does in standard games; two castling rights on one side of the king are refused;
+  a client of a future major protocol version counts as knowing variants; the web UI numbers a start FEN exactly as
+  the server does (`KQkq` or descending Shredder rights, counters `0 1`).
 
 ## The rules layer first
 

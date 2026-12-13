@@ -53,12 +53,13 @@ let byRank: Map<string, number> | null = null;
 
 /**
  * The number of a start FEN, or null for a FEN that is no Chess960 start position: both back ranks mirrored, the
- * pawns at home, White to move with full castling rights (`KQkq` or the rook files) and move 1.
+ * pawns at home, White to move with full castling rights (`KQkq`, or the rook files from h to a as Shredder-FEN
+ * writes them) and the counters `0 1`. As the server's `game.Chess960.number`.
  */
 export function numberOf(fen: string): number | null {
-  const [placement, turn, castling, enPassant, , fullMove] = fen.trim().split(/\s+/);
+  const [placement, turn, castling, enPassant, halfMoves, fullMove, ...rest] = fen.trim().split(/\s+/);
   const ranks = placement?.split('/') ?? [];
-  if (ranks.length !== 8 || turn !== 'w' || enPassant !== '-' || (fullMove != null && fullMove !== '1')) {
+  if (ranks.length !== 8 || rest.length > 0 || turn !== 'w' || enPassant !== '-' || halfMoves !== '0' || fullMove !== '1') {
     return null;
   }
   const [black, blackPawns, r6, r5, r4, r3, whitePawns, white] = ranks;
@@ -75,10 +76,9 @@ export function numberOf(fen: string): number | null {
   if (n == null) {
     return null;
   }
-  const rooks = [...white].flatMap((piece, file) => (piece === 'R' ? [String.fromCharCode(97 + file)] : []));
+  const rooks = [...white].flatMap((piece, file) => (piece === 'R' ? [String.fromCharCode(97 + file)] : [])).reverse();
   const shredder = rooks.map((file) => file.toUpperCase()).join('') + rooks.join('');
-  const sorted = (text: string) => [...text].sort().join('');
-  return castling === 'KQkq' || sorted(castling ?? '') === sorted(shredder) ? n : null;
+  return castling === 'KQkq' || castling === shredder ? n : null;
 }
 
 /** "Chess960 #12" for a start position, "Chess960" for another position. */
