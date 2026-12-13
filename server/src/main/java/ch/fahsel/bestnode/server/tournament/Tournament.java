@@ -5,8 +5,10 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /**
  * A tournament: its settings, status, entries and schedule. Immutable; every change makes a new one.
@@ -69,6 +71,25 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 	/** The active entry that fills a slot, by the slot's id. */
 	Optional<Entry> filling(String slotId) {
 		return entries.stream().filter(entry -> slotId.equals(entry.slot())).findFirst();
+	}
+
+	/**
+	 * The entrants ({@link Entry#id()}) that are challengers of a gauntlet (F17): those in a slot marked as one. An open
+	 * slot, an unmarked slot and a round robin have none.
+	 */
+	Set<String> challengers() {
+		if (!settings.gauntlet()) {
+			return Set.of();
+		}
+		return entries.stream()
+			.filter(entry -> entry.slot() != null && settings.slot(entry.slot()).map(Slot::isChallenger).orElse(false))
+			.map(Entry::id)
+			.collect(Collectors.toUnmodifiableSet());
+	}
+
+	/** The rounds of one cycle (F17), from the schedule; 0 before the start. */
+	int roundsPerCycle() {
+		return pairings.stream().mapToInt(Pairing::round).max().orElse(0) / settings.cycleCount();
 	}
 
 	/** The entries in open slots. */

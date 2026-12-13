@@ -344,7 +344,7 @@ class ParallelGamesTests {
 
 	private static TournamentSettings settings(String name, Integer maxParallel) {
 		return new TournamentSettings(name, null, null, null, null, false, null, null, 64, null,
-				RoundMode.AVAILABLE_OPPONENTS, null, null, null, null, null, null, maxParallel);
+				RoundMode.AVAILABLE_OPPONENTS, null, null, null, null, null, null, null, null, maxParallel);
 	}
 
 	private static FinishedGame played(GameSetup setup) {

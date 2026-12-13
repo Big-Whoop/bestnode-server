@@ -6,7 +6,8 @@ import { Card, CardHeader } from '@/components/ui/card';
 import { chess960Label, numberOf } from '@/lib/chess960';
 import { afterBook, openingLabel, openingShort, perPairing } from '@/lib/openings';
 import { shortNames } from '@/lib/names';
-import { gameResult, labelOf, progressOf, rounds } from '@/lib/tournamentState';
+import { cycleCount, cycleOf } from '@/lib/schedule';
+import { gameResult, labelOf, progressOf, rounds, type GameCounts } from '@/lib/tournamentState';
 import type { Pairing, TournamentSettings, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -72,6 +73,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
   }
   const name = shortNames(view.entries.map((entry) => entry.id));
   const progress = progressOf(view);
+  const gauntlet = view.settings.format === 'gauntlet';
   return (
     <Card>
       <CardHeader>
@@ -82,37 +84,82 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
           </a>
         )}
       </CardHeader>
-      <div className={cn('grid gap-x-4 text-sm', !single && 'sm:grid-cols-2')}>
-        {rounds(view.games).map(({ round, games, sittingOut }) => (
-          <div key={round} className="py-1">
-            <h3 className="text-muted-foreground flex justify-between px-3 text-xs font-semibold">
-              <span>
-                Round {round}
-                {!perPairing(view.settings) && <RoundStart settings={view.settings} games={games} />}
-              </span>
-              <Counts counts={progress.rounds.find((counts) => counts.round === round) ?? { completed: 0, running: 0, pending: 0 }} />
-            </h3>
-            {games.map((game) => (
-              <GameRow
-                key={labelOf(game)}
-                game={game}
-                current={current}
-                name={name}
-                position={perPairing(view.settings) ? <PairingStart settings={view.settings} game={game} /> : undefined}
-              />
-            ))}
-            {sittingOut.map((entrant) => (
-              <div key={entrant} className="text-muted-foreground flex min-w-0 gap-3 px-3 py-1.5 italic">
-                <span className="w-12 shrink-0" />
-                <span className="min-w-0 flex-1 truncate" title={`${entrant} sits this round out (odd number of entries)`}>
-                  {name(entrant)} sits out
-                </span>
+      {cyclesOf(view).map(({ cycle, rounds: inCycle }) => {
+        const list = (
+          <div className={cn('grid gap-x-4 text-sm', !single && 'sm:grid-cols-2')}>
+            {inCycle.map(({ round, games, sittingOut }) => (
+              <div key={round} className="py-1">
+                <h3 className="text-muted-foreground flex justify-between px-3 text-xs font-semibold">
+                  <span>
+                    Round {round}
+                    {!perPairing(view.settings) && <RoundStart settings={view.settings} games={games} />}
+                  </span>
+                  <Counts counts={progress.rounds.find((counts) => counts.round === round) ?? { completed: 0, running: 0, pending: 0 }} />
+                </h3>
+                {games.map((game) => (
+                  <GameRow
+                    key={labelOf(game)}
+                    game={game}
+                    current={current}
+                    name={name}
+                    position={perPairing(view.settings) ? <PairingStart settings={view.settings} game={game} /> : undefined}
+                  />
+                ))}
+                {sittingOut.map((entrant) => (
+                  <div key={entrant} className="text-muted-foreground flex min-w-0 gap-3 px-3 py-1.5 italic">
+                    <span className="w-12 shrink-0" />
+                    <span
+                      className="min-w-0 flex-1 truncate"
+                      title={`${entrant} sits this round out (${gauntlet ? 'no opponent in this round' : 'odd number of entries'})`}
+                    >
+                      {name(entrant)} sits out
+                    </span>
+                  </div>
+                ))}
               </div>
             ))}
           </div>
-        ))}
-      </div>
+        );
+        if (cycle == null) {
+          return <div key="all">{list}</div>;
+        }
+        const counts = countsOf(progress.rounds.filter((counts) => inCycle.some((each) => each.round === counts.round)));
+        return (
+          // finished cycles are folded (F17)
+          <details key={cycle} open={counts.running + counts.pending > 0} className="border-t border-border">
+            <summary className="flex cursor-pointer justify-between px-3 py-1.5 text-xs font-semibold">
+              <span>
+                Cycle {cycle} of {cycleCount(view.settings)}
+              </span>
+              <Counts counts={counts} />
+            </summary>
+            {list}
+          </details>
+        );
+      })}
     </Card>
+  );
+
+  /** The rounds, by cycle when there is more than one (F17); `cycle` is null for a single cycle. */
+  function cyclesOf(of: TournamentView) {
+    const all = rounds(of.games, gauntlet ? of.entries.filter((entry) => entry.status === 'active').map((entry) => entry.id) : []);
+    const perCycle = of.roundsPerCycle ?? 0;
+    if (cycleCount(of.settings) <= 1 || perCycle === 0) {
+      return [{ cycle: null as number | null, rounds: all }];
+    }
+    const byCycle = new Map<number, typeof all>();
+    for (const round of all) {
+      const cycle = cycleOf(round.round, perCycle);
+      byCycle.set(cycle, [...(byCycle.get(cycle) ?? []), round]);
+    }
+    return [...byCycle.entries()].map(([cycle, list]) => ({ cycle: cycle as number | null, rounds: list }));
+  }
+}
+
+function countsOf(list: GameCounts[]): GameCounts {
+  return list.reduce(
+    (sum, each) => ({ completed: sum.completed + each.completed, running: sum.running + each.running, pending: sum.pending + each.pending }),
+    { completed: 0, running: 0, pending: 0 },
   );
 }
 

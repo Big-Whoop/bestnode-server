@@ -1,6 +1,6 @@
 # F18: Elo estimates and rankings
 
-- **Status:** approved when this pull request is merged
+- **Status:** approved; part 1 built, part 2 to build
 - **Repositories:** server only. No protocol change; the client is untouched.
 - **Parts:** part 1, ratings in a tournament; part 2, rankings of setups and users across tournaments, built
   after part 1 in its own pull request.

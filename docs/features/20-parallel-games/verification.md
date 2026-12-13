@@ -37,9 +37,9 @@
 - A replacement game keeps the peak of the part it continues only within one run of the server; after a restart
   the replacement starts with an unknown peak (the interrupted part's peak is not stored with the running game).
 - "n games running" on the entries is computed in the frontend from the running pairings, not sent by the server.
-- Criterion 3, round by round with 2 games per encounter: games per encounter arrive with F17; today's double round
-  robin puts the two games of a pairing into different rounds, so the case is covered only by the general rule that
-  the scheduler starts every pairing of the released round whose entries are under their caps.
+- Criterion 3, round by round with 2 games per encounter: F17, merged while F20 was built, plays the two games of
+  an encounter back to back with colours swapped, so they never run at once whatever `parallel` says; the case
+  "one game per entry per round" holds by the round-by-round rule, which F20 leaves unchanged.
 - The machine load is sent as `load: {now, peak}` (each `{white, black}`) in `GET /api/games/{id}` and the game
   list, and as its own SSE event `load` whenever it changes, instead of `whiteLoad`/`blackLoad` fields on the
   `game` and `clock` events: the tournaments know the load, not the game, so it travels on its own event.

@@ -42,11 +42,30 @@ class TournamentRepositoryTests {
 		assertThat(old.roundMode()).isNull();
 		assertThat(old.roundByRound()).isFalse();
 		TournamentSettings current = json.readValue(json.writeValueAsString(
-				old.withDefaults(new TournamentProperties(64))), TournamentSettings.class);
+				old.withDefaults(new TournamentProperties(64, 10_000))), TournamentSettings.class);
 		assertThat(current.roundMode()).isEqualTo(RoundMode.ROUND_BY_ROUND);
 		assertThat(json.writeValueAsString(current)).contains("\"roundMode\":\"round-by-round\"")
 			.as("F12 reads them and writes them no more")
 			.doesNotContain("absentTimeoutMs", "overtimeMs");
+	}
+
+	@Test
+	void aDoubleRoundRobinStoredBeforeF17ReadsAsRoundRobinWithTwoGamesPerEncounter() {
+		String stored = """
+				{"name":"Old double","format":"double-round-robin","initialMs":60000,"incrementMs":1000,"multiPv":1,
+				 "ponder":false,"startFens":[],"roundMode":"round-by-round"}""";
+
+		TournamentSettings old = json.readValue(stored, TournamentSettings.class);
+
+		assertThat(old.format()).isEqualTo(Format.ROUND_ROBIN);
+		assertThat(old.encounterGames()).isEqualTo(2);
+		assertThat(old.cycleCount()).isEqualTo(1);
+		assertThat(json.writeValueAsString(old.withDefaults(new TournamentProperties(64, 10_000))))
+			.contains("\"format\":\"round-robin\"", "\"gamesPerEncounter\":2", "\"cycles\":1")
+			.doesNotContain("double-round-robin");
+		assertThat(Berger.pairings(List.of("a", "b"), old)).as("the schedule of F04")
+			.extracting(Pairing::label, Pairing::white)
+			.containsExactly(org.assertj.core.groups.Tuple.tuple("1.1.1", "a"), org.assertj.core.groups.Tuple.tuple("1.1.2", "b"));
 	}
 
 	@DynamicPropertySource
@@ -84,7 +103,7 @@ class TournamentRepositoryTests {
 					Instant.class)
 			.isEqualTo(tournament);
 		var restart = new Effects();
-		var tournaments = new Tournaments(List.of(loaded), new TournamentProperties(64),
+		var tournaments = new Tournaments(List.of(loaded), new TournamentProperties(64, 10_000),
 				UUID::randomUUID, restart);
 		TournamentView view = (TournamentView) tournaments.view(id).reply();
 		assertThat(view.games()).extracting(Pairing::status)

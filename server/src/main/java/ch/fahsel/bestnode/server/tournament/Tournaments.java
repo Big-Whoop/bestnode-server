@@ -3,6 +3,7 @@ package ch.fahsel.bestnode.server.tournament;
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.book.Book;
+import ch.fahsel.bestnode.server.game.Opening;
 import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.server.game.AwayPlayer;
 import ch.fahsel.bestnode.protocol.EngineDescription;
@@ -24,6 +25,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -494,7 +496,7 @@ final class Tournaments {
 			return effects.reply(null);
 		}
 		TournamentSettings settings = tournament.settings();
-		return effects.reply(new BookPlan(settings.openings(), Berger.positionCount(tournament.entries().size(), settings)));
+		return effects.reply(new BookPlan(settings.openings(), positionCount(tournament)));
 	}
 
 	/** The books of tournaments that have not started yet, with their names (F19). */
@@ -525,8 +527,12 @@ final class Tournaments {
 		if (tournament.entries().size() < 2) {
 			return effects.fail(Failure.conflict("a tournament needs at least 2 entries to start"));
 		}
-		if (tournament.settings().openings() != null && (plan == null || !plan.equals(new BookPlan(
-				tournament.settings().openings(), Berger.positionCount(tournament.entries().size(), tournament.settings()))))) {
+		Optional<Failure> unplayable = unplayable(tournament);
+		if (unplayable.isPresent()) {
+			return effects.fail(unplayable.get());
+		}
+		if (tournament.settings().openings() != null
+				&& (plan == null || !plan.equals(new BookPlan(tournament.settings().openings(), positionCount(tournament))))) {
 			// the settings or the entries changed while the openings were read
 			return effects.fail(Failure.conflict("the tournament changed while it was starting; start it again"));
 		}
@@ -550,7 +556,8 @@ final class Tournaments {
 		tournament.requests().forEach(request -> removeRequest(effects, id, request.id()));
 		Tournament current = tournaments.get(id);
 		List<String> entrants = current.entries().stream().map(Entry::id).toList();
-		List<Pairing> pairings = Berger.pairings(entrants, current.settings(), new SecureRandom(), book);
+		List<Pairing> pairings = Schedule.pairings(entrants, current.challengers(), current.settings(),
+				new SecureRandom(), book);
 		Tournament started = current.withPairings(pairings).withStatus(TournamentStatus.RUNNING, now, null);
 		tournaments.put(id, started);
 		effects.writes.add(new Effects.SaveTournament(started));
@@ -565,6 +572,36 @@ final class Tournaments {
 		}
 		schedule(effects, now);
 		return effects.reply(view(tournaments.get(id)));
+	}
+
+	/** How many position numbers the tournament's entries make (F19, F17). */
+	private static int positionCount(Tournament tournament) {
+		return Schedule.positionCount(tournament.entries().size(), tournament.challengers().size(),
+				tournament.settings());
+	}
+
+	/**
+	 * Why the entries cannot be scheduled (F17): a gauntlet without a challenger or without a field, or more games than
+	 * a tournament may have.
+	 */
+	private Optional<Failure> unplayable(Tournament tournament) {
+		TournamentSettings settings = tournament.settings();
+		int entrants = tournament.entries().size();
+		int challengers = tournament.challengers().size();
+		if (settings.gauntlet() && (challengers == 0 || challengers == entrants)) {
+			return Optional.of(Failure.conflict("a gauntlet needs at least one challenger and one other engine"));
+		}
+		long games = Schedule.games(entrants, challengers, settings);
+		if (games > properties.maxGames()) {
+			return Optional.of(Failure.conflict(
+					"this schedule has " + grouped(games) + " games, at most " + grouped(properties.maxGames())));
+		}
+		return Optional.empty();
+	}
+
+	/** A count with its thousands set apart by a space, "12 600", as in the spec. */
+	private static String grouped(long count) {
+		return String.format(Locale.ROOT, "%,d", count).replace(',', ' ');
 	}
 
 	Effects cancel(UUID id, Account actor, Instant now) {
@@ -1393,29 +1430,37 @@ final class Tournaments {
 				tournament.status(), tournament.createdAt(), tournament.startedAt(), tournament.endedAt(),
 				tournament.entries().stream().map(entry -> entryView(tournament, entry)).toList(),
 				shown(tournament, tournament.pairings()), Standings.of(tournament), tournament.owner(),
-				tournament.requests());
+				tournament.requests(), tournament.roundsPerCycle());
 	}
 
 	/**
 	 * The pairings as spectators see them: a drawn Chess960 position (F14) or an opening from a book (F19) only once
-	 * a game of its round, or of its encounter when positions are per encounter, has started, or once the tournament
-	 * is over.
+	 * a game with that position has started, or once the tournament is over. Games start from the same position
+	 * exactly when they share their position number: the games of a round, or of an encounter when positions are per
+	 * encounter, and those of the cycles that replay each other's positions (F17).
 	 */
 	private static List<Pairing> shown(Tournament tournament, List<Pairing> pairings) {
 		if (!tournament.settings().secretPositions() || tournament.status() == TournamentStatus.FINISHED
 				|| tournament.status() == TournamentStatus.CANCELLED) {
 			return pairings;
 		}
-		boolean perRound = tournament.settings().positions() == PositionsPer.ROUND;
-		Set<Object> started = tournament.pairings()
+		Set<Start> started = tournament.pairings()
 			.stream()
 			.filter(pairing -> pairing.gameId() != null)
-			.map(pairing -> perRound ? (Object) pairing.round() : pairing.encounter())
+			.map(Start::of)
 			.collect(Collectors.toSet());
 		return pairings.stream()
-			.map(pairing -> started.contains(perRound ? (Object) pairing.round() : pairing.encounter()) ? pairing
+			.map(pairing -> started.contains(Start.of(pairing)) ? pairing
 					: pairing.withoutStartFen())
 			.toList();
+	}
+
+	/** Where a game starts: its position and the opening played from it (F19). */
+	private record Start(String fen, Opening opening) {
+
+		static Start of(Pairing pairing) {
+			return new Start(pairing.startFen(), pairing.opening());
+		}
 	}
 
 	private static Pairing shown(Tournament tournament, Pairing pairing) {
@@ -1443,7 +1488,13 @@ final class Tournaments {
 					.anyMatch(slot -> viewer.username().equals(slot.user()) && tournament.filling(slot.id()).isEmpty());
 		return new TournamentSummary(tournament.id(), tournament.settings(), tournament.status(),
 				tournament.createdAt(), tournament.startedAt(), tournament.endedAt(),
-				tournament.activeEntries().size(), done, games, tournament.owner(), invited);
+				tournament.activeEntries().size(), done, games, tournament.owner(), invited,
+				tournament.entries()
+					.stream()
+					.filter(Entry::active)
+					.map(Entry::id)
+					.filter(tournament.challengers()::contains)
+					.toList());
 	}
 
 	private void event(Effects effects, UUID id, String type, Object data) {

@@ -109,6 +109,17 @@ class TournamentApiTests {
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("name");
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Modes", "roundMode", "whenever")).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("roundMode");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Swiss", "format", "swiss")).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("format");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Triples", "gamesPerEncounter", 3)).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("gamesPerEncounter");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Forever", "cycles", 101)).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("cycles");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Old client", "format", "double-round-robin"))
+				.exchange().expectStatus().isCreated().expectBody()
+				.jsonPath("$.settings.format").isEqualTo("round-robin")
+				.jsonPath("$.settings.gamesPerEncounter").isEqualTo(2)
+				.jsonPath("$.settings.cycles").isEqualTo(1);
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Variants", "variant", "crazyhouse")).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("variant");
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Fischer", "variant", "chess960",
@@ -208,6 +219,19 @@ class TournamentApiTests {
 			assertThat(types).containsSubsequence("entry", "status", "pairing", "gameStarted", "result", "standings",
 					"status");
 			assertThat(types.stream().filter("result"::equals)).hasSize(6);
+			// F18: ratings and the summary travel with the standings, in the view and on the stream.
+			@SuppressWarnings("unchecked")
+			Map<String, Object> finishedStandings = (Map<String, Object>) finished.get("standings");
+			@SuppressWarnings("unchecked")
+			Map<String, Object> summary = (Map<String, Object>) finishedStandings.get("summary");
+			assertThat(summary.get("games")).isEqualTo(6);
+			@SuppressWarnings("unchecked")
+			List<Map<String, Object>> rows = (List<Map<String, Object>>) finishedStandings.get("standings");
+			assertThat(rows).allSatisfy(row -> assertThat(row).containsKeys("elo", "eloError", "losNext"));
+			assertThat(rows).allSatisfy(row -> assertThat(row.get("elo")).isNotNull());
+			assertThat(rows.getLast().get("losNext")).isNull();
+			assertThat(events.stream().filter(event -> "standings".equals(event.event())).toList().getLast().data())
+				.contains("\"summary\"").contains("\"elo\"").contains("\"eloError\"").contains("\"losNext\"");
 			List<Long> versions = events.stream().map(event -> Long.parseLong(event.id())).toList();
 			assertThat(versions).isSorted();
 

@@ -214,9 +214,10 @@ export function gameResult(game: Pairing): string {
 
 /**
  * The games by round, in playing order, and who sits the round out: with an odd number of entries the Berger table
- * pairs one entry with the bye each round, which is no game and is shown apart from the games.
+ * pairs one entry with the bye each round, which is no game and is shown apart from the games. A gauntlet has no
+ * byes (F17): pass its `entrants`, and those without a game in a round sit it out.
  */
-export function rounds(games: Pairing[]): { round: number; games: Pairing[]; sittingOut: string[] }[] {
+export function rounds(games: Pairing[], entrants: string[] = []): { round: number; games: Pairing[]; sittingOut: string[] }[] {
   const byRound = new Map<number, { games: Pairing[]; sittingOut: string[] }>();
   for (const game of games) {
     const round = byRound.get(game.round) ?? { games: [], sittingOut: [] };
@@ -230,6 +231,13 @@ export function rounds(games: Pairing[]): { round: number; games: Pairing[]; sit
       continue;
     }
     round.games.push(game);
+  }
+  for (const round of byRound.values()) {
+    for (const entrant of entrants) {
+      if (!round.sittingOut.includes(entrant) && !round.games.some((game) => game.white === entrant || game.black === entrant)) {
+        round.sittingOut.push(entrant);
+      }
+    }
   }
   return [...byRound.entries()].sort(([a], [b]) => a - b).map(([round, list]) => ({ round, ...list }));
 }

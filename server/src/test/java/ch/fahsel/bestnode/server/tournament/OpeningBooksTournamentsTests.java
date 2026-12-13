@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 /** Tournaments with an opening book and positions per encounter (F19): settings, choice, secrecy. */
 class OpeningBooksTournamentsTests {
 
-	private static final TournamentProperties PROPERTIES = new TournamentProperties(64);
+	private static final TournamentProperties PROPERTIES = new TournamentProperties(64, 10_000);
 
 	private static final Instant T0 = Instant.parse("2026-12-13T10:00:00Z");
 
