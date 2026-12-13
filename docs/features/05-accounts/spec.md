@@ -110,13 +110,15 @@ the first account comes from `bestnode.account.bootstrap`.
 
 ### Sign-in and sessions
 
-- `POST /api/session` with `{login, password}`, where login is the username or the e-mail address. Success:
+- `POST /api/session` with `{login, password, staySignedIn}`, where login is the username or the e-mail address. Success:
   `204` and the session cookie. Failure: `401` with one message for every reason (unknown user, wrong password,
   disabled), except "not confirmed", which only a correct password reveals.
 - The **session cookie** `BESTNODE_SESSION` holds 32 random bytes; the server keeps only their SHA-256 in
   `user_session` with the user, creation, last use and expiry. Cookie: `HttpOnly`, `SameSite=Lax`, `Secure`
-  and the prefix `__Host-` when the site URL is `https`. A session expires 30 days after its last use; last
-  use is written at most once an hour.
+  and the prefix `__Host-` when the site URL is `https`. With **Stay signed in** (checked by default; Peter,
+  2026-12-12: a strict password is fine when one rarely types it) the cookie is persistent and the session
+  expires 30 days after its last use; without it the cookie ends with the browser and the session after 12
+  hours. Last use is written at most once an hour.
 - `DELETE /api/session` signs out (deletes the row, clears the cookie). "Sign out everywhere" on the account
   page deletes all of the user's sessions. Changing or resetting the password does the same, except for the
   session in which the password was changed.
@@ -129,8 +131,10 @@ the first account comes from `bestnode.account.bootstrap`.
 
 ### Passwords
 
-- 10 to 128 characters, any characters, no rules about classes (NIST SP 800-63B); the UI shows a strength
-  hint but does not enforce it. The password may not equal the username or the e-mail address.
+- 12 to 128 characters with at least one upper-case letter, one lower-case letter, one digit and one other
+  character (Peter, 2026-12-12; Unicode categories, so `Ä` counts as upper-case). The form shows the four
+  rules and ticks them off while typing. The password may not contain the username or the e-mail address,
+  and is checked against Have I Been Pwned (see below).
 - Hashed with Argon2id, salt 16 bytes, hash 32 bytes, memory 19 MiB, 2 iterations, parallelism 1 (OWASP's
   minimum recommendation), stored as `{argon2@v1}$argon2id$...` through `DelegatingPasswordEncoder`, so
   that changed parameters get a new id and old hashes are upgraded at the next sign-in. Needs BouncyCastle
@@ -164,9 +168,22 @@ Replaces `bestnode.clients` (F02).
 - In the protocol, `hello` from the server now carries `name` = `username/client` (protocol minor version
   bump, a field that was `null` before), so the client's web UI (F10) can show for which account it plays.
   The `name` a client sends is ignored when it sends a token.
-- `bestnode.link.open` (clients with only a name, no token) stays for development and tests: such clients
-  belong to no user, are shown as `guest/name`, and may enter only tournaments owned by an admin. It is off
-  by default and the start-up log warns when it is on.
+- `bestnode.link.open` goes away; the **yolo mode** below takes its place.
+
+### Yolo mode
+
+Peter, 2026-12-12: a completely open mode stays for local runs, tests and trusted networks, but only when
+configured: `bestnode.account.yolo: true` (default `false`).
+
+- There is no sign-in, registration or mail. **Everyone who reaches the site, and every client that
+  connects, acts as one built-in admin** (`yolo`): they may do everything, as before F05.
+- Clients connect with only a name, no token (what `bestnode.link.open` did), shown as `yolo/name`. A client
+  that sends a token is refused, because there are no tokens.
+- Tournaments created in yolo mode have no owner (admins only, once accounts are on).
+- **A server whose database has users refuses to start in yolo mode**, with a message saying so; a server that
+  ran in yolo mode can later start with accounts, and its first account comes from `bootstrap`.
+- The start-up log warns that the site is open to everyone, and the UI shows a "yolo mode" badge in the
+  header.
 
 ### Connecting a client from its web UI (device authorization)
 
@@ -252,8 +269,7 @@ Rules:
     they fill or decline the slot.
   - The API: `slots: [{engine: {client, engine}} | {user: "name"}]` and `openSlots` in the settings; filling is
     `POST /api/tournaments/{id}/entries` with `{slot, client, engine}` (`slot` the index of a user slot, or
-    `open`), withdrawing as today. Clients on an open server (`bestnode.link.open`) can fill open slots of
-    tournaments owned by an admin only.
+    `open`), withdrawing as today. In yolo mode every client may fill every slot.
 - **Visibility** (new setting `visibility`), who may see the tournament, its games and their streams:
 
   | Value | Who may watch |
@@ -375,7 +391,12 @@ only the user's own clients and engines.
     site URL.
 15. No main code blocks: password hashing runs on the `@SchedulerWrapper` scheduler and mail on the
     virtual-thread scheduler; the architecture tests and `DroppedSignalsExtension` stay green.
-16. By hand on a local run with `log-only` mail: register, confirm, sign in, create a client, connect a
+16. A password shorter than 12 characters, or missing an upper-case letter, a lower-case letter, a digit or
+    another character, or found in Have I Been Pwned, is refused with the rule it breaks; without "Stay
+    signed in" the cookie has no expiry and the session ends after 12 hours.
+17. Yolo mode: without sign-in every browser may create, start and delete tournaments and a client connects
+    with only a name; the server refuses to start in yolo mode when the database has users.
+18. By hand on a local run with `log-only` mail: register, confirm, sign in, create a client, connect a
     Stockfish client with its token, create a `participants` tournament, enter, play, and check as a second
     user and as a guest what each sees; described in `verification.md` with screenshots.
 
@@ -404,18 +425,14 @@ Each with a recommendation; Peter's answers go here before the merge.
 2. ~~Sign-in with username or e-mail?~~ **Both** (Peter, 2026-12-12).
 3. ~~Who may create tournaments?~~ **Every confirmed user, as many as they like, one running at a time**
    (Peter, 2026-12-12); no switch.
-4. **Minimum password length.** Recommendation: 10 (NIST asks for at least 8, 15 without second factor
-   for high-value accounts; 10 is a middle ground for a hobby site).
-5. **Check passwords against Have I Been Pwned?** It needs an outbound HTTPS call per registration and
-   password change (only a 5-character hash prefix leaves the server). Recommendation: yes, switchable with
-   `bestnode.account.check-breached-passwords`, default on; when the service is not reachable the password
-   is accepted.
-6. **Existing static clients on the dev server.** Recommendation: no import; after the upgrade Peter
-   creates his clients on the account page and pastes the new tokens into each client's web UI (a few
-   minutes, and the old tokens lived in configuration files anyway).
-7. **Default visibility of a new tournament.** Recommendation: `public`.
-8. **Keep `bestnode.link.open` at all?** Recommendation: yes, for development and the end-to-end tests,
-   limited to admin-owned tournaments as specified.
+4. ~~Minimum password length?~~ **12, with at least one upper-case and one lower-case letter, one digit and one
+   other character; one can stay signed in** (Peter, 2026-12-12).
+5. ~~Check against Have I Been Pwned?~~ **Yes** (Peter, 2026-12-12), switchable, default on.
+6. ~~Existing static clients?~~ No import; instead a configured **yolo mode** in which everyone is the one
+   admin, refused on a server that has users (Peter, 2026-12-12).
+7. **Default visibility of a new tournament.** Peter, 2026-12-12: "sets itself automatically to the ..."
+   (message cut off). Until he finishes it: `public`.
+8. ~~Keep `bestnode.link.open`?~~ Replaced by the yolo mode (Peter, 2026-12-12).
 9. ~~Keep creating tokens by hand on the account page?~~ **Yes** (Peter, 2026-12-12).
 10. ~~Several open slots per user?~~ **No**, one open slot per user; more engines through a request the owner
     accepts or declines, open requests declined at the start (Peter, 2026-12-12).
