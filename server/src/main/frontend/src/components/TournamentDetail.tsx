@@ -9,6 +9,7 @@ import { tournamentsApi, usePolled } from '@/lib/api';
 import { rulesText } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
 import { openingsText, positionsPerText } from '@/lib/openings';
+import { engineDetailsText, entryParallelText, gamesRunning, maxParallelText, parallelChoices } from '@/lib/parallel';
 import { formatTimeControl } from '@/lib/clock';
 import { crossCell, gauntletText, inverted } from '@/lib/schedule';
 import { formatElo, formatError, formatPercent } from '@/lib/elo';
@@ -56,6 +57,7 @@ export function Settings({ view }: { view: TournamentView }) {
     view.owner ? `by ${view.owner}` : null,
     settings.openings ? openingsText(settings.openings) : positionsText(settings),
     positionsPerText(settings),
+    maxParallelText(settings),
   ].filter(Boolean);
   const rules = rulesText(settings.adjudication);
   return (
@@ -240,6 +242,9 @@ function EntryStandings({
                       </div>
                       <div className="text-muted-foreground text-xs">
                         {detailOf(entry?.engineIdName, entry?.client ?? partsOf(entrant).client)}
+                        {entry && entryParallelText(entry, gamesRunning(view.games, entrant)) && (
+                          <span className="ml-2">{entryParallelText(entry, gamesRunning(view.games, entrant))}</span>
+                        )}
                         {entry?.absentSince && <span className="ml-2 text-warning">away since {since(entry.absentSince)}</span>}
                         {entry?.status === 'withdrawn' && (
                           <span className="ml-2 text-danger">withdrawn: {entry.withdrawnReason}</span>
@@ -350,6 +355,7 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
                   <div key={engine.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-4">
                     <span>{engine.name}</span>
                     <span className="text-muted-foreground">{engine.idName ?? ''}</span>
+                    <span className="text-muted-foreground text-xs">{engineDetailsText(engine)}</span>
                     <span className="flex-1" />
                     {reason ? (
                       <span className="text-muted-foreground text-xs">{reason}</span>
@@ -498,6 +504,22 @@ export function TournamentDetail({
               </Button>
             )}
             {actions.includes('start') && <Button onClick={() => act(() => tournamentsApi.start(id))}>Start</Button>}
+            {owner && view.status === 'running' && (
+              <label className="text-muted-foreground flex items-center gap-1 text-xs" title="Games each engine may play at once; lowering it stops no game">
+                Games per engine
+                <select
+                  className="h-8 rounded-md border border-border bg-background px-1 text-sm text-foreground"
+                  value={view.settings.maxParallel ?? 1}
+                  onChange={(e) => act(() => tournamentsApi.maxParallel(id, Number(e.target.value)))}
+                >
+                  {parallelChoices(view.settings.maxParallel ?? 1).map((choice) => (
+                    <option key={choice} value={choice}>
+                      {choice === 0 ? 'auto' : choice}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {actions.includes('cancel') && (
               <Button
                 variant="outline"

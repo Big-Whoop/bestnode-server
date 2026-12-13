@@ -1,6 +1,6 @@
 # F20: Parallel games per engine
 
-- **Status:** draft (open questions answered by Peter on 2026-12-13)
+- **Status:** built (server and protocol 0.10; the client follows in its own pull request), see `verification.md`
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F09 (engines per client, limits `loaded` and `busy`, ADR 0019), F10 (client web UI), F11 (round
   modes), F12 (away engines), F05 (slots). Split out of F17 (gauntlet and cycles, open question 2) on Peter's ask,

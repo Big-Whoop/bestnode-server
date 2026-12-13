@@ -90,6 +90,18 @@ class PgnTests {
 	}
 
 	@Test
+	void writesTheMachineLoadOfBothSidesWhenKnown() {
+		var setup = new GameSetup(UUID.randomUUID(), 1, new TestPlayer("w", "one"), new TestPlayer("b", "two"),
+				Notation.START_FEN, new TimeControl(60_000, 0));
+		var game = new FinishedGame(setup, Result.DRAW, Termination.NORMAL, "x", List.of(), Instant.now(), Instant.now(),
+				true);
+
+		assertThat(Pgn.write(game, "BestNode", new MachineLoad(4, 1))).contains("[WhiteLoad \"4\"]",
+				"[BlackLoad \"1\"]");
+		assertThat(Pgn.write(game, "BestNode")).doesNotContain("Load");
+	}
+
+	@Test
 	void namesTheRuleOfAnAdjudicatedGame() {
 		var setup = new GameSetup(UUID.randomUUID(), 1, new TestPlayer("w", "one"), new TestPlayer("b", "two"),
 				Notation.START_FEN, new TimeControl(60_000, 0));

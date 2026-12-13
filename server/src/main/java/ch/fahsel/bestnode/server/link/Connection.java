@@ -58,6 +58,9 @@ final class Connection {
 
 	private final int maxEngines;
 
+	/** The most games one engine may say it plays at once (F20). */
+	private final int maxParallel;
+
 	/** The protocol version the client sent in its {@code hello}. */
 	private final Version protocol;
 
@@ -68,6 +71,12 @@ final class Connection {
 
 	Connection(String client, UUID clientId, Sinks.Many<Message> outbound, RoundTrips roundTrips,
 			ClientRegistry registry, int maxEngines, Version protocol) {
+		this(client, clientId, outbound, roundTrips, registry, maxEngines, protocol, LinkProperties.DEFAULT_MAX_PARALLEL);
+	}
+
+	Connection(String client, UUID clientId, Sinks.Many<Message> outbound, RoundTrips roundTrips,
+			ClientRegistry registry, int maxEngines, Version protocol, int maxParallel) {
+		this.maxParallel = maxParallel;
 		this.protocol = protocol;
 		this.client = client;
 		this.clientId = clientId;
@@ -169,6 +178,10 @@ final class Connection {
 					|| engine.idAuthor() != null && !printable(engine.idAuthor())) {
 				throw new LinkRefusal(LinkRefusal.MALFORMED, "engine ids must be printable");
 			}
+			if (engine.parallel() != null && (engine.parallel() < 1 || engine.parallel() > maxParallel)) {
+				throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "the engine " + engine.name() + " plays 1 to "
+						+ maxParallel + " games at once, not " + engine.parallel());
+			}
 		}
 		return engines;
 	}
@@ -176,7 +189,7 @@ final class Connection {
 	private static Limits checked(Limits limits) {
 		if (!limits.valid()) {
 			throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "limits out of range: loaded " + limits.loaded() + ", busy "
-					+ limits.busy() + " (both at least 1, busy at most loaded)");
+					+ limits.busy() + ", cores " + limits.cores() + " (all at least 1, busy at most loaded)");
 		}
 		return limits;
 	}

@@ -1,6 +1,6 @@
 import { bookPlies } from './openings';
 import { graphValue } from './score';
-import type { Analysis, AwayView, Clocks, Color, GameEnd, GameView, MoveView, PonderView } from './types';
+import type { Analysis, AwayView, Clocks, Color, GameEnd, GameView, LoadView, MoveView, PonderView } from './types';
 
 /** A game page's state: the game as the server sent it, when the clocks arrived, and what is shown. */
 export interface GameState {
@@ -21,6 +21,7 @@ export type GameAction =
   | { type: 'gameEnded'; end: GameEnd; at: number }
   | { type: 'away'; away: AwayView }
   | { type: 'back'; color: Color }
+  | { type: 'load'; load: LoadView }
   | { type: 'select'; ply: number | null }
   | { type: 'error'; message: string };
 
@@ -72,6 +73,8 @@ export function reduce(state: GameState, action: GameAction): GameState {
       };
     case 'back':
       return { ...state, view: { ...view, away: (view.away ?? []).filter((away) => away.color !== action.color) } };
+    case 'load':
+      return { ...state, view: { ...view, load: action.load } };
     case 'gameEnded':
       return {
         ...state,

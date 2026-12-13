@@ -120,7 +120,7 @@ class TournamentRepository {
 			case Effects.BindEntry(UUID id, String former, Entry entry) -> bindEntry(id, former, entry);
 			case Effects.SavePairings(UUID id, List<Pairing> pairings) ->
 				Flux.fromIterable(pairings).concatMap(pairing -> savePairing(id, pairing)).then();
-			case Effects.SaveGame(var game) -> games.save(game);
+			case Effects.SaveGame(var game, var load) -> games.save(game, load);
 			case Effects.ForgetRunningGame(UUID gameId) -> running.forget(gameId);
 			case Effects.SaveRequest(UUID id, SlotRequest request) -> database.sql("""
 					insert into tournament_request (id, tournament_id, username, client, engine, requested_at)

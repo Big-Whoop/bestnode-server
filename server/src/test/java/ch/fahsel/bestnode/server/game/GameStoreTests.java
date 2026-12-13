@@ -49,6 +49,21 @@ class GameStoreTests {
 	}
 
 	@Test
+	void storesTheMachineLoadOfEachSideAndReadsItBack() {
+		var setup = new GameSetup(UUID.randomUUID(), 1, new TestPlayer("w", "one"), new TestPlayer("b", "two"),
+				Notation.START_FEN, new TimeControl(60_000, 0));
+		var game = new FinishedGame(setup, Result.DRAW, Termination.NORMAL, "stalemate", List.of(), Instant.now(),
+				Instant.now(), true);
+
+		store.save(game, new MachineLoad(4, null)).block(Duration.ofSeconds(10));
+
+		assertThat(store.pgn(setup.id()).block(Duration.ofSeconds(10))).contains("[WhiteLoad \"4\"]")
+			.doesNotContain("BlackLoad");
+		assertThat(store.game(setup.id()).block(Duration.ofSeconds(10)).summary().load())
+			.isEqualTo(new MachineLoad(4, null));
+	}
+
+	@Test
 	void storesTheMovesWithTheirAnalysisAndReadsThemBack() {
 		var setup = new GameSetup(UUID.randomUUID(), 2, new TestPlayer("w", "one"), new TestPlayer("b", "two"),
 				Notation.START_FEN, new TimeControl(60_000, 1_000));

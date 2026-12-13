@@ -139,6 +139,25 @@ public class TournamentController {
 		return books.book(settings.openings().book()).map(Optional::of).defaultIfEmpty(Optional.empty());
 	}
 
+	/**
+	 * Changes how many games each entry may play at once (F20), also while the tournament runs:
+	 * {@code {"maxParallel": 0}} for automatic, or a number.
+	 */
+	@PutMapping("/tournaments/{id}/max-parallel")
+	public Mono<ResponseEntity<Object>> maxParallel(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@RequestBody MaxParallel request) {
+		return answer(tournaments -> tournaments.maxParallel(id, request == null ? null : request.maxParallel(), account,
+				Instant.now()), HttpStatus.OK);
+	}
+
+	/**
+	 * How many games each entry may play at once (F20).
+	 *
+	 * @param maxParallel {@value TournamentSettings#AUTO_PARALLEL} for automatic, or 1 to the configured maximum
+	 */
+	public record MaxParallel(Integer maxParallel) {
+	}
+
 	@PostMapping("/tournaments/{id}/cancel")
 	public Mono<ResponseEntity<Object>> cancel(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
 		return answer(tournaments -> tournaments.cancel(id, account, Instant.now()), HttpStatus.OK);
