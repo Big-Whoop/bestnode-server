@@ -32,6 +32,9 @@ In:
   game; marked as book moves in the API, the game page and the PGN.
 - The opening's line and name on the game page, the rounds list and in the PGN; revealed per round as in F14.
 - Replacement games (F06) and adjudication (F15) with book moves.
+- The tournament setting `positionsPer` (`round`, `encounter`): one start position per round, as today, or one per
+  encounter (the games of one pairing). It applies to every source of start positions: `startFens`, Chess960
+  positions given or drawn (F14) and books.
 
 Not in:
 
@@ -43,7 +46,6 @@ Not in:
 - Single games outside a tournament (the F02 lobby) keep the start position.
 - Bundled suites in the image: books are uploaded; the admin shares the ones every user should have (licences of
   the public suites differ and are not checked here).
-- Choosing an opening per pairing instead of per round (open question 1).
 - Changing a tournament's book after the start, like every setting.
 
 ## Behaviour
@@ -133,32 +135,63 @@ A tournament has **one source of start positions**: `startFens`, `chess960Positi
 one of them (400 for the second). With none, a standard tournament plays from the start position and a Chess960
 tournament draws its positions (F14), as today.
 
-### Openings by round
+### Positions per round or per encounter
 
-As with `startFens` and Chess960 positions, **a round has one opening for all its boards**, and in a double round
-robin the two games of a pairing are played back to back from it with colours swapped. So in a double round robin
-every pairing plays every opening of the tournament once with each colour, and every engine meets the same
-openings as every other, which is what makes a crosstable from a book fair.
+Every source of start positions, `startFens`, Chess960 positions (F14) and books, assigns its positions by a
+**position number** p. The new setting `positionsPer` says what p counts:
 
-The opening is chosen by a **position number** p. Today p is the round. The gauntlet and cycles feature specified
-in parallel defines p so that the colour swap survives cycles (with 1 game per encounter, cycles 1 and 2 share
-their positions); once it is built, the book takes that p, exactly as `startFens` and F14's drawn positions do.
-Whichever of the two features is built second applies the other's rule.
+| `positionsPer` | p counts | Used by | Default |
+|---|---|---|---|
+| `round` | rounds: all boards of a round start from the same position | TCEC; BestNode today | yes |
+| `encounter` | encounters: each pairing gets its own position | cutechess-cli, fastchess, Fishtest | no |
 
-- **`sequential`:** position number p uses opening `start + (p − 1)`, wrapping around after the book's last
-  opening.
+An **encounter** is one meeting of two entries in a cycle: 1 game, or 2 played back to back from the same position
+with colours swapped (a double round robin pairing today). Both games of an encounter always share the position.
+
+- **`round`:** p is the round, as today. Every engine meets the same positions, so the crosstable compares like
+  with like; a tournament of n engines uses n − 1 positions per cycle.
+- **`encounter`:** the encounters are numbered in playing order (by round, then board), skipping byes, and p is that
+  number. A tournament of n engines uses n(n − 1)/2 positions per cycle, which gives far more variety: the usual
+  choice for testing and for Elo estimates (F18), where many different positions matter more than every engine
+  meeting the same ones.
+- **Cycles** (the gauntlet and cycles feature specified in parallel, F17): with 1 game per encounter, cycles are
+  taken in pairs and the second cycle of a pair replays the first's positions with colours swapped, so both rules
+  above number the first cycle of a pair and the second reuses its p. Whichever of the two features is built second
+  applies the other's rule.
+
+`TournamentSettings` gains `positionsPer` (enum `PositionsPer`); settings stored before F19 read as `round`, a clone
+copies it, an unknown value is a 400 for `positionsPer`. Without any source of positions (a standard tournament from
+the start position) the setting has no effect; the form shows it only when a source is chosen.
+
+What changes for the existing sources with `encounter`:
+
+- **`startFens`:** encounter p uses `startFens[(p − 1) mod size]`.
+- **Chess960 positions given by number:** likewise `chess960Positions[(p − 1) mod size]`.
+- **Chess960 positions drawn (F14):** one number is drawn per p instead of per round, with the same rules (no
+  repeats while numbers are left, no 518).
+- **Secrecy (F14) per encounter:** a drawn Chess960 position or a book opening is revealed when the first game of
+  its encounter starts, not of its round.
+
+### Openings from a book
+
+Each position number p gets one opening of the book:
+
+- **`sequential`:** p uses opening `start + (p − 1)`, wrapping around after the book's last opening.
 - **`random`:** when the tournament starts (when its pairings are created), the server draws one opening per
   position number with a `SecureRandom`, without repeating an opening while the book has unused ones (with more
   position numbers than openings, every opening is used before any repeats).
+
+With `positionsPer` `round` all boards of a round play the same opening; with `encounter` each pairing plays its
+own. Either way, in a double round robin both games of an encounter play it once with each colour.
 
 The chosen opening is **stored in the pairing** at the start: its start FEN (the pairing's `startFen` today), its
 book moves already cut to `plies`, its name and its number in the book. One Flyway migration adds the moves, name
 and number to the pairings table. A server restart (F06) keeps them; deleting or changing a book cannot change a
 started tournament.
 
-**Secret until the round starts**, as F14's drawn positions: before a round's first game starts, the API
-(`TournamentView` pairings) and the web UI show neither the round's start FEN, its moves, nor its name or number,
-only "book"; from the round's start on they are shown. This holds for both orders: a sequential order is
+**Secret until it is played**, as F14's drawn positions: before the first game with its position number starts
+(of its round, or of its encounter with `encounter`), the API (`TournamentView` pairings) and the web UI show
+neither the start FEN, the moves, nor the name or number, only "book"; from then on they are shown. This holds for both orders: a sequential order is
 predictable from the settings, but the book's lines are not visible to entrants (see "Who sees a book"). The owner
 and the admin see the book and can work it out; they set the tournament up.
 
@@ -214,8 +247,12 @@ comment `{book}`, as cutechess-cli writes it, without `[%clk]` and `[%eval]`.
   first, then shared), "In order from line [1]" or "Random", and "At most [ ] plies of each line" (for a PGN
   book). Choosing a book switches the format to double round robin once.
 - **Settings line and tournament list**: "Book: UHO 2024 (random, 16 plies)".
-- **Rounds list**: each round heading names its opening once it has started, "Round 3 · Sicilian, Najdorf
-  (line 1234)", or "Round 3 · book" before; the line opens the start position dialog.
+- **Rounds list**: with `round`, each round heading names its opening once it has started, "Round 3 · Sicilian,
+  Najdorf (line 1234)", or "Round 3 · book" before; with `encounter`, each pairing row names its own once played,
+  and Chess960 numbers ("#345") move from the round heading to the pairing rows the same way. The line opens the
+  start position dialog.
+- **Tournament form**, for every source of positions: "Positions: per round (all boards the same) / per pairing",
+  default per round.
 - **Game page (game info box of PR 39)**: a line "Opening: Sicilian, Najdorf · UHO 2024 #1234" (without a name:
   "UHO 2024 #1234"); "(view)" opens the start position dialog for the position after the book.
 - **Move list and graph**: book moves stand in the move list in the muted named colour of the palette (no new
@@ -264,12 +301,19 @@ comment `{book}`, as cutechess-cli writes it, without `[%clk]` and `[%eval]`.
     opening, and book moves are muted in the move list and absent from the graph. Checked with frontend tests and
     with screenshots of a tournament of two Stockfish engines from a small PGN book in light, dark and phone width
     in `verification.md`.
-16. A tournament without a book behaves as before F19: the existing tests pass unchanged.
+16. `positionsPer`: settings without it read as `round`; with `encounter`, a double round robin of 4 entries and
+    `startFens` of 6 FENs gives its 6 encounters FENs 1 to 6 and both games of each encounter the same FEN; a
+    Chess960 tournament with `encounter` and drawn positions draws 6 different numbers and reveals each when its
+    encounter's first game starts; a book with `encounter` and `sequential` gives encounter p opening
+    `start + p − 1`.
+17. A tournament without a book and with `positionsPer` `round` behaves as before F19: the existing tests pass
+    unchanged.
 
 ## Decisions
 
-- **One opening per round**, like `startFens` and Chess960 positions: no new pairing logic, every engine meets the
-  same openings, and a double round robin gives both colours (ADR 0031).
+- **Positions per round or per encounter**, a tournament setting for every source of positions, per round by
+  default as today: per round is the fair crosstable (TCEC), per encounter the variety testing needs (cutechess-cli,
+  fastchess, Fishtest). Both keep the colour swap of an encounter (ADR 0031).
 - **Book moves are moves of the game**, played by the server without clocks and sent in `go.moves`: the engine
   sees the real history, the PGN is complete, and neither the protocol nor the client changes. The alternative,
   starting the game from the position after the book, would hide repetitions and the 50-move counter from the
@@ -283,17 +327,11 @@ comment `{book}`, as cutechess-cli writes it, without `[%clk]` and `[%eval]`.
 
 ## Open questions
 
-1. **Opening per round or per pairing?** Per round (recommended): all boards of a round play the same opening,
-   so every engine meets the same openings and the crosstable is fair; a tournament of n engines uses n − 1
-   openings per cycle. Per pairing (cutechess-cli's default): each pairing gets its own opening, many more
-   openings per tournament, but engines meet different ones. Recommendation: per round now. With the gauntlet
-   feature's cycles a tournament can use as many openings as wanted (one per round and cycle pair), so a
-   per-pairing setting is not needed for volume.
-2. **Single round robin with a book?** Recommendation: allowed, the form preselects double round robin with the
-   hint (as in F14). Alternative: refuse a book without double round robin.
-3. **Skip or refuse bad lines?** Recommendation: skip and report (large public suites are clean; a typo in a
-   hand-made file should not cost the whole upload). Alternative: refuse the upload at the first bad line.
-4. **Shared books readable?** Recommendation: shared books usable but not readable by other users. Alternative:
-   readable by everyone, simpler but entrants could prepare against a sequential order.
-5. **Limits.** Recommendation: 100 MB uncompressed, 1 000 000 openings per book, 50 books per user, all
-   configurable. Peter's homelab server may want lower values.
+1. **Default of `positionsPer`?** Recommendation: `round`, so that existing tournaments and the form behave as today
+   and a crosstable compares like with like; `encounter` is one click away for testing. Peter asked on 2026-12-13
+   whether per pairing exists: it does (cutechess-cli, fastchess and Fishtest give every game pair its own opening),
+   so this spec makes it an option for all sources of positions, as he suggested.
+
+Answered by Peter on 2026-12-13: a single round robin with a book is allowed and the form preselects double round
+robin (2); bad lines are skipped and reported (3); shared books are usable but not readable by other users (4); the
+limits are 100 MB, 1 000 000 openings per book and 50 books per user, configurable (5).
