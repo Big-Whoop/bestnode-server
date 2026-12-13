@@ -143,7 +143,7 @@ export function GamePage({ id }: { id: string }) {
       data-tournament={tournamentId ? 'yes' : 'no'}
       style={stackHeight ? ({ '--stack-h': `${stackHeight}px` } as CSSProperties) : undefined}
     >
-      <div ref={boardColumn} className="board-column mx-auto flex w-full min-w-0 flex-col gap-2">
+      <div ref={boardColumn} className="board-column @container mx-auto flex w-full min-w-0 flex-col gap-2">
         {bar(top)}
         <Board
           fen={position.fen}

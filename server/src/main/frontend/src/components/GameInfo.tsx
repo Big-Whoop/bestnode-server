@@ -46,6 +46,7 @@ export function GameInfo({
     return () => window.clearInterval(timer);
   }, [running]);
 
+  const duration = gameDurationMs(view, now);
   const standard = isStandardStart(header.startFen);
   const status = statusText(view);
   const reason = running ? '' : endReason(view.end);
@@ -75,12 +76,14 @@ export function GameInfo({
       title: running ? undefined : endText(view.end),
     },
     { label: 'Time', value: formatTimeControl(header.timeControl.initialMs, header.timeControl.incrementMs) },
-    { label: 'Duration', value: <span className="tabular-nums">{formatDuration(gameDurationMs(view, now))}</span> },
+    { label: 'Duration', value: <span className="tabular-nums">{duration == null ? '–' : formatDuration(duration)}</span> },
     ...(reason ? [{ label: 'Reason', value: reason, title: view.end?.reason ?? undefined }] : []),
     { label: 'Round', value: header.round },
     {
       label: 'Start',
-      value: <span className="font-mono text-[11px] leading-4 break-all select-all">{header.startFen}</span>,
+      value: <span className="line-clamp-3 font-mono text-[11px] leading-4 break-all select-all" title={header.startFen}>
+          {header.startFen}
+        </span>,
     },
   ];
 

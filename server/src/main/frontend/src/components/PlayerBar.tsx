@@ -17,7 +17,7 @@ const MAX_LINES = 8;
  * line's score, win/draw/loss chances, speed and depth, and in the rest the lines the engine found, up to four
  * rows in up to two columns, each cut where it overflows. While the engine ponders, its ponder analysis, marked
  * under the clock.
- * On a narrow screen the lines go to rows of their own below.
+ * Where the bar is narrow (under 30rem, a phone) the lines go to rows of their own below, at most four.
  */
 export function PlayerBar({
   color,
@@ -59,7 +59,7 @@ export function PlayerBar({
   return (
     <div
       className={cn(
-        'player-bar flex flex-wrap items-stretch gap-x-2 gap-y-1.5 rounded-lg px-2 py-1.5 text-xs leading-5 sm:h-[6.25rem] sm:flex-nowrap',
+        'player-bar flex flex-wrap items-stretch gap-x-2 gap-y-1.5 rounded-lg px-2 py-1.5 text-xs leading-5 @[30rem]:h-[6.25rem] @[30rem]:flex-nowrap',
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
       )}
       data-turn={running || undefined}
@@ -89,7 +89,7 @@ export function PlayerBar({
           </span>
         )}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col justify-center sm:w-36 sm:flex-none">
+      <div className="flex min-w-0 flex-1 flex-col justify-center @[30rem]:max-w-36">
         <div className="flex items-center gap-1.5 text-sm font-medium">
           <span
             className={cn(
@@ -114,22 +114,24 @@ export function PlayerBar({
       >
         <div className="font-semibold">{(best && formatCp(best.score, shown!.color)) || 'cp –'}</div>
         <div className="text-muted-foreground">{(best && formatWdl(best.score, shown!.color)) || 'wdl –'}</div>
-        <div className="text-muted-foreground">nps {count(best?.nps)}</div>
+        <div className="text-muted-foreground" title={`nodes ${count(best?.nodes)}`}>
+          nps {count(best?.nps)}
+        </div>
         <div className="text-muted-foreground">
           depth {best?.depth ?? '–'}/{best?.selDepth ?? '–'}
         </div>
       </div>
-      <div className="min-w-0 basis-full sm:basis-auto sm:flex-1" aria-label={`${color} lines`}>
+      <div className="min-w-0 basis-full @[30rem]:basis-0 @[30rem]:flex-[2_1_0%]" aria-label={`${color} lines`}>
         {lines.length === 0 ? (
           <p className="text-muted-foreground flex h-full items-center">No analysis.</p>
         ) : (
-          <div className={cn('grid grid-flow-col grid-cols-1 grid-rows-4 gap-x-3', lines.length > 4 && 'sm:grid-cols-2')}>
+          <div className={cn('grid grid-flow-col grid-cols-1 grid-rows-4 gap-x-3', lines.length > 4 && '@[30rem]:grid-cols-2')}>
             {lines.map((line, index) => {
               const text = numberedLine(line.san, startFen, shown!.ply);
               return (
                 <div
                   key={line.rank}
-                  className={cn('flex min-w-0 items-center gap-1.5 whitespace-nowrap', index >= 4 && 'max-sm:hidden')}
+                  className={cn('flex min-w-0 items-center gap-1.5 whitespace-nowrap', index >= 4 && '@max-[30rem]:hidden')}
                   title={text}
                 >
                   <span

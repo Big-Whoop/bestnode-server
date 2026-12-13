@@ -194,7 +194,8 @@ describe('away sides and interrupted games', () => {
   it('measures how long a game took, or has taken while it runs', () => {
     const header = { ...view.header, startedAt: '2026-12-12T10:00:00Z' };
     const now = Date.parse('2026-12-12T10:05:00Z');
-    expect(gameDurationMs({ header }, now)).toBe(300_000);
-    expect(gameDurationMs({ header, end: { termination: 'normal', endedAt: '2026-12-12T10:01:30Z' } }, now)).toBe(90_000);
+    expect(gameDurationMs({ header, status: 'running' }, now)).toBe(300_000);
+    expect(gameDurationMs({ header, status: 'finished', end: { termination: 'normal', endedAt: '2026-12-12T10:01:30Z' } }, now)).toBe(90_000);
+    expect(gameDurationMs({ header, status: 'finished', end: null }, now)).toBeNull();
   });
 });

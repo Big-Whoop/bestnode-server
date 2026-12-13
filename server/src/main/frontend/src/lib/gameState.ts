@@ -259,9 +259,9 @@ export function endReason(end: GameEnd | null | undefined): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** How long a game took or, while it runs, has taken until `now` (ms since the epoch). */
-export function gameDurationMs(view: Pick<GameView, 'header' | 'end'>, now: number): number {
+/** How long a game took or, while it runs, has taken until `now` (ms since the epoch); null when unknown. */
+export function gameDurationMs(view: Pick<GameView, 'header' | 'status' | 'end'>, now: number): number | null {
   const started = Date.parse(view.header.startedAt);
-  const ended = view.end?.endedAt ? Date.parse(view.end.endedAt) : now;
-  return Number.isNaN(started) ? 0 : Math.max(0, (Number.isNaN(ended) ? now : ended) - started);
+  const ended = view.status === 'running' ? now : Date.parse(view.end?.endedAt ?? '');
+  return Number.isNaN(started) || Number.isNaN(ended) ? null : Math.max(0, ended - started);
 }
