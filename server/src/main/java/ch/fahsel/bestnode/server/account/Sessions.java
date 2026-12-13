@@ -66,7 +66,8 @@ class Sessions implements ServerSecurityContextRepository {
 			Instant now = Instant.now();
 			return store.session(Secrets.hash(token), now).flatMap(session -> {
 				Account account = account(session.user());
-				SecurityContext context = new SecurityContextImpl(new AccountAuthentication(account, session.id()));
+				SecurityContext context = new SecurityContextImpl(
+						new AccountAuthentication(account, session.id(), session.user().mustSetUp()));
 				if (session.lastUsedAt().plus(TOUCH_EVERY).isAfter(now)) {
 					return Mono.just(context);
 				}
@@ -112,7 +113,8 @@ class Sessions implements ServerSecurityContextRepository {
 	}
 
 	Account account(AccountStore.StoredUser user) {
-		return new Account(user.id(), user.username(), user.email(), user.confirmed() && properties.admin(user.email()));
+		return new Account(user.id(), user.username(), user.email(),
+				!user.mustSetUp() && (user.admin() || user.confirmed() && properties.admin(user.email())));
 	}
 
 	private ResponseCookie cookie(String token, boolean staySignedIn) {

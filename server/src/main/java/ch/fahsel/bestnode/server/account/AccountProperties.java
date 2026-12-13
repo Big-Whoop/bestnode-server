@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.account;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -11,14 +12,14 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param yolo the open mode: no sign-in, everyone and every client is the one built-in admin; refused on a
  *        database that has users
  * @param admins the e-mail addresses of the admins; a user with a confirmed address on the list is one
- * @param bootstrap the first account, created at start-up if missing, which gets a password-reset mail; or
- *        {@code null}
+ * @param bootstrap gone with F13, replaced by the initial admin in the log; a configuration that sets it does not
+ *        start
  * @param maxClients the most clients one user may have
  * @param haveIBeenPwned whether new passwords are checked against Have I Been Pwned
  * @param argon2 the parameters of new password hashes
  */
 @ConfigurationProperties("bestnode.account")
-public record AccountProperties(@DefaultValue("false") boolean yolo, List<String> admins, Bootstrap bootstrap,
+public record AccountProperties(@DefaultValue("false") boolean yolo, List<String> admins, Map<String, String> bootstrap,
 		@DefaultValue("20") int maxClients, @DefaultValue("true") boolean haveIBeenPwned, @DefaultValue Argon2 argon2) {
 
 	public AccountProperties {
@@ -28,24 +29,15 @@ public record AccountProperties(@DefaultValue("false") boolean yolo, List<String
 		if (maxClients < 1) {
 			throw new IllegalArgumentException("bestnode.account.max-clients must be at least 1");
 		}
-		if (bootstrap != null && (bootstrap.username() == null || bootstrap.username().isBlank()
-				|| bootstrap.email() == null || bootstrap.email().isBlank())) {
-			bootstrap = null;
+		if (bootstrap != null && bootstrap.values().stream().anyMatch(value -> value != null && !value.isBlank())) {
+			throw new IllegalArgumentException("bestnode.account.bootstrap is gone (F13): on an empty database the server "
+					+ "creates the account admin and writes its initial password to the log. Remove bestnode.account.bootstrap.");
 		}
 	}
 
 	/** Whether a confirmed address belongs to an admin. */
 	boolean admin(String email) {
 		return email != null && admins.contains(email.toLowerCase(Locale.ROOT));
-	}
-
-	/**
-	 * The first account.
-	 *
-	 * @param username its username
-	 * @param email its e-mail address
-	 */
-	public record Bootstrap(String username, String email) {
 	}
 
 	/**

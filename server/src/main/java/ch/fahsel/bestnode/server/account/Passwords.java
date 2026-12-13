@@ -94,7 +94,7 @@ class Passwords {
 		});
 	}
 
-	/** For accounts without a password, such as a bootstrap account before its reset. */
+	/** For hashes without a known id; no password matches them. */
 	private static final class NeverMatches implements PasswordEncoder {
 
 		@Override

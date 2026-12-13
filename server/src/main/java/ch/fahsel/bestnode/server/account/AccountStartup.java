@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.account;
 
 import ch.fahsel.bestnode.server.ApplicationExit;
+import ch.fahsel.bestnode.server.game.SiteProperties;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -13,8 +14,8 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * At start-up (F05): refuses yolo mode on a database that has users, creates the bootstrap account if it is missing
- * and mails it a password-reset link, and then once a day deletes unconfirmed accounts older than 7 days, expired
+ * At start-up (F05): refuses yolo mode on a database that has users, creates the initial admin on an empty database
+ * and writes its password to the log (F13), and then once a day deletes unconfirmed accounts older than 7 days, expired
  * sessions and expired device authorizations.
  */
 @Component
@@ -24,9 +25,12 @@ class AccountStartup implements SmartLifecycle {
 
 	static final Duration CLEAN_UP_EVERY = Duration.ofDays(1);
 
+	/** The initial admin's username until its setup. */
+	static final String INITIAL_ADMIN = "admin";
+
 	private final AccountStore store;
 
-	private final AccountService accounts;
+	private final Passwords passwords;
 
 	private final ClientAccounts clients;
 
@@ -34,15 +38,18 @@ class AccountStartup implements SmartLifecycle {
 
 	private final ApplicationExit exit;
 
+	private final SiteProperties site;
+
 	private Disposable running;
 
-	AccountStartup(AccountStore store, AccountService accounts, ClientAccounts clients, AccountProperties properties,
-			ApplicationExit exit) {
+	AccountStartup(AccountStore store, Passwords passwords, ClientAccounts clients, AccountProperties properties,
+			ApplicationExit exit, SiteProperties site) {
 		this.store = store;
-		this.accounts = accounts;
+		this.passwords = passwords;
 		this.clients = clients;
 		this.properties = properties;
 		this.exit = exit;
+		this.site = site;
 	}
 
 	@Override
@@ -87,38 +94,42 @@ class AccountStartup implements SmartLifecycle {
 				return Flux.empty();
 			});
 		}
-		return bootstrap().thenMany(Flux.interval(Duration.ZERO, CLEAN_UP_EVERY).concatMap(tick -> cleanUp()));
+		return initialAdmin().thenMany(Flux.interval(Duration.ZERO, CLEAN_UP_EVERY).concatMap(tick -> cleanUp()));
 	}
 
-	private Mono<Void> bootstrap() {
-		AccountProperties.Bootstrap bootstrap = properties.bootstrap();
-		if (bootstrap == null) {
-			return Mono.empty();
-		}
-		String email = Usernames.normalEmail(bootstrap.email());
-		String username = bootstrap.username().strip();
-		if (Usernames.invalidUsername(username).filter(reason -> !reason.equals("this name is reserved")).isPresent()
-				|| !Usernames.validEmail(email)) {
-			LOG.error("bestnode.account.bootstrap is not valid: username {} and e-mail {}", username, email);
-			return Mono.empty();
-		}
-		return store.userByEmail(email)
-			.hasElement()
-			.zipWith(store.userByUsername(username).hasElement(), (byEmail, byName) -> byEmail || byName)
-			.flatMap(exists -> {
-				if (exists) {
-					return Mono.empty();
-				}
-				Instant now = Instant.now();
-				var user = new AccountStore.StoredUser(UUID.randomUUID(), username, email, null, null, false, now);
-				LOG.info("Bootstrap account {} created; a mail with a link to set its password goes to {}", username, email);
-				return store.createUser(user)
-					.then(accounts.sendReset(user, now))
-					.onErrorResume(Refusal.class, error -> {
-						LOG.warn("The bootstrap account's mail could not be sent ({}); ask for a password reset", error.getMessage());
-						return Mono.empty();
-					});
+	/**
+	 * The initial admin (F13): on a database without users it is created; while it is not set up, every start gives it
+	 * a new password. The password goes only to the log.
+	 */
+	private Mono<Void> initialAdmin() {
+		return store.countUsers().flatMap(users -> {
+			if (users == 0) {
+				String password = Secrets.initialPassword();
+				UUID id = UUID.randomUUID();
+				return passwords.hash(password)
+					.flatMap(hash -> store.createInitialAdmin(id, INITIAL_ADMIN, hash, Instant.now()))
+					.then(Mono.fromRunnable(() -> logPassword(INITIAL_ADMIN, password)));
+			}
+			return store.userToSetUp().flatMap(admin -> {
+				String password = Secrets.initialPassword();
+				return passwords.hash(password)
+					.flatMap(hash -> store.setPassword(admin.id(), hash))
+					.then(store.deleteSessions(admin.id(), null))
+					.then(Mono.fromRunnable(() -> logPassword(admin.username(), password)));
 			});
+		});
+	}
+
+	private void logPassword(String username, String password) {
+		LOG.warn("""
+
+				================================================================
+				BestNode initial admin: sign in at {}
+				  username: {}
+				  password: {}
+				Choose a new password and give an e-mail address at the first sign-in.
+				Until then every start gives this account a new password.
+				================================================================""", site.link("/sign-in"), username, password);
 	}
 
 	private Mono<Long> cleanUp() {

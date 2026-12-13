@@ -12,7 +12,7 @@ import reactor.core.publisher.Mono;
 @Component
 class AccountStore {
 
-	private static final String USER_COLUMNS = "u.id, u.username, u.email, u.password_hash, u.confirmed_at, u.disabled, u.created_at";
+	private static final String USER_COLUMNS = "u.id, u.username, u.email, u.password_hash, u.confirmed_at, u.disabled, u.created_at, u.admin, u.must_set_up";
 
 	private final DatabaseClient database;
 
@@ -77,6 +77,32 @@ class AccountStore {
 		spec = user.confirmedAt() == null ? spec.bindNull("confirmedAt", Instant.class)
 				: spec.bind("confirmedAt", user.confirmedAt());
 		return spec.then();
+	}
+
+	/** Creates the initial admin (F13): confirmed, an admin, without an e-mail address, to be set up. */
+	Mono<Void> createInitialAdmin(UUID id, String username, String passwordHash, Instant now) {
+		return database.sql("""
+				insert into app_user (id, username, email, password_hash, confirmed_at, disabled, created_at, admin, must_set_up)
+				values (:id, :username, null, :hash, :now, false, :now, true, true)
+				""").bind("id", id).bind("username", username).bind("hash", passwordHash).bind("now", now).then();
+	}
+
+	/** The initial admin while it is not set up yet, or empty (F13). */
+	Mono<StoredUser> userToSetUp() {
+		return database.sql("select " + USER_COLUMNS + " from app_user u where u.must_set_up order by u.created_at limit 1")
+			.map(AccountStore::user)
+			.one();
+	}
+
+	/** Finishes the initial admin's setup: its username, address and password, and the address counts as confirmed. */
+	Mono<Void> completeSetup(UUID id, String username, String email, String passwordHash, Instant now) {
+		return database.sql("""
+				update app_user set username = :username, email = :email, password_hash = :hash,
+				    confirmed_at = coalesce(confirmed_at, :now), must_set_up = false
+				where id = :id and must_set_up
+				""").bind("id", id).bind("username", username).bind("email", email).bind("hash", passwordHash)
+			.bind("now", now)
+			.then();
 	}
 
 	Mono<Void> confirm(UUID id, Instant at) {
@@ -208,7 +234,8 @@ class AccountStore {
 	private static StoredUser user(Readable row) {
 		return new StoredUser(row.get("id", UUID.class), row.get("username", String.class), row.get("email", String.class),
 				row.get("password_hash", String.class), row.get("confirmed_at", Instant.class),
-				Boolean.TRUE.equals(row.get("disabled", Boolean.class)), row.get("created_at", Instant.class));
+				Boolean.TRUE.equals(row.get("disabled", Boolean.class)), row.get("created_at", Instant.class),
+				Boolean.TRUE.equals(row.get("admin", Boolean.class)), Boolean.TRUE.equals(row.get("must_set_up", Boolean.class)));
 	}
 
 	/**
@@ -217,13 +244,21 @@ class AccountStore {
 	 * @param id the user
 	 * @param username public
 	 * @param email private, lower-case
-	 * @param passwordHash {@code {id}hash}, or {@code null} for a bootstrap account before its first reset
+	 * @param passwordHash {@code {id}hash}, or {@code null} for an account without a password
 	 * @param confirmedAt when the address was confirmed, or {@code null}
 	 * @param disabled whether the user may no longer sign in or connect clients
 	 * @param createdAt when the account was registered
+	 * @param admin whether the account itself is an admin, besides {@code bestnode.account.admins} (F13)
+	 * @param mustSetUp whether it is the initial admin before its setup (F13)
 	 */
 	record StoredUser(UUID id, String username, String email, String passwordHash, Instant confirmedAt, boolean disabled,
-			Instant createdAt) {
+			Instant createdAt, boolean admin, boolean mustSetUp) {
+
+		/** A user who is neither an admin by the database nor the initial admin. */
+		StoredUser(UUID id, String username, String email, String passwordHash, Instant confirmedAt, boolean disabled,
+				Instant createdAt) {
+			this(id, username, email, passwordHash, confirmedAt, disabled, createdAt, false, false);
+		}
 
 		boolean confirmed() {
 			return confirmedAt != null;

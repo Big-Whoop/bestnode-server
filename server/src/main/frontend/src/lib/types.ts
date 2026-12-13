@@ -344,6 +344,8 @@ export interface Account {
   email?: string | null;
   admin: boolean;
   yolo: boolean;
+  /** The initial admin before its setup, which may do nothing else yet (F13). */
+  setupRequired?: boolean;
 }
 
 /** One of the user's clients on the account page. */

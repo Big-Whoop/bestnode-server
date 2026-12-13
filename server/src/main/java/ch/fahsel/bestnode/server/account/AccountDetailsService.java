@@ -52,6 +52,6 @@ class AccountDetailsService implements ReactiveUserDetailsService, ReactiveUserD
 		LOG.info("The password hash of {} is upgraded to {}", stored.username(), Passwords.CURRENT);
 		return store.setPassword(stored.id(), newPassword)
 			.thenReturn(new AccountDetails(new AccountStore.StoredUser(stored.id(), stored.username(), stored.email(),
-					newPassword, stored.confirmedAt(), stored.disabled(), stored.createdAt())));
+					newPassword, stored.confirmedAt(), stored.disabled(), stored.createdAt(), stored.admin(), stored.mustSetUp())));
 	}
 }

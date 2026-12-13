@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@/components/Link';
 import { AccountPage } from '@/pages/AccountPage';
-import { ConfirmPage, PasswordForgottenPage, RegisterPage, ResetPage, SignInPage } from '@/pages/AuthPages';
+import { ConfirmPage, PasswordForgottenPage, RegisterPage, ResetPage, SetupPage, SignInPage } from '@/pages/AuthPages';
 import { ConnectPage } from '@/pages/ConnectPage';
 import { GameListPage } from '@/pages/GameListPage';
 import { GamePage } from '@/pages/GamePage';
@@ -21,6 +21,9 @@ function Page({ path }: { path: string }) {
   const current = route(path);
   if (!loaded) {
     return null;
+  }
+  if (account?.setupRequired) {
+    return <SetupPage />;
   }
   if (site && !site.guestSpectating && !account && !GUEST_PAGES.includes(current.page)) {
     return <SignInPage />;
@@ -111,9 +114,11 @@ function UserMenu() {
       </button>
       {open && (
         <div role="menu" className="bg-card absolute right-0 z-20 mt-1 w-44 rounded-md border border-border py-1 shadow-md" onClick={() => setOpen(false)}>
-          <Link href="/account" className={item}>
-            Account
-          </Link>
+          {!account.setupRequired && (
+            <Link href="/account" className={item}>
+              Account
+            </Link>
+          )}
           {account.admin && (
             <Link href="/site-settings" className={item}>
               Site settings

@@ -29,7 +29,12 @@ public final class EmbeddedDatabase {
 	 * refuses yolo mode, in which the other tests run (F05).
 	 */
 	public static void registerAccounts(DynamicPropertyRegistry registry) {
-		register(registry, database("accounts"));
+		registerAccounts(registry, "accounts");
+	}
+
+	/** Like {@link #registerAccounts(DynamicPropertyRegistry)}, in a database of the given name. */
+	public static void registerAccounts(DynamicPropertyRegistry registry, String name) {
+		register(registry, database(name));
 		registry.add("bestnode.account.yolo", () -> false);
 	}
 

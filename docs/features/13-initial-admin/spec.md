@@ -1,6 +1,6 @@
 # F13: Initial admin from the log
 
-- **Status:** draft
+- **Status:** built
 - **Repositories:** server
 
 ## Goal
