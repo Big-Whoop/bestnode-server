@@ -18,7 +18,7 @@ import {
   targetOf,
   waitingText,
 } from '@/lib/follow';
-import { shortNames } from '@/lib/names';
+import { entrantOf, shortNames } from '@/lib/names';
 import { guardLeaving, navigate } from '@/lib/router';
 import type { Color, GameResult, GameView, Pairing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -69,7 +69,7 @@ export interface FollowControl {
  * The follow choice of a tournament, kept in the tab's session storage so that it outlasts the game page it
  * was made on, and told to the server so that a game waits for it (ADR 0025). Once the game on screen is over it
  * shows the dialogs of the follow: the end of the game and the wait for the next, then the game it goes to, which
- * it opens after 5 s or at OK, or that the follow has ended. While following, leaving the page asks first.
+ * it opens after a countdown (the tournament's wait less 5 s, at least 10 s) or at OK, or that the follow has ended. While following, leaving the page asks first.
  */
 export function useFollow(tournament: string, view: TournamentView | null, current: string): FollowControl {
   const [follow, setFollow] = useState<Follow | null>(() => load(tournament));
@@ -351,7 +351,10 @@ function GameCard({
 
 const labelOf = (pairing: Pairing) => `${pairing.round}.${pairing.board}.${pairing.game}`;
 
-/** The game that ended: its players with who won and lost, and, once loaded, how it ended. */
+/**
+ * The game that ended: its players with who won and lost, and, once loaded, how it ended. A game the rounds no
+ * longer name (an interrupted one, continued by a replacement) is shown with the players of its own header.
+ */
 function EndedGame({ view, game, followed }: { view: TournamentView; game: string; followed: string | null }) {
   const [stored, setStored] = useState<GameView | null>(null);
   useEffect(() => {
@@ -363,12 +366,23 @@ function EndedGame({ view, game, followed }: { view: TournamentView; game: strin
       current = false;
     };
   }, [game]);
-  const pairing = view.games.find((candidate) => candidate.gameId === game);
-  const result = stored?.end?.result ?? (pairing?.outcome && pairing.outcome !== '0-0' ? pairing.outcome : null);
+  const named = view.games.find((candidate) => candidate.gameId === game);
+  const pairing: Pairing | undefined =
+    named ??
+    (stored
+      ? ({
+          ...view.games[0],
+          white: entrantOf(stored.header.white),
+          black: entrantOf(stored.header.black),
+          round: 0,
+        } as Pairing)
+      : undefined);
+  const label = named ? `Game ${labelOf(named)} has ended` : `Game ${stored?.header.round ?? ''} has ended`;
+  const result = stored?.end?.result ?? (named?.outcome && named.outcome !== '0-0' ? named.outcome : null);
   return (
     <div className="flex flex-col gap-2">
-      {pairing && <GameCard view={view} pairing={pairing} label={`Game ${labelOf(pairing)} has ended`} result={result} followed={followed} />}
-      <p>{stored ? endSentence(stored) : ''}</p>
+      {pairing && <GameCard view={view} pairing={pairing} label={label} result={result} followed={followed} />}
+      {stored && <p>{endSentence(stored)}</p>}
     </div>
   );
 }
@@ -410,12 +424,16 @@ export function FollowDialogs({ control, view }: { control: FollowControl; view:
     <>
       {dialog && (
         <Modal key={dialog.kind} label="Follow" onCancel={dialog.kind === 'going' ? () => undefined : control.ok}>
-          <EndedGame
-            view={view}
-            game={dialog.game}
-            followed={followedOf(dialog.kind === 'stopped' ? dialog.target : control.follow?.target)}
-          />
-          {rule}
+          {dialog.game !== TOURNAMENT_PAGE && (
+            <>
+              <EndedGame
+                view={view}
+                game={dialog.game}
+                followed={followedOf(dialog.kind === 'stopped' ? dialog.target : control.follow?.target)}
+              />
+              {rule}
+            </>
+          )}
           {dialog.kind === 'waiting' && (
             <>
               <p>{control.follow ? waitingText(view, control.follow.target) : ''}</p>
@@ -443,9 +461,9 @@ export function FollowDialogs({ control, view }: { control: FollowControl; view:
         </Modal>
       )}
       {leaving && (
-        <Modal label="Leave the game" onCancel={leaving.stay}>
+        <Modal label="End your follow" onCancel={leaving.stay}>
           <h2 className="font-semibold">End your follow?</h2>
-          <p>You are following games of this tournament. Going to another page ends your follow.</p>
+          <p>You are following games of this tournament. Going to another page, or another game, ends your follow.</p>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={leaving.stay} data-default>
               Cancel

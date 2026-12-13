@@ -10,7 +10,7 @@ The game page's Follow switches to another game of the tournament once the game 
 that starts, any game being played, or the next game of one engine. Peter found the switch too harsh: the page
 jumped away before one could see why the game had ended, and the new game was already under way when it appeared.
 He asked for a dialog with the result and why, a second one naming the game the page follows into with a 5 s
-countdown, and that a game starts only once everyone following into it is there, waiting at most 10 s.
+countdown, and that a game starts only once everyone following into it is there, waiting at most 10 s (now a tournament setting, see below).
 
 ## Decision
 

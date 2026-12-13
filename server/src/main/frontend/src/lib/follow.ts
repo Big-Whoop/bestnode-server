@@ -93,7 +93,9 @@ export function step(
   current: string,
   follow: Follow,
 ): { action: 'stop'; notice: boolean } | { action: 'wait'; follow: Follow } | { action: 'go'; gameId: string } {
-  const waiting: Follow = follow.from === current ? follow : { ...follow, from: current, seen: null, to: null };
+  // On the tournament's page there is no game to see being played: what plays now is not new for "next".
+  const fresh = current === TOURNAMENT_PAGE ? playingIds(view, current) : null;
+  const waiting: Follow = follow.from === current ? follow : { ...follow, from: current, seen: fresh, to: null };
   if (view.status === 'registering') {
     // Chosen before the start: the first fitting game is new.
     return { action: 'wait', follow: { ...waiting, seen: waiting.seen ?? [] } };
