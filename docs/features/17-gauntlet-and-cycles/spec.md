@@ -117,7 +117,9 @@ the position is chosen by a **position number** p instead of the round:
 Round r then starts from `startFens[(p − 1) mod size]`. With one cycle nothing changes from F04. F14's drawn Chess960
 positions are drawn per position number instead of per round, so a pair of cycles plays the same drawn position with
 both colours; a drawn position stays secret until the first game with its position number starts. The opening book
-feature, once built, takes p as the index into the book.
+feature (F19), once built, takes p as the index into the book. F19's setting `positionsPer` `encounter`
+numbers p per encounter instead of per round; the cycle-pair rule above applies under both values, and whichever
+feature is built second applies the other's rule.
 
 ### Scheduling and round modes
 
