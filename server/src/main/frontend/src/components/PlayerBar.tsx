@@ -22,8 +22,9 @@ function shownOf(analysis: Analysis | null, ponder?: PonderView | null): Analysi
  * A side's bar in the colour of its pieces, half the board's width, above the board beside the other side's:
  * White's player on the left and clock on the right, Black's mirrored, so the clocks meet in the middle. The
  * player in three rows (short name, the engine's own name, the client), beside it behind a hairline the engine's
- * numbers for its best line in four small rows (cp, wdl, nps, depth); the clock as high as the bar, and beside it
- * at the bottom, towards the player, the tolerance budget for moves its client reports late (F12). Where the
+ * numbers for its best line in four small rows (cp, wdl, nps, depth); the clock as high as the bar leaves it above
+ * the tolerance budget for moves its client reports late (F12), which sits at the very bottom under it, flush
+ * with the clock's left edge for White and its right edge for Black. Where the
  * board is narrow (a phone) the bars go below each other, White's above, both the same way round.
  * The running clock ticks every 100 ms and its bar pulses gently.
  */
@@ -70,7 +71,7 @@ export function PlayerBar({
   return (
     <div
       className={cn(
-        'player-bar flex h-[4.125rem] min-w-0 flex-1 items-center gap-x-2 rounded-lg px-2 py-1',
+        'player-bar flex h-[4.125rem] min-w-0 flex-1 items-center gap-x-2 rounded-lg px-2 pt-1 pb-0.5',
         mirrored && '@[30rem]:flex-row-reverse',
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
       )}
@@ -114,23 +115,25 @@ export function PlayerBar({
         ))}
       </div>
       <div className="flex-1" />
-      {budget != null && (
-        <span
-          className="text-muted-foreground shrink-0 self-end font-mono text-[10px] leading-3 tabular-nums"
-          title="Tolerance budget left: how much later than its engine's own time this side may report a move"
-          aria-label={`${color} tolerance budget`}
+      <div className={cn('flex shrink-0 flex-col items-start self-stretch', mirrored && '@[30rem]:items-end')}>
+        <div
+          className={cn(
+            'flex flex-1 items-center rounded-md px-2 font-mono text-[1.75rem] tabular-nums',
+            running ? 'bg-info-strong text-info-foreground' : 'bg-muted',
+          )}
+          aria-label={`${color} clock`}
         >
-          ±{(budget / 1000).toFixed(2)} s
-        </span>
-      )}
-      <div
-        className={cn(
-          'flex shrink-0 items-center self-stretch rounded-md px-2 font-mono text-[1.75rem] tabular-nums',
-          running ? 'bg-info-strong text-info-foreground' : 'bg-muted',
+          {formatClock(ms)}
+        </div>
+        {budget != null && (
+          <span
+            className="text-muted-foreground font-mono text-[10px] leading-3 tabular-nums"
+            title="Tolerance budget left: how much later than its engine's own time this side may report a move"
+            aria-label={`${color} tolerance budget`}
+          >
+            ±{(budget / 1000).toFixed(2)} s
+          </span>
         )}
-        aria-label={`${color} clock`}
-      >
-        {formatClock(ms)}
       </div>
     </div>
   );
