@@ -124,7 +124,12 @@ bootstrap account `peter`) keeps its accounts; its admins stay admins through `b
   `bestnode.account.admins` stays, for operators who manage admins in configuration.
 - **The bootstrap account is removed** rather than kept as a second way: one way to set up a server.
 
+- **The e-mail address is required at the setup**, so that the admin can always reset the password by mail.
+- **Log rather than an environment variable or a first-come registration** (Peter left the choice to the
+  builder, 2026-12-13): an initial password from the environment stays in the deployment's configuration
+  after the setup, and a first user who registers in the web UI makes whoever reaches a fresh public server
+  first its admin. The log needs no configuration and its password dies at the setup.
+
 ## Open questions
 
-1. Should the e-mail address at the setup be required (proposed) or optional, at the cost of no password
-   reset for the admin until the UI can change an address?
+None.
