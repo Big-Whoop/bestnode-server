@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.server.game.Opening;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.UUID;
 
@@ -18,9 +19,17 @@ import java.util.UUID;
  * @param gameId the game while it is played and after; while it is interrupted, its last interrupted part, if
  *        that was stored; else {@code null}
  * @param resume where an interrupted game continues, while it is interrupted (F06), else {@code null}
+ * @param opening the opening from the tournament's book (F19), else {@code null}; {@code null} too where it is shown
+ *        while it is secret
  */
 public record Pairing(int round, int board, int game, String white, String black, String startFen, Status status,
-		Outcome outcome, String termination, UUID gameId, Resume resume) {
+		Outcome outcome, String termination, UUID gameId, Resume resume, Opening opening) {
+
+	/** A pairing without an opening from a book. */
+	public Pairing(int round, int board, int game, String white, String black, String startFen, Status status,
+			Outcome outcome, String termination, UUID gameId, Resume resume) {
+		this(round, board, game, white, black, startFen, status, outcome, termination, gameId, resume, null);
+	}
 
 	/** A pairing that is not interrupted. */
 	public Pairing(int round, int board, int game, String white, String black, String startFen, Status status,
@@ -41,12 +50,20 @@ public record Pairing(int round, int board, int game, String white, String black
 	Pairing renamed(String from, String to) {
 		return new Pairing(round, board, game, from.equals(white) ? to : white, from.equals(black) ? to : black,
 				startFen, status, outcome, termination, gameId,
-				resume == null || !from.equals(resume.by()) ? resume : resume.by(to));
+				resume == null || !from.equals(resume.by()) ? resume : resume.by(to), opening);
 	}
 
-	/** The same pairing without its start position, while a drawn position is secret (F14). */
+	/** The same pairing without its start position and opening, while they are secret (F14, F19). */
 	Pairing withoutStartFen() {
-		return new Pairing(round, board, game, white, black, null, status, outcome, termination, gameId, resume);
+		return new Pairing(round, board, game, white, black, null, status, outcome, termination, gameId, resume, null);
+	}
+
+	/** The pairing's encounter: its round and board, which both games of a double round robin share (F19). */
+	Encounter encounter() {
+		return new Encounter(round, board);
+	}
+
+	record Encounter(int round, int board) {
 	}
 
 	boolean bye() {
@@ -60,7 +77,7 @@ public record Pairing(int round, int board, int game, String white, String black
 	 */
 	Pairing with(Status newStatus, Outcome newOutcome, String newTermination, UUID newGameId) {
 		return new Pairing(round, board, game, white, black, startFen, newStatus, newOutcome, newTermination,
-				newGameId, newStatus == Status.INTERRUPTED || newStatus == Status.PLAYING ? resume : null);
+				newGameId, newStatus == Status.INTERRUPTED || newStatus == Status.PLAYING ? resume : null, opening);
 	}
 
 	/** Whether the game being played is a replacement game, which continues from {@link #resume()} (F06). */
@@ -70,7 +87,8 @@ public record Pairing(int round, int board, int game, String white, String black
 
 	/** The pairing interrupted: to be continued from {@code from}, by a replacement game. */
 	Pairing interrupted(UUID part, Resume from) {
-		return new Pairing(round, board, game, white, black, startFen, Status.INTERRUPTED, null, null, part, from);
+		return new Pairing(round, board, game, white, black, startFen, Status.INTERRUPTED, null, null, part, from,
+				opening);
 	}
 
 	/** Whether the pairing is interrupted and is to be continued now. */

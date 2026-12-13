@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.server.account.AccessProperties;
+import ch.fahsel.bestnode.server.book.BookUse;
 import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.account.ClientUse;
 import ch.fahsel.bestnode.server.game.FinishedGame;
@@ -36,7 +37,7 @@ import reactor.core.publisher.Sinks;
  * {@code link} closes the clients.
  */
 @Component
-public class TournamentDirector implements SmartLifecycle, ClientUse {
+public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 
 	private static final Logger LOG = LoggerFactory.getLogger(TournamentDirector.class);
 
@@ -148,6 +149,13 @@ public class TournamentDirector implements SmartLifecycle, ClientUse {
 	@Override
 	public Mono<Boolean> inUse(String client) {
 		return ask(tournaments -> tournaments.inUse(client)).map(effects -> Boolean.TRUE.equals(effects.reply()));
+	}
+
+	@Override
+	@SuppressWarnings("unchecked")
+	public Mono<Map<UUID, List<String>>> unstartedUses() {
+		return ask(Tournaments::bookUses).map(effects -> effects.reply() instanceof Map<?, ?> uses
+				? (Map<UUID, List<String>>) uses : Map.of());
 	}
 
 	/** Hands a request to the tournaments; the effects come back once they are carried out. */

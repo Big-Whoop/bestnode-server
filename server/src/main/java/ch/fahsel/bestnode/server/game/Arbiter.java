@@ -181,6 +181,7 @@ final class Arbiter {
 		List<Outgoing> messages = new ArrayList<>();
 		List<GameEvent> events = new ArrayList<>(List.of(
 				new GameEvent.GameStarted(setup.id(), GameHeader.of(setup, startedAt), budgetMs.get(Color.WHITE))));
+		playBook(events);
 		for (Color color : Color.values()) {
 			if (absent.contains(color)) {
 				events.add(new GameEvent.SeatAway(setup.id(), color));
@@ -190,6 +191,35 @@ final class Arbiter {
 			}
 		}
 		return new Step(messages, events, false, null, null);
+	}
+
+	/**
+	 * Plays the opening's book moves (F19) before any engine moves: without clocks, scores or lag, so that the engines
+	 * get them in {@code go} as moves of the game. A move that is not legal ends the book there; the book was checked
+	 * when it was uploaded, so that does not happen.
+	 */
+	private void playBook(List<GameEvent> events) {
+		for (String uci : setup.bookMoves()) {
+			if (!board.isLegal(uci)) {
+				LOG.warn("Game {}: the book move {} is not legal in {}; the engines play from here", setup.id(), uci,
+						board.fen());
+				return;
+			}
+			Color mover = sideToMove();
+			String san = board.san(uci);
+			int moveNumber = board.moveNumber();
+			board.play(uci);
+			var played = PlayedMove.book(uci, san, remainingMs.get(mover));
+			moves.add(played);
+			plies.add(new Adjudicator.Ply(mover, moveNumber, null, board.halfMoveClock() > 0));
+			events.add(new GameEvent.MoveMade(setup.id(), moves.size(), mover, played, board.fen(),
+					remainingMs.get(Color.WHITE), remainingMs.get(Color.BLACK), budgetMs.get(Color.WHITE),
+					budgetMs.get(Color.BLACK)));
+		}
+		if (!setup.bookMoves().isEmpty()) {
+			LOG.info("Game {}: {} book moves of {} #{} played", setup.id(), moves.size(), setup.opening().book(),
+					setup.opening().number());
+		}
 	}
 
 	private Assign assign(Color color) {
