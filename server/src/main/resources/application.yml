@@ -18,15 +18,28 @@ spring:
 
 bestnode:
   site-name: BestNode
-  # clients:                       # static until F05; a configured name always needs its token
-  #   - name: my-laptop
-  #     token: ${MY_LAPTOP_TOKEN}  # at least 32 characters
+  site-url: ${BESTNODE_SITE_URL:http://localhost:8080}  # where browsers reach the site, for the links in mails
+  account:                         # F05; clients and their tokens are created by the users
+    yolo: false                    # true: no sign-in, everyone and every client is one admin; refused with users
+    admins: ${BESTNODE_ADMINS:}    # e-mail addresses, comma-separated
+    # bootstrap:                   # the first account while registration is closed; it gets a password-reset mail
+    #   username: ${BESTNODE_BOOTSTRAP_USERNAME}
+    #   email: ${BESTNODE_BOOTSTRAP_EMAIL}
+    max-clients: 20
+    have-i-been-pwned: true        # check new passwords (only 5 characters of a SHA-1 leave the server)
+    argon2:                        # OWASP's minimum; a change needs a new hash id in Passwords
+      memory-kib: 19456
+      iterations: 2
+  access:
+    guest-spectating: true         # false: guests see only the sign-in page
+  mail:
+    from: ${BESTNODE_MAIL_FROM:BestNode <noreply@localhost>}
+    log-only: false                # true: mails go to the log; refused on a public https site
   link:
     hello-timeout: 10s
     ping-interval: 5s
     rtt-samples: 5
     max-frame: 64KB
-    open: false                    # true: clients may connect with only a name, no token
   arbiter:
     max-lag-compensation: 1s
     ready-timeout: 30s
@@ -40,7 +53,7 @@ bestnode:
     subscriber-buffer: 256         # move/clocks/gameEnded events a spectator may lag behind
     finished-retention: 1m         # a finished game stays in memory this long
   tournament:
-    max-entrants: 64               # upper bound for a tournament's max-entrants
+    max-entrants: 64               # the most slots and entries of a tournament
 
   shutdown:
     timeout: 10s                   # how long interrupting and storing the running games may take (F06)

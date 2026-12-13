@@ -12,15 +12,19 @@ import org.springframework.util.unit.DataSize;
  * @param pingInterval how often the server pings each client
  * @param rttSamples how many of the latest round trips make the median
  * @param maxFrame the largest frame a client may send
- * @param open whether a client may connect with only a name, without a token from {@code bestnode.clients}
+ * @param open gone with F05, replaced by {@code bestnode.account.yolo}; a configuration that sets it does not start
  * @param maxEnginesPerClient the most engines one client may report
  */
 @ConfigurationProperties("bestnode.link")
 public record LinkProperties(@DefaultValue("10s") Duration helloTimeout, @DefaultValue("5s") Duration pingInterval,
 		@DefaultValue("5") int rttSamples, @DefaultValue("64KB") DataSize maxFrame,
-		@DefaultValue("false") boolean open, @DefaultValue("64") int maxEnginesPerClient) {
+		Boolean open, @DefaultValue("64") int maxEnginesPerClient) {
 
 	public LinkProperties {
+		if (open != null) {
+			throw new IllegalArgumentException("bestnode.link.open is gone (F05): bestnode.account.yolo opens the server "
+					+ "to every client and browser. Remove bestnode.link.open.");
+		}
 		if (!helloTimeout.isPositive()) {
 			throw new IllegalArgumentException("bestnode.link.hello-timeout must be positive");
 		}

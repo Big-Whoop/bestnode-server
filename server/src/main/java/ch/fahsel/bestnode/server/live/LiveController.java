@@ -1,5 +1,8 @@
 package ch.fahsel.bestnode.server.live;
 
+import ch.fahsel.bestnode.server.account.Account;
+import ch.fahsel.bestnode.server.tournament.TournamentDirector;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.server.game.GameStore;
@@ -23,8 +26,8 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Games for spectators: the list, one game, and one game's live events over SSE. Every game is public in
- * F03; F05 adds sign-in and the operator's switch for guests.
+ * Games for spectators: the list, one game, its PGN and its live events over SSE. Each shows only the games of the
+ * tournaments the viewer may see (F05); one that is not visible is unknown.
  */
 @RestController
 @RequestMapping("/api/games")
@@ -32,16 +35,21 @@ public class LiveController {
 
 	static final int MAX_PAGE_SIZE = 100;
 
+	static final MediaType PGN = MediaType.parseMediaType("application/x-chess-pgn");
+
 	private final LiveGames live;
 
 	private final GameStore store;
 
 	private final LiveProperties properties;
 
-	public LiveController(LiveGames live, GameStore store, LiveProperties properties) {
+	private final TournamentDirector tournaments;
+
+	public LiveController(LiveGames live, GameStore store, LiveProperties properties, TournamentDirector tournaments) {
 		this.live = live;
 		this.store = store;
 		this.properties = properties;
+		this.tournaments = tournaments;
 	}
 
 	/**
@@ -49,7 +57,8 @@ public class LiveController {
 	 * restricts the list to one of them.
 	 */
 	@GetMapping
-	public Mono<List<GameListEntry>> games(@RequestParam(required = false) String status,
+	public Mono<List<GameListEntry>> games(@AuthenticationPrincipal Account account,
+			@RequestParam(required = false) String status,
 			@RequestParam(required = false) UUID tournament, @RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {
 		if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
@@ -61,18 +70,22 @@ public class LiveController {
 		if (!running && !finished) {
 			return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "status is running or finished"));
 		}
-		Flux<GameListEntry> runningGames = running ? Flux.defer(() -> Flux.fromIterable(live.running()))
-			.map(LiveGame::entry)
-			.filter(entry -> tournament == null || tournament.equals(entry.header().tournamentId())) : Flux.empty();
-		Flux<GameListEntry> finishedGames = finished ? store.games(tournament, page, size).map(GameListEntry::of)
-				: Flux.empty();
-		return runningGames.concatWith(finishedGames).collectList();
+		return tournaments.visible(account).flatMap(visible -> {
+			Flux<GameListEntry> runningGames = running ? Flux.defer(() -> Flux.fromIterable(live.running()))
+				.map(LiveGame::entry)
+				.filter(entry -> visible.contains(entry.header().tournamentId()))
+				.filter(entry -> tournament == null || tournament.equals(entry.header().tournamentId())) : Flux.empty();
+			Flux<GameListEntry> finishedGames = finished
+					? store.games(tournament, visible, page, size).map(GameListEntry::of) : Flux.empty();
+			return runningGames.concatWith(finishedGames).collectList();
+		});
 	}
 
 	/** One game, running or stored, with its moves and their analysis. */
 	@GetMapping("/{id}")
-	public Mono<ResponseEntity<GameView>> game(@PathVariable UUID id) {
+	public Mono<ResponseEntity<GameView>> game(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
 		return Mono.defer(() -> live.game(id).map(game -> Mono.just(game.view())).orElseGet(() -> stored(id)))
+			.filterWhen(view -> tournaments.canSee(view.header().tournamentId(), account))
 			.map(ResponseEntity::ok)
 			.defaultIfEmpty(ResponseEntity.notFound().build());
 	}
@@ -83,11 +96,25 @@ public class LiveController {
 	 * stream ends.
 	 */
 	@GetMapping(path = "/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-	public Mono<ResponseEntity<Flux<ServerSentEvent<Object>>>> events(@PathVariable UUID id) {
+	public Mono<ResponseEntity<Flux<ServerSentEvent<Object>>>> events(@AuthenticationPrincipal Account account,
+			@PathVariable UUID id) {
 		return Mono.defer(() -> live.game(id)
-			.map(game -> Mono.just(game.events()))
-			.orElseGet(() -> stored(id).map(view -> Flux.just(new LiveEvent(LiveEvent.SNAPSHOT, 0, view)))))
+			.map(game -> tournaments.canSee(game.view().header().tournamentId(), account)
+				.filter(Boolean::booleanValue)
+				.map(visible -> game.events()))
+			.orElseGet(() -> stored(id).filterWhen(view -> tournaments.canSee(view.header().tournamentId(), account))
+				.map(view -> Flux.just(new LiveEvent(LiveEvent.SNAPSHOT, 0, view)))))
 			.map(events -> ResponseEntity.ok().contentType(MediaType.TEXT_EVENT_STREAM).body(withHeartbeat(events, properties.heartbeat())))
+			.defaultIfEmpty(ResponseEntity.notFound().build());
+	}
+
+	/** The PGN of a stored game. */
+	@GetMapping("/{id}/pgn")
+	public Mono<ResponseEntity<String>> pgn(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return store.tournamentOf(id)
+			.filterWhen(tournament -> tournaments.canSee(tournament.orElse(null), account))
+			.flatMap(visible -> store.pgn(id))
+			.map(pgn -> ResponseEntity.ok().contentType(PGN).body(pgn))
 			.defaultIfEmpty(ResponseEntity.notFound().build());
 	}
 

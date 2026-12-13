@@ -17,8 +17,10 @@ import java.util.UUID;
  * @param entries the entries in entry order
  * @param games the schedule in playing order
  * @param standings standings and crosstable
+ * @param owner the owner's username, or {@code null} for a tournament that only admins change (F05)
+ * @param requests the users' open requests for one more slot (F05)
  */
 public record TournamentView(UUID id, long version, TournamentSettings settings, TournamentStatus status,
 		Instant createdAt, Instant startedAt, Instant endedAt, List<EntryView> entries, List<Pairing> games,
-		Standings standings) {
+		Standings standings, String owner, List<SlotRequest> requests) {
 }

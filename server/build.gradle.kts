@@ -28,6 +28,10 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-data-r2dbc")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
+    // Accounts (F05, ADR 0023): Spring Security for WebFlux, mail over SMTP, BouncyCastle for Argon2id
+    implementation("org.springframework.boot:spring-boot-starter-security")
+    implementation("org.springframework.boot:spring-boot-starter-mail")
+    implementation(libs.bouncycastle)
     implementation(libs.chesslib)
     runtimeOnly("org.postgresql:r2dbc-postgresql")
     // JDBC only for Flyway (ADR 0008); an architecture rule keeps it out of the main code.
@@ -36,6 +40,7 @@ dependencies {
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("io.projectreactor:reactor-test")
+    testImplementation("org.springframework.security:spring-security-test")
     testImplementation(libs.archunit.junit5)
     testImplementation(libs.embedded.postgres)
     testImplementation(platform(libs.embedded.postgres.binaries.bom))

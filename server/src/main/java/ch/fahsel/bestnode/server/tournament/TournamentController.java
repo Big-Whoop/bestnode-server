@@ -1,12 +1,18 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.server.account.AccessProperties;
+import ch.fahsel.bestnode.server.account.Account;
+import ch.fahsel.bestnode.server.account.UserDirectory;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,8 +28,9 @@ import reactor.core.publisher.Mono;
 import tools.jackson.core.JacksonException;
 
 /**
- * Tournaments over HTTP: list, create, change, delete, start, cancel, enter and withdraw, and the PGN. Open to
- * anyone until accounts (F05); the live stream is in {@code live}.
+ * Tournaments over HTTP: list, create, change, delete, start, cancel, enter, withdraw, ask for slots, and the PGN.
+ * Who may do what is decided by {@link Tournaments} from the signed-in account (F05); the live stream is in
+ * {@code live}.
  */
 @RestController
 @RequestMapping("/api")
@@ -35,18 +42,27 @@ public class TournamentController {
 
 	private final TournamentRepository repository;
 
-	TournamentController(TournamentDirector director, TournamentRepository repository) {
+	private final UserDirectory users;
+
+	private final AccessProperties access;
+
+	TournamentController(TournamentDirector director, TournamentRepository repository, UserDirectory users,
+			AccessProperties access) {
 		this.director = director;
 		this.repository = repository;
+		this.users = users;
+		this.access = access;
 	}
 
+	/** The signed-in user's own connected clients and their engines. */
 	@GetMapping("/clients")
-	public Mono<ResponseEntity<Object>> clients() {
-		return answer(Tournaments::clients, HttpStatus.OK);
+	public Mono<ResponseEntity<Object>> clients(@AuthenticationPrincipal Account account) {
+		return answer(tournaments -> tournaments.clients(account), HttpStatus.OK);
 	}
 
 	@GetMapping("/tournaments")
-	public Mono<ResponseEntity<Object>> tournaments(@RequestParam(required = false) String status) {
+	public Mono<ResponseEntity<Object>> tournaments(@AuthenticationPrincipal Account account,
+			@RequestParam(required = false) String status) {
 		TournamentStatus wanted = null;
 		if (status != null) {
 			try {
@@ -58,66 +74,130 @@ public class TournamentController {
 			}
 		}
 		TournamentStatus filter = wanted;
-		return answer(tournaments -> tournaments.list(filter), HttpStatus.OK);
+		return answer(tournaments -> tournaments.list(filter, account, access.guestSpectating()), HttpStatus.OK);
 	}
 
 	@PostMapping("/tournaments")
-	public Mono<ResponseEntity<Object>> create(@RequestBody TournamentSettings settings) {
-		return answer(tournaments -> tournaments.create(settings, Instant.now()), HttpStatus.CREATED);
+	public Mono<ResponseEntity<Object>> create(@AuthenticationPrincipal Account account,
+			@RequestBody TournamentSettings settings) {
+		return knownUsers(settings).switchIfEmpty(Mono.defer(
+				() -> answer(tournaments -> tournaments.create(settings, account, Instant.now()), HttpStatus.CREATED)));
 	}
 
 	@GetMapping("/tournaments/{id}")
-	public Mono<ResponseEntity<Object>> tournament(@PathVariable UUID id) {
-		return answer(tournaments -> tournaments.view(id), HttpStatus.OK);
+	public Mono<ResponseEntity<Object>> tournament(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.view(id, account, access.guestSpectating()), HttpStatus.OK);
 	}
 
 	@PutMapping("/tournaments/{id}")
-	public Mono<ResponseEntity<Object>> update(@PathVariable UUID id, @RequestBody TournamentSettings settings) {
-		return answer(tournaments -> tournaments.update(id, settings, Instant.now()), HttpStatus.OK);
+	public Mono<ResponseEntity<Object>> update(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@RequestBody TournamentSettings settings) {
+		return knownUsers(settings).switchIfEmpty(Mono.defer(
+				() -> answer(tournaments -> tournaments.update(id, settings, account, Instant.now()), HttpStatus.OK)));
 	}
 
 	@DeleteMapping("/tournaments/{id}")
-	public Mono<ResponseEntity<Object>> delete(@PathVariable UUID id) {
-		return answer(tournaments -> tournaments.delete(id), HttpStatus.NO_CONTENT);
+	public Mono<ResponseEntity<Object>> delete(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.delete(id, account), HttpStatus.NO_CONTENT);
 	}
 
 	@PostMapping("/tournaments/{id}/start")
-	public Mono<ResponseEntity<Object>> start(@PathVariable UUID id) {
-		return answer(tournaments -> tournaments.start(id, Instant.now()), HttpStatus.OK);
+	public Mono<ResponseEntity<Object>> start(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.start(id, account, Instant.now()), HttpStatus.OK);
 	}
 
 	@PostMapping("/tournaments/{id}/cancel")
-	public Mono<ResponseEntity<Object>> cancel(@PathVariable UUID id) {
-		return answer(tournaments -> tournaments.cancel(id, Instant.now()), HttpStatus.OK);
+	public Mono<ResponseEntity<Object>> cancel(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.cancel(id, account, Instant.now()), HttpStatus.OK);
 	}
 
+	/** Fills a user slot ({@code slot} its index or id) or an open slot ({@code open}, the default). */
 	@PostMapping("/tournaments/{id}/entries")
-	public Mono<ResponseEntity<Object>> enter(@PathVariable UUID id, @RequestBody EntryRequest request) {
-		if (request == null || request.client() == null || request.client().isBlank()) {
-			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("client", "the client's name is needed")));
+	public Mono<ResponseEntity<Object>> enter(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@RequestBody EntryRequest request) {
+		Optional<ResponseEntity<Object>> invalid = invalid(request == null ? null : request.client(),
+				request == null ? null : request.engine());
+		if (invalid.isPresent()) {
+			return Mono.just(invalid.get());
 		}
-		if (request.engine() == null || request.engine().isBlank()) {
-			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("engine", "the engine's name is needed")));
-		}
-		return answer(tournaments -> tournaments.enter(id, request.client(), request.engine(), Instant.now()),
+		return answer(tournaments -> tournaments.enter(id, account, request.slot(), request.client(), request.engine(),
+				Instant.now()), HttpStatus.OK);
+	}
+
+	/** Withdraws the entry {@code user/client/engine}. */
+	@DeleteMapping("/tournaments/{id}/entries/{user}/{client}/{engine}")
+	public Mono<ResponseEntity<Object>> remove(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@PathVariable String user, @PathVariable String client, @PathVariable String engine) {
+		return answer(tournaments -> tournaments.remove(id, Entry.id(user + "/" + client, engine), account, Instant.now()),
 				HttpStatus.OK);
 	}
 
+	/** An entry from before F05, whose client has no user: {@code client/engine}. */
 	@DeleteMapping("/tournaments/{id}/entries/{client}/{engine}")
-	public Mono<ResponseEntity<Object>> remove(@PathVariable UUID id, @PathVariable String client,
-			@PathVariable String engine) {
-		return answer(tournaments -> tournaments.remove(id, Entry.id(client, engine), Instant.now()), HttpStatus.OK);
+	public Mono<ResponseEntity<Object>> removeWithoutUser(@AuthenticationPrincipal Account account,
+			@PathVariable UUID id, @PathVariable String client, @PathVariable String engine) {
+		return answer(tournaments -> tournaments.remove(id, Entry.id(client, engine), account, Instant.now()),
+				HttpStatus.OK);
 	}
 
 	/** An entry from before F09 that is not bound to an engine yet, by its client alone. */
 	@DeleteMapping("/tournaments/{id}/entries/{client}")
-	public Mono<ResponseEntity<Object>> removeUnbound(@PathVariable UUID id, @PathVariable String client) {
-		return answer(tournaments -> tournaments.remove(id, Entry.id(client, null), Instant.now()), HttpStatus.OK);
+	public Mono<ResponseEntity<Object>> removeUnbound(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@PathVariable String client) {
+		return answer(tournaments -> tournaments.remove(id, Entry.id(client, null), account, Instant.now()),
+				HttpStatus.OK);
+	}
+
+	/** A user who has a slot asks the owner for another, for one more engine. */
+	@PostMapping("/tournaments/{id}/requests")
+	public Mono<ResponseEntity<Object>> request(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@RequestBody EntryRequest request) {
+		Optional<ResponseEntity<Object>> invalid = invalid(request == null ? null : request.client(),
+				request == null ? null : request.engine());
+		if (invalid.isPresent()) {
+			return Mono.just(invalid.get());
+		}
+		return answer(tournaments -> tournaments.request(id, account, request.client(), request.engine(), Instant.now()),
+				HttpStatus.OK);
+	}
+
+	/** The open requests; the tournament's view carries them too. */
+	@GetMapping("/tournaments/{id}/requests")
+	public Mono<ResponseEntity<Object>> requests(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return director.view(id, account)
+			.<ResponseEntity<Object>>map(view -> ResponseEntity.ok(view.requests()))
+			.defaultIfEmpty(ResponseEntity.status(HttpStatus.NOT_FOUND).body(Failure.unknown("the tournament")));
+	}
+
+	@PostMapping("/tournaments/{id}/requests/{requestId}/accept")
+	public Mono<ResponseEntity<Object>> accept(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@PathVariable UUID requestId) {
+		return answer(tournaments -> tournaments.accept(id, requestId, account, Instant.now()), HttpStatus.OK);
+	}
+
+	@PostMapping("/tournaments/{id}/requests/{requestId}/decline")
+	public Mono<ResponseEntity<Object>> decline(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@PathVariable UUID requestId) {
+		return answer(tournaments -> tournaments.decline(id, requestId, account), HttpStatus.OK);
+	}
+
+	/** The user who asked takes the request back. */
+	@DeleteMapping("/tournaments/{id}/requests/{requestId}")
+	public Mono<ResponseEntity<Object>> withdrawRequest(@AuthenticationPrincipal Account account,
+			@PathVariable UUID id, @PathVariable UUID requestId) {
+		return answer(tournaments -> tournaments.decline(id, requestId, account), HttpStatus.OK);
+	}
+
+	/** An invited user declines their empty user slots. */
+	@DeleteMapping("/tournaments/{id}/invitation")
+	public Mono<ResponseEntity<Object>> declineInvitation(@AuthenticationPrincipal Account account,
+			@PathVariable UUID id) {
+		return answer(tournaments -> tournaments.declineInvitation(id, account), HttpStatus.OK);
 	}
 
 	@GetMapping("/tournaments/{id}/pgn")
-	public Mono<ResponseEntity<String>> pgn(@PathVariable UUID id) {
-		return director.view(id)
+	public Mono<ResponseEntity<String>> pgn(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return director.view(id, account)
 			.flatMap(view -> repository.pgns(id)
 				.collectList()
 				.map(pgns -> ResponseEntity.ok()
@@ -125,6 +205,31 @@ public class TournamentController {
 					.header("Content-Disposition", "attachment; filename=\"tournament-" + id + ".pgn\"")
 					.body(String.join("\n", pgns))))
 			.defaultIfEmpty(ResponseEntity.notFound().build());
+	}
+
+	/** A 400 for user slots that name no confirmed user, or empty. */
+	private Mono<ResponseEntity<Object>> knownUsers(TournamentSettings settings) {
+		if (settings == null) {
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid(null, "the settings are missing")));
+		}
+		List<String> names = settings.slots().stream().map(Slot::user).filter(Objects::nonNull).map(String::strip).toList();
+		if (names.isEmpty()) {
+			return Mono.empty();
+		}
+		return users.unknown(names)
+			.flatMap(unknown -> unknown.isEmpty() ? Mono.empty()
+					: Mono.just(ResponseEntity.badRequest()
+						.body((Object) Failure.invalid("slots", "no such user: " + String.join(", ", unknown)))));
+	}
+
+	private static Optional<ResponseEntity<Object>> invalid(String client, String engine) {
+		if (client == null || client.isBlank()) {
+			return Optional.of(ResponseEntity.badRequest().body(Failure.invalid("client", "the client's name is needed")));
+		}
+		if (engine == null || engine.isBlank()) {
+			return Optional.of(ResponseEntity.badRequest().body(Failure.invalid("engine", "the engine's name is needed")));
+		}
+		return Optional.empty();
 	}
 
 	/**
@@ -164,11 +269,12 @@ public class TournamentController {
 	}
 
 	/**
-	 * An engine of a client to enter.
+	 * An engine of a client to enter, or to ask a slot for.
 	 *
-	 * @param client the client's name
+	 * @param slot the index or id of a user slot, or {@code open} (the default) for an open slot
+	 * @param client the client's name, {@code username/client}
 	 * @param engine the engine's name in the client's configuration
 	 */
-	public record EntryRequest(String client, String engine) {
+	public record EntryRequest(String slot, String client, String engine) {
 	}
 }

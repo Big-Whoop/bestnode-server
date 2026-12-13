@@ -1,0 +1,97 @@
+package ch.fahsel.bestnode.server.account;
+
+import ch.fahsel.bestnode.server.game.SiteProperties;
+import ch.fahsel.bestnode.server.reactive.BlockingEdge;
+import jakarta.mail.MessagingException;
+import java.nio.charset.StandardCharsets;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.mail.MailException;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.stereotype.Component;
+import org.springframework.web.util.HtmlUtils;
+import reactor.core.publisher.Mono;
+
+/**
+ * Sends the account mails over SMTP ({@code spring.mail.*}) on a virtual thread, plain text with a simple HTML
+ * part, or with {@code bestnode.mail.log-only} writes them to the log, which is refused on a public https site.
+ */
+@Component
+class Mailer {
+
+	private static final Logger LOG = LoggerFactory.getLogger(Mailer.class);
+
+	private final ObjectProvider<JavaMailSender> sender;
+
+	private final MailingProperties properties;
+
+	private final SiteProperties site;
+
+	private final BlockingEdge edge;
+
+	Mailer(ObjectProvider<JavaMailSender> sender, MailingProperties properties, SiteProperties site, BlockingEdge edge,
+			AccountProperties accounts) {
+		this.sender = sender;
+		this.properties = properties;
+		this.site = site;
+		this.edge = edge;
+		if (properties.logOnly() && site.secure() && !site.local()) {
+			throw new IllegalArgumentException("bestnode.mail.log-only must not be set on a public https site ("
+					+ site.siteUrl() + "): mails with their links would go to the log instead of their owners");
+		}
+		if (!accounts.yolo() && !properties.logOnly() && sender.getIfAvailable() == null) {
+			LOG.warn("No mail can be sent: spring.mail.host is not set and bestnode.mail.log-only is false");
+		}
+	}
+
+	/** Sends a mail; a failure answers 503, so that the user can ask again. */
+	Mono<Void> send(String to, String subject, String text) {
+		String fullSubject = site.siteName() + ": " + subject;
+		if (properties.logOnly()) {
+			return Mono.fromRunnable(() -> LOG.info("Mail to {} (log-only): {}\n{}", to, fullSubject, text));
+		}
+		JavaMailSender mail = sender.getIfAvailable();
+		if (mail == null) {
+			return Mono.error(new Refusal(503, null, "this server cannot send mail; ask its operator"));
+		}
+		return edge.<Void>blocking(() -> {
+			var message = mail.createMimeMessage();
+			var helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+			helper.setFrom(properties.from());
+			helper.setTo(to);
+			helper.setSubject(fullSubject);
+			helper.setText(text, html(text));
+			mail.send(message);
+			return null;
+		}).onErrorMap(error -> error instanceof MailException || error instanceof MessagingException, error -> {
+			LOG.warn("A mail to {} could not be sent: {}", to, error.getMessage());
+			return new Refusal(503, null, "the mail could not be sent; try again later");
+		});
+	}
+
+	/** The text as simple HTML: paragraphs, and links made clickable. */
+	static String html(String text) {
+		var html = new StringBuilder("<html><body style=\"font-family:sans-serif\">");
+		for (String paragraph : text.split("\n\n")) {
+			html.append("<p>");
+			String[] lines = paragraph.split("\n");
+			for (int i = 0; i < lines.length; i++) {
+				String line = lines[i];
+				if (line.startsWith("http://") || line.startsWith("https://")) {
+					String escaped = HtmlUtils.htmlEscape(line);
+					html.append("<a href=\"").append(escaped).append("\">").append(escaped).append("</a>");
+				}
+				else {
+					html.append(HtmlUtils.htmlEscape(line));
+				}
+				if (i < lines.length - 1) {
+					html.append("<br>");
+				}
+			}
+			html.append("</p>");
+		}
+		return html.append("</body></html>").toString();
+	}
+}

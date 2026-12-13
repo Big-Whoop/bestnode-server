@@ -16,9 +16,10 @@ import java.time.Instant;
  * @param withdrawnAt when, or {@code null}
  * @param connected whether its client is connected and announces its engine
  * @param absentSince since when it is absent while it has games to play, or {@code null}
+ * @param slot the slot it fills: a slot's id, {@code open}, or {@code null} for an entry from before F05
  */
 public record EntryView(String id, String client, String engine, int number, String engineIdName, String status, String withdrawnReason,
-		Instant withdrawnAt, boolean connected, Instant absentSince) {
+		Instant withdrawnAt, boolean connected, Instant absentSince, String slot) {
 
 	static final String REMOVED = "removed";
 }
