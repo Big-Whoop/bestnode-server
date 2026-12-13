@@ -1,8 +1,11 @@
 import type {
+  Account,
   ClientView,
   EngineView,
   EntryView,
   Pairing,
+  Slot,
+  SlotRequest,
   Standings,
   StatusView,
   TournamentSettings,
@@ -26,6 +29,7 @@ export type TournamentAction =
   | { type: 'gameStarted'; game: Pairing; version: number }
   | { type: 'result'; game: Pairing; version: number }
   | { type: 'standings'; standings: Standings; version: number }
+  | { type: 'requests'; requests: SlotRequest[]; version: number }
   | { type: 'deleted' }
   | { type: 'error'; message: string };
 
@@ -75,6 +79,8 @@ export function reduceTournament(state: TournamentState, action: TournamentActio
       };
     case 'standings':
       return { ...state, view: { ...next, standings: action.standings } };
+    case 'requests':
+      return { ...state, view: { ...next, requests: action.requests } };
   }
 }
 
@@ -93,7 +99,7 @@ export function allowedActions(status: TournamentStatus, entries: number): Tourn
 }
 
 /** Why an engine of a client cannot enter, as the server would answer; null when it can. */
-export function whyNotEnter(client: ClientView, engine: EngineView, view: TournamentView, maxEntrantsLimit = 64): string | null {
+export function whyNotEnter(client: ClientView, engine: EngineView, view: TournamentView): string | null {
   const { settings } = view;
   if (view.status !== 'registering') {
     return 'entries are closed';
@@ -103,12 +109,6 @@ export function whyNotEnter(client: ClientView, engine: EngineView, view: Tourna
   }
   if (!client.connected) {
     return 'not connected';
-  }
-  if (settings.access === 'closed' && !settings.allowedClients.includes(client.name)) {
-    return 'not allowed in this closed tournament';
-  }
-  if (view.entries.length >= (settings.maxEntrants ?? maxEntrantsLimit)) {
-    return 'the tournament is full';
   }
   if (settings.multiPv >= 2 && (engine.multiPvMax ?? 0) < settings.multiPv) {
     return engine.multiPvMax == null ? 'lacks MultiPV' : `lacks MultiPV ≥ ${settings.multiPv}`;
@@ -125,6 +125,62 @@ export function whyNotEnter(client: ClientView, engine: EngineView, view: Tourna
     return `${client.name} allows only 1 busy engine, so two of its engines cannot meet with pondering`;
   }
   return null;
+}
+
+/** The user an entry belongs to: the first part of its client, `username/client`. */
+export function userOf(client: string): string {
+  const slash = client.indexOf('/');
+  return slash < 0 ? client : client.slice(0, slash);
+}
+
+/** The user slots of a user that no entry fills yet. */
+export function emptySlotsOf(view: TournamentView, username: string): Slot[] {
+  return view.settings.slots.filter(
+    (slot) => slot.user === username && !view.entries.some((entry) => entry.slot === slot.id && entry.status === 'active'),
+  );
+}
+
+/** How many open slots no entry fills yet. */
+export function freeOpenSlots(view: TournamentView): number {
+  return Math.max(0, view.settings.openSlots - view.entries.filter((entry) => entry.slot === 'open').length);
+}
+
+/**
+ * How a user brings one more engine (F05): `enter` a slot (an empty user slot of theirs, else a free open slot when
+ * they have none yet), `ask` the owner when they already have a slot, or nothing, with the reason. In yolo mode
+ * every slot is everyone's.
+ */
+export type Way = { kind: 'enter'; slot: string } | { kind: 'ask' } | { kind: 'none'; reason: string };
+
+export function wayIn(view: TournamentView, account: Account | null): Way {
+  if (!account) {
+    return { kind: 'none', reason: 'sign in to enter' };
+  }
+  if (view.status !== 'registering') {
+    return { kind: 'none', reason: 'entries are closed' };
+  }
+  if (account.yolo) {
+    const empty = view.settings.slots.find(
+      (slot) => slot.user != null && !view.entries.some((entry) => entry.slot === slot.id && entry.status === 'active'),
+    );
+    if (empty?.id) {
+      return { kind: 'enter', slot: empty.id };
+    }
+    return freeOpenSlots(view) > 0 ? { kind: 'enter', slot: 'open' } : { kind: 'none', reason: 'no slot is free' };
+  }
+  const mine = emptySlotsOf(view, account.username);
+  if (mine.length > 0 && mine[0].id) {
+    return { kind: 'enter', slot: mine[0].id };
+  }
+  const tookOpen = view.entries.some((entry) => entry.slot === 'open' && userOf(entry.client) === account.username);
+  if (!tookOpen && freeOpenSlots(view) > 0) {
+    return { kind: 'enter', slot: 'open' };
+  }
+  const invited = view.settings.slots.some((slot) => slot.user === account.username);
+  if (invited || tookOpen) {
+    return { kind: 'ask' };
+  }
+  return { kind: 'none', reason: 'no open slot is free' };
 }
 
 /** How a client's limits read: `2 loaded, 1 busy`. */

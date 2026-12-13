@@ -1,6 +1,9 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Termination;
+import ch.fahsel.bestnode.server.account.AccessProperties;
+import ch.fahsel.bestnode.server.account.Account;
+import ch.fahsel.bestnode.server.account.ClientUse;
 import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.game.GameSetup;
@@ -12,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
@@ -32,7 +36,7 @@ import reactor.core.publisher.Sinks;
  * {@code link} closes the clients.
  */
 @Component
-public class TournamentDirector implements SmartLifecycle {
+public class TournamentDirector implements SmartLifecycle, ClientUse {
 
 	private static final Logger LOG = LoggerFactory.getLogger(TournamentDirector.class);
 
@@ -56,16 +60,19 @@ public class TournamentDirector implements SmartLifecycle {
 
 	private final ShutdownProperties shutdown;
 
+	private final AccessProperties access;
+
 	private Disposable running;
 
 	TournamentDirector(TournamentRepository repository, PlayerDirectory directory, GameRunner runner,
-			TournamentEvents events, TournamentProperties properties, ShutdownProperties shutdown) {
+			TournamentEvents events, TournamentProperties properties, ShutdownProperties shutdown, AccessProperties access) {
 		this.repository = repository;
 		this.directory = directory;
 		this.runner = runner;
 		this.events = events;
 		this.properties = properties;
 		this.shutdown = shutdown;
+		this.access = access;
 	}
 
 	@Override
@@ -117,6 +124,32 @@ public class TournamentDirector implements SmartLifecycle {
 			.flatMap(effects -> Mono.justOrEmpty((TournamentView) effects.reply()));
 	}
 
+	/** A tournament as the viewer ({@code null} for a guest) may see it, or empty when unknown or not visible (F05). */
+	public Mono<TournamentView> view(UUID id, Account viewer) {
+		return ask(tournaments -> tournaments.view(id, viewer, access.guestSpectating()))
+			.flatMap(effects -> Mono.justOrEmpty((TournamentView) effects.reply()));
+	}
+
+	/** The ids of the tournaments the viewer may see (F05). */
+	@SuppressWarnings("unchecked")
+	public Mono<Set<UUID>> visible(Account viewer) {
+		return ask(tournaments -> tournaments.visible(viewer, access.guestSpectating()))
+			.map(effects -> (Set<UUID>) effects.reply());
+	}
+
+	/** Whether the viewer may see the tournament; a game without one is visible to admins alone. */
+	public Mono<Boolean> canSee(UUID tournamentId, Account viewer) {
+		if (tournamentId == null) {
+			return Mono.just(viewer != null && viewer.admin());
+		}
+		return view(tournamentId, viewer).hasElement();
+	}
+
+	@Override
+	public Mono<Boolean> inUse(String client) {
+		return ask(tournaments -> tournaments.inUse(client)).map(effects -> Boolean.TRUE.equals(effects.reply()));
+	}
+
 	/** Hands a request to the tournaments; the effects come back once they are carried out. */
 	Mono<Effects> ask(Function<Tournaments, Effects> request) {
 		return Mono.defer(() -> {
@@ -156,7 +189,7 @@ public class TournamentDirector implements SmartLifecycle {
 			return Mono.zip(repository.load(), repository.leftBehind()).flatMapMany(loaded -> {
 				var restart = new Effects();
 				var tournaments = new Tournaments(loaded.getT1(), loaded.getT2(), properties,
-						directory.configuredClients(), UUID::randomUUID, restart, Instant.now());
+						UUID::randomUUID, restart, Instant.now());
 				LOG.info("{} tournaments loaded, {} games left behind by the last run", loaded.getT1().size(),
 						loaded.getT2().size());
 				Flux<Input> inputs = Flux.merge(requests.asFlux(), directory.lobby().map(Input.LobbyChanged::new),

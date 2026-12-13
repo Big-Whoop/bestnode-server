@@ -403,7 +403,7 @@ only the user's own clients and engines.
 ## Decisions
 
 - Spring Security for WebFlux carries password hashing, authentication, CSRF, headers and authorization;
-  registration, confirmation, reset and sessions in PostgreSQL are our own, small and tested. An ADR (0022,
+  registration, confirmation, reset and sessions in PostgreSQL are our own, small and tested. An ADR (0023,
   "Accounts on Spring Security with sessions in PostgreSQL") records this with the build, because the hash
   format and the session model are hard to change later.
 - Argon2id through `DelegatingPasswordEncoder` rather than bcrypt: it is OWASP's first choice, and the

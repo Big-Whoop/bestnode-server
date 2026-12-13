@@ -1,5 +1,9 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.server.support.TestAccounts;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.beans.factory.annotation.Autowired;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.fahsel.bestnode.protocol.Limits;
@@ -36,10 +40,7 @@ import reactor.core.Disposable;
  * SSE, stored in the embedded database.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = { "bestnode.clients[0].name=c1", "bestnode.clients[0].token=" + TournamentApiTests.TOKEN + "1",
-				"bestnode.clients[1].name=c2", "bestnode.clients[1].token=" + TournamentApiTests.TOKEN + "2",
-				"bestnode.clients[2].name=c3", "bestnode.clients[2].token=" + TournamentApiTests.TOKEN + "3",
-				"bestnode.clients[3].name=c4", "bestnode.clients[3].token=" + TournamentApiTests.TOKEN + "4",
+		properties = {
 				"bestnode.link.ping-interval=200ms", "bestnode.site-name=BestNode tests" })
 class TournamentApiTests {
 
@@ -53,20 +54,31 @@ class TournamentApiTests {
 	@TempDir
 	Path directory;
 
+	@Autowired
+	private DatabaseClient database;
+
 	@DynamicPropertySource
 	static void database(DynamicPropertyRegistry registry) {
-		EmbeddedDatabase.register(registry);
+		EmbeddedDatabase.registerAccounts(registry);
+	}
+
+	/** alice/c1, bob/c2 and carol/c3 with their tokens (F05). */
+	@BeforeEach
+	void clients() {
+		TestAccounts.client(database, "alice", "c1", TOKEN + "1");
+		TestAccounts.client(database, "bob", "c2", TOKEN + "2");
+		TestAccounts.client(database, "carol", "c3", TOKEN + "3");
 	}
 
 	@Test
 	void playsARoundRobinOfFourToTheEndAndShowsItLive() throws Exception {
-		WebTestClient http = WebTestClient.bindToServer()
-			.baseUrl("http://localhost:" + port)
-			.responseTimeout(WAIT)
-			.build();
+		WebTestClient http = TestAccounts.http(port, database, "alice");
+		WebTestClient bob = TestAccounts.http(port, database, "bob");
+		WebTestClient carol = TestAccounts.http(port, database, "carol");
+		WebTestClient guest = TestAccounts.http(port, database, null);
 		List<TestClient> clients = new ArrayList<>();
-		// c1 brings two engines with the default limits (2 loaded, 1 busy); c2 and c3 are clients of protocol 0.4
-		// with one engine and no limits.
+		// alice/c1 brings two engines with the default limits (2 loaded, 1 busy); bob/c2 and carol/c3 are clients of
+		// protocol 0.4 with one engine and no limits.
 		var twoEngines = new PlayingClient(List.of("engine1", "engine4"), new Limits(2, 1), 1);
 		try {
 			for (int i = 1; i <= 3; i++) {
@@ -74,22 +86,34 @@ class TournamentApiTests {
 				client.send(PlayingClient.hello(TOKEN + i));
 				clients.add(client);
 			}
-			awaitConnected(http, 3);
+			awaitConnected(http);
+			awaitConnected(bob);
+			awaitConnected(carol);
 			http.get().uri("/api/clients").exchange().expectStatus().isOk().expectBody()
-				.jsonPath("$[0].name").isEqualTo("c1")
+				.jsonPath("$.length()").isEqualTo(1)
+				.jsonPath("$[0].name").isEqualTo("alice/c1")
 				.jsonPath("$[0].limits.loaded").isEqualTo(2)
 				.jsonPath("$[0].limits.busy").isEqualTo(1)
 				.jsonPath("$[0].engines[1].name").isEqualTo("engine4")
-				.jsonPath("$[0].engines[1].idName").isEqualTo("engine4 1.0")
-				.jsonPath("$[1].limits.loaded").isEqualTo(1);
+				.jsonPath("$[0].engines[1].idName").isEqualTo("engine4 1.0");
+			bob.get().uri("/api/clients").exchange().expectStatus().isOk().expectBody()
+				.jsonPath("$[0].name").isEqualTo("bob/c2")
+				.jsonPath("$[0].limits.loaded").isEqualTo(1);
 
+			guest.post().uri("/api/tournaments").bodyValue(Map.of("name", "Guest cup")).exchange()
+				.expectStatus().isUnauthorized();
+			WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build()
+				.post().uri("/api/tournaments").bodyValue(Map.of("name", "No CSRF")).exchange()
+				.expectStatus().isForbidden();
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "")).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("name");
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Modes", "roundMode", "whenever")).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("roundMode");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Ghosts", "slots", List.of(Map.of("user", "nobody"))))
+				.exchange().expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("slots");
 			Map<String, Object> created = http.post()
 				.uri("/api/tournaments")
-				.bodyValue(Map.of("name", "API cup", "initialMs", 30_000, "incrementMs", 0))
+				.bodyValue(Map.of("name", "API cup", "initialMs", 30_000, "incrementMs", 0, "openSlots", 2))
 				.exchange()
 				.expectStatus()
 				.isCreated()
@@ -100,6 +124,8 @@ class TournamentApiTests {
 			UUID id = UUID.fromString((String) created.get("id"));
 			assertThat(((Map<?, ?>) created.get("settings")).get("roundMode")).as("the default (F11)")
 				.isEqualTo("round-by-round");
+			assertThat(((Map<?, ?>) created.get("settings")).get("visibility")).as("the default (F05)").isEqualTo("public");
+			assertThat(created.get("owner")).isEqualTo("alice");
 
 			List<ServerSentEvent<String>> events = new CopyOnWriteArrayList<>();
 			Disposable stream = WebClient.create("http://localhost:" + port)
@@ -113,24 +139,33 @@ class TournamentApiTests {
 			awaitEvents(events, 1);
 
 			http.post().uri("/api/tournaments/{id}/start", id).exchange().expectStatus().isEqualTo(409);
-			http.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", "nobody", "engine", "x"))
+			// the owner's two engines are entries at once
+			http.put().uri("/api/tournaments/{id}", id)
+				.bodyValue(Map.of("name", "API cup", "initialMs", 30_000, "incrementMs", 0, "openSlots", 2, "slots",
+						List.of(Map.of("engine", Map.of("client", "alice/c1", "engine", "engine1")),
+								Map.of("engine", Map.of("client", "alice/c1", "engine", "engine4")))))
+				.exchange().expectStatus().isOk().expectBody().jsonPath("$.entries.length()").isEqualTo(2);
+			bob.put().uri("/api/tournaments/{id}", id).bodyValue(Map.of("name", "Bob's cup")).exchange()
+				.expectStatus().isForbidden();
+			bob.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", "alice/c1", "engine", "engine1"))
+				.exchange().expectStatus().isForbidden();
+			bob.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", "bob/c2", "engine", "komodo"))
 				.exchange().expectStatus().isEqualTo(422);
-			http.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", "c1", "engine", "komodo"))
-				.exchange().expectStatus().isEqualTo(422);
-			http.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", "c1")).exchange()
+			bob.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", "bob/c2")).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("engine");
-			for (String entrant : List.of("c1/engine1", "c2/engine2", "c3/engine3", "c1/engine4")) {
-				String[] parts = entrant.split("/");
-				http.post().uri("/api/tournaments/{id}/entries", id)
-					.bodyValue(Map.of("client", parts[0], "engine", parts[1])).exchange()
-					.expectStatus().isOk();
-			}
-			http.delete().uri("/api/tournaments/{id}/entries/{client}/{engine}", id, "c3", "engine3").exchange()
-				.expectStatus().isOk();
-			http.delete().uri("/api/tournaments/{id}/entries/{client}/{engine}", id, "c3", "engine3").exchange()
-				.expectStatus().isNotFound();
-			http.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", "c3", "engine", "engine3"))
+			bob.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", "bob/c2", "engine", "engine2"))
 				.exchange().expectStatus().isOk();
+			carol.post().uri("/api/tournaments/{id}/entries", id)
+				.bodyValue(Map.of("slot", "open", "client", "carol/c3", "engine", "engine3")).exchange().expectStatus().isOk();
+			bob.delete().uri("/api/tournaments/{id}/entries/{user}/{client}/{engine}", id, "carol", "c3", "engine3")
+				.exchange().expectStatus().isForbidden();
+			carol.delete().uri("/api/tournaments/{id}/entries/{user}/{client}/{engine}", id, "carol", "c3", "engine3")
+				.exchange().expectStatus().isOk();
+			carol.delete().uri("/api/tournaments/{id}/entries/{user}/{client}/{engine}", id, "carol", "c3", "engine3")
+				.exchange().expectStatus().isNotFound();
+			carol.post().uri("/api/tournaments/{id}/entries", id).bodyValue(Map.of("client", "carol/c3", "engine", "engine3"))
+				.exchange().expectStatus().isOk();
+			bob.post().uri("/api/tournaments/{id}/start", id).exchange().expectStatus().isForbidden();
 			http.post().uri("/api/tournaments/{id}/start", id).exchange().expectStatus().isOk();
 			http.delete().uri("/api/tournaments/{id}", id).exchange().expectStatus().isEqualTo(409);
 			http.get().uri("/api/tournaments/{id}", UUID.randomUUID()).exchange().expectStatus().isNotFound();
@@ -143,7 +178,7 @@ class TournamentApiTests {
 			List<Map<String, Object>> games = (List<Map<String, Object>>) finished.get("games");
 			assertThat(games).hasSize(6).allSatisfy(game -> assertThat(game.get("status")).isEqualTo("played"));
 			assertThat(games).as("the two engines of c1 meet").anyMatch(game -> Set.of(game.get("white"), game.get("black"))
-				.equals(Set.of("c1/engine1", "c1/engine4")));
+				.equals(Set.of("alice/c1/engine1", "alice/c1/engine4")));
 			assertThat(twoEngines.mostGamesAtOnce()).as("c1 plays one game at a time").isEqualTo(1);
 
 			List<String> types = events.stream().map(ServerSentEvent::event).toList();
@@ -194,7 +229,7 @@ class TournamentApiTests {
 		}
 	}
 
-	private static void awaitConnected(WebTestClient http, int count) throws InterruptedException {
+	private static void awaitConnected(WebTestClient http) throws InterruptedException {
 		for (int attempt = 0; attempt < 100; attempt++) {
 			List<Map<String, Object>> clients = http.get()
 				.uri("/api/clients")
@@ -203,7 +238,7 @@ class TournamentApiTests {
 				})
 				.returnResult()
 				.getResponseBody();
-			if (clients != null && clients.stream().filter(client -> !((List<?>) client.get("engines")).isEmpty()).count() == count) {
+			if (clients != null && clients.stream().filter(client -> !((List<?>) client.get("engines")).isEmpty()).count() == 1) {
 				return;
 			}
 			Thread.sleep(100);

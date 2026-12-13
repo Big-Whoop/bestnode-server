@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Color;
+import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.server.game.AwayPlayer;
 import ch.fahsel.bestnode.protocol.EngineDescription;
@@ -41,8 +42,6 @@ final class Tournaments {
 
 	private final TournamentProperties properties;
 
-	private final Set<String> configuredClients;
-
 	private final Supplier<UUID> ids;
 
 	private final Map<UUID, Tournament> tournaments = new LinkedHashMap<>();
@@ -61,9 +60,8 @@ final class Tournaments {
 	 * @param loaded the tournaments from the database; a game that was being played when the server stopped
 	 *        is played again
 	 */
-	Tournaments(List<Tournament> loaded, TournamentProperties properties, Set<String> configuredClients,
-			Supplier<UUID> ids, Effects restart) {
-		this(loaded, List.of(), properties, configuredClients, ids, restart, Instant.now());
+	Tournaments(List<Tournament> loaded, TournamentProperties properties, Supplier<UUID> ids, Effects restart) {
+		this(loaded, List.of(), properties, ids, restart, Instant.now());
 	}
 
 	/**
@@ -74,9 +72,8 @@ final class Tournaments {
 	 * @param now the time of the start
 	 */
 	Tournaments(List<Tournament> loaded, List<RunningGame> leftBehind, TournamentProperties properties,
-			Set<String> configuredClients, Supplier<UUID> ids, Effects restart, Instant now) {
+			Supplier<UUID> ids, Effects restart, Instant now) {
 		this.properties = properties;
-		this.configuredClients = Set.copyOf(configuredClients);
 		this.ids = ids;
 		Map<UUID, RunningGame> running = new HashMap<>();
 		leftBehind.forEach(game -> running.put(game.setup().id(), game));
@@ -128,37 +125,45 @@ final class Tournaments {
 
 	// Requests
 
-	Effects create(TournamentSettings requested, Instant now) {
+	Effects create(TournamentSettings requested, Account actor, Instant now) {
 		var effects = new Effects();
-		TournamentSettings settings = requested.withDefaults(properties);
-		Optional<Failure> problem = settings.problem(properties).or(() -> nameTaken(settings.name(), null));
+		if (actor == null) {
+			return effects.fail(Failure.unauthorized("sign in to create a tournament"));
+		}
+		TournamentSettings settings = withSlotIds(requested.withDefaults(properties), List.of());
+		Optional<Failure> problem = settings.problem(properties)
+			.or(() -> nameTaken(settings.name(), null, actor.id()))
+			.or(() -> engineSlotProblem(null, settings, actor));
 		if (problem.isPresent()) {
 			return effects.fail(problem.get());
 		}
 		var tournament = new Tournament(ids.get(), settings, TournamentStatus.REGISTERING, now, null, null, List.of(),
-				List.of());
+				List.of(), actor.id(), actor.yolo() ? null : actor.username(), List.of());
 		tournaments.put(tournament.id(), tournament);
 		versions.put(tournament.id(), 0L);
 		effects.writes.add(new Effects.SaveTournament(tournament));
-		LOG.info("Tournament {} created ({})", settings.name(), tournament.id());
-		return effects.reply(view(tournament));
+		LOG.info("Tournament {} created by {} ({})", settings.name(), actor.username(), tournament.id());
+		fillEngineSlots(effects, tournament.id(), now);
+		return effects.reply(view(tournaments.get(tournament.id())));
 	}
 
-	Effects update(UUID id, TournamentSettings requested, Instant now) {
+	Effects update(UUID id, TournamentSettings requested, Account actor, Instant now) {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
-		if (tournament == null) {
-			return effects.fail(Failure.unknown("the tournament"));
+		Optional<Failure> denied = manageable(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
 		}
 		if (tournament.status() != TournamentStatus.REGISTERING) {
 			return effects.fail(Failure.conflict("the settings can only be changed before the start"));
 		}
-		TournamentSettings settings = requested.withDefaults(properties);
-		Optional<Failure> problem = settings.problem(properties).or(() -> nameTaken(settings.name(), id));
-		if (problem.isEmpty() && settings.maxEntrants() != null
-				&& tournament.entries().size() > settings.maxEntrants()) {
-			problem = Optional.of(Failure.invalid("maxEntrants",
-					"there are already " + tournament.entries().size() + " entries"));
+		TournamentSettings settings = withSlotIds(requested.withDefaults(properties), tournament.settings().slots());
+		Optional<Failure> problem = settings.problem(properties)
+			.or(() -> nameTaken(settings.name(), id, tournament.ownerId()))
+			.or(() -> engineSlotProblem(tournament, settings, actor));
+		if (problem.isEmpty() && tournament.openEntries().size() > settings.openSlots()) {
+			problem = Optional.of(Failure.invalid("openSlots",
+					tournament.openEntries().size() + " open slots are taken; withdraw entries first"));
 		}
 		if (problem.isPresent()) {
 			return effects.fail(problem.get());
@@ -168,8 +173,22 @@ final class Tournaments {
 		effects.writes.add(new Effects.SaveTournament(changed));
 		event(effects, id, TournamentEvent.SETTINGS, settings);
 		LOG.info("Tournament {} changed its settings", settings.name());
-		// An entry whose engine is connected must still be able to play; the others are checked when they connect.
+		// Entries whose slot is gone or now names another user or engine
 		for (Entry entry : changed.entries()) {
+			if (entry.slot() == null || entry.open()) {
+				continue;
+			}
+			Optional<Slot> slot = settings.slot(entry.slot());
+			boolean fits = slot.isPresent() && (slot.get().forUser() ? slot.get().user().equals(entry.user())
+					: slot.get().engine().client().equals(entry.client())
+							&& slot.get().engine().engine().equals(entry.engine()));
+			if (!fits) {
+				removeEntry(effects, id, entry, "its slot was removed or changed");
+			}
+		}
+		fillEngineSlots(effects, id, now);
+		// An entry whose engine is connected must still be able to play; the others are checked when they connect.
+		for (Entry entry : tournaments.get(id).entries()) {
 			Optional<String> lack = player(entry).flatMap(player -> Capabilities.lack(player.engine(), settings));
 			if (lack.isPresent()) {
 				removeEntry(effects, id, entry, lack.get());
@@ -186,11 +205,12 @@ final class Tournaments {
 		return effects.reply(view(tournaments.get(id)));
 	}
 
-	Effects delete(UUID id) {
+	Effects delete(UUID id, Account actor) {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
-		if (tournament == null) {
-			return effects.fail(Failure.unknown("the tournament"));
+		Optional<Failure> denied = manageable(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
 		}
 		if (tournament.status() != TournamentStatus.REGISTERING) {
 			return effects.fail(Failure.conflict("a tournament can only be deleted before the start"));
@@ -203,41 +223,79 @@ final class Tournaments {
 		return effects.reply(id);
 	}
 
-	Effects enter(UUID id, String client, String engine, Instant now) {
+	/**
+	 * A user fills a slot with one of their engines: {@code slot} is the index or id of a user slot for them, or
+	 * {@link Entry#OPEN} (also for {@code null}) for a free open slot, at most one per user.
+	 */
+	Effects enter(UUID id, Account actor, String slot, String client, String engine, Instant now) {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
-		if (tournament == null) {
-			return effects.fail(Failure.unknown("the tournament"));
+		Optional<Failure> denied = visibleTo(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
 		}
 		if (tournament.status() != TournamentStatus.REGISTERING) {
 			return effects.fail(Failure.conflict("entries close at the start"));
+		}
+		if (!actor.yolo() && !actor.owns(client)) {
+			return effects.fail(Failure.forbidden("you can only enter engines of your own clients"));
+		}
+		String slotId;
+		if (slot == null || slot.equals(Entry.OPEN)) {
+			if (tournament.openEntries().size() >= tournament.settings().openSlots()) {
+				return effects.fail(Failure.conflict("no open slot is free"));
+			}
+			if (!actor.yolo() && tournament.openEntries().stream().anyMatch(entry -> actor.username().equals(entry.user()))) {
+				return effects.fail(Failure.refused("you already have an open slot; ask the owner for another"));
+			}
+			slotId = Entry.OPEN;
+		}
+		else {
+			Optional<Slot> found = slotByReference(tournament, slot);
+			if (found.isEmpty() || !found.get().forUser()) {
+				return effects.fail(Failure.unknown("the user slot " + slot));
+			}
+			if (!actor.yolo() && !found.get().user().equals(actor.username())) {
+				return effects.fail(Failure.forbidden("this slot is for " + found.get().user()));
+			}
+			if (tournament.filling(found.get().id()).isPresent()) {
+				return effects.fail(Failure.conflict("this slot is already filled"));
+			}
+			slotId = found.get().id();
 		}
 		Optional<String> refusal = whyNot(tournament, client, engine);
 		if (refusal.isPresent()) {
 			return effects.fail(Failure.refused(refusal.get()));
 		}
-		Player player = lobby.player(client, engine).orElseThrow();
-		int number = tournament.entries().stream().mapToInt(Entry::number).max().orElse(0) + 1;
-		var entry = new Entry(client, engine, player.engine().idName(), number, Entry.Status.ACTIVE, null, null, now);
-		tournaments.put(id, tournament.withEntries(append(tournament.entries(), entry)));
-		effects.writes.add(new Effects.SaveEntry(id, entry));
-		event(effects, id, TournamentEvent.ENTRY, entryView(tournaments.get(id), entry));
-		LOG.info("Tournament {}: {} entered with {}", tournament.settings().name(), entry.id(), entry.engineIdName());
+		addEntry(effects, id, client, engine, slotId, now);
 		return effects.reply(view(tournaments.get(id)));
 	}
 
-	Effects remove(UUID id, String entrant, Instant now) {
+	/** Withdraws an entry: its user, the owner or an admin. An engine slot goes with its entry. */
+	Effects remove(UUID id, String entrant, Account actor, Instant now) {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
-		if (tournament == null) {
-			return effects.fail(Failure.unknown("the tournament"));
+		Optional<Failure> denied = visibleTo(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
 		}
 		Optional<Entry> entry = tournament.entry(entrant);
 		if (entry.isEmpty()) {
 			return effects.fail(Failure.unknown("the entry " + entrant));
 		}
+		if (!tournament.managedBy(actor) && !actor.username().equals(entry.get().user())) {
+			return effects.fail(Failure.forbidden("only its user, the owner or an admin may withdraw an entry"));
+		}
 		switch (tournament.status()) {
-			case REGISTERING -> removeEntry(effects, id, entry.get(), "removed");
+			case REGISTERING -> {
+				removeEntry(effects, id, entry.get(), "removed");
+				Optional<Slot> slot = entry.get().slot() == null ? Optional.empty()
+						: tournament.settings().slot(entry.get().slot()).filter(Slot::forEngine);
+				if (slot.isPresent()) {
+					changeSlots(effects, id, tournaments.get(id).settings().slots().stream()
+						.filter(other -> !other.id().equals(slot.get().id())).toList(), tournament.settings().openSlots());
+				}
+			}
 			case RUNNING -> {
 				if (!entry.get().active()) {
 					return effects.fail(Failure.conflict(entrant + " is already withdrawn"));
@@ -252,11 +310,117 @@ final class Tournaments {
 		return effects.reply(view(tournaments.get(id)));
 	}
 
-	Effects start(UUID id, Instant now) {
+	/** A user who has a slot asks the owner for one more, for another engine. */
+	Effects request(UUID id, Account actor, String client, String engine, Instant now) {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
-		if (tournament == null) {
-			return effects.fail(Failure.unknown("the tournament"));
+		Optional<Failure> denied = visibleTo(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		if (tournament.status() != TournamentStatus.REGISTERING) {
+			return effects.fail(Failure.conflict("requests close at the start"));
+		}
+		if (!actor.yolo() && !actor.owns(client)) {
+			return effects.fail(Failure.forbidden("you can only ask for engines of your own clients"));
+		}
+		if (!tournament.hasSlot(actor.username())) {
+			return effects.fail(Failure.refused("only a user who has a slot may ask for another; take a free open slot"));
+		}
+		if (tournament.requests().stream().anyMatch(request -> request.client().equals(client) && request.engine().equals(engine))) {
+			return effects.fail(Failure.conflict("you already asked for " + Entry.id(client, engine)));
+		}
+		if (tournament.settings().totalSlots() >= properties.maxEntrants()) {
+			return effects.fail(Failure.conflict("the tournament has the most slots, " + properties.maxEntrants()));
+		}
+		Optional<String> refusal = whyNot(tournament, client, engine);
+		if (refusal.isPresent()) {
+			return effects.fail(Failure.refused(refusal.get()));
+		}
+		var request = new SlotRequest(ids.get(), actor.username(), client, engine, now);
+		tournaments.put(id, tournament.withRequests(append(tournament.requests(), request)));
+		effects.writes.add(new Effects.SaveRequest(id, request));
+		event(effects, id, TournamentEvent.REQUESTS, tournaments.get(id).requests());
+		LOG.info("Tournament {}: {} asks for a slot for {}", tournament.settings().name(), actor.username(),
+				Entry.id(client, engine));
+		return effects.reply(view(tournaments.get(id)));
+	}
+
+	/** The owner accepts a request: a user slot for the requester, filled with the engine they asked for. */
+	Effects accept(UUID id, UUID requestId, Account actor, Instant now) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		Optional<Failure> denied = manageable(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		if (tournament.status() != TournamentStatus.REGISTERING) {
+			return effects.fail(Failure.conflict("requests close at the start"));
+		}
+		Optional<SlotRequest> request = tournament.requests().stream().filter(each -> each.id().equals(requestId)).findFirst();
+		if (request.isEmpty()) {
+			return effects.fail(Failure.unknown("the request"));
+		}
+		if (tournament.settings().totalSlots() >= properties.maxEntrants()) {
+			return effects.fail(Failure.conflict("the tournament has the most slots, " + properties.maxEntrants()));
+		}
+		Optional<String> refusal = whyNot(tournament, request.get().client(), request.get().engine());
+		if (refusal.isPresent()) {
+			return effects.fail(Failure.refused(refusal.get()));
+		}
+		var slot = new Slot(ids.get().toString(), null, request.get().user());
+		changeSlots(effects, id, append(tournament.settings().slots(), slot), tournament.settings().openSlots());
+		removeRequest(effects, id, requestId);
+		addEntry(effects, id, request.get().client(), request.get().engine(), slot.id(), now);
+		return effects.reply(view(tournaments.get(id)));
+	}
+
+	/** The owner declines a request, or the user who asked takes it back. */
+	Effects decline(UUID id, UUID requestId, Account actor) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		Optional<Failure> denied = visibleTo(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		Optional<SlotRequest> request = tournament.requests().stream().filter(each -> each.id().equals(requestId)).findFirst();
+		if (request.isEmpty()) {
+			return effects.fail(Failure.unknown("the request"));
+		}
+		if (!tournament.managedBy(actor) && !request.get().user().equals(actor.username())) {
+			return effects.fail(Failure.forbidden("only the owner, an admin or the user who asked"));
+		}
+		removeRequest(effects, id, requestId);
+		return effects.reply(view(tournaments.get(id)));
+	}
+
+	/** An invited user declines: their empty user slots go. */
+	Effects declineInvitation(UUID id, Account actor) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		Optional<Failure> denied = visibleTo(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		if (tournament.status() != TournamentStatus.REGISTERING) {
+			return effects.fail(Failure.conflict("the tournament has started"));
+		}
+		List<Slot> kept = tournament.settings().slots().stream()
+			.filter(slot -> !actor.username().equals(slot.user()) || tournament.filling(slot.id()).isPresent())
+			.toList();
+		if (kept.size() == tournament.settings().slots().size()) {
+			return effects.fail(Failure.unknown("an empty slot for you"));
+		}
+		changeSlots(effects, id, kept, tournament.settings().openSlots());
+		return effects.reply(view(tournaments.get(id)));
+	}
+
+	Effects start(UUID id, Account actor, Instant now) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		Optional<Failure> denied = manageable(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
 		}
 		if (tournament.status() != TournamentStatus.REGISTERING) {
 			return effects.fail(Failure.conflict("the tournament has already started"));
@@ -264,9 +428,24 @@ final class Tournaments {
 		if (tournament.entries().size() < 2) {
 			return effects.fail(Failure.conflict("a tournament needs at least 2 entries to start"));
 		}
-		List<String> entrants = tournament.entries().stream().map(Entry::id).toList();
-		List<Pairing> pairings = Berger.pairings(entrants, tournament.settings());
-		Tournament started = tournament.withPairings(pairings).withStatus(TournamentStatus.RUNNING, now, null);
+		if (tournament.ownerId() != null) {
+			Optional<Tournament> other = tournaments.values()
+				.stream()
+				.filter(each -> tournament.ownerId().equals(each.ownerId()) && each.status() == TournamentStatus.RUNNING)
+				.findFirst();
+			if (other.isPresent()) {
+				return effects.fail(Failure.conflict(tournament.owner() + " already runs " + other.get().settings().name()
+						+ "; an owner runs one tournament at a time"));
+			}
+		}
+		// Empty slots are dropped and open requests declined (F05).
+		changeSlots(effects, id, tournament.settings().slots().stream()
+			.filter(slot -> tournament.filling(slot.id()).isPresent()).toList(), tournament.openEntries().size());
+		tournament.requests().forEach(request -> removeRequest(effects, id, request.id()));
+		Tournament current = tournaments.get(id);
+		List<String> entrants = current.entries().stream().map(Entry::id).toList();
+		List<Pairing> pairings = Berger.pairings(entrants, current.settings());
+		Tournament started = current.withPairings(pairings).withStatus(TournamentStatus.RUNNING, now, null);
 		tournaments.put(id, started);
 		effects.writes.add(new Effects.SaveTournament(started));
 		effects.writes.add(new Effects.SavePairings(id, started.pairings()));
@@ -282,11 +461,12 @@ final class Tournaments {
 		return effects.reply(view(tournaments.get(id)));
 	}
 
-	Effects cancel(UUID id, Instant now) {
+	Effects cancel(UUID id, Account actor, Instant now) {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
-		if (tournament == null) {
-			return effects.fail(Failure.unknown("the tournament"));
+		Optional<Failure> denied = manageable(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
 		}
 		if (tournament.status() != TournamentStatus.RUNNING) {
 			return effects.fail(Failure.conflict("only a running tournament can be cancelled"));
@@ -327,34 +507,63 @@ final class Tournaments {
 
 	// Queries
 
+	/** A tournament as the viewer ({@code null} for a guest) may see it; an invisible one is unknown. */
+	Effects view(UUID id, Account viewer, boolean guestSpectating) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		return tournament == null || !Visibility.canSee(tournament, viewer, guestSpectating)
+				? effects.fail(Failure.unknown("the tournament")) : effects.reply(view(tournament));
+	}
+
+	/** A tournament whoever asks, for the server's own use. */
 	Effects view(UUID id) {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
 		return tournament == null ? effects.fail(Failure.unknown("the tournament")) : effects.reply(view(tournament));
 	}
 
-	Effects list(TournamentStatus status) {
+	/** The tournaments the viewer may see, newest first; those inviting the viewer are marked. */
+	Effects list(TournamentStatus status, Account viewer, boolean guestSpectating) {
 		List<TournamentSummary> summaries = tournaments.values()
 			.stream()
 			.filter(tournament -> status == null || tournament.status() == status)
+			.filter(tournament -> Visibility.canSee(tournament, viewer, guestSpectating))
 			.sorted(Comparator.comparing(Tournament::createdAt).reversed())
-			.map(Tournaments::summary)
+			.map(tournament -> summary(tournament, viewer))
 			.toList();
 		return new Effects().reply(summaries);
 	}
 
-	Effects clients() {
-		Set<String> names = new TreeSet<>(configuredClients);
-		names.addAll(lobby.clients());
+	/** The ids of the tournaments the viewer may see. */
+	Effects visible(Account viewer, boolean guestSpectating) {
+		Set<UUID> visible = new HashSet<>();
 		tournaments.values()
+			.stream()
+			.filter(tournament -> Visibility.canSee(tournament, viewer, guestSpectating))
+			.forEach(tournament -> visible.add(tournament.id()));
+		return new Effects().reply(visible);
+	}
+
+	/** Whether a client has an active entry or a request in a tournament that is not finished. */
+	Effects inUse(String client) {
+		boolean used = tournaments.values()
 			.stream()
 			.filter(tournament -> tournament.status() == TournamentStatus.REGISTERING
 					|| tournament.status() == TournamentStatus.RUNNING)
-			.flatMap(tournament -> tournament.activeEntries().stream())
-			.forEach(entry -> names.add(entry.client()));
+			.anyMatch(tournament -> !tournament.activeEntriesOf(client).isEmpty()
+					|| tournament.requests().stream().anyMatch(request -> request.client().equals(client)));
+		return new Effects().reply(used);
+	}
+
+	/** The viewer's own connected clients with their engines, for entering and engine slots. */
+	Effects clients(Account viewer) {
+		if (viewer == null) {
+			return new Effects().fail(Failure.unauthorized("sign in first"));
+		}
+		Set<String> names = new TreeSet<>(lobby.clients());
 		List<ClientView> clients = names.stream()
-			.map(name -> new ClientView(name, configuredClients.contains(name) ? "token" : "name",
-					lobby.connected(name), lobby.limits(name).orElse(null),
+			.filter(name -> viewer.yolo() || viewer.owns(name))
+			.map(name -> new ClientView(name, lobby.connected(name), lobby.limits(name).orElse(null),
 					lobby.players(name)
 						.stream()
 						.map(player -> new EngineView(player.engine().name(), player.engine().idName(),
@@ -485,6 +694,120 @@ final class Tournaments {
 		return active(tournament, pairing) ? interrupted : forfeit(tournament, interrupted);
 	}
 
+	// Owners, slots and permissions (F05)
+
+	/** Why the actor may not manage the tournament: unknown, not visible, or neither owner nor admin. */
+	private Optional<Failure> manageable(Tournament tournament, Account actor) {
+		return visibleTo(tournament, actor).or(() -> tournament.managedBy(actor) ? Optional.empty()
+				: Optional.of(Failure.forbidden("only the owner or an admin may do this")));
+	}
+
+	/** Why a signed-in actor may not act on the tournament: not signed in, unknown or not visible. */
+	private static Optional<Failure> visibleTo(Tournament tournament, Account actor) {
+		if (actor == null) {
+			return Optional.of(Failure.unauthorized("sign in first"));
+		}
+		if (tournament == null || !Visibility.canSee(tournament, actor, false)) {
+			return Optional.of(Failure.unknown("the tournament"));
+		}
+		return Optional.empty();
+	}
+
+	/** A slot by its index in the list, or by its id. */
+	private static Optional<Slot> slotByReference(Tournament tournament, String reference) {
+		List<Slot> slots = tournament.settings().slots();
+		try {
+			int index = Integer.parseInt(reference);
+			return index >= 0 && index < slots.size() ? Optional.of(slots.get(index)) : Optional.empty();
+		}
+		catch (NumberFormatException e) {
+			return tournament.settings().slot(reference);
+		}
+	}
+
+	/** Slots keep the ids they had; new ones get one. */
+	private TournamentSettings withSlotIds(TournamentSettings settings, List<Slot> previous) {
+		Set<String> known = new HashSet<>();
+		previous.forEach(slot -> known.add(slot.id()));
+		Set<String> used = new HashSet<>();
+		List<Slot> slots = settings.slots()
+			.stream()
+			.map(slot -> slot.id() != null && known.contains(slot.id()) && used.add(slot.id()) ? slot
+					: slot.withId(ids.get().toString()))
+			.toList();
+		return settings.withSlots(slots, settings.openSlots());
+	}
+
+	/**
+	 * Why a new engine slot cannot be filled: each is an engine of the owner (of the actor for a tournament without
+	 * owner), connected and able to play.
+	 */
+	private Optional<Failure> engineSlotProblem(Tournament tournament, TournamentSettings settings, Account actor) {
+		String owner = tournament == null || tournament.owner() == null ? actor.username() : tournament.owner();
+		var check = tournament == null
+				? new Tournament(UUID.randomUUID(), settings, TournamentStatus.REGISTERING, Instant.EPOCH, null, null,
+						List.of(), List.of())
+				: tournament.withSettings(settings);
+		for (Slot slot : settings.slots()) {
+			if (!slot.forEngine() || tournament != null && tournament.filling(slot.id())
+				.filter(entry -> entry.client().equals(slot.engine().client()) && slot.engine().engine().equals(entry.engine()))
+				.isPresent()) {
+				continue;
+			}
+			String client = slot.engine().client();
+			if (!actor.yolo() && !owner.equals(Account.userOf(client))) {
+				return Optional.of(Failure.invalid("slots", "engine slots hold the owner's own engines, not " + client));
+			}
+			Optional<String> why = whyNot(check, client, slot.engine().engine());
+			if (why.isPresent()) {
+				return Optional.of(Failure.refused(why.get()));
+			}
+		}
+		return Optional.empty();
+	}
+
+	/** Enters the engines of the engine slots that are not filled yet. */
+	private void fillEngineSlots(Effects effects, UUID id, Instant now) {
+		for (Slot slot : tournaments.get(id).settings().slots()) {
+			Tournament tournament = tournaments.get(id);
+			if (slot.forEngine() && tournament.filling(slot.id()).isEmpty()
+					&& tournament.entry(Entry.id(slot.engine().client(), slot.engine().engine())).isEmpty()
+					&& lobby.player(slot.engine().client(), slot.engine().engine()).isPresent()) {
+				addEntry(effects, id, slot.engine().client(), slot.engine().engine(), slot.id(), now);
+			}
+		}
+	}
+
+	private void addEntry(Effects effects, UUID id, String client, String engine, String slot, Instant now) {
+		Tournament tournament = tournaments.get(id);
+		Player player = lobby.player(client, engine).orElseThrow();
+		int number = tournament.entries().stream().mapToInt(Entry::number).max().orElse(0) + 1;
+		var entry = new Entry(client, engine, player.engine().idName(), number, Entry.Status.ACTIVE, null, null, now, slot);
+		tournaments.put(id, tournament.withEntries(append(tournament.entries(), entry)));
+		effects.writes.add(new Effects.SaveEntry(id, entry));
+		event(effects, id, TournamentEvent.ENTRY, entryView(tournaments.get(id), entry));
+		LOG.info("Tournament {}: {} entered with {}", tournament.settings().name(), entry.id(), entry.engineIdName());
+	}
+
+	private void changeSlots(Effects effects, UUID id, List<Slot> slots, int openSlots) {
+		Tournament tournament = tournaments.get(id);
+		if (slots.equals(tournament.settings().slots()) && openSlots == tournament.settings().openSlots()) {
+			return;
+		}
+		Tournament changed = tournament.withSettings(tournament.settings().withSlots(slots, openSlots));
+		tournaments.put(id, changed);
+		effects.writes.add(new Effects.SaveTournament(changed));
+		event(effects, id, TournamentEvent.SETTINGS, changed.settings());
+	}
+
+	private void removeRequest(Effects effects, UUID id, UUID requestId) {
+		Tournament tournament = tournaments.get(id);
+		tournaments.put(id, tournament.withRequests(
+				tournament.requests().stream().filter(request -> !request.id().equals(requestId)).toList()));
+		effects.writes.add(new Effects.DeleteRequest(requestId));
+		event(effects, id, TournamentEvent.REQUESTS, tournaments.get(id).requests());
+	}
+
 	private Optional<String> whyNot(Tournament tournament, String client, String engine) {
 		if (!lobby.connected(client)) {
 			return Optional.of(client + " is not connected");
@@ -496,17 +819,12 @@ final class Tournaments {
 		if (player.isEmpty()) {
 			return Optional.of(client + " does not announce an engine " + engine);
 		}
-		if (tournament.settings().access() == Access.CLOSED && !tournament.settings().allowedClients().contains(client)) {
-			return Optional.of(client + " is not allowed in this closed tournament");
-		}
 		String entrant = Entry.id(client, engine);
 		if (tournament.entry(entrant).isPresent()) {
 			return Optional.of(entrant + " has already entered");
 		}
-		Integer max = tournament.settings().maxEntrants();
-		int limit = max == null ? properties.maxEntrants() : max;
-		if (tournament.entries().size() >= limit) {
-			return Optional.of("the tournament is full (" + limit + " entries)");
+		if (tournament.entries().size() >= properties.maxEntrants()) {
+			return Optional.of("the tournament is full (" + properties.maxEntrants() + " entries)");
 		}
 		Optional<String> lack = Capabilities.lack(player.get().engine(), tournament.settings());
 		if (lack.isPresent() || tournament.activeEntriesOf(client).isEmpty()) {
@@ -555,7 +873,7 @@ final class Tournaments {
 		effects.writes.add(new Effects.BindEntry(id, former, bound));
 		// Spectators replace the entry under its former name and see the pairings and standings with the new one.
 		event(effects, id, TournamentEvent.ENTRY, new EntryView(former, entry.client(), null, entry.number(),
-				entry.engineIdName(), EntryView.REMOVED, "bound to " + bound.id(), null, false, null));
+				entry.engineIdName(), EntryView.REMOVED, "bound to " + bound.id(), null, false, null, entry.slot()));
 		event(effects, id, TournamentEvent.ENTRY, entryView(changed, bound));
 		if (!changed.pairings().isEmpty()) {
 			event(effects, id, TournamentEvent.PAIRING, changed.pairings());
@@ -610,7 +928,8 @@ final class Tournaments {
 				tournament.entries().stream().filter(other -> !other.id().equals(entry.id())).toList()));
 		effects.writes.add(new Effects.DeleteEntry(id, entry.id()));
 		event(effects, id, TournamentEvent.ENTRY, new EntryView(entry.id(), entry.client(), entry.engine(),
-				entry.number(), entry.engineIdName(), EntryView.REMOVED, reason, null, player(entry).isPresent(), null));
+				entry.number(), entry.engineIdName(), EntryView.REMOVED, reason, null, player(entry).isPresent(), null,
+				entry.slot()));
 		LOG.info("Tournament {}: {} removed ({})", tournament.settings().name(), entry.id(), reason);
 	}
 
@@ -876,28 +1195,31 @@ final class Tournaments {
 		return new TournamentView(tournament.id(), versions.getOrDefault(tournament.id(), 0L), tournament.settings(),
 				tournament.status(), tournament.createdAt(), tournament.startedAt(), tournament.endedAt(),
 				tournament.entries().stream().map(entry -> entryView(tournament, entry)).toList(),
-				tournament.pairings(), Standings.of(tournament));
+				tournament.pairings(), Standings.of(tournament), tournament.owner(), tournament.requests());
 	}
 
 	private EntryView entryView(Tournament tournament, Entry entry) {
 		return new EntryView(entry.id(), entry.client(), entry.engine(), entry.number(), entry.engineIdName(),
 				entry.status().value(), entry.withdrawnReason(), entry.withdrawnAt(), player(entry).isPresent(),
-				absentSince.get(new EntryKey(tournament.id(), entry.id())));
+				absentSince.get(new EntryKey(tournament.id(), entry.id())), entry.slot());
 	}
 
 	private static StatusView status(Tournament tournament) {
 		return new StatusView(tournament.status(), tournament.startedAt(), tournament.endedAt());
 	}
 
-	private static TournamentSummary summary(Tournament tournament) {
+	private static TournamentSummary summary(Tournament tournament, Account viewer) {
 		int games = (int) tournament.pairings().stream().filter(pairing -> !pairing.bye()).count();
 		int done = (int) tournament.pairings()
 			.stream()
 			.filter(pairing -> pairing.status() == Pairing.Status.PLAYED || pairing.status() == Pairing.Status.FORFEIT)
 			.count();
+		boolean invited = viewer != null && !viewer.yolo() && tournament.status() == TournamentStatus.REGISTERING
+				&& tournament.settings().slots().stream()
+					.anyMatch(slot -> viewer.username().equals(slot.user()) && tournament.filling(slot.id()).isEmpty());
 		return new TournamentSummary(tournament.id(), tournament.settings(), tournament.status(),
 				tournament.createdAt(), tournament.startedAt(), tournament.endedAt(),
-				tournament.activeEntries().size(), done, games);
+				tournament.activeEntries().size(), done, games, tournament.owner(), invited);
 	}
 
 	private void event(Effects effects, UUID id, String type, Object data) {
@@ -905,11 +1227,16 @@ final class Tournaments {
 		effects.events.add(new TournamentEvent(id, version, type, data));
 	}
 
-	private Optional<Failure> nameTaken(String name, UUID self) {
+	/**
+	 * Whether the owner has another tournament of this name. Names are unique per owner, not across the site, so that
+	 * the answer tells nothing about tournaments the actor may not see.
+	 */
+	private Optional<Failure> nameTaken(String name, UUID self, UUID owner) {
 		boolean taken = tournaments.values()
 			.stream()
-			.anyMatch(tournament -> !tournament.id().equals(self) && tournament.settings().name().equalsIgnoreCase(name));
-		return taken ? Optional.of(Failure.invalid("name", "another tournament is called " + name)) : Optional.empty();
+			.anyMatch(tournament -> !tournament.id().equals(self) && Objects.equals(tournament.ownerId(), owner)
+					&& tournament.settings().name().equalsIgnoreCase(name));
+		return taken ? Optional.of(Failure.invalid("name", "you have another tournament called " + name)) : Optional.empty();
 	}
 
 	private static <T> List<T> append(List<T> list, T element) {

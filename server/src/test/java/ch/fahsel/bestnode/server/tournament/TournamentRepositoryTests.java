@@ -58,10 +58,10 @@ class TournamentRepositoryTests {
 	void loadsWhatWasStoredAndPlaysTheInterruptedGameAgain() {
 		UUID id = UUID.randomUUID();
 		TournamentSettings settings = new TournamentSettings("Restart " + id, Format.DOUBLE_ROUND_ROBIN, 30_000L, 0L, 2,
-				true, Access.CLOSED, List.of("a", "b", "c"), 4, List.of(Notation.START_FEN), RoundMode.AVAILABLE_OPPONENTS);
-		var a = new Entry("a", "sf", "A 1.0", 1, Entry.Status.ACTIVE, null, null, T0);
-		var b = new Entry("b", "lc0", null, 2, Entry.Status.ACTIVE, null, null, T0);
-		var c = new Entry("c", null, "C 2.0", 3, Entry.Status.WITHDRAWN, "absent", T0.plusSeconds(5), T0);
+				true, null, null, 4, List.of(Notation.START_FEN), RoundMode.AVAILABLE_OPPONENTS);
+		var a = new Entry("a", "sf", "A 1.0", 1, Entry.Status.ACTIVE, null, null, T0, null);
+		var b = new Entry("b", "lc0", null, 2, Entry.Status.ACTIVE, null, null, T0, null);
+		var c = new Entry("c", null, "C 2.0", 3, Entry.Status.WITHDRAWN, "absent", T0.plusSeconds(5), T0, null);
 		var played = new Pairing(1, 1, 1, "a/sf", "b/lc0", Notation.START_FEN, Pairing.Status.PLAYED, Outcome.WHITE_WINS, "normal",
 				UUID.randomUUID());
 		var playing = new Pairing(1, 1, 2, "b/lc0", "a/sf", Notation.START_FEN, Pairing.Status.PLAYING, null, null,
@@ -84,7 +84,7 @@ class TournamentRepositoryTests {
 					Instant.class)
 			.isEqualTo(tournament);
 		var restart = new Effects();
-		var tournaments = new Tournaments(List.of(loaded), new TournamentProperties(64), Set.of(),
+		var tournaments = new Tournaments(List.of(loaded), new TournamentProperties(64),
 				UUID::randomUUID, restart);
 		TournamentView view = (TournamentView) tournaments.view(id).reply();
 		assertThat(view.games()).extracting(Pairing::status)

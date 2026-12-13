@@ -8,7 +8,10 @@ import com.github.bhlangonijr.chesslib.Board;
 import com.github.bhlangonijr.chesslib.Piece;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * What a tournament is: the same for every entrant. Fields a request leaves out are {@code null} until
@@ -20,19 +23,20 @@ import java.util.Optional;
  * @param incrementMs increment, 0 to 60 s
  * @param multiPv lines each engine searches, 1 to 8
  * @param ponder whether engines ponder
- * @param access open or closed
- * @param allowedClients the clients that may enter a closed tournament
- * @param maxEntrants the most entries, or {@code null}
+ * @param visibility who may see it, its games and their streams (F05); {@code public} by default
+ * @param slots the owner's engines and the invited users (F05)
+ * @param openSlots how many slots any confirmed user may fill, one engine each (F05); 0 by default
  * @param startFens the start positions by round, empty for the standard one
  * @param roundMode when the games of a round may start (F11); {@code null} in settings stored before F11, which
  *        play with available opponents
  *        <p>
  *        Settings stored before F12 also carry {@code absentTimeoutMs} and {@code overtimeMs}; they are read and
- *        ignored, since being away costs an entry nothing but its clock.
+ *        ignored, since being away costs an entry nothing but its clock. Settings stored before F05 carry
+ *        {@code access}, {@code allowedClients} and {@code maxEntrants}, which slots replaced; they are dropped.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
-		Boolean ponder, Access access, List<String> allowedClients, Integer maxEntrants, List<String> startFens,
+		Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
 		RoundMode roundMode) {
 
 	static final int MAX_NAME = 80;
@@ -46,7 +50,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	static final int MAX_START_FENS = 100;
 
 	public TournamentSettings {
-		allowedClients = allowedClients == null ? List.of() : List.copyOf(allowedClients);
+		slots = slots == null ? List.of() : slots.stream().filter(Objects::nonNull).toList();
 		startFens = startFens == null ? List.of() : List.copyOf(startFens);
 	}
 
@@ -55,16 +59,31 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		return roundMode == RoundMode.ROUND_BY_ROUND;
 	}
 
-	/** The settings with every missing field set to its default; a name is trimmed. */
+	/** The settings with every missing field set to its default; a name and usernames are trimmed. */
 	TournamentSettings withDefaults(TournamentProperties properties) {
-		Access accessOrDefault = access == null ? Access.OPEN : access;
 		return new TournamentSettings(name == null ? null : name.strip(), format == null ? Format.ROUND_ROBIN : format,
 				initialMs == null ? 60_000L : initialMs, incrementMs == null ? 1_000L : incrementMs,
-				multiPv == null ? 1 : multiPv, ponder != null && ponder, accessOrDefault,
-				accessOrDefault == Access.OPEN ? List.of()
-						: allowedClients.stream().map(String::strip).filter(client -> !client.isEmpty()).distinct().toList(),
-				maxEntrants, startFens.stream().map(String::strip).filter(fen -> !fen.isEmpty()).toList(),
+				multiPv == null ? 1 : multiPv, ponder != null && ponder, visibility == null ? Visibility.PUBLIC : visibility,
+				slots.stream()
+					.map(slot -> slot.user() == null ? slot : new Slot(slot.id(), slot.engine(), slot.user().strip()))
+					.toList(),
+				openSlots == null ? 0 : openSlots, startFens.stream().map(String::strip).filter(fen -> !fen.isEmpty()).toList(),
 				roundMode == null ? RoundMode.ROUND_BY_ROUND : roundMode);
+	}
+
+	TournamentSettings withSlots(List<Slot> newSlots, int newOpenSlots) {
+		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, newSlots,
+				newOpenSlots, startFens, roundMode);
+	}
+
+	/** The slot with this id. */
+	Optional<Slot> slot(String id) {
+		return slots.stream().filter(slot -> slot.id() != null && slot.id().equals(id)).findFirst();
+	}
+
+	/** Every slot: listed and open. */
+	int totalSlots() {
+		return slots.size() + openSlots;
 	}
 
 	/** The first problem of settings with defaults, if any. */
@@ -82,11 +101,35 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		if (multiPv < 1 || multiPv > GameSetup.MAX_MULTI_PV) {
 			problems.add(Failure.invalid("multiPv", "between 1 and " + GameSetup.MAX_MULTI_PV));
 		}
-		if (maxEntrants != null && (maxEntrants < 2 || maxEntrants > properties.maxEntrants())) {
-			problems.add(Failure.invalid("maxEntrants", "between 2 and " + properties.maxEntrants()));
+		if (openSlots < 0 || openSlots > properties.maxEntrants()) {
+			problems.add(Failure.invalid("openSlots", "between 0 and " + properties.maxEntrants()));
 		}
-		if (allowedClients.stream().anyMatch(client -> client.length() > 100)) {
-			problems.add(Failure.invalid("allowedClients", "names of at most 100 characters"));
+		if (visibility == Visibility.PARTICIPANTS && openSlots > 0) {
+			// nobody but participants may see it, so nobody else could find an open slot
+			problems.add(Failure.invalid("openSlots", "a tournament only participants see has no open slots; "
+					+ "let signed-in users watch it, or invite users"));
+		}
+		if (totalSlots() > properties.maxEntrants()) {
+			problems.add(Failure.invalid("slots", "at most " + properties.maxEntrants() + " slots, open ones included"));
+		}
+		Set<Slot.EngineRef> engines = new HashSet<>();
+		for (Slot slot : slots) {
+			if (slot.forEngine() == slot.forUser()) {
+				problems.add(Failure.invalid("slots", "each slot is either an engine or a user"));
+				break;
+			}
+			if (slot.forEngine() && (slot.engine().client() == null || slot.engine().engine() == null)) {
+				problems.add(Failure.invalid("slots", "an engine slot needs a client and an engine"));
+				break;
+			}
+			if (slot.forEngine() && !engines.add(slot.engine())) {
+				problems.add(Failure.invalid("slots", slot.engine().client() + "/" + slot.engine().engine() + " is listed twice"));
+				break;
+			}
+			if (slot.forUser() && (slot.user().isEmpty() || slot.user().length() > 32)) {
+				problems.add(Failure.invalid("slots", "a username of 1 to 32 characters"));
+				break;
+			}
 		}
 		if (startFens.size() > MAX_START_FENS) {
 			problems.add(Failure.invalid("startFens", "at most " + MAX_START_FENS + " positions"));

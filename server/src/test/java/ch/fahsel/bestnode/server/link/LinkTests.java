@@ -15,23 +15,24 @@ import ch.fahsel.bestnode.protocol.Version;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.PlayerDirectory;
 import ch.fahsel.bestnode.server.support.EmbeddedDatabase;
+import ch.fahsel.bestnode.server.support.TestAccounts;
 import ch.fahsel.bestnode.server.support.TestClient;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import ch.fahsel.bestnode.server.support.TestClient.Close;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = { "bestnode.clients[0].name=one", "bestnode.clients[0].token=" + LinkTests.TOKEN_ONE,
-				"bestnode.clients[1].name=two", "bestnode.clients[1].token=" + LinkTests.TOKEN_TWO,
-				"bestnode.link.hello-timeout=500ms", "bestnode.link.ping-interval=100ms", "bestnode.link.max-frame=4KB" })
+		properties = { "bestnode.link.hello-timeout=500ms", "bestnode.link.ping-interval=100ms", "bestnode.link.max-frame=4KB" })
 class LinkTests {
 
 	static final String TOKEN_ONE = "one-one-one-one-one-one-one-one-one";
@@ -48,7 +49,14 @@ class LinkTests {
 
 	@DynamicPropertySource
 	static void database(DynamicPropertyRegistry registry) {
-		EmbeddedDatabase.register(registry);
+		EmbeddedDatabase.registerAccounts(registry);
+	}
+
+	/** The clients tester/one and tester/two with their tokens (F05). */
+	@BeforeEach
+	void clients(@Autowired DatabaseClient database) {
+		TestAccounts.client(database, "tester", "one", TOKEN_ONE);
+		TestAccounts.client(database, "tester", "two", TOKEN_TWO);
 	}
 
 	@Test
@@ -59,6 +67,7 @@ class LinkTests {
 			Hello hello = client.next(Hello.class, WAIT);
 			assertThat(hello.protocol()).isEqualTo(Version.current());
 			assertThat(hello.token()).isNull();
+			assertThat(hello.name()).as("the name it plays under (F05)").isEqualTo("tester/one");
 			Ping first = client.next(Ping.class, WAIT);
 			client.send(new Pong(first.nonce()));
 			assertThat(client.next(Ping.class, WAIT).nonce()).isGreaterThan(first.nonce());
@@ -72,15 +81,15 @@ class LinkTests {
 		client.next(Hello.class, WAIT);
 		client.send(new Engines(List.of(new EngineDescription("fake", "Fake 1.0", "tests", List.of()))));
 
-		Lobby lobby = directory.lobby().filter(l -> l.reported("two")).blockFirst(WAIT);
-		assertThat(lobby.player("two", "fake").orElseThrow().engine().idName()).isEqualTo("Fake 1.0");
-		assertThat(lobby.player("two", "fake").orElseThrow().displayName()).isEqualTo("two/fake (Fake 1.0)");
-		assertThat(lobby.limits("two")).as("a client without limits plays one game at a time").contains(new Limits(1, 1));
-		assertThat(lobby.players("one")).isEmpty();
-		assertThat(lobby.clients()).contains("two");
+		Lobby lobby = directory.lobby().filter(l -> l.reported("tester/two")).blockFirst(WAIT);
+		assertThat(lobby.player("tester/two", "fake").orElseThrow().engine().idName()).isEqualTo("Fake 1.0");
+		assertThat(lobby.player("tester/two", "fake").orElseThrow().displayName()).isEqualTo("tester/two/fake (Fake 1.0)");
+		assertThat(lobby.limits("tester/two")).as("a client without limits plays one game at a time").contains(new Limits(1, 1));
+		assertThat(lobby.players("tester/one")).isEmpty();
+		assertThat(lobby.clients()).contains("tester/two");
 
 		client.close();
-		assertThat(directory.lobby().filter(l -> !l.connected("two")).blockFirst(WAIT)).isNotNull();
+		assertThat(directory.lobby().filter(l -> !l.connected("tester/two")).blockFirst(WAIT)).isNotNull();
 	}
 
 	@Test
@@ -91,12 +100,12 @@ class LinkTests {
 		client.send(new Engines(List.of(new EngineDescription("sf", "Stockfish 17", "tests", List.of()),
 				new EngineDescription("lc0", "Lc0 0.32", "tests", List.of())), new Limits(2, 1)));
 
-		Lobby lobby = directory.lobby().filter(l -> l.reported("two")).blockFirst(WAIT);
-		assertThat(lobby.players("two")).extracting(player -> player.engine().name()).containsExactly("sf", "lc0");
-		assertThat(lobby.limits("two")).contains(new Limits(2, 1));
+		Lobby lobby = directory.lobby().filter(l -> l.reported("tester/two")).blockFirst(WAIT);
+		assertThat(lobby.players("tester/two")).extracting(player -> player.engine().name()).containsExactly("sf", "lc0");
+		assertThat(lobby.limits("tester/two")).contains(new Limits(2, 1));
 
 		client.close();
-		assertThat(directory.lobby().filter(l -> !l.connected("two")).blockFirst(WAIT)).isNotNull();
+		assertThat(directory.lobby().filter(l -> !l.connected("tester/two")).blockFirst(WAIT)).isNotNull();
 	}
 
 	@Test
@@ -151,7 +160,7 @@ class LinkTests {
 	}
 
 	@Test
-	void refusesANameWithoutTokenWhenNotOpen() {
+	void refusesANameWithoutTokenOutsideYoloMode() {
 		try (var client = TestClient.connect(uri())) {
 			client.send(new Hello(Version.current(), "test", "laptop", null));
 

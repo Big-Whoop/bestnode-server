@@ -33,6 +33,9 @@ public record TournamentEvent(UUID tournamentId, long version, String type, Obje
 	/** The {@link Standings} after a result or a withdrawal. */
 	public static final String STANDINGS = "standings";
 
+	/** The users' requests for one more slot changed: every open {@link SlotRequest} (F05). */
+	public static final String REQUESTS = "requests";
+
 	/** The tournament was deleted; the data is its id. */
 	public static final String DELETED = "deleted";
 }

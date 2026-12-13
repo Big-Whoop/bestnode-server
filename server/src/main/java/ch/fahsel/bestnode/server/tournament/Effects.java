@@ -82,6 +82,12 @@ final class Effects {
 	}
 
 	/** A tournament deleted before the start, with its entries. */
+	record SaveRequest(UUID tournamentId, SlotRequest request) implements Write {
+	}
+
+	record DeleteRequest(UUID requestId) implements Write {
+	}
+
 	record DeleteTournament(UUID tournamentId) implements Write {
 	}
 
