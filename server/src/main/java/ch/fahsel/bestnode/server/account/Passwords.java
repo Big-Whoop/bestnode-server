@@ -66,7 +66,7 @@ class Passwords {
 		return Mono.defer(() -> {
 			var broken = PasswordRules.broken(password, username, email);
 			if (broken.isPresent()) {
-				return Mono.error(Refusal.invalid("password", "the password needs " + broken.get()));
+				return Mono.error(Refusal.invalid("password", broken.get()));
 			}
 			if (compromised == null) {
 				return Mono.empty();

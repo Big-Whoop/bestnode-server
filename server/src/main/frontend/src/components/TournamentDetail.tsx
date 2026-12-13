@@ -437,7 +437,7 @@ export function TournamentDetail({
       {single && <Rounds view={view} current={current} single />}
       <EntryStandings view={view} act={act} current={current} liveLinks={!single} />
       <Requests view={view} act={act} />
-      {actions.includes('enter') && account && <Enter view={view} act={act} />}
+      {actions.includes('enter') && account && !(owner && wayIn(view, account).kind === 'none') && <Enter view={view} act={act} />}
       {!single && <Rounds view={view} current={current} />}
     </div>
   );

@@ -16,15 +16,15 @@ class PasswordsTests {
 
 	@Test
 	void namesTheFirstRuleAPasswordBreaks() {
-		assertThat(PasswordRules.broken("Short-1a", "u", "e@x.org")).contains("at least 12 characters");
-		assertThat(PasswordRules.broken("x".repeat(129) + "A1-", "u", "e@x.org")).contains("at most 128 characters");
-		assertThat(PasswordRules.broken("lowercase-only-1", "u", "e@x.org")).contains("an upper-case letter");
-		assertThat(PasswordRules.broken("UPPERCASE-ONLY-1", "u", "e@x.org")).contains("a lower-case letter");
-		assertThat(PasswordRules.broken("No-Digits-Here!", "u", "e@x.org")).contains("a digit");
-		assertThat(PasswordRules.broken("NoOtherChar1234", "u", "e@x.org"))
-			.contains("a character that is neither a letter nor a digit");
-		assertThat(PasswordRules.broken("My-Peter-Is-9", "peter", "e@x.org")).contains("not the username");
-		assertThat(PasswordRules.broken("x-E@X.org-Y1", "u", "e@x.org")).contains("not the e-mail address");
+		assertThat(PasswordRules.broken("Short-1a", "u", "e@x.org").orElseThrow()).endsWith("at least 12 characters");
+		assertThat(PasswordRules.broken("x".repeat(129) + "A1-", "u", "e@x.org").orElseThrow()).endsWith("at most 128 characters");
+		assertThat(PasswordRules.broken("lowercase-only-1", "u", "e@x.org").orElseThrow()).endsWith("an upper-case letter");
+		assertThat(PasswordRules.broken("UPPERCASE-ONLY-1", "u", "e@x.org").orElseThrow()).endsWith("a lower-case letter");
+		assertThat(PasswordRules.broken("No-Digits-Here!", "u", "e@x.org").orElseThrow()).endsWith("a digit");
+		assertThat(PasswordRules.broken("NoOtherChar1234", "u", "e@x.org").orElseThrow())
+			.endsWith("a character that is neither a letter nor a digit");
+		assertThat(PasswordRules.broken("My-Peter-Is-9", "peter", "e@x.org").orElseThrow()).endsWith("may not contain the username");
+		assertThat(PasswordRules.broken("x-E@X.org-Y1", "u", "e@x.org").orElseThrow()).endsWith("may not contain the e-mail address");
 		// Unicode categories: Ä is an upper-case letter
 		assertThat(PasswordRules.broken("Äpfel-und-birnen-7", "someone", "e@x.org")).isEmpty();
 	}

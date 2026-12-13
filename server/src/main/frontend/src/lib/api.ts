@@ -59,6 +59,9 @@ export function useGames(intervalMs = 10_000): { running: GameListEntry[]; finis
   return state;
 }
 
+/** What a page says when its stream fails at once: a 404, since what a viewer may not see does not exist for them (F05). */
+const NOT_VISIBLE = 'Not found: it does not exist, or you may not see it. Signing in may help.';
+
 /** Follows a game over SSE; `EventSource` reconnects by itself and gets a new snapshot. Closes when it ends. */
 export function useGameStream(id: string): [GameState, (ply: number | null) => void] {
   const [state, dispatch] = useReducer(reduce, initialState);
@@ -67,7 +70,9 @@ export function useGameStream(id: string): [GameState, (ply: number | null) => v
     const source = new EventSource(`/api/games/${encodeURIComponent(id)}/events`);
     const on = <T,>(type: string, handle: (data: T) => void) =>
       source.addEventListener(type, (event) => handle(JSON.parse((event as MessageEvent<string>).data) as T));
+    let seen = false;
     on<GameView>('snapshot', (view) => {
+      seen = true;
       dispatch({ type: 'snapshot', view, at: performance.now() });
       if (view.status === 'finished') {
         ended = true;
@@ -87,7 +92,7 @@ export function useGameStream(id: string): [GameState, (ply: number | null) => v
     });
     source.onerror = () => {
       if (!ended && source.readyState === EventSource.CLOSED) {
-        dispatch({ type: 'error', message: 'The connection to the server was lost. Reload the page to try again.' });
+        dispatch({ type: 'error', message: seen ? 'The connection to the server was lost. Reload the page to try again.' : NOT_VISIBLE });
       }
     };
     return () => source.close();
@@ -144,7 +149,9 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
     }
     throw new RequestFailed(failure);
   }
-  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+  // 202 and 204 come without a body.
+  const text = await response.text();
+  return (text === '' ? undefined : JSON.parse(text)) as T;
 }
 
 export const tournamentsApi = {
@@ -251,7 +258,11 @@ export function useTournamentStream(id: string): TournamentState {
         const message = event as MessageEvent<string>;
         handle(JSON.parse(message.data) as T, Number(message.lastEventId));
       });
-    on<TournamentView>('snapshot', (view) => dispatch({ type: 'snapshot', view }));
+    let seen = false;
+    on<TournamentView>('snapshot', (view) => {
+      seen = true;
+      dispatch({ type: 'snapshot', view });
+    });
     on<EntryView>('entry', (entry, version) => dispatch({ type: 'entry', entry, version }));
     on<TournamentSettings>('settings', (settings, version) => dispatch({ type: 'settings', settings, version }));
     on<StatusView>('status', (status, version) => dispatch({ type: 'status', status, version }));
@@ -266,7 +277,7 @@ export function useTournamentStream(id: string): TournamentState {
     });
     source.onerror = () => {
       if (source.readyState === EventSource.CLOSED) {
-        dispatch({ type: 'error', message: 'The connection to the server was lost. Reload the page to try again.' });
+        dispatch({ type: 'error', message: seen ? 'The connection to the server was lost. Reload the page to try again.' : NOT_VISIBLE });
       }
     };
     return () => source.close();

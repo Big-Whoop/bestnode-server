@@ -38,8 +38,8 @@ Planned; each appears with the feature that needs it. They are plain packages un
 | `game` | One game: position, clocks with lag compensation, adjudication, result | F02 |
 | `live` | SSE streams for games (F03) and tournaments (F04), the games' read API, the UI's routes | F03 |
 | `tournament` | Tournaments, entries, capability checks, pairings, standings | F04 |
-| `account` | Registration with e-mail confirmation, sign-in, users' engines | F05 |
-| `reactive` | `@SchedulerWrapper` and the few hand-offs to virtual threads | F00 |
+| `account` | Users, registration, sessions and Spring Security, clients and their tokens, device authorization (ADR 0023) | F05 |
+| `reactive` | `@SchedulerWrapper` and the few hand-offs: virtual threads, the bounded hashing scheduler (`BlockingEdge`) | F00 |
 
 ## Protocol
 
@@ -48,7 +48,8 @@ Planned; each appears with the feature that needs it. They are plain packages un
 about a game name a seat, `gameId` and `color` (ADR 0015). It carries a `ProtocolVersion`; client and server
 agree on a major version in `hello` (ADR 0005). Since 0.3 `assign` carries the tournament's MultiPV and Ponder
 setting, `bestmove` the ponder move and `info` a ponder flag (ADR 0016). Since 0.5 a client reports several engines
-with its limits, how many may be loaded and busy at once (ADR 0019).
+with its limits, how many may be loaded and busy at once (ADR 0019). Since 0.7 the server's `hello` names the
+client's account, `username/client` (ADR 0023).
 
 ## A game
 
@@ -72,6 +73,14 @@ replacement game from the position before the interrupted half-move (ADR 0021); 
 position after each move so that a crash loses nothing, and the shutdown hook interrupts the running games
 before the clients are closed with 1012. Finished games are stored in PostgreSQL and published as
 `GameEvent`s for the spectators of F03.
+
+## Accounts
+
+Spring Security guards the site (ADR 0023): a session cookie backed by `user_session`, CSRF by cookie and header,
+Argon2id hashes. A tournament has an owner and slots (the owner's engines, invited users, a number of open slots);
+its visibility decides who sees it, its games and their streams, and what a viewer may not see answers 404. Clients
+belong to users and sign in with a token they get by device authorization or from the account page. Yolo mode
+(`bestnode.account.yolo`) makes everyone one admin, for local runs and tests.
 
 ## Live data
 
