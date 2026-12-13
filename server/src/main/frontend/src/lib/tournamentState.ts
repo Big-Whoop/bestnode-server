@@ -212,8 +212,13 @@ export function autoJoinPreview(view: TournamentView): AutoJoinPreview | null {
   const candidates = view.autoJoinCandidates ?? [];
   const perUser = new Map<string, number>();
   candidates.forEach((candidate) => perUser.set(candidate.user, (perUser.get(candidate.user) ?? 0) + 1));
+  // an engine that joins by itself never fills a gauntlet's challenger slot (F17)
+  const gauntlet = view.settings.format === 'gauntlet';
   const invited = view.settings.slots.filter(
-    (slot) => slot.user != null && !view.entries.some((entry) => entry.slot === slot.id && entry.status === 'active'),
+    (slot) =>
+      slot.user != null &&
+      !(gauntlet && slot.challenger) &&
+      !view.entries.some((entry) => entry.slot === slot.id && entry.status === 'active'),
   );
   const openSlots = freeOpenSlots(view);
   let joining = 0;

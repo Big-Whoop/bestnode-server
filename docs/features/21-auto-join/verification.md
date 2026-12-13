@@ -5,7 +5,10 @@
 - **Built by:** Claude (the F21 spec thread), after F17 (gauntlet) and F20 (parallel games, protocol 0.10) were
   merged; `EngineDescription` carries F20's `parallel`, `threads`, `hashMb` and then `autoJoin`, the migration is
   `V13__auto_join.sql`.
-- **Reviewed by:** a second Claude agent (see the server PR).
+- **Reviewed by:** a second Claude agent: no blockers. Fixed after the review: the candidates line and the form's
+  "fillable" check no longer count a gauntlet's invited challenger slots, which auto-join never fills; an edit of the
+  settings that leaves out `autoJoin` keeps it as stored instead of switching it on; the client sends its engines
+  under one lock, so that a change of criteria made while the first `engines` is being built is not lost.
 
 ## Acceptance criteria
 
@@ -48,6 +51,16 @@ After the start the tournament ran with three entries, two of them marked auto.
   encounter.
 - **YAML `on`/`off`:** an unquoted `ponder: off` is read by YAML as a boolean; the client takes `true` and `false` as
   `on` and `off`.
+
+## Notes for later
+
+- An unknown variant in `autoJoin.variants` closes the connection with 4004, as the spec says, while an unknown
+  format is accepted and never matches. When a new variant comes, older servers would refuse newer clients that
+  name it; treating unknown variants like unknown formats would avoid that.
+- The candidates list shows the matching engines of all users to everyone who can see the tournament, as the spec
+  asks; elsewhere a user sees only their own clients.
+- Candidates are recomputed for every registering tournament on each lobby change and game end; cheap at today's
+  scale.
 
 ## Screenshots
 

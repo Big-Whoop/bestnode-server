@@ -304,7 +304,11 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
 /** Whether the form has slots that auto-join could fill at the start: open slots or invited users (F21). */
 export function autoJoinFillable(form: TournamentForm): boolean {
   const open = Number(form.openSlots);
-  return (Number.isFinite(open) && open > 0) || form.slots.some((slot) => slot.user != null);
+  // a gauntlet's challenger slots are never filled by auto-join (F17)
+  return (
+    (Number.isFinite(open) && open > 0) ||
+    form.slots.some((slot) => slot.user != null && !(form.format === 'gauntlet' && slot.challenger))
+  );
 }
 
 /** The opening book of a form (F19); problems go into `problems`. */

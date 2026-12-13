@@ -123,6 +123,18 @@ class AutoJoinTournamentsTests {
 	}
 
 	@Test
+	void anEditThatLeavesOutAutoJoinKeepsItAsStored() {
+		UUID off = create(ALICE, settings("Off", 2, false));
+		assertThat(view(tournaments.update(off, settings("Still off", 2, null), ALICE, T0)).settings().autoJoin())
+			.isFalse();
+		UUID on = create(ALICE, settings("On", 2, null));
+		assertThat(view(tournaments.update(on, settings("Still on", 2, null), ALICE, T0)).settings().autoJoin())
+			.isTrue();
+		assertThat(view(tournaments.update(on, settings("Now off", 2, false), ALICE, T0)).settings().autoJoin())
+			.isFalse();
+	}
+
+	@Test
 	void withAutoJoinOffOrWithoutCriteriaTheStartIsAsBefore() {
 		clients.connect("bob/pc", Limits.ONE_GAME, auto("sf", ANY));
 		clients.connect("carol/box", Limits.ONE_GAME, auto("sf", ANY));

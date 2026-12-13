@@ -189,8 +189,11 @@ final class Tournaments {
 		}
 		// an edit that leaves out maxParallel keeps the stored one; settings from before F20 keep one game at a time
 		Integer storedParallel = tournament.settings().maxParallel();
-		TournamentSettings asked = requested.maxParallel() != null ? requested
+		TournamentSettings parallel = requested.maxParallel() != null ? requested
 				: requested.withMaxParallel(storedParallel == null ? 1 : storedParallel);
+		// and one that leaves out autoJoin keeps it as stored, off for settings from before F21
+		TournamentSettings asked = parallel.autoJoin() != null ? parallel
+				: parallel.withAutoJoin(tournament.settings().autoJoins());
 		TournamentSettings settings = named(withSlotIds(asked.withDefaults(properties), tournament.settings().slots()),
 				book);
 		Optional<Failure> problem = settings.problem(properties)

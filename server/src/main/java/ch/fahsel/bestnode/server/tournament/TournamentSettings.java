@@ -173,7 +173,14 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	TournamentSettings withMaxParallel(int newMaxParallel) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, newMaxParallel);
+				positionsPer, gamesPerEncounter, cycles, newMaxParallel, autoJoin);
+	}
+
+	/** The same settings with auto-join on or off (F21). */
+	TournamentSettings withAutoJoin(boolean newAutoJoin) {
+		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
+				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
+				positionsPer, gamesPerEncounter, cycles, maxParallel, newAutoJoin);
 	}
 
 	/** How long a game waits for the spectators following into it (ADR 0025). */

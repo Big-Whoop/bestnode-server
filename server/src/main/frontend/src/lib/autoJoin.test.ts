@@ -63,6 +63,16 @@ describe('auto-join preview (F21)', () => {
     expect(preview).toEqual({ engines: 5, users: 4, openSlots: 1, invitedSlots: 2, joining: 2 });
   });
 
+  it('never counts a gauntlet challenger slot', () => {
+    const preview = autoJoinPreview(
+      view(
+        { autoJoinCandidates: [candidate('bob'), candidate('carol')] },
+        { format: 'gauntlet', slots: [{ id: 's1', user: 'bob', challenger: true }], openSlots: 1 },
+      ),
+    );
+    expect(preview).toEqual({ engines: 2, users: 2, openSlots: 1, invitedSlots: 0, joining: 1 });
+  });
+
   it('reads as a sentence', () => {
     expect(autoJoinText({ engines: 7, users: 5, openSlots: 4, invitedSlots: 1, joining: 5 })).toBe(
       'Auto-join: 7 engines of 5 users match now. Up to 4 free open slots and 1 invited slot are filled from them when the tournament starts.',
@@ -101,5 +111,8 @@ describe('auto-join in the form (F21)', () => {
     expect(autoJoinFillable({ ...emptyForm, openSlots: '2' })).toBe(true);
     expect(autoJoinFillable({ ...emptyForm, slots: [{ user: 'bob' }] })).toBe(true);
     expect(autoJoinFillable({ ...emptyForm, slots: [{ engine: { client: 'alice/pc', engine: 'sf' } }] })).toBe(false);
+    expect(autoJoinFillable({ ...emptyForm, format: 'gauntlet', openSlots: '0', slots: [{ user: 'bob', challenger: true }] })).toBe(
+      false,
+    );
   });
 });
