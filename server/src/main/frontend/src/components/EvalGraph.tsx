@@ -129,7 +129,12 @@ export function EvalGraph({
         spanGaps: true,
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
+        plugins: {
+          legend: { display: false },
+          // Every area first, then every line, as enginetournament's Chart.js 2 drew them: where Black's curve
+          // stays inside White's area only its line shows; its area shows only where it reaches beyond.
+          filler: { drawTime: 'beforeDatasetsDraw' },
+        },
         indexAxis: vertical ? 'y' : 'x',
         scales: vertical ? { x: value, y: moves } : { x: moves, y: value },
         onClick: (event, _elements, created) => {
