@@ -25,3 +25,40 @@ export function PanelSwitch({ wide, onSwap }: { wide: 'moves' | 'tournament'; on
     </button>
   );
 }
+
+/** Where the switch bar stands in a window too narrow for one wide column (see FOLDED in GamePage). */
+export type Fold = 'left' | 'middle' | 'right';
+
+const FOLDS: Fold[] = ['left', 'middle', 'right'];
+
+/**
+ * The switch bar where the window is too narrow for a wide column: between the compact middle and tournament,
+ * or moved beside the board (the middle folded away) or to the right edge (the tournament folded away). Its two
+ * chevrons move it one step either way.
+ */
+export function FoldSwitch({ fold, onFold }: { fold: Fold; onFold: (fold: Fold) => void }) {
+  const at = FOLDS.indexOf(fold);
+  const step = (by: number, label: string, path: string) => {
+    const target = FOLDS[at + by];
+    return (
+      <button
+        type="button"
+        disabled={target == null}
+        onClick={() => target && onFold(target)}
+        title={label}
+        aria-label={label}
+        className="hover:bg-primary/15 hover:text-foreground flex h-8 w-full items-center justify-center rounded-sm disabled:pointer-events-none disabled:opacity-30"
+      >
+        <svg viewBox="0 0 8 16" className="h-5 w-2" aria-hidden="true">
+          <path d={path} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+    );
+  };
+  return (
+    <div className="bg-muted/60 text-muted-foreground flex w-5 flex-col items-center justify-center gap-1 self-stretch rounded-md border border-border">
+      {step(-1, fold === 'right' ? 'Show the tournament' : 'Hide the game info', 'M6 2 L2 8 L6 14')}
+      {step(1, fold === 'left' ? 'Show the game info' : 'Hide the tournament', 'M2 2 L6 8 L2 14')}
+    </div>
+  );
+}
