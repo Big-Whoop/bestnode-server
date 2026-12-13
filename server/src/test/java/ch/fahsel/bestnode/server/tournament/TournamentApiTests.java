@@ -208,6 +208,19 @@ class TournamentApiTests {
 			assertThat(types).containsSubsequence("entry", "status", "pairing", "gameStarted", "result", "standings",
 					"status");
 			assertThat(types.stream().filter("result"::equals)).hasSize(6);
+			// F18: ratings and the summary travel with the standings, in the view and on the stream.
+			@SuppressWarnings("unchecked")
+			Map<String, Object> finishedStandings = (Map<String, Object>) finished.get("standings");
+			@SuppressWarnings("unchecked")
+			Map<String, Object> summary = (Map<String, Object>) finishedStandings.get("summary");
+			assertThat(summary.get("games")).isEqualTo(6);
+			@SuppressWarnings("unchecked")
+			List<Map<String, Object>> rows = (List<Map<String, Object>>) finishedStandings.get("standings");
+			assertThat(rows).allSatisfy(row -> assertThat(row).containsKeys("elo", "eloError", "losNext"));
+			assertThat(rows).allSatisfy(row -> assertThat(row.get("elo")).isNotNull());
+			assertThat(rows.getLast().get("losNext")).isNull();
+			assertThat(events.stream().filter(event -> "standings".equals(event.event())).toList().getLast().data())
+				.contains("\"summary\"").contains("\"elo\"").contains("\"eloError\"").contains("\"losNext\"");
 			List<Long> versions = events.stream().map(event -> Long.parseLong(event.id())).toList();
 			assertThat(versions).isSorted();
 

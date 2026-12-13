@@ -247,7 +247,7 @@ const dialogClass =
   'bg-card text-card-foreground m-auto w-[min(28rem,calc(100vw-2rem))] rounded-lg border border-border p-0 shadow-lg backdrop:bg-background/70';
 
 /** A modal dialog, open while it is rendered; Escape does what `onCancel` does instead of closing it. */
-function Modal({ label, onCancel, children }: { label: string; onCancel: () => void; children: ReactNode }) {
+export function Modal({ label, onCancel, children }: { label: string; onCancel: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;

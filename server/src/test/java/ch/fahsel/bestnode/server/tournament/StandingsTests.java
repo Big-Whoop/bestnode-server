@@ -111,6 +111,49 @@ class StandingsTests {
 		assertThat(standings.crosstable().getLast().results()).containsExactly(Map.entry("pc/a", List.of("0")));
 	}
 
+	@Test
+	void ratesOnlyCountedGamesAndSummarisesThem() {
+		// a beats b on the board, c forfeits to a, b-c is aborted, b draws c; a bye for d.
+		Pairing aborted = new Pairing(0, 0, 1, "b", "c", Notation.START_FEN, Pairing.Status.ABORTED, null, null, null);
+		Standings standings = Standings.of(tournament(List.of("a", "b", "c", "d"), game("a", "b", Outcome.WHITE_WINS),
+				game("a", "c", Outcome.WHITE_WINS, true), aborted, game("b", "c", Outcome.DRAW),
+				game("d", null, null)));
+
+		assertThat(standings.summary()).isEqualTo(new Standings.Summary(2, 1, 1, 0));
+		Standings.Standing a = standing(standings, "a");
+		Standings.Standing c = standing(standings, "c");
+		assertThat(a.elo()).isPositive();
+		assertThat(a.eloError()).isPositive();
+		assertThat(c.elo()).isNotNull();
+		assertThat(standing(standings, "d").elo()).isNull();
+		assertThat(standing(standings, "d").eloError()).isNull();
+		// Without the forfeit, a's rating rests on its one win against b only.
+		Standings withoutForfeit = Standings.of(tournament(List.of("a", "b", "c", "d"),
+				game("a", "b", Outcome.WHITE_WINS), game("b", "c", Outcome.DRAW)));
+		assertThat(a.elo()).isEqualTo(standing(withoutForfeit, "a").elo());
+	}
+
+	@Test
+	void givesLosToTheNextPlaceAndNoneToTheLast() {
+		Standings standings = Standings.of(tournament(List.of("a", "b", "c"), game("a", "b", Outcome.WHITE_WINS),
+				game("b", "c", Outcome.WHITE_WINS), game("a", "c", Outcome.DRAW)));
+
+		assertThat(standings.standings()).extracting(Standings.Standing::entrant).containsExactly("a", "b", "c");
+		assertThat(standings.standings().get(0).losNext()).isBetween(0.5, 1.0);
+		assertThat(standings.standings().get(2).losNext()).isNull();
+	}
+
+	@Test
+	void hasNoRatingsBeforeTheFirstCountedGame() {
+		Standings standings = Standings.of(tournament(List.of("a", "b")));
+
+		assertThat(standings.summary()).isEqualTo(new Standings.Summary(0, 0, 0, 0));
+		assertThat(standings.standings()).allSatisfy(standing -> {
+			assertThat(standing.elo()).isNull();
+			assertThat(standing.losNext()).isNull();
+		});
+	}
+
 	private static Standings.Standing standing(Standings standings, String client) {
 		return standings.standings().stream().filter(standing -> standing.entrant().equals(client)).findFirst().orElseThrow();
 	}

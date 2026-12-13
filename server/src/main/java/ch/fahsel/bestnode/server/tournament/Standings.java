@@ -13,16 +13,31 @@ import java.util.stream.Collectors;
 /**
  * Standings and crosstable of a tournament. Points first; then Sonneborn-Berger; then the direct encounter
  * among the tied entries, if all of them met equally often; then games won on the board; otherwise the place
- * is shared. Forfeits count for points and Sonneborn-Berger, not as wins; byes count for nothing.
+ * is shared. Forfeits count for points and Sonneborn-Berger, not as wins; byes count for nothing. Each entry also has
+ * an Elo estimate with its 95 % interval and the likelihood of being stronger than the entry below (F18,
+ * {@link Ratings}), from the counted games only.
  *
  * @param standings the entries from first to last
  * @param crosstable per entry, in the order of the standings, its results against each other entry
+ * @param summary the counted games by result
  */
-public record Standings(List<Standing> standings, List<CrossRow> crosstable) {
+public record Standings(List<Standing> standings, List<CrossRow> crosstable, Summary summary) {
 
 	public Standings {
 		standings = List.copyOf(standings);
 		crosstable = List.copyOf(crosstable);
+	}
+
+	/**
+	 * The counted games of a tournament (F18): played to a result on the board, adjudicated ones included; forfeits,
+	 * byes and aborted games not.
+	 *
+	 * @param games how many
+	 * @param whiteWins won by white
+	 * @param draws drawn
+	 * @param blackWins won by black
+	 */
+	public record Summary(int games, int whiteWins, int draws, int blackWins) {
 	}
 
 	/**
@@ -38,9 +53,14 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable) {
 	 * @param wins games won on the board
 	 * @param played games played or forfeited
 	 * @param withdrawn whether the entry was withdrawn
+	 * @param elo its rating relative to the mean of the rated entries, in Elo; {@code null} without a counted game
+	 * @param eloError half the width of its 95 % interval, in Elo; {@code null} without a counted game
+	 * @param losNext the likelihood that it is stronger than the next entry in the standings, 0 to 1; {@code null}
+	 *        for the last place, when either has no rating, or when their difference has no spread
 	 */
 	public record Standing(int place, boolean shared, String entrant, double points, double sonnebornBerger,
-			Double directEncounter, int wins, int played, boolean withdrawn) {
+			Double directEncounter, int wins, int played, boolean withdrawn, Double elo, Double eloError,
+			Double losNext) {
 	}
 
 	/**
@@ -95,6 +115,7 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable) {
 			.thenComparing(entry -> direct.getOrDefault(entry.id(), 0), Comparator.reverseOrder())
 			.thenComparing(entry -> wins.get(entry.id()), Comparator.reverseOrder());
 		List<Entry> sorted = tournament.entries().stream().sorted(order.thenComparingInt(Entry::number)).toList();
+		Ratings ratings = Ratings.of(Ratings.games(tournament.pairings()));
 		List<Standing> standings = new ArrayList<>();
 		for (int i = 0; i < sorted.size(); i++) {
 			Entry entry = sorted.get(i);
@@ -106,11 +127,32 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable) {
 					|| (i + 1 < sorted.size() && order.compare(sorted.get(i + 1), entry) == 0);
 			String client = entry.id();
 			Integer de = direct.get(client);
+			Double losNext = i + 1 < sorted.size() ? ratings.los(client, sorted.get(i + 1).id()) : null;
 			standings.add(new Standing(place, shared, client, halves.get(client) / 2.0, sbQuarters.get(client) / 4.0,
-					de == null ? null : de / 2.0, wins.get(client), played.get(client), !entry.active()));
+					de == null ? null : de / 2.0, wins.get(client), played.get(client), !entry.active(),
+					ratings.elo(client), ratings.error(client), losNext));
 		}
 		List<CrossRow> crosstable = sorted.stream().map(entry -> crossRow(entry.id(), sorted, games)).toList();
-		return new Standings(standings, crosstable);
+		return new Standings(standings, crosstable, summary(tournament.pairings()));
+	}
+
+	private static Summary summary(List<Pairing> pairings) {
+		int games = 0;
+		int whiteWins = 0;
+		int draws = 0;
+		int blackWins = 0;
+		for (Pairing pairing : pairings) {
+			if (!Ratings.counted(pairing)) {
+				continue;
+			}
+			games++;
+			switch (pairing.outcome()) {
+				case WHITE_WINS -> whiteWins++;
+				case BLACK_WINS -> blackWins++;
+				default -> draws++;
+			}
+		}
+		return new Summary(games, whiteWins, draws, blackWins);
 	}
 
 	/** Points in half points against the other entries tied on points and Sonneborn-Berger, where it applies. */
