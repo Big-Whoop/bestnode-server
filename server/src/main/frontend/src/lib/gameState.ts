@@ -215,6 +215,21 @@ export function graphLimit(chart: ScoreChart): number {
   return limit;
 }
 
+/**
+ * The graph's value ticks for a limit, ascending, always with the zero line. Lying, every 100 centipawns as
+ * enginetournament's axis had, every 200 once the axis reaches beyond ±500, counted from zero (so ±700 and
+ * ±900 end between two ticks). Upright there is room for five only: the limits, their halves and zero.
+ */
+export function graphTicks(limit: number, vertical: boolean): number[] {
+  const step = vertical ? limit / 2 : limit > 500 ? 200 : 100;
+  const ticks = [0];
+  for (let value = step; value <= limit; value += step) {
+    ticks.push(value);
+    ticks.unshift(-value);
+  }
+  return ticks;
+}
+
 /** How many lines the engines' boxes keep room for: the most any analysis of the game had, at least one. */
 export function lineSlots(view: GameView): number {
   let most = Math.max(1, view.analysis?.lines.length ?? 0, view.ponder?.analysis.lines.length ?? 0);

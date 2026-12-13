@@ -11,7 +11,7 @@ import {
   Tooltip,
 } from 'chart.js';
 import { useEffect, useRef } from 'react';
-import { graphLimit, type ScoreChart } from '@/lib/gameState';
+import { graphLimit, graphTicks, type ScoreChart } from '@/lib/gameState';
 import { cn } from '@/lib/utils';
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Filler, Tooltip);
@@ -19,19 +19,6 @@ Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryS
 /** A colour of the palette or the theme (index.css); the series are the pieces' colours (enginetournament's GameScore). */
 function themeColor(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-/**
- * The value axis's ticks. Lying, every 100 centipawns as enginetournament's axis had, every 200 once the
- * axis reaches beyond ±500. Upright there is room for five only: the limits, their halves and zero.
- */
-function valueTicks(limit: number, vertical: boolean): number[] {
-  const step = vertical ? limit / 2 : limit > 500 ? 200 : 100;
-  const ticks: number[] = [];
-  for (let value = -limit; value <= limit; value += step) {
-    ticks.push(value);
-  }
-  return ticks;
 }
 
 /** A vertical line at the shown move. */
@@ -109,7 +96,7 @@ export function EvalGraph({
       // Chart.js takes a step size only as a hint; the ticks are set here so that they are exactly these
       // (in the axis's order, so that the reversed axis keeps room for its outer labels)
       afterBuildTicks: (scale: { min: number; ticks: { value: number }[] }) => {
-        const ticks = valueTicks(-scale.min, vertical).map((tick) => ({ value: tick }));
+        const ticks = graphTicks(-scale.min, vertical).map((tick) => ({ value: tick }));
         scale.ticks = vertical ? ticks.reverse() : ticks;
       },
       display: true,

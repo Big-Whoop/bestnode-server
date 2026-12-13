@@ -9,6 +9,7 @@ import {
   statusText,
   scoreChart,
   graphLimit,
+  graphTicks,
   following,
   initialState,
   panelAnalysis,
@@ -234,5 +235,26 @@ describe('graphLimit', () => {
     expect(graphLimit(chart([975]))).toBe(1000);
     expect(graphLimit(chart([10_000]))).toBe(1000);
     expect(graphLimit(chart([], [-10_000]))).toBe(1000);
+  });
+});
+
+describe('graphTicks', () => {
+  it('lying, every 100 up to ±500, then every 200 from zero', () => {
+    expect(graphTicks(100, false)).toEqual([-100, 0, 100]);
+    expect(graphTicks(500, false)).toEqual([-500, -400, -300, -200, -100, 0, 100, 200, 300, 400, 500]);
+    expect(graphTicks(700, false)).toEqual([-600, -400, -200, 0, 200, 400, 600]);
+    expect(graphTicks(1000, false)).toEqual([-1000, -800, -600, -400, -200, 0, 200, 400, 600, 800, 1000]);
+  });
+
+  it('upright, the limits, their halves and zero', () => {
+    expect(graphTicks(100, true)).toEqual([-100, -50, 0, 50, 100]);
+    expect(graphTicks(700, true)).toEqual([-700, -350, 0, 350, 700]);
+  });
+
+  it('always has the zero line', () => {
+    for (let limit = 100; limit <= 1000; limit += 100) {
+      expect(graphTicks(limit, false)).toContain(0);
+      expect(graphTicks(limit, true)).toContain(0);
+    }
   });
 });
