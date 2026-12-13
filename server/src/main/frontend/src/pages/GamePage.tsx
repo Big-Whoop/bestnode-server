@@ -78,7 +78,8 @@ export function GamePage({ id }: { id: string }) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement || !view) {
+      // Not while typing, nor behind the start position's dialog.
+      if (event.target instanceof HTMLInputElement || document.querySelector('dialog[open]') || !view) {
         return;
       }
       const keys: Record<string, number | null> = {

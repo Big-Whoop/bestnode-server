@@ -228,7 +228,7 @@ body {
     --board: min(calc(100dvh - var(--board-chrome)), var(--column));
   }
 
-  .game-layout[data-tournament='yes'][data-fold] .board-host {
+  .game-layout[data-tournament='yes'][data-fold] .board-column > .board-host {
     width: var(--board);
     margin-inline: auto;
   }

@@ -106,13 +106,12 @@ export function GameInfo({
           <span className="text-muted-foreground text-[10px] leading-3" id={`${id}-arrows`}>
             Arrows
           </span>
-          <div className="flex rounded-md border border-border" role="radiogroup" aria-labelledby={`${id}-arrows`}>
+          <div className="flex rounded-md border border-border" role="group" aria-labelledby={`${id}-arrows`}>
             {ARROW_MODES.map((choice, index) => (
               <button
                 key={choice.mode}
                 type="button"
-                role="radio"
-                aria-checked={options.arrows === choice.mode}
+                aria-pressed={options.arrows === choice.mode}
                 title={choice.title}
                 onClick={() => options.setArrows(choice.mode)}
                 className={cn(
