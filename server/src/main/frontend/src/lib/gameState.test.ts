@@ -8,6 +8,8 @@ import {
   lineSlots,
   statusText,
   scoreChart,
+  graphLimit,
+  graphTicks,
   following,
   initialState,
   panelAnalysis,
@@ -207,5 +209,54 @@ describe('away sides and interrupted games', () => {
     expect(lineSlots(view)).toBe(1);
     expect(lineSlots({ ...view, moves: [], analysis: null })).toBe(1);
     expect([1, 2, 3, 4, 5, 6, 7, 8].map(lineRows)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+  });
+});
+
+describe('graphLimit', () => {
+  const chart = (white: (number | null)[], black: (number | null)[] = []) => ({
+    moves: white.map((_, index) => index + 1),
+    white,
+    black,
+    whitePly: [],
+    blackPly: [],
+  });
+
+  it('starts at 100 centipawns', () => {
+    expect(graphLimit(chart([]))).toBe(100);
+    expect(graphLimit(chart([null, 0, 30], [-50]))).toBe(100);
+  });
+
+  it('adds 100 once a point comes closer than 20 to the limit', () => {
+    expect(graphLimit(chart([80]))).toBe(100);
+    expect(graphLimit(chart([81]))).toBe(200);
+    expect(graphLimit(chart([20], [-181]))).toBe(300);
+    expect(graphLimit(chart([450]))).toBe(500);
+  });
+
+  it('stops at 1000, also for a mate', () => {
+    expect(graphLimit(chart([975]))).toBe(1000);
+    expect(graphLimit(chart([10_000]))).toBe(1000);
+    expect(graphLimit(chart([], [-10_000]))).toBe(1000);
+  });
+});
+
+describe('graphTicks', () => {
+  it('lying, every 100 up to ±500, then every 200 from zero', () => {
+    expect(graphTicks(100, false)).toEqual([-100, 0, 100]);
+    expect(graphTicks(500, false)).toEqual([-500, -400, -300, -200, -100, 0, 100, 200, 300, 400, 500]);
+    expect(graphTicks(700, false)).toEqual([-600, -400, -200, 0, 200, 400, 600]);
+    expect(graphTicks(1000, false)).toEqual([-1000, -800, -600, -400, -200, 0, 200, 400, 600, 800, 1000]);
+  });
+
+  it('upright, the limits, their halves and zero', () => {
+    expect(graphTicks(100, true)).toEqual([-100, -50, 0, 50, 100]);
+    expect(graphTicks(700, true)).toEqual([-700, -350, 0, 350, 700]);
+  });
+
+  it('always has the zero line', () => {
+    for (let limit = 100; limit <= 1000; limit += 100) {
+      expect(graphTicks(limit, false)).toContain(0);
+      expect(graphTicks(limit, true)).toContain(0);
+    }
   });
 });
