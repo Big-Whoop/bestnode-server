@@ -37,3 +37,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0026](0026-chess960.md) | Chess960 in the protocol and the rules | accepted |
 | [0027](0027-adjudication-from-engine-scores.md) | Adjudication from the engines' own scores | accepted |
 | [0030](0030-elo-estimates.md) | Elo estimates: Ordo's model, a small prior, game pairs as units | proposed (F18) |
+| [0031](0031-opening-books.md) | Opening books as suites, positions per round or encounter, book moves in the game | proposed (F19) |
