@@ -109,6 +109,11 @@ class TournamentApiTests {
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("name");
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Modes", "roundMode", "whenever")).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("roundMode");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Variants", "variant", "crazyhouse")).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("variant");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Fischer", "variant", "chess960",
+					"chess960Positions", List.of(1000))).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("chess960Positions");
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Ghosts", "slots", List.of(Map.of("user", "nobody"))))
 				.exchange().expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("slots");
 			Map<String, Object> created = http.post()
@@ -125,6 +130,7 @@ class TournamentApiTests {
 			assertThat(((Map<?, ?>) created.get("settings")).get("roundMode")).as("the default (F11)")
 				.isEqualTo("round-by-round");
 			assertThat(((Map<?, ?>) created.get("settings")).get("visibility")).as("the default (F05)").isEqualTo("public");
+			assertThat(((Map<?, ?>) created.get("settings")).get("variant")).as("the default (F14)").isEqualTo("standard");
 			assertThat(created.get("owner")).isEqualTo("alice");
 
 			List<ServerSentEvent<String>> events = new CopyOnWriteArrayList<>();

@@ -11,6 +11,8 @@ import ch.fahsel.bestnode.protocol.Message;
 import ch.fahsel.bestnode.protocol.Pong;
 import ch.fahsel.bestnode.protocol.Ready;
 import ch.fahsel.bestnode.protocol.SeatMessage;
+import ch.fahsel.bestnode.protocol.Variant;
+import ch.fahsel.bestnode.protocol.Version;
 import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.Seat;
 import java.util.HashSet;
@@ -55,8 +57,17 @@ final class Connection {
 
 	private final int maxEngines;
 
+	/** The protocol version the client sent in its {@code hello}. */
+	private final Version protocol;
+
 	Connection(String client, UUID clientId, Sinks.Many<Message> outbound, RoundTrips roundTrips,
 			ClientRegistry registry, int maxEngines) {
+		this(client, clientId, outbound, roundTrips, registry, maxEngines, Version.current());
+	}
+
+	Connection(String client, UUID clientId, Sinks.Many<Message> outbound, RoundTrips roundTrips,
+			ClientRegistry registry, int maxEngines, Version protocol) {
+		this.protocol = protocol;
 		this.client = client;
 		this.clientId = clientId;
 		this.outbound = outbound;
@@ -193,6 +204,11 @@ final class Connection {
 		@Override
 		public Seat seat(UUID gameId, Color color) {
 			return connection.seat(gameId, color);
+		}
+
+		@Override
+		public boolean knowsVariants() {
+			return connection.protocol.major() > 0 || connection.protocol.minor() >= Variant.SINCE_MINOR;
 		}
 	}
 

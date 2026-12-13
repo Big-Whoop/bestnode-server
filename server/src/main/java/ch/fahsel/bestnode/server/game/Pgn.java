@@ -2,8 +2,7 @@ package ch.fahsel.bestnode.server.game;
 
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.Notation;
-import com.github.bhlangonijr.chesslib.Board;
-import com.github.bhlangonijr.chesslib.Side;
+import ch.fahsel.bestnode.protocol.Variant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -31,7 +30,10 @@ final class Pgn {
 		tag(pgn, "White", setup.white().displayName());
 		tag(pgn, "Black", setup.black().displayName());
 		tag(pgn, "Result", result(game));
-		if (!Notation.START_FEN.equals(setup.startFen())) {
+		if (setup.variant() == Variant.CHESS960) {
+			tag(pgn, "Variant", "Chess960");
+		}
+		if (setup.variant() != Variant.STANDARD || !Notation.START_FEN.equals(setup.startFen())) {
 			tag(pgn, "SetUp", "1");
 			tag(pgn, "FEN", setup.startFen());
 		}
@@ -49,10 +51,9 @@ final class Pgn {
 	}
 
 	private static void movetext(StringBuilder pgn, FinishedGame game) {
-		var board = new Board();
-		board.loadFromFen(game.setup().startFen());
-		int number = board.getMoveCounter();
-		boolean white = board.getSideToMove() == Side.WHITE;
+		var start = Position.of(game.setup().startFen(), game.setup().variant());
+		int number = start.moveNumber();
+		boolean white = start.sideToMove() == Color.WHITE;
 		var line = new StringBuilder();
 		if (game.setup().continues() != null) {
 			append(pgn, line, "{Continues the interrupted game " + game.setup().continues() + "}");

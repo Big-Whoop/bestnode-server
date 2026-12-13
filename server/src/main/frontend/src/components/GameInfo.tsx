@@ -3,6 +3,7 @@ import { StartPosition } from '@/components/StartPosition';
 import { Switch } from '@/components/ui/switch';
 import { ARROW_MODES, type ArrowMode } from '@/lib/arrows';
 import { formatDuration, formatTimeControl } from '@/lib/clock';
+import { chess960Label, numberOf } from '@/lib/chess960';
 import { endReason, endText, gameDurationMs, isStandardStart, statusText } from '@/lib/gameState';
 import type { Color, GameView } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -16,7 +17,29 @@ export interface BoardOptions {
 }
 
 /**
- * The game at a glance, on top of the middle column: mode (Standard or FEN), status, time control, how long it
+ * The mode of a game: Standard, or FEN with its start position; Chess960 with its number, or "Chess960, FEN" from
+ * another position such as a replacement game's (F14).
+ */
+function Mode({ fen, chess960, orientation }: { fen: string; chess960: boolean; orientation: Color }) {
+  if (chess960) {
+    const n = numberOf(fen);
+    return (
+      <span>
+        {n == null ? 'Chess960, FEN' : `Chess960 #${n}`} <StartPosition fen={fen} orientation={orientation} title={chess960Label(fen)} />
+      </span>
+    );
+  }
+  return isStandardStart(fen) ? (
+    'Standard'
+  ) : (
+    <span>
+      FEN <StartPosition fen={fen} orientation={orientation} />
+    </span>
+  );
+}
+
+/**
+ * The game at a glance, on top of the middle column: mode (Standard, FEN or Chess960), status, time control, how long it
  * took or, counting, has taken, and why it ended; a game from a FEN can show its start position.
  * Below it the board's options side by side, small enough for the narrow column: the arrows (active player,
  * both or none) and Flip board, each with a small caption that says what it sets.
@@ -47,21 +70,11 @@ export function GameInfo({
   }, [running]);
 
   const duration = gameDurationMs(view, now);
-  const standard = isStandardStart(header.startFen);
   const status = statusText(view);
   const reason = running ? '' : endReason(view.end);
   const pgn = view.status === 'finished' && (view.end?.result || view.end?.interrupted);
   const rows: { label: string; value: ReactNode; title?: string }[] = [
-    {
-      label: 'Mode',
-      value: standard ? (
-        'Standard'
-      ) : (
-        <span>
-          FEN <StartPosition fen={header.startFen} orientation={orientation} />
-        </span>
-      ),
-    },
+    { label: 'Mode', value: <Mode fen={header.startFen} chess960={header.variant === 'chess960'} orientation={orientation} /> },
     {
       label: 'Status',
       value: (

@@ -14,6 +14,7 @@ import ch.fahsel.bestnode.protocol.Result;
 import ch.fahsel.bestnode.protocol.Stop;
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.protocol.TimeControl;
+import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.server.game.Arbiter.Input;
 import ch.fahsel.bestnode.server.game.Arbiter.Step;
 import java.time.Duration;
@@ -633,6 +634,53 @@ class ArbiterTests {
 		Step lost = arbiter.on(new Input.Aborted(Color.BLACK, "black was withdrawn"), now);
 		assertThat(lost.finished().result()).isEqualTo(Result.WHITE_WINS);
 		assertThat(lost.finished().termination()).isEqualTo(Termination.ABANDONED);
+	}
+
+	@Test
+	void playsAChess960GameWithCastlesAsKingOntoRook() {
+		// #105 QNRBBNKR: White castles short with the king on g1 already, Black long
+		arbiter = arbiter(new GameSetup(GAME, null, null, "1", new TestPlayer("white-client", "white-engine"),
+				new TestPlayer("black-client", "black-engine"), Chess960.startFen(105), new TimeControl(60_000, 0), 1,
+				false, null, null, null, Variant.CHESS960));
+
+		Step start = arbiter.on(new Input.Start(), now);
+		assertThat((Assign) start.messages().getFirst().message()).satisfies(assign -> {
+			assertThat(assign.variant()).isEqualTo(Variant.CHESS960);
+			assertThat(assign.startFen()).isEqualTo(Chess960.startFen(105));
+		});
+		seat(Color.WHITE, new Ready(GAME, Color.WHITE));
+		seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+		List<String> moves = List.of("f1g3", "f8g6", "g1h1", "e7e6", "a2a3", "d8e7", "b2b3", "d7d6", "h2h3", "e8d7",
+				"a3a4", "g8c8");
+		Step last = null;
+		for (int i = 0; i < moves.size(); i++) {
+			last = move(i % 2 == 0 ? Color.WHITE : Color.BLACK, moves.get(i));
+			assertThat(last.finished()).isNull();
+		}
+		assertThat(last.events()).filteredOn(GameEvent.MoveMade.class::isInstance)
+			.singleElement()
+			.satisfies(event -> {
+				var made = (GameEvent.MoveMade) event;
+				assertThat(made.move().san()).isEqualTo("O-O-O");
+				assertThat(made.fen()).isEqualTo("qnkr3r/pppbbppp/3pp1n1/8/P7/1P4NP/2PPPPP1/QNRBBRK1 w - - 1 7");
+			});
+		// the go after the castle carries it as king onto rook
+		assertThat(last.messages().getFirst().message()).isInstanceOfSatisfying(Go.class,
+				go -> assertThat(go.moves()).contains("g1h1", "g8c8"));
+	}
+
+	@Test
+	void aChess960CastleThroughAnAttackedSquareIsAnIllegalMove() {
+		// the rook on d8 attacks d1, which the king on b1 passes to g1
+		arbiter = arbiter(new GameSetup(GAME, null, null, "1", new TestPlayer("white-client", "white-engine"),
+				new TestPlayer("black-client", "black-engine"), "3r2k1/8/8/8/8/8/8/1K5R w H - 0 1",
+				new TimeControl(60_000, 0), 1, false, null, null, null, Variant.CHESS960));
+		start();
+
+		Step step = move(Color.WHITE, "b1h1");
+
+		assertThat(step.finished().termination()).isEqualTo(Termination.RULES_INFRACTION);
+		assertThat(step.finished().reason()).contains("illegal move b1h1");
 	}
 
 	private void start() {

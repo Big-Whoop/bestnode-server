@@ -3,6 +3,7 @@ package ch.fahsel.bestnode.server.game;
 import ch.fahsel.bestnode.protocol.Result;
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.protocol.TimeControl;
+import ch.fahsel.bestnode.protocol.Variant;
 import io.r2dbc.spi.Readable;
 import java.time.Instant;
 import java.util.Arrays;
@@ -31,7 +32,8 @@ public class GameStore {
 			g.id, g.tournament_id, g.event, g.round, g.white_client, g.white_engine, g.white_engine_id_name, g.black_client, g.black_engine,
 			g.black_engine_id_name, g.start_fen, g.initial_ms, g.increment_ms, g.started_at, g.ended_at, g.result,
 			g.termination, (select count(*) from game_move m where m.game_id = g.id) as moves, g.start_white_ms,
-			g.start_black_ms, g.continues, g.reason, (select c.id from game c where c.continues = g.id limit 1) as continued_by
+			g.start_black_ms, g.continues, g.reason, g.variant,
+			(select c.id from game c where c.continues = g.id limit 1) as continued_by
 			""";
 
 	private final DatabaseClient database;
@@ -59,10 +61,10 @@ public class GameStore {
 		DatabaseClient.GenericExecuteSpec insert = database.sql("""
 				insert into game (id, tournament_id, event, round, white_client, white_engine, white_engine_id_name, black_client, black_engine,
 				    black_engine_id_name, start_fen, initial_ms, increment_ms, started_at, ended_at, result, termination, pgn,
-				    continues, start_white_ms, start_black_ms, reason)
+				    continues, start_white_ms, start_black_ms, reason, variant)
 				values (:id, :tournamentId, :event, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :blackClient, :blackEngine,
 				    :blackEngineIdName, :startFen, :initialMs, :incrementMs, :startedAt, :endedAt, :result, :termination, :pgn,
-				    :continues, :startWhiteMs, :startBlackMs, :reason)
+				    :continues, :startWhiteMs, :startBlackMs, :reason, :variant)
 				""")
 			.bind("id", setup.id())
 			.bind("round", setup.round())
@@ -76,7 +78,8 @@ public class GameStore {
 			.bind("startedAt", game.startedAt())
 			.bind("endedAt", game.endedAt())
 			.bind("termination", game.termination().pgn())
-			.bind("pgn", Pgn.write(game, site.siteName()));
+			.bind("pgn", Pgn.write(game, site.siteName()))
+			.bind("variant", setup.variant().value());
 		insert = setup.tournamentId() == null ? insert.bindNull("tournamentId", UUID.class)
 				: insert.bind("tournamentId", setup.tournamentId());
 		insert = nullable(insert, "event", setup.event());
@@ -211,7 +214,8 @@ public class GameStore {
 				row.get("start_fen", String.class),
 				new TimeControl(row.get("initial_ms", Long.class), row.get("increment_ms", Long.class)),
 				row.get("started_at", Instant.class), row.get("start_white_ms", Long.class),
-				row.get("start_black_ms", Long.class), row.get("continues", UUID.class));
+				row.get("start_black_ms", Long.class), row.get("continues", UUID.class),
+				Variant.of(row.get("variant", String.class)).orElseThrow());
 		String result = row.get("result", String.class);
 		return new GameSummary(header, result == null ? null : byPgn(Result.values(), Result::pgn, result),
 				byPgn(Termination.values(), Termination::pgn, row.get("termination", String.class)),

@@ -93,10 +93,31 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
               <input className={input} value={form.name} maxLength={80} onChange={(e) => set('name', e.target.value)} />
             </Field>
           </div>
-          <Field label="Format">
+          <Field
+            label="Format"
+            hint={form.variant === 'chess960' ? 'Double round robin plays every position with both colours.' : undefined}
+          >
             <select className={input} value={form.format} onChange={(e) => set('format', e.target.value as TournamentForm['format'])}>
               <option value="round-robin">Round robin</option>
               <option value="double-round-robin">Double round robin</option>
+            </select>
+          </Field>
+          <Field label="Variant" hint="Chess960: the back rank in one of 960 arrangements; engines need UCI_Chess960">
+            <select
+              className={input}
+              value={form.variant}
+              onChange={(e) => {
+                const variant = e.target.value as TournamentForm['variant'];
+                // Once, when Chess960 is chosen: a double round robin plays every position with both colours.
+                setForm((previous) => ({
+                  ...previous,
+                  variant,
+                  format: variant === 'chess960' && previous.variant !== 'chess960' ? 'double-round-robin' : previous.format,
+                }));
+              }}
+            >
+              <option value="standard">Standard</option>
+              <option value="chess960">Chess960</option>
             </select>
           </Field>
           <Field
@@ -143,10 +164,18 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
             <input className={input} type="number" min={0} max={64} value={form.openSlots} onChange={(e) => set('openSlots', e.target.value)} />
           </Field>
           <div className="sm:col-span-2">
-            <Slots slots={form.slots} clients={clients ?? []} problem={problems.slots} onChange={(slots) => set('slots', slots)} />
+            <Slots slots={form.slots} clients={clients ?? []} chess960={form.variant === 'chess960'} problem={problems.slots} onChange={(slots) => set('slots', slots)} />
           </div>
           <div className="sm:col-span-2">
-            <Field label="Start positions" problem={problems.startFens} hint="One FEN per line, used round by round; empty for the standard position">
+            <Field
+              label={form.variant === 'chess960' ? 'Chess960 positions' : 'Start positions'}
+              problem={problems.startFens}
+              hint={
+                form.variant === 'chess960'
+                  ? 'Numbers 0–959, separated by commas or one per line; or one FEN per line; empty: one drawn per round at the start'
+                  : 'One FEN per line, used round by round; empty for the standard position'
+              }
+            >
               <textarea
                 className={`${input} h-24 py-1 font-mono text-xs`}
                 value={form.startFens}
@@ -170,11 +199,14 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
 function Slots({
   slots,
   clients,
+  chess960,
   problem,
   onChange,
 }: {
   slots: Slot[];
   clients: ClientView[];
+  /** Whether the tournament is Chess960: engines that cannot play it are greyed out. */
+  chess960: boolean;
   problem?: string;
   onChange: (slots: Slot[]) => void;
 }) {
@@ -198,7 +230,9 @@ function Slots({
       window.clearTimeout(timer);
     };
   }, [user]);
-  const engines = clients.flatMap((client) => client.engines.map((engine) => ({ client: client.name, engine: engine.name })));
+  const engines = clients.flatMap((client) =>
+    client.engines.map((engine) => ({ client: client.name, engine: engine.name, chess960: engine.chess960 ?? false })),
+  );
   const free = engines.filter(
     (candidate) => !slots.some((slot) => slot.engine?.client === candidate.client && slot.engine.engine === candidate.engine),
   );
@@ -238,14 +272,20 @@ function Slots({
             onChange={(e) => {
               const picked = free[Number(e.target.value)];
               if (picked) {
-                onChange([...slots, { engine: picked }]);
+                onChange([...slots, { engine: { client: picked.client, engine: picked.engine } }]);
               }
             }}
           >
             <option value="">{free.length === 0 ? 'No connected engine of yours left' : 'Add one of my engines…'}</option>
             {free.map((candidate, index) => (
-              <option key={`${candidate.client}/${candidate.engine}`} value={index}>
+              <option
+                key={`${candidate.client}/${candidate.engine}`}
+                value={index}
+                disabled={chess960 && !candidate.chess960}
+                title={chess960 && !candidate.chess960 ? 'the engine has no UCI_Chess960 option, or its client is too old' : undefined}
+              >
                 {candidate.client}/{candidate.engine}
+                {chess960 && !candidate.chess960 ? ' (no Chess960)' : ''}
               </option>
             ))}
           </select>
