@@ -32,6 +32,9 @@ public class RankingsLifecycle implements SmartLifecycle {
 
 	private static final Duration EVERY = Duration.ofMinutes(1);
 
+	/** The longest a check or a computation may take before it is given up until the next minute. */
+	private static final Duration TIMEOUT = Duration.ofSeconds(50);
+
 	private final RankingStore store;
 
 	/** The latest rankings, per variant, for the API: what the running subscription computed last. */
@@ -64,20 +67,26 @@ public class RankingsLifecycle implements SmartLifecycle {
 		return running != null && !running.isDisposed();
 	}
 
-	/** The rankings each time a rated game has ended or the day has changed, checked once a minute. */
+	/**
+	 * The rankings each time a rated game has ended, a machine was described or the day has changed, checked once a
+	 * minute. A check counts as done only once its computation succeeded, so a failed one is tried again a minute
+	 * later; a check that hangs is cut off, and ticks that come while one runs are dropped.
+	 */
 	Flux<Map<Variant, Rankings.Ranking>> run() {
-		return Flux.interval(Duration.ZERO, EVERY)
-			.concatMap(tick -> store.fingerprint()
-				.map(fingerprint -> fingerprint + "@" + LocalDate.now(ZoneOffset.UTC))
-				.onErrorResume(error -> {
-					LOG.warn("Could not look for new rated games: {}", error.getMessage());
-					return Mono.empty();
-				}))
-			.distinctUntilChanged()
-			.concatMap(changed -> compute(Instant.now()).onErrorResume(error -> {
-				LOG.warn("Could not compute the rankings: {}", error.getMessage(), error);
-				return Mono.empty();
-			}));
+		return Flux.defer(() -> {
+			AtomicReference<String> done = new AtomicReference<>();
+			return Flux.interval(Duration.ZERO, EVERY)
+				.onBackpressureDrop()
+				.concatMap(tick -> store.fingerprint()
+					.timeout(TIMEOUT)
+					.map(fingerprint -> fingerprint + "@" + LocalDate.now(ZoneOffset.UTC))
+					.filter(key -> !key.equals(done.get()))
+					.flatMap(key -> compute(Instant.now()).timeout(TIMEOUT).doOnNext(rankings -> done.set(key)))
+					.onErrorResume(error -> {
+						LOG.warn("Could not compute the rankings, trying again in a minute: {}", error.getMessage(), error);
+						return Mono.empty();
+					}), 1);
+		});
 	}
 
 	/** Both variants' rankings at {@code now}, with the day's snapshots written. */

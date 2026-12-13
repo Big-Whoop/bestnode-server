@@ -3,7 +3,11 @@
 - **Pull requests:** part 1 server PR 61; part 2 (rankings across tournaments) its own pull request from the same
   branch `claude/project-thread-wwtdc1` (link in its description).
 - **Built by:** Claude (the F18 spec thread).
-- **Reviewed by:** a second Claude agent: no blockers. Fixed after the review: one pair or results without spread
+- **Reviewed by (part 2):** a second Claude agent: no blockers. Fixed after the review: a failed computation is
+  tried again and the minute check survives a slow database; the setup page asks the tournaments who may see which
+  (owners and participants of private tournaments too); an edit without `rated` keeps it; a machine change
+  recomputes; a stray `%` in a setup's path; the JSON of rankings and setup pages is tested.
+- **Reviewed by (part 1):** a second Claude agent: no blockers. Fixed after the review: one pair or results without spread
   show `±∞` instead of `±0`; a game waiting for its pair is left out of the counts too; criteria 1, 3, 4 and 10 got
   the tests they name; `Standings.of` builds the crosstable from games grouped by pair (it took 130 ms for 64
   entries); `Modal` moved to `components/ui`; NaN can never reach JSON; a fit that does not converge is logged.
@@ -91,6 +95,13 @@ Part 2:
 - Snapshots are written for listed (connected, not provisional) setups only, so the chart starts on the day a setup
   is first listed; provisional setups have no history.
 - `rated` of settings stored before F18 is `null` (not rated); a clone of such a tournament is rated, as a new one is.
+  An edit that does not name `rated` keeps what was stored.
+- The user ranking also lists users whose only connected setups are provisional, after those with a listed setup,
+  muted with `?`, so that a newcomer finds themselves; the spec names only the best listed setup.
+- The setup page names the rated tournaments the viewer may see (the same rule as the tournament list) and counts
+  the others; the engine versions and the last `id name` come from all its rated games, as they are no secret of a
+  tournament.
+- A computation that fails, or a check that hangs for 50 s, is tried again a minute later.
 
 ## Notes for later features
 

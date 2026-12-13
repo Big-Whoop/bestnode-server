@@ -18,6 +18,7 @@ import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import reactor.core.publisher.Flux;
+import tools.jackson.databind.json.JsonMapper;
 
 /** What the rankings read from and write to PostgreSQL (F18 part 2). */
 @SpringBootTest
@@ -34,6 +35,9 @@ class RankingStoreTests {
 
 	@Autowired
 	DatabaseClient database;
+
+	@Autowired
+	JsonMapper json;
 
 	@DynamicPropertySource
 	static void database(DynamicPropertyRegistry registry) {
@@ -121,6 +125,21 @@ class RankingStoreTests {
 		assertThat(store.machines().collectList().block(Duration.ofSeconds(10)))
 			.filteredOn(machine -> machine.client().startsWith(name + "/"))
 			.containsExactly(new RankingStore.Machine(name + "/ryzen", "Ryzen 9 9950X, 64 GB"));
+	}
+
+	@Test
+	void writesRankingsAndSetupPagesAsTheWebUiReadsThem() {
+		Rankings.SetupRow row = row("u9/pc/sf", 12.5, 70.0, 22);
+		var ranking = new RankingController.RankingView("standard", T0, T0, T0, List.of(row),
+				List.of(new Rankings.UserRow(1, "u9", "u9/pc/sf", 12.5, 70.0, false)));
+		var page = new RankingController.SetupView("standard", row,
+				List.of(new RankingStore.HistoryPoint(LocalDate.parse("2001-03-02"), 12.5, 70.0, 22)),
+				List.of(new RankingController.IdName("SF 18", T0, T0, 22)), List.of(), 1);
+
+		assertThat(json.writeValueAsString(ranking)).contains("\"setup\":\"u9/pc/sf\"", "\"eloError\":70.0",
+				"\"provisional\":false", "\"users\":[{\"place\":1,\"user\":\"u9\"");
+		assertThat(json.writeValueAsString(page)).contains("\"history\":[{\"day\":\"2001-03-02\",\"elo\":12.5",
+				"\"idNames\":[{\"idName\":\"SF 18\"", "\"otherTournaments\":1");
 	}
 
 	private UUID tournament(String name, boolean rated, Variant variant) {

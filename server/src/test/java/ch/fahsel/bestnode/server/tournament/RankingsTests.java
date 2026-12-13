@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -122,7 +123,8 @@ class RankingsTests {
 
 		Rankings.Ranking ranking = Rankings.of(games, Map.of(), T0, T0);
 		RankingController.SetupView page = RankingController.view("standard", row(ranking, "u1/pc/sf"), List.of(),
-				ranking.games().stream().filter(game -> game.involves("u1/pc/sf")).toList(), "u1/pc/sf", null);
+				ranking.games().stream().filter(game -> game.involves("u1/pc/sf")).toList(), "u1/pc/sf",
+				Set.of(CUP));
 
 		assertThat(ranking.setups()).filteredOn(row -> row.setup().startsWith("u1/")).hasSize(1);
 		assertThat(row(ranking, "u1/pc/sf").lastIdName()).isEqualTo("Stockfish 17");
@@ -131,7 +133,7 @@ class RankingsTests {
 		assertThat(page.idNames().getLast().first()).isEqualTo(T0.plusSeconds(20));
 		assertThat(page.idNames().getLast().last()).isEqualTo(T0.plusSeconds(30));
 		assertThat(page.tournaments()).extracting(RankingController.TournamentPoints::name).containsExactly("Cup");
-		assertThat(page.otherTournaments()).as("a participants-only tournament is not named to a guest").isEqualTo(1);
+		assertThat(page.otherTournaments()).as("a tournament the viewer may not see is only counted").isEqualTo(1);
 	}
 
 	@Test

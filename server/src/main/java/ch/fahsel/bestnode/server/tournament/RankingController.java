@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,9 +26,12 @@ public class RankingController {
 
 	private final RankingStore store;
 
-	RankingController(RankingsLifecycle rankings, RankingStore store) {
+	private final TournamentDirector director;
+
+	RankingController(RankingsLifecycle rankings, RankingStore store, TournamentDirector director) {
 		this.rankings = rankings;
 		this.store = store;
+		this.director = director;
 	}
 
 	/**
@@ -101,9 +105,8 @@ public class RankingController {
 			return Mono.just(ResponseEntity.notFound().build());
 		}
 		String setup = user + "/" + client + "/" + engine;
-		return store.history(wanted, setup)
-			.collectList()
-			.zipWith(rankings.ranking(wanted).map(List::of).defaultIfEmpty(List.of()))
+		return Mono.zip(store.history(wanted, setup).collectList(),
+				rankings.ranking(wanted).map(List::of).defaultIfEmpty(List.of()), director.visible(viewer))
 			.map(both -> {
 				Rankings.Ranking ranking = both.getT2().isEmpty() ? null : both.getT2().getFirst();
 				Rankings.SetupRow row = ranking == null ? null
@@ -114,15 +117,14 @@ public class RankingController {
 				}
 				List<Rankings.RatedGame> games = ranking == null ? List.of()
 						: ranking.games().stream().filter(game -> game.involves(setup)).toList();
-				return ResponseEntity.ok(view(variant, row, both.getT1(), games, setup, viewer));
+				return ResponseEntity.ok(view(variant, row, both.getT1(), games, setup, both.getT3()));
 			});
 	}
 
 	static SetupView view(String variant, Rankings.SetupRow row, List<RankingStore.HistoryPoint> history,
-			List<Rankings.RatedGame> games, String setup, Account viewer) {
+			List<Rankings.RatedGame> games, String setup, Set<UUID> visible) {
 		Map<String, IdName> idNames = new LinkedHashMap<>();
 		Map<UUID, TournamentPoints> tournaments = new LinkedHashMap<>();
-		Map<UUID, Visibility> visibilities = new LinkedHashMap<>();
 		for (Rankings.RatedGame game : games) {
 			String idName = setup.equals(game.white()) ? game.whiteIdName() : game.blackIdName();
 			String key = idName == null ? "" : idName;
@@ -131,15 +133,11 @@ public class RankingController {
 			tournaments.merge(game.tournament(),
 					new TournamentPoints(game.tournament(), game.tournamentName(), 1, game.halves(setup) / 2.0),
 					(a, b) -> new TournamentPoints(a.id(), a.name(), a.games() + 1, a.points() + b.points()));
-			visibilities.put(game.tournament(), game.visibility());
 		}
 		List<TournamentPoints> shown = new ArrayList<>();
 		int hidden = 0;
 		for (TournamentPoints points : tournaments.values()) {
-			Visibility visibility = visibilities.get(points.id());
-			boolean visible = visibility == Visibility.PUBLIC
-					|| (viewer != null && (visibility == Visibility.USERS || viewer.admin()));
-			if (visible) {
+			if (visible.contains(points.id())) {
 				shown.add(points);
 			}
 			else {

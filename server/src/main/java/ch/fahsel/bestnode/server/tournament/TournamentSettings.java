@@ -123,6 +123,14 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		return Boolean.TRUE.equals(rated);
 	}
 
+	/** These settings, rated as {@code before} when they say nothing on it: an edit keeps what was stored (F18). */
+	TournamentSettings ratedAs(TournamentSettings before) {
+		return rated != null ? this
+				: new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
+						openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds,
+						openings, positionsPer, gamesPerEncounter, cycles, before.countsForRankings());
+	}
+
 	/** Settings with the default wait for followers, as before ADR 0025. */
 	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
 			Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,

@@ -173,7 +173,8 @@ final class Tournaments {
 		if (tournament.status() != TournamentStatus.REGISTERING) {
 			return effects.fail(Failure.conflict("the settings can only be changed before the start"));
 		}
-		TournamentSettings settings = named(withSlotIds(requested.withDefaults(properties), tournament.settings().slots()),
+		TournamentSettings settings = named(withSlotIds(requested.ratedAs(tournament.settings()).withDefaults(properties),
+				tournament.settings().slots()),
 				book);
 		Optional<Failure> problem = settings.problem(properties)
 			.or(() -> bookProblem(settings, book, tournament.ownerId()))

@@ -28,10 +28,18 @@ class RankingStore {
 		this.database = database;
 	}
 
-	/** Changes whenever a rated game ends: the number of rated games and when the last one ended. */
+	/**
+	 * Changes whenever a rated game ends or a client's machine changes: the number of rated games and when the last
+	 * one ended, and a digest of the machines.
+	 */
 	Mono<String> fingerprint() {
-		return database.sql("select count(*) as n, max(g.ended_at) as last " + RATED_GAMES)
-			.map(row -> row.get("n", Long.class) + "@" + row.get("last", Instant.class))
+		return database.sql("""
+				select count(*) as n, max(g.ended_at) as last,
+				       (select md5(coalesce(string_agg(c.id::text || ':' || c.machine, ',' order by c.id), ''))
+				        from client c where c.machine is not null) as machines
+				""" + RATED_GAMES)
+			.map(row -> row.get("n", Long.class) + "@" + row.get("last", Instant.class) + "@"
+					+ row.get("machines", String.class))
 			.one();
 	}
 

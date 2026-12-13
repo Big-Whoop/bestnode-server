@@ -39,6 +39,22 @@ class RankingsLifecycleTests {
 	}
 
 	@Test
+	void triesAFailedComputationAgainAMinuteLater() {
+		FakeStore store = new FakeStore();
+		store.failures.set(1);
+
+		StepVerifier.withVirtualTime(new RankingsLifecycle(store)::run)
+			.expectSubscription()
+			.expectNoEvent(Duration.ofSeconds(59))
+			.thenAwait(Duration.ofSeconds(1))
+			.assertNext(rankings -> assertThat(store.computations.get()).isEqualTo(2))
+			.thenAwait(Duration.ofMinutes(3))
+			.expectNoEvent(Duration.ZERO)
+			.thenCancel()
+			.verify(Duration.ofSeconds(5));
+	}
+
+	@Test
 	void writesTheDaysSnapshotOfEveryListedSetupOnly() {
 		FakeStore store = new FakeStore();
 		for (int i = 0; i < 12; i++) {
@@ -70,6 +86,8 @@ class RankingsLifecycleTests {
 
 		final AtomicInteger computations = new AtomicInteger();
 
+		final AtomicInteger failures = new AtomicInteger();
+
 		final List<Rankings.RatedGame> games = new ArrayList<>();
 
 		final List<Snapshot> snapshots = new ArrayList<>();
@@ -88,7 +106,8 @@ class RankingsLifecycleTests {
 		@Override
 		Flux<Machine> machines() {
 			computations.incrementAndGet();
-			return Flux.empty();
+			return failures.getAndUpdate(left -> Math.max(0, left - 1)) > 0
+					? Flux.error(new IllegalStateException("database away")) : Flux.empty();
 		}
 
 		@Override

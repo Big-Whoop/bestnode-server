@@ -126,7 +126,7 @@ export function route(path: string): Route {
     return { page: 'rankings', variant: (rankings[1] ?? 'standard') as 'standard' | 'chess960', tab: rankings[2] === 'users' ? 'users' : 'setups' };
   }
   const setup = /^\/rankings\/(standard|chess960)\/setups\/([^/]+)\/([^/]+)\/([^/]+)\/?$/.exec(path);
-  if (setup) {
+  if (setup && [setup[2], setup[3], setup[4]].every(decodable)) {
     return {
       page: 'setup',
       variant: setup[1] as 'standard' | 'chess960',
@@ -134,6 +134,16 @@ export function route(path: string): Route {
     };
   }
   return { page: 'games' };
+}
+
+/** Whether a path segment can be decoded: a stray `%` cannot. */
+function decodable(segment: string): boolean {
+  try {
+    decodeURIComponent(segment);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The path of a ranking's tab (F18). */
