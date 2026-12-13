@@ -65,7 +65,7 @@ final class Tournaments {
 	private final Map<UUID, Loads> loads = new HashMap<>();
 
 	/** The peak load of an interrupted game, for the replacement game that continues it (F20). */
-	private final Map<Pairing.Key, MachineLoad> carriedLoads = new HashMap<>();
+	private final Map<Carried, MachineLoad> carriedLoads = new HashMap<>();
 
 	/**
 	 * @param loaded the tournaments from the database; a game that was being played when the server stopped
@@ -180,7 +180,11 @@ final class Tournaments {
 		if (tournament.status() != TournamentStatus.REGISTERING) {
 			return effects.fail(Failure.conflict("the settings can only be changed before the start"));
 		}
-		TournamentSettings settings = named(withSlotIds(requested.withDefaults(properties), tournament.settings().slots()),
+		// an edit that leaves out maxParallel keeps the stored one; settings from before F20 keep one game at a time
+		Integer storedParallel = tournament.settings().maxParallel();
+		TournamentSettings asked = requested.maxParallel() != null ? requested
+				: requested.withMaxParallel(storedParallel == null ? 1 : storedParallel);
+		TournamentSettings settings = named(withSlotIds(asked.withDefaults(properties), tournament.settings().slots()),
 				book);
 		Optional<Failure> problem = settings.problem(properties)
 			.or(() -> bookProblem(settings, book, tournament.ownerId()))
@@ -751,7 +755,9 @@ final class Tournaments {
 		}
 		else if (game.interrupted()) {
 			ended = interrupted(tournament, pairing, game, effects, peak);
-			carriedLoads.put(pairing.key(), peak);
+			if (ended.status() != Pairing.Status.FORFEIT && !peak.equals(MachineLoad.UNKNOWN)) {
+				carriedLoads.put(new Carried(tournament.id(), pairing.key()), peak);
+			}
 			LOG.info("Tournament {}: game {} was interrupted after {} moves ({}), {}", name, pairing.label(),
 					game.moves().size(), game.reason(), ended.status() == Pairing.Status.FORFEIT
 							? "forfeited for a withdrawn entry" : "continued by a replacement game");
@@ -1231,6 +1237,14 @@ final class Tournaments {
 			}
 		}
 		loads.keySet().retainAll(runningGames);
+		// a peak waits only for the replacement game of a tournament that can still start it
+		carriedLoads.keySet().removeIf(carried -> !Optional.ofNullable(tournaments.get(carried.tournamentId()))
+			.map(tournament -> tournament.status() == TournamentStatus.RUNNING)
+			.orElse(false));
+	}
+
+	/** An interrupted game whose peak load its replacement game takes over (F20). */
+	private record Carried(UUID tournamentId, Pairing.Key pairing) {
 	}
 
 	/** A game's machine load now and its peak (F20). */
@@ -1320,7 +1334,7 @@ final class Tournaments {
 			usage.add(whiteClient, blackClient, settings.ponder());
 			if (resume != null) {
 				// A replacement game keeps the peak of the part it continues (F20).
-				Optional.ofNullable(carriedLoads.remove(pairing.key()))
+				Optional.ofNullable(carriedLoads.remove(new Carried(id, pairing.key())))
 					.ifPresent(peak -> loads.put(gameId, new Loads(MachineLoad.UNKNOWN, peak)));
 			}
 		}

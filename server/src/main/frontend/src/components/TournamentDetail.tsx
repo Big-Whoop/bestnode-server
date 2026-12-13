@@ -8,7 +8,7 @@ import { tournamentsApi, usePolled } from '@/lib/api';
 import { rulesText } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
 import { openingsText, positionsPerText } from '@/lib/openings';
-import { engineDetailsText, entryParallelText, gamesRunning, maxParallelText, PARALLEL_CHOICES } from '@/lib/parallel';
+import { engineDetailsText, entryParallelText, gamesRunning, maxParallelText, parallelChoices } from '@/lib/parallel';
 import { formatTimeControl } from '@/lib/clock';
 import { navigate } from '@/lib/router';
 import { detailOf, partsOf, shortNames } from '@/lib/names';
@@ -439,7 +439,7 @@ export function TournamentDetail({
                   value={view.settings.maxParallel ?? 1}
                   onChange={(e) => act(() => tournamentsApi.maxParallel(id, Number(e.target.value)))}
                 >
-                  {PARALLEL_CHOICES.map((choice) => (
+                  {parallelChoices(view.settings.maxParallel ?? 1).map((choice) => (
                     <option key={choice} value={choice}>
                       {choice === 0 ? 'auto' : choice}
                     </option>

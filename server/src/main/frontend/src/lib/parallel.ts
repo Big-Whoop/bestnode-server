@@ -8,6 +8,12 @@ export const AUTO_PARALLEL = 0;
 /** The choices of the form and of the owner's control while the tournament runs. */
 export const PARALLEL_CHOICES: number[] = [AUTO_PARALLEL, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32];
 
+/** The choices, with a current value set through the API that is not among them, so that a select shows it. */
+export function parallelChoices(current: number | null | undefined): number[] {
+  if (current == null || PARALLEL_CHOICES.includes(current)) return PARALLEL_CHOICES;
+  return [...PARALLEL_CHOICES, current].sort((a, b) => a - b);
+}
+
 /** A choice in words: `auto` or the number. */
 export function parallelChoiceText(value: number): string {
   return value === AUTO_PARALLEL ? 'Auto (half the cores, 1 to 4)' : value === 1 ? '1 (one game at a time)' : String(value);

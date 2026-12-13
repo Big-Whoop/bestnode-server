@@ -4,7 +4,10 @@
   the client follows in its own pull request in bestnode-client once protocol 0.10.0 is published from `main`.
   Criteria 6, 7 and 10 are filled in with the client pull request.
 - **Built by:** Claude (the F20 spec thread).
-- **Reviewed by:** a second Claude agent (see the pull request).
+- **Reviewed by:** a second Claude agent: two majors in the code (a replacement game's peak keyed without its
+  tournament, peaks kept for games never replaced) and two tests that could not fail (six at once, away engine),
+  all fixed; minors fixed (early loads cleared when full, an edit keeps `maxParallel`, a value set through the API
+  shown in the select) or listed below (the load's shape in the API).
 
 ## Acceptance criteria
 
@@ -33,5 +36,10 @@
 - Criterion 3, round by round with 2 games per encounter: games per encounter arrive with F17; today's double round
   robin puts the two games of a pairing into different rounds, so the case is covered only by the general rule that
   the scheduler starts every pairing of the released round whose entries are under their caps.
+- The machine load is sent as `load: {now, peak}` (each `{white, black}`) in `GET /api/games/{id}` and the game
+  list, and as its own SSE event `load` whenever it changes, instead of `whiteLoad`/`blackLoad` fields on the
+  `game` and `clock` events: the tournaments know the load, not the game, so it travels on its own event.
+- An edit of a tournament before its start that leaves out `maxParallel` keeps the stored value (1 for settings
+  from before F20); a new tournament without it gets `auto`.
 - `bestnode.tournaments.max-parallel` (default 32) bounds the number a tournament owner may set; the spec named
   only "1..max".

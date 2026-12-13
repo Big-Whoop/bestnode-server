@@ -6,6 +6,8 @@ import {
   gamesRunning,
   loadBadge,
   maxParallelText,
+  PARALLEL_CHOICES,
+  parallelChoices,
   parallelChoiceText,
   roundByRoundHint,
 } from './parallel';
@@ -58,5 +60,11 @@ describe('parallel games (F20)', () => {
       visibility: 'public', slots: [], openSlots: 0, startFens: [] } as TournamentSettings;
     expect(formOf(old).maxParallel).toBe(1);
     expect(formOf({ ...old, maxParallel: 6 }).maxParallel).toBe(6);
+  });
+
+  it('keeps a value set through the API among the choices', () => {
+    expect(parallelChoices(5)).toContain(5);
+    expect(parallelChoices(4)).toEqual(PARALLEL_CHOICES);
+    expect(parallelChoices(undefined)).toEqual(PARALLEL_CHOICES);
   });
 });

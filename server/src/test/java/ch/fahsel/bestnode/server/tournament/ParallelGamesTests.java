@@ -3,6 +3,7 @@ package ch.fahsel.bestnode.server.tournament;
 import static ch.fahsel.bestnode.server.account.Account.YOLO;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.protocol.Limits;
@@ -47,18 +48,15 @@ class ParallelGamesTests {
 
 	@Test
 	void anEngineAllowedSixGamesPlaysSeveralAtOnceButNeverMoreThanSix() {
-		connectBoxAnd(new Limits(8, 8, 16), engine("sf", 6), 7);
+		connectBoxAnd(new Limits(8, 8, 16), engine("sf", 6), 7, BIG);
 		UUID id = tournament("t", 6, "box/sf");
 
-		Map<String, Integer> most = playToTheEnd(id, tournaments.start(id, YOLO, T0));
+		Effects start = tournaments.start(id, YOLO, T0);
 
+		assertThat(start.launches).filteredOn(launch -> involves(launch.setup(), "box/sf")).hasSize(6);
+		Map<String, Integer> most = playToTheEnd(id, start);
 		assertThat(view(tournaments.view(id)).status()).isEqualTo(TournamentStatus.FINISHED);
-		assertThat(most.get("box/sf")).isBetween(2, 6);
-		assertThat(most).allSatisfy((entrant, games) -> {
-			if (!entrant.equals("box/sf")) {
-				assertThat(games).as(entrant + " allows itself one game by its machine").isEqualTo(1);
-			}
-		});
+		assertThat(most.get("box/sf")).isEqualTo(6);
 	}
 
 	@Test
@@ -84,12 +82,13 @@ class ParallelGamesTests {
 
 	@Test
 	void theClientsBusyEnginesStillLimitTheGames() {
-		connectBoxAnd(new Limits(5, 4, 16), engine("sf", null), 9);
+		connectBoxAnd(new Limits(5, 4, 16), engine("sf", null), 9, BIG);
 		UUID id = tournament("t", 32, "box/sf");
 
-		Map<String, Integer> most = playToTheEnd(id, tournaments.start(id, YOLO, T0));
+		Effects start = tournaments.start(id, YOLO, T0);
 
-		assertThat(most.get("box/sf")).isBetween(2, 4);
+		assertThat(start.launches).filteredOn(launch -> involves(launch.setup(), "box/sf")).hasSize(4);
+		assertThat(playToTheEnd(id, start).get("box/sf")).isEqualTo(4);
 	}
 
 	@Test
@@ -168,9 +167,9 @@ class ParallelGamesTests {
 
 		assertThat(view.settings().maxParallel()).isEqualTo(TournamentSettings.AUTO_PARALLEL);
 		assertThat(view.entries()).extracting(EntryView::id, EntryView::maxParallel)
-			.containsExactly(org.assertj.core.groups.Tuple.tuple("big/sf", 4), org.assertj.core.groups.Tuple.tuple("small/sf", 2),
-					org.assertj.core.groups.Tuple.tuple("tiny/sf", 1), org.assertj.core.groups.Tuple.tuple("old/sf", 1),
-					org.assertj.core.groups.Tuple.tuple("capped/sf", 3));
+			.containsExactly(tuple("big/sf", 4), tuple("small/sf", 2),
+					tuple("tiny/sf", 1), tuple("old/sf", 1),
+					tuple("capped/sf", 3));
 	}
 
 	@Test
@@ -264,19 +263,20 @@ class ParallelGamesTests {
 
 	@Test
 	void anEngineThatIsAwayStartsItsGamesOneAtATime() {
-		connectBoxAnd(new Limits(8, 8, 16), engine("sf", 6), 5);
-		UUID id = view(tournaments.create(new TournamentSettings("t", null, null, null, null, false, null, null, 64, null,
-				RoundMode.ROUND_BY_ROUND, null, null, null, null, null, null, 6), YOLO, T0)).id();
-		enter(id, "box", "sf");
-		for (int i = 1; i <= 5; i++) {
-			enter(id, "o" + i, "e");
-		}
+		connectBoxAnd(new Limits(8, 8, 16), engine("sf", 6), 5, BIG);
+		UUID id = tournament("t", 6, "box/sf");
 		clients.disconnect("box");
 		tournaments.lobby(clients.lobby(), T0);
 
 		Effects start = tournaments.start(id, YOLO, T0);
 
-		assertThat(start.launches).filteredOn(launch -> involves(launch.setup(), "box/sf")).hasSizeLessThanOrEqualTo(1);
+		List<GameSetup> away = start.launches.stream()
+			.map(Effects.Launch::setup)
+			.filter(setup -> involves(setup, "box/sf"))
+			.toList();
+		assertThat(away).hasSize(1);
+		Effects next = tournaments.gameEnded(played(away.getFirst()), T0);
+		assertThat(next.launches).filteredOn(launch -> involves(launch.setup(), "box/sf")).hasSize(1);
 	}
 
 	/** Connects box with its engine and {@code others} clients o1, o2, ... with one engine e each. */

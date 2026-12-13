@@ -91,9 +91,11 @@ public class LiveGames implements SmartLifecycle {
 		}
 		LiveGame game = games.get(event.gameId());
 		if (game == null && event instanceof GameEvent.LoadChanged changed) {
-			if (earlyLoads.size() < EARLY_LOADS || earlyLoads.containsKey(changed.gameId())) {
-				earlyLoads.put(changed.gameId(), changed);
+			if (earlyLoads.size() >= EARLY_LOADS && !earlyLoads.containsKey(changed.gameId())) {
+				// loads of launches that never started pile up only here: drop them, a later change tells them again
+				earlyLoads.clear();
 			}
+			earlyLoads.put(changed.gameId(), changed);
 			return;
 		}
 		if (event instanceof GameEvent.GameEnded) {

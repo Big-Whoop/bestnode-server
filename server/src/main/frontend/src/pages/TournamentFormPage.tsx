@@ -4,7 +4,7 @@ import { Link } from '@/components/Link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { booksApi, RequestFailed, tournamentsApi, usePolled } from '@/lib/api';
-import { PARALLEL_CHOICES, parallelChoiceText, roundByRoundHint } from '@/lib/parallel';
+import { parallelChoices, parallelChoiceText, roundByRoundHint } from '@/lib/parallel';
 import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
 import {
@@ -186,7 +186,7 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
             }
           >
             <select className={input} value={form.maxParallel} onChange={(e) => set('maxParallel', Number(e.target.value))}>
-              {PARALLEL_CHOICES.map((choice) => (
+              {parallelChoices(form.maxParallel).map((choice) => (
                 <option key={choice} value={choice}>
                   {parallelChoiceText(choice)}
                 </option>
