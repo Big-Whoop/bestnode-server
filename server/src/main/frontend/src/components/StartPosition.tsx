@@ -42,19 +42,22 @@ export function StartPosition({
 
   return (
     <>
-      {!bare && '('}
-      <button
-        type="button"
-        className="text-info underline-offset-2 hover:underline"
-        onClick={() => {
-          setOpen(true);
-          setCopied(null);
-          dialog.current?.showModal();
-        }}
-      >
-        {label}
-      </button>
-      {!bare && ')'}
+      {/* "(view)" stays on one line */}
+      <span className="whitespace-nowrap">
+        {!bare && '('}
+        <button
+          type="button"
+          className="text-info underline-offset-2 hover:underline"
+          onClick={() => {
+            setOpen(true);
+            setCopied(null);
+            dialog.current?.showModal();
+          }}
+        >
+          {label}
+        </button>
+        {!bare && ')'}
+      </span>
       <dialog
         ref={dialog}
         className="bg-card text-card-foreground m-auto max-w-[90vw] rounded-lg border border-border p-0 shadow-lg backdrop:bg-background/70"

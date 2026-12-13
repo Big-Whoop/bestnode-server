@@ -93,35 +93,33 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
               <input className={input} value={form.name} maxLength={80} onChange={(e) => set('name', e.target.value)} />
             </Field>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Field
-              label="Format"
-              hint={form.variant === 'chess960' ? 'Double round robin plays every position with both colours.' : undefined}
+          <Field
+            label="Format"
+            hint={form.variant === 'chess960' ? 'Double round robin plays every position with both colours.' : undefined}
+          >
+            <select className={input} value={form.format} onChange={(e) => set('format', e.target.value as TournamentForm['format'])}>
+              <option value="round-robin">Round robin</option>
+              <option value="double-round-robin">Double round robin</option>
+            </select>
+          </Field>
+          <Field label="Variant" hint="Chess960: the back rank in one of 960 arrangements; engines need UCI_Chess960">
+            <select
+              className={input}
+              value={form.variant}
+              onChange={(e) => {
+                const variant = e.target.value as TournamentForm['variant'];
+                // Once, when Chess960 is chosen: a double round robin plays every position with both colours.
+                setForm((previous) => ({
+                  ...previous,
+                  variant,
+                  format: variant === 'chess960' && previous.variant !== 'chess960' ? 'double-round-robin' : previous.format,
+                }));
+              }}
             >
-              <select className={input} value={form.format} onChange={(e) => set('format', e.target.value as TournamentForm['format'])}>
-                <option value="round-robin">Round robin</option>
-                <option value="double-round-robin">Double round robin</option>
-              </select>
-            </Field>
-            <Field label="Variant">
-              <select
-                className={input}
-                value={form.variant}
-                onChange={(e) => {
-                  const variant = e.target.value as TournamentForm['variant'];
-                  // Once, when Chess960 is chosen: a double round robin plays every position with both colours.
-                  setForm((previous) => ({
-                    ...previous,
-                    variant,
-                    format: variant === 'chess960' && previous.variant !== 'chess960' ? 'double-round-robin' : previous.format,
-                  }));
-                }}
-              >
-                <option value="standard">Standard</option>
-                <option value="chess960">Chess960</option>
-              </select>
-            </Field>
-          </div>
+              <option value="standard">Standard</option>
+              <option value="chess960">Chess960</option>
+            </select>
+          </Field>
           <Field
             label="Rounds"
             hint="Round by round: a round starts when every game of the round before has ended. Available opponents: a game starts as soon as both engines are free."
