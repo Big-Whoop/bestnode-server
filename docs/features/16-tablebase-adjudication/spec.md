@@ -19,7 +19,7 @@ configures; a site without tables works as before and does not offer the rule.
 In:
 
 - Server configuration: one or more directories with Syzygy WDL files (`*.rtbw`), found and checked at start.
-- A WDL prober in the server: a Java port of Fathom's WDL probing (ADR 0028), reading the tables through
+- A WDL prober in the server: a Java port of Fathom's WDL probing (ADR 0029), reading the tables through
   memory-mapped files, up to 7 pieces.
 - Tournament settings: `adjudication.tablebase`, with a piece limit, which results it may decide, and whether the
   50-move rule is ignored.
@@ -221,7 +221,7 @@ set, and are skipped otherwise by an assumption, not by `@Disabled`. The Syzygy 
 
 ## Decisions
 
-- **A Java port of Fathom's WDL probing in the server** (ADR 0028), not a JNI bridge (a native library in the
+- **A Java port of Fathom's WDL probing in the server** (ADR 0029), not a JNI bridge (a native library in the
   image, and a crash in it takes the JVM down), not an external prober (the server starts no processes) and not
   the lichess API (an online dependency with rate limits). Fathom is MIT-licensed, its notice is kept in the port.
 - **WDL only.** Adjudication needs win, draw or loss, not the way there; DTZ would double the disk.
