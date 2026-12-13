@@ -197,8 +197,6 @@ export function gameResult(game: Pairing): string {
       return game.outcome === '1-0' ? '+/−' : game.outcome === '0-1' ? '−/+' : '−/−';
     case 'playing':
       return 'playing';
-    case 'bye':
-      return 'bye';
     case 'aborted':
       return 'aborted';
     case 'interrupted':
@@ -208,16 +206,26 @@ export function gameResult(game: Pairing): string {
   }
 }
 
-/** The games by round, in playing order; a bye once per round, also in a double round robin. */
-export function rounds(games: Pairing[]): { round: number; games: Pairing[] }[] {
-  const byRound = new Map<number, Pairing[]>();
+/**
+ * The games by round, in playing order, and who sits the round out: with an odd number of entries the Berger table
+ * pairs one entry with the bye each round, which is no game and is shown apart from the games.
+ */
+export function rounds(games: Pairing[]): { round: number; games: Pairing[]; sittingOut: string[] }[] {
+  const byRound = new Map<number, { games: Pairing[]; sittingOut: string[] }>();
   for (const game of games) {
-    if (game.status === 'bye' && game.game > 1) {
+    const round = byRound.get(game.round) ?? { games: [], sittingOut: [] };
+    byRound.set(game.round, round);
+    if (game.status === 'bye') {
+      const entrant = game.white ?? game.black;
+      // a double round robin has the bye twice per round
+      if (entrant && !round.sittingOut.includes(entrant)) {
+        round.sittingOut.push(entrant);
+      }
       continue;
     }
-    byRound.set(game.round, [...(byRound.get(game.round) ?? []), game]);
+    round.games.push(game);
   }
-  return [...byRound.entries()].sort(([a], [b]) => a - b).map(([round, list]) => ({ round, games: list }));
+  return [...byRound.entries()].sort(([a], [b]) => a - b).map(([round, list]) => ({ round, ...list }));
 }
 
 /** `1½`, `2`, `0` for points. */

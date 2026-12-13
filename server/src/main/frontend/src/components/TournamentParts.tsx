@@ -7,8 +7,8 @@ import type { Pairing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 /**
- * A game of a round, a link to it once it runs; `current` marks the game on screen, `name` shortens the
- * entrants (the whole names are in the tooltip).
+ * A game of a round between two entries (byes are shown apart, see {@link Rounds}), a link to it once it runs;
+ * `current` marks the game on screen, `name` shortens the entrants (the whole names are in the tooltip).
  */
 export function GameRow({
   game,
@@ -20,9 +20,8 @@ export function GameRow({
   name?: (entrant: string) => string;
 }) {
   const label = labelOf(game);
-  const players =
-    game.white && game.black ? `${name(game.white)} – ${name(game.black)}` : `${name((game.white ?? game.black)!)} (bye)`;
-  const full = game.white && game.black ? `${game.white} – ${game.black}` : `${game.white ?? game.black}`;
+  const players = `${name(game.white ?? '')} – ${name(game.black ?? '')}`;
+  const full = `${game.white} – ${game.black}`;
   const content = (
     <>
       <span className="text-muted-foreground w-12 tabular-nums">{label}</span>
@@ -54,7 +53,7 @@ export function GameRow({
   return <div className="flex">{row}</div>;
 }
 
-/** Every round's games, linked, the PGN download once a game is played. */
+/** Every round's games, linked, then who sits the round out; the PGN download once a game is played. */
 export function Rounds({ view, current, single = false }: { view: TournamentView; current?: string; single?: boolean }) {
   if (view.games.length === 0) {
     return null;
@@ -72,7 +71,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
         )}
       </CardHeader>
       <div className={cn('grid gap-x-4 text-sm', !single && 'sm:grid-cols-2')}>
-        {rounds(view.games).map(({ round, games }) => (
+        {rounds(view.games).map(({ round, games, sittingOut }) => (
           <div key={round} className="py-1">
             <h3 className="text-muted-foreground flex justify-between px-3 text-xs font-semibold">
               <span>Round {round}</span>
@@ -80,6 +79,14 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
             </h3>
             {games.map((game) => (
               <GameRow key={labelOf(game)} game={game} current={current} name={name} />
+            ))}
+            {sittingOut.map((entrant) => (
+              <div key={entrant} className="text-muted-foreground flex min-w-0 gap-3 px-3 py-1.5 italic">
+                <span className="w-12 shrink-0" />
+                <span className="min-w-0 flex-1 truncate" title={`${entrant} sits this round out (odd number of entries)`}>
+                  {name(entrant)} sits out
+                </span>
+              </div>
             ))}
           </div>
         ))}
