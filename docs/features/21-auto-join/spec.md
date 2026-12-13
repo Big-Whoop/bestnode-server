@@ -4,7 +4,7 @@
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F05 (slots, open slots, invited users, one open slot per user), F09 (engines per client, limits),
   F10 (client web UI), F12 (away engines), F14 (variants). Interacts with F17 (gauntlet: auto-joined engines form
-  the field) and F20 (parallel games per engine), both specified in parallel.
+  the field, specified in parallel) and F20 (parallel games per engine).
 - **Decision record:** [ADR 0033](../../decisions/0033-auto-join-from-client-criteria.md) (proposed), which
   replaces F04's "Clients are entered from the UI, not from the client's configuration".
 
@@ -107,7 +107,7 @@ bestnode:
 |---|---|
 | `autoJoin` | the engine's criteria, or missing when auto-join is off: `{variants, minSecondsPerSide, maxSecondsPerSide, maxMultiPv, ponder, formats, maxGames, maxTournaments, owners}`; a missing field inside means "any" (or 1 for `maxTournaments`) |
 
-It is the next free minor version on `main` when this is built: 0.11 if F20 took 0.10 first, otherwise 0.10. The
+It comes with protocol 0.11 (F20 takes 0.10); if another feature takes 0.11 first, this one takes the next. The
 server closes a client with 4004 (invalid engines) when a value is out of the ranges above or names an unknown
 variant or format. No other message changes: an auto-joined engine is assigned its games like any entry.
 
