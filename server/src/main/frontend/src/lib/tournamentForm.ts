@@ -1,4 +1,4 @@
-import type { TournamentSettings } from './types';
+import type { Slot, TournamentSettings } from './types';
 
 /** The form's fields as typed: numbers as text, the time in seconds and the increment in milliseconds. */
 export interface TournamentForm {
@@ -9,9 +9,10 @@ export interface TournamentForm {
   incrementMs: string;
   multiPv: string;
   ponder: boolean;
-  access: TournamentSettings['access'];
-  allowedClients: string[];
-  maxEntrants: string;
+  visibility: TournamentSettings['visibility'];
+  /** The owner's engines and the invited users, in order; a slot keeps its id so that its entry stays. */
+  slots: Slot[];
+  openSlots: string;
   startFens: string;
 }
 
@@ -23,13 +24,22 @@ export const emptyForm: TournamentForm = {
   incrementMs: '1000',
   multiPv: '1',
   ponder: false,
-  access: 'open',
-  allowedClients: [],
-  maxEntrants: '',
+  visibility: 'public',
+  slots: [],
+  openSlots: '0',
   startFens: '',
 };
 
-export function formOf(settings: TournamentSettings): TournamentForm {
+/**
+ * The form of a tournament's settings; `clone` drops the slots' ids (the clone's slots are new) and the engine slots
+ * of someone else's engines, since only the owner's own engines go into engine slots.
+ */
+export function formOf(settings: TournamentSettings, clone?: { owner: string | null }): TournamentForm {
+  const slots = clone
+    ? settings.slots
+        .filter((slot) => slot.user != null || clone.owner == null || slot.engine?.client.startsWith(`${clone.owner}/`))
+        .map(({ engine, user }) => (engine ? { engine } : { user }))
+    : settings.slots;
   return {
     name: settings.name,
     format: settings.format,
@@ -38,9 +48,9 @@ export function formOf(settings: TournamentSettings): TournamentForm {
     incrementMs: String(settings.incrementMs),
     multiPv: String(settings.multiPv),
     ponder: settings.ponder,
-    access: settings.access,
-    allowedClients: settings.allowedClients,
-    maxEntrants: settings.maxEntrants == null ? '' : String(settings.maxEntrants),
+    visibility: settings.visibility ?? 'public',
+    slots,
+    openSlots: String(settings.openSlots ?? 0),
     startFens: settings.startFens.join('\n'),
   };
 }
@@ -67,10 +77,15 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
   if (!(Number.isInteger(multiPv) && multiPv >= 1 && multiPv <= 8)) {
     problems.multiPv = 'between 1 and 8';
   }
-  const maxEntrants = form.maxEntrants.trim() === '' ? null : number(form.maxEntrants);
-  if (maxEntrants != null && !(Number.isInteger(maxEntrants) && maxEntrants >= 2 && maxEntrants <= 64)) {
-    problems.maxEntrants = 'between 2 and 64, or empty';
+  const openSlots = form.openSlots.trim() === '' ? 0 : number(form.openSlots);
+  if (!(Number.isInteger(openSlots) && openSlots >= 0 && openSlots <= 64)) {
+    problems.openSlots = 'between 0 and 64';
+  } else if (form.slots.length + openSlots > 64) {
+    problems.openSlots = `at most 64 slots in all, ${form.slots.length} listed`;
   }
+  const slots = form.slots
+    .map((slot) => (slot.user != null ? { ...slot, user: slot.user.trim() } : slot))
+    .filter((slot) => slot.engine != null || (slot.user != null && slot.user !== ''));
   const startFens = form.startFens
     .split('\n')
     .map((line) => line.trim())
@@ -92,9 +107,9 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       incrementMs,
       multiPv,
       ponder: form.ponder,
-      access: form.access,
-      allowedClients: form.access === 'closed' ? form.allowedClients : [],
-      maxEntrants,
+      visibility: form.visibility,
+      slots,
+      openSlots,
       startFens,
     },
   };
@@ -105,5 +120,8 @@ export function formField(field: string | null | undefined): string | null {
   const fields: Record<string, string> = {
     initialMs: 'seconds',
   };
+  if (field?.startsWith('slots')) {
+    return 'slots';
+  }
   return field ? (fields[field] ?? field) : null;
 }

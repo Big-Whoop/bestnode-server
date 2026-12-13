@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, usePolled } from '@/lib/api';
 import { formatTimeControl } from '@/lib/clock';
 import { navigate } from '@/lib/router';
+import { useSession } from '@/lib/session';
 import type { TournamentStatus, TournamentSummary } from '@/lib/types';
 
 const FORMATS = { 'round-robin': 'Round robin', 'double-round-robin': 'Double round robin' } as const;
@@ -22,7 +23,9 @@ export function TournamentRow({ tournament }: { tournament: TournamentSummary })
       <span className="text-muted-foreground">
         {FORMATS[settings.format]} · MultiPV {settings.multiPv}
         {settings.ponder ? ' · Ponder' : ''}
-        {settings.access === 'closed' ? ' · closed' : ''}
+        {settings.visibility && settings.visibility !== 'public' ? ` · ${settings.visibility} only` : ''}
+        {settings.openSlots > 0 ? ` · ${settings.openSlots} open` : ''}
+        {tournament.owner ? ` · by ${tournament.owner}` : ''}
       </span>
       <span className="text-right tabular-nums">
         {tournament.entries} entries
@@ -60,13 +63,15 @@ const SECTIONS: [TournamentStatus, string][] = [
 
 /** Every tournament by status; refreshed every 10 s. */
 export function TournamentListPage() {
-  const { data, error } = usePolled(tournamentsApi.list, 10_000);
+  const { account } = useSession();
+  const { data, error } = usePolled(tournamentsApi.list, 10_000, [account?.username]);
   const tournaments = data ?? [];
+  const invitations = tournaments.filter((t) => t.invited && t.status === 'registering');
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold">Tournaments</h1>
-        <Button onClick={() => navigate('/tournaments/new')}>New tournament</Button>
+        {account && <Button onClick={() => navigate('/tournaments/new')}>New tournament</Button>}
       </div>
       {error && <p className="rounded-md bg-red-600/10 px-3 py-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
       {data && tournaments.length === 0 && (
@@ -74,6 +79,7 @@ export function TournamentListPage() {
           <CardContent className="text-muted-foreground text-sm">No tournament yet.</CardContent>
         </Card>
       )}
+      <Section title="Invitations" tournaments={invitations} />
       {SECTIONS.map(([status, title]) => (
         <Section key={status} title={title} tournaments={tournaments.filter((t) => t.status === status)} />
       ))}

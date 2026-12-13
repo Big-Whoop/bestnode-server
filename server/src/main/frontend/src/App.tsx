@@ -1,13 +1,30 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link } from '@/components/Link';
+import { AccountPage } from '@/pages/AccountPage';
+import { ConfirmPage, PasswordForgottenPage, RegisterPage, ResetPage, SignInPage } from '@/pages/AuthPages';
+import { ConnectPage } from '@/pages/ConnectPage';
 import { GameListPage } from '@/pages/GameListPage';
 import { GamePage } from '@/pages/GamePage';
+import { SiteSettingsPage } from '@/pages/SiteSettingsPage';
 import { TournamentFormPage } from '@/pages/TournamentFormPage';
 import { TournamentListPage } from '@/pages/TournamentListPage';
 import { TournamentPage } from '@/pages/TournamentPage';
-import { route, usePath } from '@/lib/router';
+import { accountApi } from '@/lib/api';
+import { navigate, route, usePath, type Route } from '@/lib/router';
+import { SessionProvider, useSession } from '@/lib/session';
+
+/** The pages a guest may open on a site without guest spectating. */
+const GUEST_PAGES: Route['page'][] = ['signIn', 'register', 'confirm', 'passwordForgotten', 'reset', 'connect'];
 
 function Page({ path }: { path: string }) {
+  const { site, account, loaded } = useSession();
   const current = route(path);
+  if (!loaded) {
+    return null;
+  }
+  if (site && !site.guestSpectating && !account && !GUEST_PAGES.includes(current.page)) {
+    return <SignInPage />;
+  }
   switch (current.page) {
     case 'game':
       return <GamePage key={current.id} id={current.id} />;
@@ -21,12 +38,107 @@ function Page({ path }: { path: string }) {
       return <TournamentFormPage key={`clone-${current.id}`} from={current.id} />;
     case 'tournament':
       return <TournamentPage key={current.id} id={current.id} />;
+    case 'signIn':
+      return <SignInPage />;
+    case 'register':
+      return <RegisterPage />;
+    case 'confirm':
+      return <ConfirmPage />;
+    case 'passwordForgotten':
+      return <PasswordForgottenPage />;
+    case 'reset':
+      return <ResetPage />;
+    case 'account':
+      return <AccountPage />;
+    case 'connect':
+      return <ConnectPage key={window.location.search} />;
+    case 'siteSettings':
+      return <SiteSettingsPage />;
     default:
       return <GameListPage />;
   }
 }
 
-export function App() {
+/** "Sign in", or the user's name with a menu: Account, Site settings for admins, Sign out; a badge in yolo mode. */
+function UserMenu() {
+  const { site, account, loaded, refresh } = useSession();
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const close = (event: MouseEvent) => {
+      if (!menu.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [open]);
+  if (!loaded) {
+    return null;
+  }
+  if (site?.yolo) {
+    return (
+      <span
+        className="rounded bg-amber-500 px-2 py-0.5 text-xs font-semibold text-black uppercase"
+        title="No accounts: everyone who reaches this site is the admin, and clients connect with a name only"
+      >
+        yolo mode
+      </span>
+    );
+  }
+  if (!account) {
+    return (
+      <div className="flex gap-3 text-sm">
+        {site?.registrationOpen && (
+          <Link href="/register" className="text-muted-foreground hover:text-foreground">
+            Register
+          </Link>
+        )}
+        <Link href={`/sign-in?next=${encodeURIComponent(window.location.pathname)}`} className="font-medium">
+          Sign in
+        </Link>
+      </div>
+    );
+  }
+  const item = 'block w-full px-3 py-1.5 text-left hover:bg-muted';
+  return (
+    <div className="relative text-sm" ref={menu}>
+      <button type="button" className="font-medium hover:underline" onClick={() => setOpen(!open)} aria-haspopup="menu">
+        {account.username} ▾
+      </button>
+      {open && (
+        <div role="menu" className="bg-card absolute right-0 z-20 mt-1 w-44 rounded-md border border-border py-1 shadow-md" onClick={() => setOpen(false)}>
+          <Link href="/account" className={item}>
+            Account
+          </Link>
+          {account.admin && (
+            <Link href="/site-settings" className={item}>
+              Site settings
+            </Link>
+          )}
+          <button
+            type="button"
+            className={item}
+            onClick={() =>
+              void accountApi
+                .signOut()
+                .catch(() => undefined)
+                .then(refresh)
+                .then(() => navigate('/'))
+            }
+          >
+            Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Shell() {
   const path = usePath();
   const link = (href: string, active: boolean, label: string) => (
     <Link href={href} className={active ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'}>
@@ -39,14 +151,23 @@ export function App() {
         <Link href="/" className="text-lg font-bold tracking-tight">
           BestNode
         </Link>
-        <nav className="flex gap-3 text-sm">
+        <nav className="flex flex-1 gap-3 text-sm">
           {link('/', path === '/' || path.startsWith('/games'), 'Games')}
           {link('/tournaments', path.startsWith('/tournaments'), 'Tournaments')}
         </nav>
+        <UserMenu />
       </header>
       <main>
         <Page path={path} />
       </main>
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <SessionProvider>
+      <Shell />
+    </SessionProvider>
   );
 }

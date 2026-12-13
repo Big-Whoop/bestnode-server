@@ -29,10 +29,29 @@ export type Route =
   | { page: 'newTournament' }
   | { page: 'tournament'; id: string }
   | { page: 'editTournament'; id: string }
-  | { page: 'cloneTournament'; id: string };
+  | { page: 'cloneTournament'; id: string }
+  | { page: AccountPage };
+
+/** The pages of accounts (F05), each at `/<name>`. */
+export const ACCOUNT_PAGES = {
+  'sign-in': 'signIn',
+  register: 'register',
+  confirm: 'confirm',
+  'password-forgotten': 'passwordForgotten',
+  reset: 'reset',
+  account: 'account',
+  connect: 'connect',
+  'site-settings': 'siteSettings',
+} as const;
+
+export type AccountPage = (typeof ACCOUNT_PAGES)[keyof typeof ACCOUNT_PAGES];
 
 /** The page of a path; unknown paths show the start page. */
 export function route(path: string): Route {
+  const account = /^\/([a-z-]+)\/?$/.exec(path);
+  if (account && Object.hasOwn(ACCOUNT_PAGES, account[1])) {
+    return { page: ACCOUNT_PAGES[account[1] as keyof typeof ACCOUNT_PAGES] };
+  }
   const game = gameId(path);
   if (game) {
     return { page: 'game', id: game };

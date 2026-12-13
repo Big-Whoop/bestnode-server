@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyForm, formField, formOf, settingsOf } from './tournamentForm';
+import type { TournamentSettings } from './types';
 
 describe('tournament form', () => {
   it('turns the fields into settings', () => {
@@ -9,8 +10,9 @@ describe('tournament form', () => {
       seconds: '30',
       incrementMs: '0',
       multiPv: '3',
-      access: 'closed',
-      allowedClients: ['a'],
+      visibility: 'participants',
+      slots: [{ id: 's1', engine: { client: 'alice/box', engine: 'sf' } }, { user: ' bob ' }, { user: '' }],
+      openSlots: '2',
       startFens: '\nrnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1\n',
     });
     expect(problems).toEqual({});
@@ -19,10 +21,12 @@ describe('tournament form', () => {
       initialMs: 30_000,
       incrementMs: 0,
       multiPv: 3,
-      allowedClients: ['a'],
-      maxEntrants: null,
+      visibility: 'participants',
+      slots: [{ id: 's1', engine: { client: 'alice/box', engine: 'sf' } }, { user: 'bob' }],
+      openSlots: 2,
     });
-    expect(settings).not.toHaveProperty('absentTimeoutMs');
+    expect(settings).not.toHaveProperty('maxEntrants');
+    expect(settings).not.toHaveProperty('access');
     expect(settings!.startFens).toHaveLength(1);
     expect(formOf(settings!).seconds).toBe('30');
   });
@@ -33,19 +37,36 @@ describe('tournament form', () => {
       seconds: '0',
       incrementMs: '60001',
       multiPv: '9',
-      maxEntrants: '1',
+      openSlots: '-1',
       startFens: 'not a fen',
     });
     expect(settings).toBeUndefined();
-    expect(Object.keys(problems).sort()).toEqual(
-      ['incrementMs', 'maxEntrants', 'multiPv', 'name', 'seconds', 'startFens'].sort(),
-    );
+    expect(Object.keys(problems).sort()).toEqual(['incrementMs', 'multiPv', 'name', 'openSlots', 'seconds', 'startFens'].sort());
   });
 
-  it('drops the allowed clients of an open tournament and maps server fields', () => {
-    expect(settingsOf({ ...emptyForm, name: 'x', allowedClients: ['a'] }).settings!.allowedClients).toEqual([]);
+  it('keeps the total of slots within 64', () => {
+    const slots = Array.from({ length: 60 }, (_, index) => ({ user: `u${index}` }));
+    expect(settingsOf({ ...emptyForm, name: 'x', slots, openSlots: '5' }).problems.openSlots).toMatch(/at most 64/);
+    expect(settingsOf({ ...emptyForm, name: 'x', slots, openSlots: '4' }).problems).toEqual({});
+  });
+
+  it('clones the users and only the owner own engines, as new slots', () => {
+    const settings = {
+      ...settingsOf({ ...emptyForm, name: 'x' }).settings!,
+      slots: [
+        { id: 'a', engine: { client: 'alice/box', engine: 'sf' } },
+        { id: 'b', engine: { client: 'bob/pc', engine: 'lc0' } },
+        { id: 'c', user: 'carol' },
+      ],
+    } satisfies TournamentSettings;
+    expect(formOf(settings, { owner: 'alice' }).slots).toEqual([{ engine: { client: 'alice/box', engine: 'sf' } }, { user: 'carol' }]);
+    expect(formOf(settings).slots).toHaveLength(3);
+  });
+
+  it('maps server fields', () => {
     expect(formField('initialMs')).toBe('seconds');
     expect(formField('incrementMs')).toBe('incrementMs');
+    expect(formField('slots')).toBe('slots');
     expect(formField('name')).toBe('name');
     expect(formField(null)).toBeNull();
   });

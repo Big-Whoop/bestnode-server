@@ -8,7 +8,8 @@ import { tournamentsApi, usePolled } from '@/lib/api';
 import { formatTimeControl } from '@/lib/clock';
 import { navigate } from '@/lib/router';
 import { detailOf, partsOf, shortNames } from '@/lib/names';
-import { allowedActions, formatPoints, limitsText, whyNotEnter } from '@/lib/tournamentState';
+import { manages, useSession } from '@/lib/session';
+import { allowedActions, emptySlotsOf, formatPoints, limitsText, userOf, wayIn, whyNotEnter } from '@/lib/tournamentState';
 import type { EntryView, Standing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -24,6 +25,17 @@ function since(iso: string | null | undefined): string {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+export const VISIBILITIES = {
+  public: 'Everyone may watch',
+  users: 'Signed-in users may watch',
+  participants: 'Participants may watch',
+} as const;
+
+function slotsText(listed: number, open: number): string {
+  const parts = [listed > 0 ? `${listed} slot${listed === 1 ? '' : 's'}` : null, open > 0 ? `${open} open` : null].filter(Boolean);
+  return parts.length === 0 ? 'no slots' : parts.join(' + ');
+}
+
 export function Settings({ view }: { view: TournamentView }) {
   const { settings } = view;
   const items = [
@@ -32,8 +44,9 @@ export function Settings({ view }: { view: TournamentView }) {
     formatTimeControl(settings.initialMs, settings.incrementMs),
     `MultiPV ${settings.multiPv}`,
     settings.ponder ? 'Ponder on' : 'Ponder off',
-    settings.access === 'closed' ? `Closed (${settings.allowedClients.join(', ') || 'nobody'})` : 'Open',
-    settings.maxEntrants ? `at most ${settings.maxEntrants} entries` : null,
+    VISIBILITIES[settings.visibility ?? 'public'],
+    slotsText(settings.slots.length, settings.openSlots ?? 0),
+    view.owner ? `by ${view.owner}` : null,
     settings.startFens.length > 0 ? `${settings.startFens.length} start positions` : null,
   ].filter(Boolean);
   return <p className="text-muted-foreground text-xs">{items.join(' · ')}</p>;
@@ -75,7 +88,10 @@ function EntryStandings({
   current?: string;
   liveLinks: boolean;
 }) {
+  const { account } = useSession();
+  const owner = manages(account, view.owner);
   const actions = allowedActions(view.status, view.entries.length);
+  const mayLeave = (entry: EntryView) => owner || (account != null && userOf(entry.client) === account.username);
   const { crosstable } = view.standings;
   const rows = entryRows(view);
   const scored = view.standings.standings.length > 0;
@@ -118,12 +134,12 @@ function EntryStandings({
                 );
                 const buttons = (
                   <>
-                    {entry && actions.includes('remove') && (
+                    {entry && actions.includes('remove') && mayLeave(entry) && (
                       <Button variant="ghost" onClick={() => act(() => tournamentsApi.leave(view.id, entry))}>
                         Remove
                       </Button>
                     )}
-                    {entry && actions.includes('withdraw') && entry.status === 'active' && (
+                    {entry && actions.includes('withdraw') && entry.status === 'active' && mayLeave(entry) && (
                       <Button
                         variant="ghost"
                         onClick={() =>
@@ -197,8 +213,13 @@ function EntryStandings({
   );
 }
 
+/** The signed-in user's own engines, each with Enter (a slot of theirs or an open slot) or Ask, or why not. */
 function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<unknown>) => void }) {
-  const { data: clients } = usePolled(tournamentsApi.clients, 5_000, [view.id]);
+  const { account } = useSession();
+  const { data: clients } = usePolled(tournamentsApi.clients, 5_000, [view.id, account?.username]);
+  const way = wayIn(view, account);
+  const asked = (client: string, engine: string) =>
+    view.requests.some((request) => request.client === client && request.engine === engine);
   const candidates = (clients ?? [])
     .map((client) => ({
       client,
@@ -208,37 +229,100 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-semibold">Enter an engine</h2>
+        <h2 className="font-semibold">{way.kind === 'ask' ? 'Ask for another slot' : 'Enter an engine'}</h2>
+        {way.kind === 'enter' && (
+          <span className="text-muted-foreground text-xs">{way.slot === 'open' ? 'into an open slot' : 'into your slot'}</span>
+        )}
       </CardHeader>
-      {candidates.length === 0 && (
-        <CardContent className="text-muted-foreground text-sm">No other engine is known. Start a client to enter its engines.</CardContent>
+      {way.kind === 'none' && <CardContent className="text-muted-foreground text-sm">You cannot enter: {way.reason}.</CardContent>}
+      {way.kind === 'ask' && (
+        <CardContent className="text-muted-foreground text-xs">
+          You have a slot already. The owner accepts or declines a request; requests still open at the start are declined.
+        </CardContent>
       )}
-      <div className="divide-y divide-border text-sm">
-        {candidates.map(({ client, engines }) => (
-          <div key={client.name} className="px-3 py-2">
-            <div className="flex flex-wrap items-baseline gap-x-3">
-              <span className="font-medium">{client.name}</span>
-              <span className="text-muted-foreground text-xs">
-                {!client.connected ? 'not connected' : client.engines.length === 0 ? 'has not reported its engines yet' : limitsText(client.limits)}
-              </span>
+      {way.kind !== 'none' && candidates.length === 0 && (
+        <CardContent className="text-muted-foreground text-sm">
+          No engine of yours is connected. Start a client and approve it on your <Link href="/account" className="underline">account page</Link>.
+        </CardContent>
+      )}
+      {way.kind !== 'none' && (
+        <div className="divide-y divide-border text-sm">
+          {candidates.map(({ client, engines }) => (
+            <div key={client.name} className="px-3 py-2">
+              <div className="flex flex-wrap items-baseline gap-x-3">
+                <span className="font-medium">{client.name}</span>
+                <span className="text-muted-foreground text-xs">
+                  {!client.connected ? 'not connected' : client.engines.length === 0 ? 'has not reported its engines yet' : limitsText(client.limits)}
+                </span>
+              </div>
+              {engines.map((engine) => {
+                const reason = whyNotEnter(client, engine, view) ?? (asked(client.name, engine.name) ? 'asked' : null);
+                return (
+                  <div key={engine.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-4">
+                    <span>{engine.name}</span>
+                    <span className="text-muted-foreground">{engine.idName ?? ''}</span>
+                    <span className="flex-1" />
+                    {reason ? (
+                      <span className="text-muted-foreground text-xs">{reason}</span>
+                    ) : way.kind === 'enter' ? (
+                      <Button variant="outline" onClick={() => act(() => tournamentsApi.enter(view.id, way.slot, client.name, engine.name))}>
+                        Enter
+                      </Button>
+                    ) : (
+                      <Button variant="outline" onClick={() => act(() => tournamentsApi.request(view.id, client.name, engine.name))}>
+                        Ask
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-            {engines.map((engine) => {
-              const reason = whyNotEnter(client, engine, view);
-              return (
-                <div key={engine.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-4">
-                  <span>{engine.name}</span>
-                  <span className="text-muted-foreground">{engine.idName ?? ''}</span>
-                  <span className="flex-1" />
-                  {reason ? (
-                    <span className="text-muted-foreground text-xs">{reason}</span>
-                  ) : (
-                    <Button variant="outline" onClick={() => act(() => tournamentsApi.enter(view.id, client.name, engine.name))}>
-                      Enter
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** The open requests: all of them with Accept and Decline for the owner, a user's own with Take back. */
+function Requests({ view, act }: { view: TournamentView; act: (run: () => Promise<unknown>) => void }) {
+  const { account } = useSession();
+  const owner = manages(account, view.owner);
+  const shown = owner ? view.requests : view.requests.filter((request) => request.user === account?.username);
+  if (shown.length === 0 || view.status !== 'registering') {
+    return null;
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <h2 className="font-semibold">{owner ? 'Requested slots' : 'Your requests'}</h2>
+        <span className="text-muted-foreground text-sm">{shown.length}</span>
+      </CardHeader>
+      <div className="divide-y divide-border text-sm">
+        {shown.map((request) => (
+          <div key={request.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+            <span className="font-medium">{request.user}</span>
+            <span>
+              {request.client}/{request.engine}
+            </span>
+            <span className="flex-1" />
+            {owner ? (
+              <>
+                <Button variant="outline" onClick={() => act(() => tournamentsApi.accept(view.id, request.id))}>
+                  Accept
+                </Button>
+                <Button variant="ghost" onClick={() => act(() => tournamentsApi.decline(view.id, request.id))}>
+                  Decline
+                </Button>
+              </>
+            ) : (
+              <>
+                <span className="text-muted-foreground text-xs">pending</span>
+                <Button variant="ghost" onClick={() => act(() => tournamentsApi.takeBack(view.id, request.id))}>
+                  Take back
+                </Button>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -272,7 +356,12 @@ export function TournamentDetail({
     setFailure(null);
     run().catch((problem: Error) => setFailure(problem.message));
   };
-  const actions = allowedActions(view.status, view.entries.length);
+  const { account } = useSession();
+  const owner = manages(account, view.owner);
+  const actions = allowedActions(view.status, view.entries.length).filter(
+    (action) => owner || action === 'enter' || action === 'remove' || action === 'withdraw',
+  );
+  const invitations = account && !account.yolo && view.status === 'registering' ? emptySlotsOf(view, account.username) : [];
   return (
     <div className={cn('flex flex-col', single ? 'gap-3' : 'gap-4')}>
       <Card>
@@ -293,9 +382,11 @@ export function TournamentDetail({
                 Edit
               </Button>
             )}
-            <Button variant="outline" title="A new tournament with these settings; entries are made anew" onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/clone`)}>
-              Clone
-            </Button>
+            {account && (
+              <Button variant="outline" title="A new tournament of yours with these settings; entries are made anew" onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/clone`)}>
+                Clone
+              </Button>
+            )}
             {actions.includes('delete') && (
               <Button
                 variant="outline"
@@ -328,13 +419,25 @@ export function TournamentDetail({
         {(failure || error) && (
           <CardContent className="text-sm text-red-700 dark:text-red-400">{failure ?? error}</CardContent>
         )}
-        {view.status === 'registering' && view.entries.length < 2 && (
+        {view.status === 'registering' && view.entries.length < 2 && owner && (
           <CardContent className="text-muted-foreground text-sm">The tournament can start with two entries.</CardContent>
+        )}
+        {invitations.length > 0 && (
+          <CardContent className="flex flex-wrap items-center gap-3 bg-blue-600/10 text-sm">
+            <span>
+              {view.owner ?? 'The owner'} invites you to {invitations.length === 1 ? 'a slot' : `${invitations.length} slots`}: enter one of your
+              engines below.
+            </span>
+            <Button variant="ghost" onClick={() => act(() => tournamentsApi.declineInvitation(id), 'Decline the invitation? Your empty slots are removed.')}>
+              Decline
+            </Button>
+          </CardContent>
         )}
       </Card>
       {single && <Rounds view={view} current={current} single />}
       <EntryStandings view={view} act={act} current={current} liveLinks={!single} />
-      {actions.includes('enter') && <Enter view={view} act={act} />}
+      <Requests view={view} act={act} />
+      {actions.includes('enter') && account && <Enter view={view} act={act} />}
       {!single && <Rounds view={view} current={current} />}
     </div>
   );
