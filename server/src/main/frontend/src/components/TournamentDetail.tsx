@@ -241,13 +241,14 @@ function EntryStandings({
                     <td className="px-3 py-1.5 align-top whitespace-nowrap">
                       {standing ? (standing.shared ? `${standing.place}=` : standing.place) : entry?.number ?? ''}
                     </td>
-                    <td className="min-w-32 px-2 py-1.5">
-                      <div className="flex items-center gap-2">
+                    {/* on narrow screens it takes the room left and cuts a long name (max-w-0 lets the cell shrink below its text) */}
+                    <td className="w-full max-w-0 min-w-32 px-2 py-1.5 @3xl:max-w-none">
+                      <div className="flex min-w-0 items-center gap-2">
                         <span
                           className={`h-2 w-2 shrink-0 rounded-full ${entry?.connected ? 'bg-success' : 'bg-muted-foreground'}`}
                           title={entry?.connected ? 'connected' : 'not connected'}
                         />
-                        <span className={cn('font-medium', standing?.withdrawn && 'text-muted-foreground line-through')} title={entrant}>
+                        <span className={cn('min-w-0 truncate font-medium', standing?.withdrawn && 'text-muted-foreground line-through')} title={entrant}>
                           {name(entrant)}
                         </span>
                         {entry?.auto && (
@@ -262,13 +263,13 @@ function EntryStandings({
                         {playing && liveLinks && (
                           <Link
                             href={`/games/${encodeURIComponent(playing.gameId!)}`}
-                            className="rounded bg-info-strong px-1.5 text-[10px] font-semibold text-info-foreground uppercase"
+                            className="shrink-0 rounded bg-info-strong px-1.5 text-[10px] font-semibold text-info-foreground uppercase"
                           >
                             live
                           </Link>
                         )}
                       </div>
-                      <div className="text-muted-foreground text-xs">
+                      <div className="text-muted-foreground text-xs wrap-anywhere">
                         {detailOf(entry?.engineIdName, entry?.client ?? partsOf(entrant).client)}
                         {entry && entryParallelText(entry, gamesRunning(view.games, entrant)) && (
                           <span className="ml-2">{entryParallelText(entry, gamesRunning(view.games, entrant))}</span>

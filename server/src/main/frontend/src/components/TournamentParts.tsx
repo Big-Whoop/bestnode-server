@@ -12,8 +12,18 @@ import type { Pairing, TournamentSettings, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 /**
+ * The columns of a round's rows: label, White, separator, Black, result, the pairing's start position. The names
+ * share what is left equally and are cut with an ellipsis, so every Black starts at the same place.
+ */
+const ROW_COLUMNS = 'grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_auto]';
+/** Two rounds side by side: the row columns twice, with a gap between them. */
+const TWO_COLUMNS =
+  'sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_auto_1rem_auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_auto]';
+
+/**
  * A game of a round between two entries (byes are shown apart, see {@link Rounds}), a link to it once it runs;
- * `current` marks the game on screen, `name` shortens the entrants (the whole names are in the tooltip).
+ * `current` marks the game on screen, `name` shortens the entrants (the whole names are in the tooltips). A row
+ * is a subgrid of its round, which lines up the columns of all its rows.
  */
 export function GameRow({
   game,
@@ -28,16 +38,19 @@ export function GameRow({
   position?: ReactNode;
 }) {
   const label = labelOf(game);
-  const players = `${name(game.white ?? '')} – ${name(game.black ?? '')}`;
-  const full = `${game.white} – ${game.black}`;
   const content = (
     <>
-      <span className="text-muted-foreground w-12 tabular-nums">{label}</span>
-      <span className="min-w-0 flex-1 truncate" title={full}>
-        {players}
+      <span className="text-muted-foreground pr-3 tabular-nums">{label}</span>
+      <span className="truncate" title={game.white ?? undefined}>
+        {name(game.white ?? '')}
+      </span>
+      <span className="text-muted-foreground px-1.5">–</span>
+      <span className="truncate" title={game.black ?? undefined}>
+        {name(game.black ?? '')}
       </span>
       <span
         className={cn(
+          'ml-3 justify-self-start',
           game.status === 'playing' ? 'rounded bg-info-strong px-1.5 text-xs font-semibold text-info-foreground' : 'tabular-nums',
           game.status === 'interrupted' && 'text-danger',
         )}
@@ -47,21 +60,22 @@ export function GameRow({
       </span>
     </>
   );
+  const cells = 'col-span-5 grid grid-cols-subgrid items-center px-3 py-1.5';
   const row =
     game.gameId && (game.status === 'playing' || game.status === 'played' || game.status === 'interrupted') ? (
       <Link
         href={`/games/${encodeURIComponent(game.gameId)}`}
-        className={cn('flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5 hover:bg-muted', game.gameId === current && 'bg-primary/15 font-semibold')}
+        className={cn(cells, 'hover:bg-muted', game.gameId === current && 'bg-primary/15 font-semibold')}
       >
         {content}
       </Link>
     ) : (
-      <div className="flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5">{content}</div>
+      <div className={cells}>{content}</div>
     );
   return (
-    <div className="flex">
+    <div className="col-span-full grid grid-cols-subgrid">
       {row}
-      {position && <span className="text-muted-foreground flex shrink-0 items-center pr-3 text-xs">{position}</span>}
+      <span className={cn('text-muted-foreground flex items-center text-xs', position != null && 'pr-3')}>{position}</span>
     </div>
   );
 }
@@ -86,10 +100,10 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
       </CardHeader>
       {cyclesOf(view).map(({ cycle, rounds: inCycle }) => {
         const list = (
-          <div className={cn('grid gap-x-4 text-sm', !single && 'sm:grid-cols-2')}>
-            {inCycle.map(({ round, games, sittingOut }) => (
-              <div key={round} className="py-1">
-                <h3 className="text-muted-foreground flex justify-between px-3 text-xs font-semibold">
+          <div className={cn('grid text-sm', ROW_COLUMNS, !single && TWO_COLUMNS)}>
+            {inCycle.map(({ round, games, sittingOut }, index) => (
+              <div key={round} className={cn('col-span-6 grid grid-cols-subgrid py-1', !single && index % 2 === 1 && 'sm:col-start-8')}>
+                <h3 className="text-muted-foreground col-span-full flex justify-between px-3 text-xs font-semibold">
                   <span>
                     Round {round}
                     {!perPairing(view.settings) && <RoundStart settings={view.settings} games={games} />}
@@ -106,10 +120,10 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
                   />
                 ))}
                 {sittingOut.map((entrant) => (
-                  <div key={entrant} className="text-muted-foreground flex min-w-0 gap-3 px-3 py-1.5 italic">
-                    <span className="w-12 shrink-0" />
+                  <div key={entrant} className="text-muted-foreground col-span-full grid grid-cols-subgrid py-1.5 pl-3 italic">
+                    <span />
                     <span
-                      className="min-w-0 flex-1 truncate"
+                      className="col-span-4 truncate pr-3"
                       title={`${entrant} sits this round out (${gauntlet ? 'no opponent in this round' : 'odd number of entries'})`}
                     >
                       {name(entrant)} sits out
