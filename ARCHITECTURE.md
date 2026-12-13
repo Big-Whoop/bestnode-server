@@ -90,6 +90,10 @@ analysis (`game_move`). `live` keeps the state per running game and sends each s
 move, and of the analysis what is newest
 (`onBackpressureLatest`), with a heartbeat every 30 s so proxies keep the stream open (ADR 0006).
 
+The game page can follow a tournament from game to game. The tab tells the server what it follows and gives its
+streams its id; a game's first `go` waits, through `game`'s `StartGate`, until the tabs following into it have it
+open, at most 10 s (`live.Followers`, ADR 0025).
+
 | Stream | Events |
 |---|---|
 | per game | `snapshot`, `move`, `pv`, `ponder`, `clocks`, `gameEnded` |

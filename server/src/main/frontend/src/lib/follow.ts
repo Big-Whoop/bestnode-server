@@ -1,4 +1,5 @@
-import type { Pairing, TournamentView } from './types';
+import { shortNames } from './names';
+import type { Color, GameView, Pairing, TournamentView } from './types';
 
 /**
  * What the game page follows once the game on screen has ended: the next game of the tournament that starts,
@@ -11,12 +12,14 @@ export type FollowTarget = { kind: 'next' } | { kind: 'any' } | { kind: 'engine'
  * other games were being played when that game was last seen being played, or when the target was chosen
  * (`seen`), so that "next" takes only a game that starts afterwards, even one that started with the same
  * update that ended `from`. `seen` is null until then: a page opened on a game that has already ended,
- * by the Back button or from the rounds, does not move on its own.
+ * by the Back button or from the rounds, does not move on its own. `to` is the game it goes to once `from` has
+ * ended, while the page counts down to it.
  */
 export interface Follow {
   target: FollowTarget;
   from: string | null;
   seen: string[] | null;
+  to?: string | null;
 }
 
 /** The value of a target in the dropdown. */
@@ -73,6 +76,7 @@ export function playingIds(view: TournamentView, current: string): string[] {
 /**
  * The next step of following, given the tournament and the game on screen:
  * - `stop` once the tournament no longer runs, or the game on screen has ended and the target has no game left;
+ *   with `notice` when the page saw the game on screen being played, so that it tells why following ends;
  * - `wait` while the game on screen is played, while no game fits yet, or when the page never saw the game on
  *   screen being played and the target was not chosen on it; with the follow to keep (`seen` kept up to
  *   date while the game on screen is played);
@@ -83,11 +87,11 @@ export function step(
   view: TournamentView,
   current: string,
   follow: Follow,
-): { action: 'stop' } | { action: 'wait'; follow: Follow } | { action: 'go'; gameId: string } {
+): { action: 'stop'; notice: boolean } | { action: 'wait'; follow: Follow } | { action: 'go'; gameId: string } {
+  const waiting: Follow = follow.from === current ? follow : { ...follow, from: current, seen: null, to: null };
   if (view.status !== 'running') {
-    return { action: 'stop' };
+    return { action: 'stop', notice: waiting.seen != null };
   }
-  const waiting = follow.from === current ? follow : { ...follow, from: current, seen: null };
   const playing = playingIds(view, current);
   if (!ended(view, current)) {
     return { action: 'wait', follow: { ...waiting, seen: playing } };
@@ -107,5 +111,98 @@ export function step(
   if (next) {
     return { action: 'go', gameId: next };
   }
-  return hasGames(view, current, target) ? { action: 'wait', follow: waiting } : { action: 'stop' };
+  return hasGames(view, current, target) ? { action: 'wait', follow: waiting } : { action: 'stop', notice: true };
+}
+
+/** An entrant as the follow dialogs name it: its engine's own name, else its short name in the tournament. */
+export function entrantName(view: TournamentView, entrant: string): string {
+  const entry = view.entries.find((candidate) => candidate.id === entrant);
+  return entry?.engineIdName || shortNames(view.entries.map((candidate) => candidate.id))(entrant);
+}
+
+/** The side to move after the game's moves. */
+function sideToMove(game: Pick<GameView, 'header' | 'moves'>): Color {
+  const first: Color = game.header.startFen.split(' ')[1] === 'b' ? 'black' : 'white';
+  return game.moves.length % 2 === 0 ? first : first === 'white' ? 'black' : 'white';
+}
+
+const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * How a game ended, in a sentence: "White wins on time after black's clock ran out.", "Drawn after black stalemates
+ * white." Without the game's end, empty.
+ */
+export function endSentence(game: Pick<GameView, 'header' | 'moves' | 'end'>): string {
+  const end = game.end;
+  if (!end) {
+    return '';
+  }
+  const why = end.reason ?? end.termination;
+  if (end.interrupted) {
+    return `Interrupted: ${why}. A replacement game continues it.`;
+  }
+  if (!end.result) {
+    return `Not counted: ${why}.`;
+  }
+  const winner: Color | null = end.result === '1-0' ? 'white' : end.result === '0-1' ? 'black' : null;
+  const verdict = winner ? `${capital(winner)} wins` : 'Drawn';
+  const mover = sideToMove(game);
+  if (end.termination === 'time forfeit') {
+    const flagged = winner ? other(winner) : mover;
+    const cannotMate = winner ? '' : `, and ${other(flagged)} cannot mate`;
+    return `${verdict} on time after ${flagged}'s clock ran out${cannotMate}.`;
+  }
+  switch (end.reason) {
+    case 'checkmate':
+      return `${verdict} after ${other(mover)} mates ${mover}.`;
+    case 'stalemate':
+      return `${verdict} after ${other(mover)} stalemates ${mover}.`;
+    case 'threefold repetition':
+      return `${verdict} by threefold repetition.`;
+    case 'fifty-move rule':
+      return `${verdict} by the 50-move rule.`;
+    case 'insufficient material':
+      return `${verdict}: neither side can mate any more.`;
+    default:
+      return `${verdict}: ${why}.`;
+  }
+}
+
+/** What the page waits for, below the line of the dialog once the game on screen has ended. */
+export function waitingText(view: TournamentView, target: FollowTarget): string {
+  switch (target.kind) {
+    case 'engine':
+      return `You are following ${entrantName(view, target.entrant)} into the next game as soon as it starts…`;
+    case 'next':
+      return 'You are following into the next game as soon as it starts…';
+    case 'any':
+      return 'You are following into the next game being played as soon as there is one…';
+  }
+}
+
+/** The game the page is about to go to, below the line of the dialog. */
+export function goingText(view: TournamentView, target: FollowTarget, game: Pairing): string {
+  const label = `${game.round}.${game.board}.${game.game}`;
+  if (target.kind === 'engine' && (game.white === target.entrant || game.black === target.entrant)) {
+    const color: Color = game.white === target.entrant ? 'white' : 'black';
+    const opponent = color === 'white' ? game.black : game.white;
+    return `You are now following ${entrantName(view, target.entrant)} playing ${color} against ${entrantName(view, opponent ?? '')} in game ${label}.`;
+  }
+  return `You are now following game ${label}, ${entrantName(view, game.white ?? '')} against ${entrantName(view, game.black ?? '')}.`;
+}
+
+/** Why following has ended, below the line of the dialog. */
+export function stoppedText(view: TournamentView, target: FollowTarget): string {
+  if (view.status !== 'running') {
+    return 'The tournament has ended, and with it your follow.';
+  }
+  switch (target.kind) {
+    case 'engine':
+      return `${entrantName(view, target.entrant)} has no more games in this tournament, so your follow has ended.`;
+    case 'next':
+      return 'No more games start in this tournament, so your follow has ended.';
+    case 'any':
+      return 'No more games are played in this tournament, so your follow has ended.';
+  }
 }

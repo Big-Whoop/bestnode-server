@@ -61,7 +61,8 @@ class SecurityConfiguration {
 			ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/account", "/api/site", "/api/clients",
 					"/api/games", "/api/games/*", "/api/games/*/events", "/api/games/*/pgn", "/api/tournaments",
 					"/api/tournaments/*", "/api/tournaments/*/events", "/api/tournaments/*/pgn"),
-			ServerWebExchangeMatchers.pathMatchers(HttpMethod.PUT, "/api/account/setup"),
+			ServerWebExchangeMatchers.pathMatchers(HttpMethod.PUT, "/api/account/setup", "/api/follows/*"),
+			ServerWebExchangeMatchers.pathMatchers(HttpMethod.DELETE, "/api/follows/*"),
 			ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/session"),
 			ServerWebExchangeMatchers.pathMatchers(HttpMethod.DELETE, "/api/session"));
 

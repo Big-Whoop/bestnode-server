@@ -50,6 +50,9 @@ bestnode:
     heartbeat: 30s                 # comment on idle spectator streams, for proxies
     subscriber-buffer: 256         # move/clocks/gameEnded events a spectator may lag behind
     finished-retention: 1m         # a finished game stays in memory this long
+    follow:                        # a game waits for the spectators following into it (ADR 0025)
+      max-wait: 10s                # at most this long before its first go
+      grace: 5s                    # a tab still counts this long after its last stream closed
   tournament:
     max-entrants: 64               # the most slots and entries of a tournament
 

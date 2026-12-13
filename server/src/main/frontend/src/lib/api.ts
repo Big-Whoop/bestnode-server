@@ -67,7 +67,7 @@ export function useGameStream(id: string): [GameState, (ply: number | null) => v
   const [state, dispatch] = useReducer(reduce, initialState);
   useEffect(() => {
     let ended = false;
-    const source = new EventSource(`/api/games/${encodeURIComponent(id)}/events`);
+    const source = new EventSource(`/api/games/${encodeURIComponent(id)}/events?viewer=${viewerId()}`);
     const on = <T,>(type: string, handle: (data: T) => void) =>
       source.addEventListener(type, (event) => handle(JSON.parse((event as MessageEvent<string>).data) as T));
     let seen = false;
@@ -153,6 +153,30 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
   const text = await response.text();
   return (text === '' ? undefined : JSON.parse(text)) as T;
 }
+
+/**
+ * This tab's random id. Its streams carry it, so that a game the tab follows into waits until the tab has it
+ * open (ADR 0025); it lasts as long as the tab.
+ */
+export function viewerId(storage: Storage = window.sessionStorage): string {
+  const key = 'bestnode.viewer';
+  let id = storage.getItem(key);
+  if (!id || !/^[0-9a-f-]{36}$/.test(id)) {
+    id = crypto.randomUUID();
+    storage.setItem(key, id);
+  }
+  return id;
+}
+
+/** What this tab follows, for the server; `to` is the game it goes to once `from` has ended. */
+export const followApi = {
+  put: (follow: { tournament: string; target: string; from: string | null; to: string | null }) =>
+    call<void>('PUT', `/api/follows/${viewerId()}`, follow),
+  remove: () => call<void>('DELETE', `/api/follows/${viewerId()}`),
+};
+
+/** One game, running or stored. */
+export const fetchGame = (id: string) => call<GameView>('GET', `/api/games/${encodeURIComponent(id)}`);
 
 export const tournamentsApi = {
   list: () => call<TournamentSummary[]>('GET', '/api/tournaments'),
@@ -254,7 +278,7 @@ export function usePolled<T>(load: () => Promise<T>, intervalMs: number | null, 
 export function useTournamentStream(id: string): TournamentState {
   const [state, dispatch] = useReducer(reduceTournament, initialTournamentState);
   useEffect(() => {
-    const source = new EventSource(`/api/tournaments/${encodeURIComponent(id)}/events`);
+    const source = new EventSource(`/api/tournaments/${encodeURIComponent(id)}/events?viewer=${viewerId()}`);
     const on = <T,>(type: string, handle: (data: T, version: number) => void) =>
       source.addEventListener(type, (event) => {
         const message = event as MessageEvent<string>;

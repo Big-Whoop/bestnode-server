@@ -1,19 +1,63 @@
 import { useEffect, useState } from 'react';
 
+/** Asked before the app leaves the page; it calls `leave` to go on. */
+export type LeaveGuard = (path: string, leave: () => void) => void;
+
+let guard: LeaveGuard | null = null;
+
+/** Whether the `popstate` being handled comes from `navigate`, not from the browser's back and forward. */
+let navigating = false;
+
+const here = () => window.location.pathname + window.location.search;
+
+/**
+ * Asks `next` before every change of page, by a link, by `navigate` or by the browser's back and forward, until the
+ * returned function is called. The game page's Follow sets it while it follows.
+ */
+export function guardLeaving(next: LeaveGuard): () => void {
+  guard = next;
+  return () => {
+    if (guard === next) {
+      guard = null;
+    }
+  };
+}
+
 /** The path, following links made with `navigate` and the browser's back and forward. */
 export function usePath(): string {
   const [path, setPath] = useState(window.location.pathname);
   useEffect(() => {
-    const update = () => setPath(window.location.pathname);
+    let shown = here();
+    const update = () => {
+      const target = here();
+      if (!navigating && guard && target !== shown) {
+        // Back or forward: stay until the guard lets the page go.
+        window.history.pushState(null, '', shown);
+        guard(target, () => navigate(target, { force: true }));
+        return;
+      }
+      shown = target;
+      setPath(window.location.pathname);
+    };
     window.addEventListener('popstate', update);
     return () => window.removeEventListener('popstate', update);
   }, []);
   return path;
 }
 
-export function navigate(path: string): void {
+/** Shows `path`; while a guard is set it asks first, unless `force`. */
+export function navigate(path: string, { force = false }: { force?: boolean } = {}): void {
+  if (guard && !force && path !== here()) {
+    guard(path, () => navigate(path, { force: true }));
+    return;
+  }
   window.history.pushState(null, '', path);
-  window.dispatchEvent(new PopStateEvent('popstate'));
+  navigating = true;
+  try {
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  } finally {
+    navigating = false;
+  }
 }
 
 /** The game id of `/games/{id}`, or null. */

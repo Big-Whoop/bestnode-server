@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FollowSelect, useFollow } from '@/components/Follow';
+import { FollowDialogs, FollowSelect, useFollow } from '@/components/Follow';
 import { Link } from '@/components/Link';
 import { RoundProgress } from '@/components/RoundProgress';
 import { FORMATS, TournamentDetail } from '@/components/TournamentDetail';
@@ -137,7 +137,7 @@ export function LiveTournament({
 }) {
   const state = useTournamentStream(id);
   const view = state.view;
-  const [follow, setFollow] = useFollow(id, view, current);
+  const follow = useFollow(id, view, current);
   const { data: games } = usePolled(() => fetchGames('running'), wide ? null : 5_000, [wide]);
   const running = games ?? [];
   const [now, setNow] = useState(() => Date.now());
@@ -155,7 +155,12 @@ export function LiveTournament({
       </Card>
     );
   }
-  const followSelect = <FollowSelect view={view} current={current} follow={follow} onChange={setFollow} />;
+  const followSelect = (
+    <>
+      <FollowSelect view={view} current={current} follow={follow.follow} onChange={follow.choose} />
+      <FollowDialogs control={follow} view={view} />
+    </>
+  );
   if (wide) {
     return <TournamentDetail view={view} error={state.error} current={current} single follow={followSelect} />;
   }
