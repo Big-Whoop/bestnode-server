@@ -7,6 +7,8 @@ import { GameListPage } from '@/pages/GameListPage';
 import { GamePage } from '@/pages/GamePage';
 import { SiteSettingsPage } from '@/pages/SiteSettingsPage';
 import { BooksPage } from '@/pages/BooksPage';
+import { RankingsPage } from '@/pages/RankingsPage';
+import { RankedSetupPage } from '@/pages/RankedSetupPage';
 import { TournamentFormPage } from '@/pages/TournamentFormPage';
 import { TournamentListPage } from '@/pages/TournamentListPage';
 import { TournamentPage } from '@/pages/TournamentPage';
@@ -60,6 +62,10 @@ function Page({ path }: { path: string }) {
       return <SiteSettingsPage />;
     case 'books':
       return <BooksPage />;
+    case 'rankings':
+      return <RankingsPage key={current.variant} variant={current.variant} tab={current.tab} />;
+    case 'setup':
+      return <RankedSetupPage key={`${current.variant}/${current.setup}`} variant={current.variant} setup={current.setup} />;
     default:
       return <GameListPage />;
   }
@@ -173,6 +179,7 @@ function Shell() {
         <nav className="flex flex-1 gap-3 text-sm">
           {link('/', path === '/' || path.startsWith('/games'), 'Games')}
           {link('/tournaments', path.startsWith('/tournaments'), 'Tournaments')}
+          {link('/rankings', path.startsWith('/rankings'), 'Rankings')}
         </nav>
         <UserMenu />
       </header>

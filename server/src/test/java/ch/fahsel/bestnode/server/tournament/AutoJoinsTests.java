@@ -83,12 +83,12 @@ class AutoJoinsTests {
 		assertThat(AutoJoins.gamesPerEntry(doubled)).isEqualTo(10);
 		// F17: games per encounter and cycles; in a gauntlet's field one encounter per challenger slot
 		TournamentSettings cycled = new TournamentSettings("Cycled", Format.ROUND_ROBIN, null, null, null, null, null,
-				List.of(), 4, null, null, null, List.of(), null, null, null, null, 2, 3, null, null)
+				List.of(), 4, null, null, null, List.of(), null, null, null, null, 2, 3, null, null, null)
 			.withDefaults(new TournamentProperties(64));
 		assertThat(AutoJoins.gamesPerEntry(cycled)).isEqualTo(3 * 2 * 3);
 		TournamentSettings gauntlet = new TournamentSettings("Gauntlet", Format.GAUNTLET, null, null, null, null, null,
 				List.of(new Slot("c1", null, "alice", true), new Slot("c2", null, "bob", true)), 6, null, null, null,
-				List.of(), null, null, null, null, 2, 1, null, null)
+				List.of(), null, null, null, null, 2, 1, null, null, null)
 			.withDefaults(new TournamentProperties(64));
 		assertThat(AutoJoins.gamesPerEntry(gauntlet)).isEqualTo(2 * 2);
 		assertThat(AutoJoins.formatName(gauntlet.format())).isEqualTo("gauntlet");

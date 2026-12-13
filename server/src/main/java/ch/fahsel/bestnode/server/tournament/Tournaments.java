@@ -194,7 +194,8 @@ final class Tournaments {
 		// and one that leaves out autoJoin keeps it as stored, off for settings from before F21
 		TournamentSettings asked = parallel.autoJoin() != null ? parallel
 				: parallel.withAutoJoin(tournament.settings().autoJoins());
-		TournamentSettings settings = named(withSlotIds(asked.withDefaults(properties), tournament.settings().slots()),
+		TournamentSettings settings = named(withSlotIds(asked.ratedAs(tournament.settings()).withDefaults(properties),
+				tournament.settings().slots()),
 				book);
 		Optional<Failure> problem = settings.problem(properties)
 			.or(() -> bookProblem(settings, book, tournament.ownerId()))

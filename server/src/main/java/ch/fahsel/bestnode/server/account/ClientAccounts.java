@@ -82,7 +82,8 @@ public class ClientAccounts {
 		return store.clients(account.id())
 			.map(client -> new ClientView(client.name(), account.username() + "/" + client.name(), client.tokenHint(),
 					client.createdAt(), client.lastSeenAt(),
-					client.lastEngines() == null ? null : json.readValue(client.lastEngines(), JsonNode.class)))
+					client.lastEngines() == null ? null : json.readValue(client.lastEngines(), JsonNode.class),
+					client.machine()))
 			.collectList();
 	}
 
@@ -128,6 +129,20 @@ public class ClientAccounts {
 				.onErrorMap(DataIntegrityViolationException.class,
 						error -> Refusal.conflict("name", "you already have a client called " + newName))
 				.doOnSuccess(done -> revocations.renamed(account.username() + "/" + client.name())));
+	}
+
+	/** The longest description of a client's machine. */
+	static final int MAX_MACHINE = 100;
+
+	/** Sets what a client's machine is, for the rankings (F18 part 2); blank clears it. */
+	Mono<Void> machine(Account account, String name, String machine) {
+		String text = machine == null || machine.isBlank() ? null : machine.strip();
+		if (text != null && text.length() > MAX_MACHINE) {
+			return Mono.error(Refusal.invalid("machine", "at most " + MAX_MACHINE + " characters"));
+		}
+		return store.client(account.id(), name)
+			.switchIfEmpty(Mono.error(Refusal.notFound("you have no client called " + name)))
+			.flatMap(client -> store.machine(client.id(), text));
 	}
 
 	Mono<Void> delete(Account account, String name) {
@@ -318,9 +333,10 @@ public class ClientAccounts {
 	 * @param createdAt when it was created
 	 * @param lastSeenAt when it last connected, or {@code null}
 	 * @param engines the engines it reported last, or {@code null}
+	 * @param machine what its machine is, in its user's words, shown in the rankings (F18 part 2), or {@code null}
 	 */
 	public record ClientView(String name, String fullName, String tokenHint, Instant createdAt, Instant lastSeenAt,
-			JsonNode engines) {
+			JsonNode engines, String machine) {
 	}
 
 	/**

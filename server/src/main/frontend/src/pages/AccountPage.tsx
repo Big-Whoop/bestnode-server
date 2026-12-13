@@ -50,6 +50,60 @@ function TokenShown({ token, onClose }: { token: NewToken; onClose: () => void }
   );
 }
 
+/** The longest machine text the server takes. */
+export const MAX_MACHINE = 100;
+
+/** What a client's machine is, shown in the rankings next to its setups (F18): shown, or edited in place. */
+function Machine({ client, reload }: { client: AccountClient; reload: () => void }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const submit = useSubmit();
+  if (editing == null) {
+    return (
+      <span className="flex items-center gap-2 text-xs">
+        <span className="text-muted-foreground">Machine:</span>
+        <span className={client.machine ? '' : 'text-muted-foreground italic'}>{client.machine || 'not described'}</span>
+        <Button variant="ghost" className="h-6 px-2 text-xs" onClick={() => setEditing(client.machine ?? '')}>
+          Edit
+        </Button>
+      </span>
+    );
+  }
+  return (
+    <form
+      className="flex flex-col gap-1"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit.run(() => accountApi.setMachine(client.name, editing)).then((ok) => {
+          if (ok) {
+            setEditing(null);
+            reload();
+          }
+        });
+      }}
+    >
+      <div className="flex flex-wrap gap-2">
+        <input
+          className={`${input} min-w-0 flex-1 sm:max-w-md`}
+          value={editing}
+          maxLength={MAX_MACHINE}
+          placeholder="e.g. Ryzen 9 9950X, 64 GB"
+          aria-label={`Machine of ${client.fullName}`}
+          onChange={(e) => setEditing(e.target.value)}
+          autoFocus
+        />
+        <Button type="submit" variant="outline" disabled={submit.busy}>
+          Save
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => setEditing(null)}>
+          Cancel
+        </Button>
+      </div>
+      <span className="text-muted-foreground text-xs">Shown in the rankings next to this client's engines; up to {MAX_MACHINE} characters.</span>
+      <Problem text={submit.problems.machine ?? submit.failure} />
+    </form>
+  );
+}
+
 function ClientRow({ client, reload, show }: { client: AccountClient; reload: () => void; show: (token: NewToken) => void }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const submit = useSubmit();
@@ -115,6 +169,7 @@ function ClientRow({ client, reload, show }: { client: AccountClient; reload: ()
         created {when(client.createdAt)} · last connected {when(client.lastSeenAt)}
         {engines.length > 0 && ` · ${engines.join(', ')}`}
       </span>
+      <Machine client={client} reload={reload} />
       <Problem text={submit.problems.name ?? submit.failure} />
     </div>
   );

@@ -23,6 +23,8 @@ import type {
   Pairing,
   PendingAuthorization,
   PonderView,
+  RankingView,
+  SetupView,
   Site,
   SlotRequest,
   Standings,
@@ -30,6 +32,7 @@ import type {
   TournamentSettings,
   TournamentSummary,
   TournamentView,
+  Variant,
 } from './types';
 
 /** `GET /api/games` with a status; the list page calls it again every 10 s. */
@@ -253,6 +256,12 @@ export const booksApi = {
 };
 
 /** An entry's path: `user/client/engine` with each part encoded; entries from before F09 have no engine. */
+export const rankingsApi = {
+  ranking: (variant: Variant) => call<RankingView>('GET', `/api/rankings/${variant}`),
+  setup: (variant: Variant, setup: string) =>
+    call<SetupView>('GET', `/api/rankings/${variant}/setups/${setup.split('/').map(encodeURIComponent).join('/')}`),
+};
+
 export function entryPath(entry: Pick<EntryView, 'client' | 'engine'>): string {
   return [...entry.client.split('/'), ...(entry.engine ? [entry.engine] : [])].map(encodeURIComponent).join('/');
 }
@@ -288,6 +297,8 @@ export const accountApi = {
   newToken: (name: string) => call<NewToken>('POST', `/api/account/clients/${encodeURIComponent(name)}/token`),
   renameClient: (name: string, to: string) =>
     call<AccountClient>('PUT', `/api/account/clients/${encodeURIComponent(name)}`, { name: to }),
+  setMachine: (name: string, machine: string) =>
+    call<void>('PUT', `/api/account/clients/${encodeURIComponent(name)}/machine`, { machine }),
   deleteClient: (name: string) => call<void>('DELETE', `/api/account/clients/${encodeURIComponent(name)}`),
   authorization: (code: string) =>
     call<PendingAuthorization>('GET', `/api/client-authorizations/${encodeURIComponent(code)}`),

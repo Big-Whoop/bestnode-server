@@ -4,7 +4,7 @@
   in the PR descriptions). The client PR needs protocol 0.11.0, which the server PR publishes when it merges.
 - **Built by:** Claude (the F21 spec thread), after F17 (gauntlet) and F20 (parallel games, protocol 0.10) were
   merged; `EngineDescription` carries F20's `parallel`, `threads`, `hashMb` and then `autoJoin`, the migration is
-  `V13__auto_join.sql`.
+  `V14__auto_join.sql` (F18 took V13).
 - **Reviewed by:** a second Claude agent: no blockers. Fixed after the review: the candidates line and the form's
   "fillable" check no longer count a gauntlet's invited challenger slots, which auto-join never fills; an edit of the
   settings that leaves out `autoJoin` keeps it as stored instead of switching it on; the client sends its engines

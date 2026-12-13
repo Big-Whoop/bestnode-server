@@ -105,7 +105,7 @@ class AutoJoinTournamentsTests {
 		UUID id = create(ALICE, new TournamentSettings("Me against everyone", Format.GAUNTLET, null, null, null, null,
 				null, List.of(new Slot(null, new Slot.EngineRef("alice/pc", "own"), null, true),
 						new Slot(null, null, "bob", true)),
-				2, null, null, null, List.of(), null, null, null, null, null, null, null, true));
+				2, null, null, null, List.of(), null, null, null, null, null, null, null, null, true));
 
 		TournamentView view = view(tournaments.start(id, ALICE, T0));
 
@@ -273,7 +273,7 @@ class AutoJoinTournamentsTests {
 
 	private static TournamentSettings settings(String name, int openSlots, Boolean autoJoin) {
 		return new TournamentSettings(name, null, null, null, null, null, null, List.of(), openSlots, null, null, null,
-				List.of(), null, null, null, null, null, null, null, autoJoin);
+				List.of(), null, null, null, null, null, null, null, null, autoJoin);
 	}
 
 	private static TournamentView view(Effects effects) {
