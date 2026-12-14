@@ -192,8 +192,8 @@ body {
  * The game page. On a wide screen: the board column (players' bars above the board, the engines' lines below
  * it), the middle column, the switch bar and the tournament; the middle or the tournament column is wide
  * (data-wide), the other narrow. The board takes the height the window leaves after the header, the bars and
- * the lines (--board-chrome) and the width the other columns leave; they are as high as the board column
- * (--stack-h, measured). --board-chrome is the page's padding above and below (2 x 0.75rem), the header and its
+ * the lines (--board-chrome) and the width the other columns leave; they are as high as the board column, or
+ * reach down to the window's bottom edge where the width keeps the board smaller (--stack-h, measured). --board-chrome is the page's padding above and below (2 x 0.75rem), the header and its
  * margin (2.75rem, what the logo takes in it, + 0.75rem), the players' bars (4.125rem), the gaps (2 x 0.5rem) and the lines, as high as
  * their rows need (--lines-h, set by the page): any less and the page is taller than the window and scrolls too.
  * Below 1440px (FOLDED in GamePage.tsx) the other columns leave the board column more room, so that the bars

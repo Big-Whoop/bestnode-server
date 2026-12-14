@@ -22,11 +22,13 @@ import { useMediaQuery } from '@/lib/useToggle';
 
 /** Desktop windows too narrow for a wide middle or tournament column beside the bars (index.css). */
 const FOLDED = '(min-width: 1024px) and (max-width: 1439.98px)';
+/** Pixels the board column may end above the window's room and still set the columns' height. */
+const ROOM_SLACK = 8;
 
 /**
  * One game. The board as large as the window allows, with the players' bars side by side above it (White left,
  * Black right, the clocks in the middle, the engines' numbers between) and each engine's lines side by side
- * below it. Beside it, as high as board and bars, the middle column and the live tournament, one compact and
+ * below it. Beside it, as high as board and bars or down to the window's bottom edge, the middle column and the live tournament, one compact and
  * one wide, swapped by a bar between them and by stepping back. The middle column has the game's info box with
  * the board's options on top, then the moves with the buttons to step through them and the evaluation graph:
  * compact a short move list and the graph turned upright, wide the full move list and the graph lying.
@@ -54,16 +56,31 @@ export function GamePage({ id }: { id: string }) {
   const boardColumn = useRef<HTMLDivElement>(null);
   const [stackHeight, setStackHeight] = useState<number | null>(null);
 
-  // The middle and the tournament column are as high as the players' bars and the board between them.
+  // The middle and the tournament column are as high as the players' bars and the board between them, and reach
+  // down to the window's bottom edge where the window's width keeps the board smaller (Peter, 2026-12-14).
   useEffect(() => {
     const element = boardColumn.current;
-    if (!element) {
+    // below 1024px the columns stand under the board and take no height from it (index.css)
+    if (!element || !large) {
       return undefined;
     }
-    const observer = new ResizeObserver(() => setStackHeight(element.getBoundingClientRect().height));
+    const measure = () => {
+      const column = element.getBoundingClientRect();
+      // the page's frame around the header and the main part (App.tsx)
+      const page = element.closest('main')?.parentElement;
+      const padding = page ? parseFloat(getComputedStyle(page).paddingBottom) || 0 : 0;
+      const room = document.documentElement.clientHeight - (column.top + window.scrollY) - padding;
+      // a board as high as the window allows leaves a few pixels: then the columns end with the board column
+      setStackHeight(room - column.height > ROOM_SLACK ? room : column.height);
+    };
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [view != null]);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [view != null, large]);
 
   const all = useMemo(
     () => (view ? positions(view.header.startFen, view.moves.map((move) => move.uci)) : []),
