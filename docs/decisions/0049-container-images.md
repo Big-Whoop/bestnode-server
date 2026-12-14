@@ -1,6 +1,6 @@
 # 0049: Container images from a Containerfile, signed, on ghcr.io, for server and client
 
-- **Status:** proposed (F31)
+- **Status:** accepted (F31)
 - **Date:** 2026-12-14
 - **Decided by:** Peter, by approving the F31 spec ("sowohl für den Server als auch für den Client ebenso simple
   Installation auf Docker … Podman soll auch gehen", 2026-12-14)

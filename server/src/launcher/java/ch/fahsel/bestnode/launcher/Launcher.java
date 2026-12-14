@@ -72,6 +72,9 @@ public final class Launcher {
 	/** The system property with the app folder. */
 	public static final String FOLDER_PROPERTY = "bestnode.launcher.folder";
 
+	/** The system property with the version of the release's own jar, the one of an image or an installation (F31). */
+	public static final String INSTALLED_PROPERTY = "bestnode.launcher.installed";
+
 	/** The system property with the release's own server jar; by default {@value #JAR} beside the launcher. */
 	public static final String BUNDLED_PROPERTY = "bestnode.launcher.bundled";
 
@@ -335,6 +338,7 @@ public final class Launcher {
 		}
 		URLClassLoader loader = new URLClassLoader(path, ClassLoader.getPlatformClassLoader());
 		System.setProperty(VERSION_PROPERTY, version);
+		System.setProperty(INSTALLED_PROPERTY, bundledVersion);
 		if (folder != null) {
 			System.setProperty(FOLDER_PROPERTY, folder.toString());
 		}

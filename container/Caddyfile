@@ -1,0 +1,9 @@
+# compose.https.yaml: Caddy gets a certificate for BESTNODE_HOST and passes everything to the
+# server. WebSocket upgrades (/ws/client) pass by themselves; flush_interval -1 keeps the live streams
+# (text/event-stream) unbuffered.
+{$BESTNODE_HOST} {
+	encode zstd gzip
+	reverse_proxy server:8080 {
+		flush_interval -1
+	}
+}

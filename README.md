@@ -25,7 +25,8 @@ runs next to the engines is [bestnode-client](https://github.com/Big-Whoop/bestn
 - **Tournaments**: round robin, double round robin and gauntlet, up to 100 cycles, round by round or with available
   opponents; open slots, invitations and auto-join; Chess960; opening books (EPD, PGN); adjudication from the
   engines' scores (with Fishtest and TCEC presets) and from Syzygy tablebases; Elo estimates with error bars and
-  rankings of setups and users.
+  rankings of setups and users. A user runs one tournament at a time and queues the next, which starts by itself;
+  admins run several at once.
 - **Games**: the server owns clocks, legality and results; clients compensate for lag, keep playing across a lost
   connection and resume after a server restart; an admin can pause one or all tournaments.
 - **Spectating**: live boards with clocks, evaluation graph and MultiPV arrows, a grid of up to 12 running games,
@@ -35,13 +36,64 @@ runs next to the engines is [bestnode-client](https://github.com/Big-Whoop/bestn
 
 The feature plan and every spec are in [`docs/features/`](docs/features/README.md), the decisions in
 [`docs/decisions/`](docs/decisions/README.md), the architecture in [`ARCHITECTURE.md`](ARCHITECTURE.md).
-Not built yet: a container image and Compose file (F07), and what going public needs (F08), among it the protocol on
-Maven Central.
+Not built yet: metrics (F07), and what going public needs (F08), among it the protocol on Maven Central.
 
 ## Running a server
 
-The server is one Spring Boot application with PostgreSQL. Until F07 brings a container image and a
-`docker-compose.yaml` proposal (ADR 0010), run the jar:
+The server is one Spring Boot application with PostgreSQL. The easy way is the container image with its Compose
+file; the jar runs anywhere Java 25 does.
+
+### With Docker or Podman
+
+Images for amd64 and arm64 are at `ghcr.io/big-whoop/bestnode-server`. The Compose file starts the server and
+PostgreSQL 18, with Docker or with rootless Podman:
+
+```sh
+mkdir bestnode && cd bestnode
+curl -LO https://github.com/Big-Whoop/bestnode-server/releases/latest/download/bestnode-server-compose.tar.gz
+tar xzf bestnode-server-compose.tar.gz                  # compose.yaml, compose.https.yaml, .env.example, Caddyfile, quadlet/
+cp .env.example .env                                    # set BESTNODE_SITE_URL
+mkdir -m 700 secrets && openssl rand -hex 32 > secrets/database-password
+docker compose up -d                                    # or: podman compose up -d
+docker compose logs server | grep -A 3 "initial admin"  # the admin's first password (F13)
+```
+
+The site is then at `http://localhost:8080`, reachable from this machine only.
+
+- **HTTPS:** `docker compose -f compose.yaml -f compose.https.yaml up -d` adds Caddy, which gets a certificate for
+  `BESTNODE_HOST` (in `.env`; set `BESTNODE_SITE_URL=https://<that name>` too). Or put your own reverse proxy in
+  front of port 8080 (see below for what it must pass).
+- **What runs:** both containers have a read-only root file system and no capabilities beyond what PostgreSQL's
+  start needs; the server runs as user 10001. The database has no port on the host and no way out. The database
+  password reaches both only as a file (`/run/secrets`), never as an environment variable; the file must be readable
+  by others (`chmod 644`, the folder `secrets` stays `700`), because the containers' users are not yours.
+- **Settings:** the environment variables of the table below, in `compose.yaml` under `environment:`; SMTP and
+  the Syzygy tables are prepared there as comments. Tables an admin downloads on *Site settings* (F32) go to the
+  volume (`/var/lib/bestnode/syzygy`; the 6-piece WDL set needs about 70 GiB there).
+- **Podman as systemd services:** `quadlet/README.md` in the archive (rootless, started at boot, updated by
+  `podman auto-update`).
+- **Check the image:** it is signed with [cosign](https://docs.sigstore.dev/cosign/) by the release workflow and
+  carries an SBOM and its provenance:
+
+  ```sh
+  cosign verify ghcr.io/big-whoop/bestnode-server:latest \
+    --certificate-identity https://github.com/Big-Whoop/bestnode-server/.github/workflows/release.yml@refs/heads/main \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+  docker buildx imagetools inspect ghcr.io/big-whoop/bestnode-server:latest --format '{{ json .SBOM }}'
+  ```
+
+  `container/Containerfile` is all there is to it; build it yourself with
+  `docker build -f container/Containerfile --build-arg VERSION=<version> <folder with the two release jars>`.
+- **Updates:** there are two ways, and they work together.
+  - *A new image:* `docker compose pull && docker compose up -d`. `BESTNODE_VERSION` in `.env` chooses the tag:
+    `latest`, a version to stay on (`0.11.0`, `0.11`, `0`) or `early-access` (pre-releases).
+  - *Self-update (on by default):* when an admin schedules an update on *Site settings* (F27), the server downloads
+    the release, checks its signature and installs it into its volume at that time (F28). A newer image always wins
+    over what the volume holds. `BESTNODE_UPDATE_FOLDER=` (empty) in `.env` switches this off: the image is then
+    exactly what runs, and at a scheduled update the server stops for you to start the new image.
+- **Backup:** `docker compose exec db pg_dump -U bestnode bestnode > backup.sql`.
+
+### The jar
 
 ```sh
 ./gradlew :bestnode-server:bootJar   # needs Java 25
@@ -74,6 +126,8 @@ Configuration comes from environment variables, or from a file of your own passe
 | `bestnode.client-download.url` | | the client's latest GitHub release | where `/play` links the installers |
 | `bestnode.client-download.setup-url` | | `http://localhost:8357/#/setup` | the client's setup on the visitor's computer, opened from `/play` |
 | `bestnode.client-download.source-url` | | the server's GitHub repository | where the start page's "Open source on GitHub" links |
+| `bestnode.client-download.compose-url` | | the Compose file of the client's latest release | what `/play` has visitors download for Docker and Podman |
+| `bestnode.client-download.container-docs-url` | | the client README's section on Docker and Podman | linked from `/play` beside the commands |
 | `bestnode.account.yolo` | | `false` | `true`: no sign-in, everyone is one admin; only for local tests, refused with users |
 
 The server listens on port 8080 (`server.port`). Behind a reverse proxy that terminates TLS:

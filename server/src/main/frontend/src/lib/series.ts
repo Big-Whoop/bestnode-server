@@ -1,0 +1,159 @@
+import { clockTime } from './pause';
+import { until, when } from './update';
+import type { Account, SeriesRule, SeriesState, Site, StartView, TournamentSettings } from './types';
+
+/** The weekdays as a rule names them, Monday first. */
+export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+
+const DAY_NAMES: Record<string, string> = {
+  mon: 'Mon',
+  tue: 'Tue',
+  wed: 'Wed',
+  thu: 'Thu',
+  fri: 'Fri',
+  sat: 'Sat',
+  sun: 'Sun',
+};
+
+/** The days of a rule in words: "Every day", "Mondays to Fridays", "Saturdays and Sundays" or "Every Mon, Wed and Fri". */
+export function daysInWords(days: string[]): string {
+  const set = WEEKDAYS.filter((day) => days.includes(day));
+  if (set.length === 7) {
+    return 'Every day';
+  }
+  if (set.join() === 'mon,tue,wed,thu,fri') {
+    return 'Mondays to Fridays';
+  }
+  if (set.join() === 'sat,sun') {
+    return 'Saturdays and Sundays';
+  }
+  return `Every ${list(set.map((day) => DAY_NAMES[day]))}`;
+}
+
+/** A duration in minutes in words: "0 min", "45 min", "1 h", "1 h 30 min", "1 day", "2 days 3 h". */
+export function minutesInWords(minutes: number): string {
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const rest = minutes % 60;
+  const parts = [days > 0 ? `${days} ${days === 1 ? 'day' : 'days'}` : '', hours > 0 ? `${hours} h` : '', rest > 0 ? `${rest} min` : ''];
+  const words = parts.filter(Boolean).join(' ');
+  return words || '0 min';
+}
+
+/**
+ * A series' rule in one line, as its page shows it: "Every day at 20:00, Europe/Zurich; opens 1 h before", with the
+ * first and last dates when they matter.
+ */
+export function ruleInWords(rule: SeriesRule, opensBeforeMinutes: number, today: string = localDate(Date.now(), rule.zone)): string {
+  const opens = opensBeforeMinutes > 0 ? `opens ${minutesInWords(opensBeforeMinutes)} before` : 'opens at the start';
+  const from = rule.first > today ? `, from ${rule.first}` : '';
+  const to = rule.last ? `, until ${rule.last}` : '';
+  return `${daysInWords(rule.days)} at ${list(rule.times)}, ${rule.zone}${from}${to}; ${opens}`;
+}
+
+/** The colour of a series' state badge: active is blue like running, paused amber, ended grey (spec F34). */
+export function stateClass(state: SeriesState): string {
+  switch (state) {
+    case 'active':
+      return 'text-info';
+    case 'paused':
+      return 'text-warning';
+    default:
+      return 'text-muted-foreground';
+  }
+}
+
+/** A state in words, capitalised. */
+export function stateWord(state: SeriesState): string {
+  return state.charAt(0).toUpperCase() + state.slice(1);
+}
+
+/** The date `YYYY-MM-DD` of a moment in a time zone. */
+export function localDate(ms: number, zone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
+  } catch {
+    return new Date(ms).toISOString().slice(0, 10);
+  }
+}
+
+/** A moment as a local time `HH:MM` in a time zone. */
+export function localClock(iso: string, zone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+  } catch {
+    return clockTime(iso);
+  }
+}
+
+/** The browser's time zone, or UTC when it names none. */
+export function browserZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+}
+
+/**
+ * The recurrence settings' defaults (spec F34): every day at the next full hour in the browser's zone, from today, or
+ * from tomorrow when that hour is past midnight.
+ */
+export function defaultRule(now: number = Date.now(), zone: string = browserZone()): SeriesRule {
+  const next = now + 3_600_000 - (now % 3_600_000);
+  return { days: [...WEEKDAYS], times: [localClock(new Date(next).toISOString(), zone)], zone, first: localDate(next, zone), last: null };
+}
+
+/** The local times typed in one field, such as "20:00, 21:30", sorted and without repeats. */
+export function parseTimes(text: string): string[] {
+  return [...new Set(text.split(/[\s,;]+/).map((each) => each.trim()).filter(Boolean).map(padTime))].sort();
+}
+
+function padTime(time: string): string {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(time);
+  return match ? `${match[1].padStart(2, '0')}:${match[2]}` : time;
+}
+
+/**
+ * The start of a registering tournament in one sentence (F34): "Starts automatically at 20:00 (in 1 h 12 min)." before
+ * its start time, why it waits once the time has come, or empty when it has no start time.
+ */
+export function startLine(start: StartView | null | undefined, now: number = Date.now(), time: (iso: string) => string = clockTime): string {
+  if (!start) {
+    return '';
+  }
+  if (start.waitingReason) {
+    const cancel = start.until ? `, cancelled at ${time(start.until)} if it still cannot start` : '';
+    return `Waiting to start: ${start.waitingReason}${cancel}.`;
+  }
+  if (start.startsAt) {
+    const left = until(start.startsAt, now);
+    return `Starts automatically at ${time(start.startsAt)} (${left === 'now' ? 'now' : `in ${left}`}).`;
+  }
+  return '';
+}
+
+/** A start time in the tournament list's column "Starts": "today at 20:00", "tomorrow at 20:00" or the date and time. */
+export function startsColumn(iso: string, now: number = Date.now(), time: (iso: string) => string = clockTime): string {
+  return when(iso, now, time);
+}
+
+/** Whether the viewer may create series (F34): admins, and signed-in users when the site lets them. */
+export function mayCreateSeries(account: Pick<Account, 'admin'> | null | undefined, site: Pick<Site, 'usersMayCreateSeries'> | null | undefined): boolean {
+  return account != null && (account.admin || site?.usersMayCreateSeries === true);
+}
+
+/**
+ * A series' template from a tournament's settings, as Clone takes them (F34): without "(copy)", without the start
+ * time, the slots without their ids, and of the engine slots only those of the owner's own engines; the name of an
+ * occurrence of another series without its date.
+ */
+export function templateOf(settings: TournamentSettings, owner: string | null, occurrence = false): TournamentSettings {
+  const slots = settings.slots
+    .filter((slot) => slot.user != null || owner == null || slot.engine?.client.startsWith(`${owner}/`))
+    .map(({ engine, user, challenger }) => ({ ...(engine ? { engine } : { user }), ...(challenger && { challenger }) }));
+  // an occurrence's name carries its date (and time), which each new occurrence adds again
+  const name = settings.name.replace(/ \(copy\)$/, '').replace(occurrence ? / \d{4}-\d{2}-\d{2}( \d{2}:\d{2})?( \(\d+\))?$/ : /$^/, '');
+  return { ...settings, name, slots, startsAt: null };
+}
+
+/** "a", "a and b", "a, b and c". */
+function list(items: string[]): string {
+  return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}

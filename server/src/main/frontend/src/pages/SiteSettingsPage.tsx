@@ -3,10 +3,12 @@ import { Panel, Problem, useSubmit } from '@/components/Form';
 import { PauseBadge, PauseButtons } from '@/components/Pause';
 import { TablebaseCard } from '@/components/TablebaseCard';
 import { UpdateCard } from '@/components/UpdateCard';
+import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { accountApi, pauseApi } from '@/lib/api';
+import { accountApi, pauseApi, seriesApi } from '@/lib/api';
 import { pauseLine } from '@/lib/pause';
-import type { PauseView } from '@/lib/types';
+import type { PauseView, SeriesView } from '@/lib/types';
+import { when } from '@/lib/update';
 import { useSession } from '@/lib/session';
 
 /**
@@ -16,6 +18,8 @@ import { useSession } from '@/lib/session';
 export function SiteSettingsPage() {
   const { account, refresh } = useSession();
   const [open, setOpen] = useState<boolean | null>(null);
+  const [usersSeries, setUsersSeries] = useState<boolean | null>(null);
+  const [soon, setSoon] = useState<SeriesView[]>([]);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [pause, setPause] = useState<PauseView | null | undefined>(undefined);
   const submit = useSubmit();
@@ -28,9 +32,24 @@ export function SiteSettingsPage() {
   useEffect(() => {
     accountApi
       .siteSettings()
-      .then((settings) => setOpen(settings.registrationOpen))
+      .then((settings) => {
+        setOpen(settings.registrationOpen);
+        setUsersSeries(settings.usersMayCreateSeries);
+      })
       .catch((error: Error) => setLoadFailure(error.message));
   }, []);
+  // F34: while the site is paused, the series with a start in the next 24 hours, which an admin may pause too
+  useEffect(() => {
+    if (!pause) {
+      setSoon([]);
+      return;
+    }
+    const horizon = Date.now() + 24 * 3_600_000;
+    seriesApi
+      .list()
+      .then((all) => setSoon(all.filter((each) => each.state === 'active' && each.nextStart && Date.parse(each.nextStart) <= horizon)))
+      .catch(() => setSoon([]));
+  }, [pause]);
   if (account && !account.admin) {
     return (
       <Panel title="Site settings">
@@ -57,6 +76,24 @@ export function SiteSettingsPage() {
           <span className="text-muted-foreground text-xs">When closed, nobody can register and the link is hidden.</span>
         </div>
       )}
+      {usersSeries != null && (
+        <div className="flex flex-col gap-1">
+          <Switch
+            checked={usersSeries}
+            label="Users may create series"
+            onCheckedChange={(checked) =>
+              void submit.run(async () => {
+                const saved = await accountApi.saveUsersMayCreateSeries(checked);
+                setUsersSeries(saved.usersMayCreateSeries);
+                await refresh();
+              })
+            }
+          />
+          <span className="text-muted-foreground text-xs">
+            When on, every user may create recurring tournaments (series), up to the server's limit each; admins always may.
+          </span>
+        </div>
+      )}
       {pause !== undefined && (
         <div className="flex flex-col gap-2" data-site-pause>
           <div className="flex flex-wrap items-center gap-2">
@@ -76,6 +113,31 @@ export function SiteSettingsPage() {
               ? pauseLine(pause)
               : 'After running games: no new game starts, running games play to their end. After current moves: also no new move once each engine to move has moved; the clients keep their engines loaded, even across a server restart.'}
           </span>
+          {soon.length > 0 && (
+            <div className="flex flex-col gap-1 text-sm" data-pause-series-offer>
+              <span>Series that start a tournament within 24 hours (it starts, its games wait for the pause):</span>
+              <ul className="text-muted-foreground flex flex-col gap-0.5">
+                {soon.map((each) => (
+                  <li key={each.id}>
+                    {each.name}: {when(each.nextStart!)}
+                  </li>
+                ))}
+              </ul>
+              <div>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    void submit.run(async () => {
+                      await Promise.all(soon.map((each) => seriesApi.pause(each.id)));
+                      setSoon([]);
+                    })
+                  }
+                >
+                  Also pause these series
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
       <UpdateCard />

@@ -73,7 +73,14 @@ export function reduceTournament(state: TournamentState, action: TournamentActio
     case 'status':
       return {
         ...state,
-        view: { ...next, status: action.status.status, startedAt: action.status.startedAt, endedAt: action.status.endedAt },
+        view: {
+          ...next,
+          status: action.status.status,
+          startedAt: action.status.startedAt,
+          endedAt: action.status.endedAt,
+          queue: action.status.queue ?? null,
+          start: action.status.start ?? null,
+        },
       };
     case 'pairing':
       return { ...state, view: { ...next, games: action.games } };

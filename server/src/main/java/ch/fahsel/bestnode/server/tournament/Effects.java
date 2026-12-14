@@ -36,6 +36,9 @@ final class Effects {
 	/** Changes of running games' machine load, for their spectators (F20). */
 	final List<GameEvent.LoadChanged> loads = new ArrayList<>();
 
+	/** Queued tournaments whose owner runs none any more, to start in this order (F33). */
+	final List<UUID> queuedStarts = new ArrayList<>();
+
 	/** Messages about a scheduled update, for clients (F27). */
 	final List<Notice> notices = new ArrayList<>();
 
@@ -71,6 +74,22 @@ final class Effects {
 
 	/** A change to store. */
 	sealed interface Write {
+	}
+
+	/** A series' row (F34). */
+	record SaveSeries(Series series) implements Write {
+	}
+
+	/** A series and its due times go (F34). */
+	record DeleteSeries(UUID id) implements Write {
+	}
+
+	/** What became of a due time of a series (F34). */
+	record SaveDue(SeriesDue due) implements Write {
+	}
+
+	/** A skip is taken back (F34). */
+	record DeleteDue(UUID seriesId, Instant due) implements Write {
 	}
 
 	/** The tournament's row: settings, status and times. */
