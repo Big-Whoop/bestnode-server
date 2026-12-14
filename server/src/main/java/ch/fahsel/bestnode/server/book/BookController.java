@@ -47,15 +47,16 @@ class BookController {
 	@PostMapping
 	Mono<ResponseEntity<Books.Upload>> upload(@AuthenticationPrincipal Account account, ServerWebExchange exchange) {
 		// A file part beyond spring.webflux.multipart.max-disk-usage-per-part (the book limit) fails while the request
-		// is read, before Books sees it: a refusal of the file, not a server error (2026-12-14).
+		// is read, before Books sees it: a refusal of the upload, not a server error (2026-12-14). The reader's other
+		// size limits (a form field, part headers) end the same way.
 		return exchange.getMultipartData()
 			.onErrorMap(DataBufferLimitException.class, error -> BookException.invalid("file",
-					"the file is larger than " + properties.maxUploadBytes().toMegabytes()
-							+ " MB, the most a book may hold"))
+					"the upload is too large: a book file may hold at most "
+							+ properties.maxUploadBytes().toMegabytes() + " MB"))
 			.flatMap(parts -> books
-			.upload(account, parts.getFirst("file") instanceof FilePart file ? file : null, field(parts, "name"),
-					field(parts, "variant"))
-			.map(upload -> ResponseEntity.status(HttpStatus.CREATED).body(upload)));
+				.upload(account, parts.getFirst("file") instanceof FilePart file ? file : null, field(parts, "name"),
+						field(parts, "variant"))
+				.map(upload -> ResponseEntity.status(HttpStatus.CREATED).body(upload)));
 	}
 
 	@GetMapping("/{id}/openings")

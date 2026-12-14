@@ -114,7 +114,7 @@ class BookApiTests {
 		refused(owner, "notes.txt", bytes(EPD), Map.of(), 400, "file");
 		refused(owner, "empty.epd", bytes("# nothing\n"), Map.of(), 400, "file");
 		refused(owner, "big.epd", bytes(EPD.repeat(40)), Map.of(), 400, "file");
-		// a file beyond the in-memory size of a part goes to disk, where the multipart reader stops it at the limit
+		// a file beyond the in-memory size of a part is stopped by the multipart reader when it switches to disk
 		refused(owner, "huge.epd", bytes(EPD.repeat(3_000)), Map.of(), 400, "file");
 		refused(owner, "x.epd", bytes(EPD), Map.of("variant", "atomic"), 400, "variant");
 		// a small archive of one endless line fails at the line limit, not after holding it
