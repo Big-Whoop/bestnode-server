@@ -1,4 +1,4 @@
-# 0046: An admin schedules updates; new games stop at a cutoff per time control, the rest is held
+# 0046: An admin schedules updates; new games stop at a cutoff per time control, the rest is replaced
 
 - **Status:** proposed (F27)
 - **Date:** 2026-12-14
@@ -16,15 +16,18 @@ together or tells a client that it is time.
   new game; games already assigned play on.
 - A client that will get no more game before T is told so (`maintenance` `free`, protocol 0.15) and stays free until
   the update; it may update early.
-- At T the server sets a site-wide F24 `freeze` of its own, waits for it (at most 10 min), tells every client
-  `maintenance` `update` with the client version needed and `reconnectAt` (2 min later), closes the connections and
-  updates: by itself with F28, otherwise by stopping for the operator.
+- At T the server waits for nothing: it tells every client `maintenance` `update` with the client version needed,
+  closes the connections and updates (by itself with F28, otherwise by stopping for the operator). Games still running
+  continue after the start as replacement games (F06).
+- Clients do not connect between T and T + 2 min; that time is in every `maintenance`, so clients that updated early
+  know it.
+- The server refuses clients below its minimum protocol, and the client says so in its UI and checks for an update.
 - A client installs only what the signed manifest of ADR 0041 offers; the server says which version is needed and when,
   never what to run.
-- After the start the server lifts its own freeze; held games continue as in F24.
+- After the start the cutoffs end and the replacement games go first.
 
 ## Consequences
 
-- Updates can be scheduled for the night without games lost on time or replaced.
+- Updates can be scheduled for the night; few games are cut, and those continue as replacement games.
 - Long time controls stop hours before T; the preview on the card shows that before scheduling.
 - Clients older than 0.15 are not told and simply reconnect.

@@ -3,7 +3,7 @@
 - **Status:** draft
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F06 (interrupted games, clients reconnect by themselves), F12 (disconnects on the clock), F21
-  (auto-join), F24 (admin pause: `freeze`, held games, protocol `hold`), F25 (client self-update, ADR 0041),
+  (auto-join), F24 (admin pause: `drain`), F25 (client self-update, ADR 0041),
   F28 (server self-update, the companion spec of this one).
 - **Decision record:** [ADR 0046](../../decisions/0046-scheduled-update.md).
 
@@ -26,13 +26,13 @@ anyone staying up at night. Afterwards it goes as Peter described it (2026-12-14
 In:
 
 - Server: one scheduled update at a time (version, time T), changed or cancelled until T; the cutoff per time
-  control; telling clients; at T holding the games still running (F24 `freeze`), telling clients to update, then
-  updating; after the start continuing the held games and assigning games again.
+  control; telling clients; at T telling clients to update and updating at once, the games still running continued
+  as replacement games (F06); refusing clients whose protocol is too old; after the start assigning games again.
 - Protocol 0.15: the server message `maintenance`.
 - Client: showing the scheduled update, updating early when it gets no more games, updating at T when the server
   needs a newer client, waiting until T + 2 min before reconnecting.
-- Web UI: an "Update" card on the site settings page; a banner for everyone while an update is scheduled; the
-  cutoff on the tournament page.
+- Web UI: an "Update" card on the site settings page; a yellow notice at the top centre for everyone while an update
+  is scheduled; the cutoff on the tournament page.
 
 Not in:
 
@@ -79,7 +79,7 @@ Examples (T = 03:00):
 - The schedule (version, client version, T, by, since, state) is stored, so it outlasts a restart before T.
 - Until T the admin can change T or the versions, or **cancel** the update. Cancelling lets every tournament assign
   games again at once and tells the clients (`maintenance` with `phase: "cancelled"`).
-- States: `scheduled` → `holding` (at T, waiting for the held games, step 4) → `updating` (the server goes down) →
+- States: `scheduled` → `updating` (at T, the server goes down) →
   `done` or `failed` after the start (step 7); or `cancelled`.
 
 ### 2. Cutoff: no new games that would not end before T
@@ -88,8 +88,8 @@ Examples (T = 03:00):
   cutoff. This applies to every way a game starts: pairings of available opponents, released rounds of round by
   round (F11), due games with an away engine (F12), games of engines auto-joined (F21), parallel games (F20).
 - A game assigned before the cutoff plays on, also after it. So do continuations of games that already ran:
-  replacement games after a server restart (F06) and held games that continue after an admin's resume (F24). Those
-  are held at T if still running.
+  replacement games after a server restart (F06) and held games that continue after an admin's resume (F24). If still
+  running at T, they become replacement games like any other (step 4).
 - Games that wait for their followers (ADR 0025) count as assigned at their `assign`.
 - Tournaments still start and fill while an update is scheduled (F21 included); their games wait when their cutoff
   has passed. The tournament page says "No new games until the update at 03:00 (cutoff 02:39)".
@@ -101,7 +101,7 @@ Examples (T = 03:00):
 - The server tells a client `maintenance {phase: "free"}` as soon as it is free: it has no running game, and every
   tournament one of its engines is entered in has passed its cutoff (or has no further game for it). A client with
   no entries is free at once when the update is scheduled.
-- **Free is final** until the update: the server assigns that client no more game before T and auto-join (F21)
+- **Free is final** until the update (Peter, 2026-12-14: "ja"): the server assigns that client no more game before T and auto-join (F21)
   enters none of its engines, even if a tournament with a short time control would still fit. Without this, a
   client that started updating could be assigned a game meanwhile.
 - When the schedule is changed so that the client could play again (T later, or cancelled), the server sends
@@ -115,55 +115,72 @@ On the client, a free client:
   (with the needed client version, if any);
 - with **Install updates automatically** on (F25, default), checks for an update at once and, if a version at least
   as new as `client` is published, installs it now, as F25 §7 does between games (not limited to once a day). The new
-  version connects again with `connect-at-start` or the stored reconnect, and stays free (it may be refused by the
-  old server if it speaks a newer major protocol; then it waits until `reconnectAt`, step 6);
-- with automatic installation off, offers **Update now** in the banner;
+  version connects again with `connect-at-start` or the stored reconnect, and stays free (if the old server refuses
+  it, it waits until T + 2 min, step 6);
+- with automatic installation off, offers **Update now** in the notice;
 - when it already has the needed version, does nothing; it stays connected and waits.
 
-### 4. At T: hold, then tell the clients to update
+### 4. At T: tell the clients, no waiting
 
-At T the server:
+At T the server waits for nothing (Peter, 2026-12-14: "Replacement Game, no wait"):
 
-1. sets a **site-wide `freeze`** of F24 marked as coming from the update (`by: "update"`). Every game still running
-   is held once its side to move has made its move; the clocks stand from then on, held seats keep their engines.
-   The state is `holding`.
-2. waits until the freeze is reached, at most `bestnode.update.hold-timeout` (default 10 min). A game whose side to
-   move has not moved by then (a very long think, an away engine) is left running and becomes a replacement game of
-   F06 at the shutdown, held before its first `go`.
-3. sends every connected client **`maintenance {phase: "update", at, client, reconnectAt}`**, with `reconnectAt` =
-   now + 2 minutes (`bestnode.update.reconnect-delay`). When the freeze is reached at once, as usual, that is
-   T + 2 minutes, as Peter asked.
-4. closes every client connection normally (WebSocket close 1001 "going away"), so that the clients do not count it
-   as a lost connection, and goes on with step 5. The state is `updating`.
+1. it sends every connected client **`maintenance {phase: "update", at, client, reconnectAt}`**;
+2. it closes every client connection normally (WebSocket close 1001 "going away"), so that the clients do not count it
+   as a lost connection; the state is `updating`;
+3. games still running are interrupted as at any server restart (F06): stored with their position and the clocks
+   before the interrupted half-move, and continued after the start as **replacement games**, first, with fresh
+   engines. Nothing is held and no client keeps an engine across the update.
+4. it goes on with step 5.
 
 A client that receives `phase: "update"`:
 
-- **needs a newer version** (its version is older than `client`): it checks for an update at once and installs it
-  as F25 §7 does. Its held seats end (their engines quit); that is no failure in F24, the sides get fresh engines when
-  the games continue. With automatic installation off it shows "The server needs client 0.10.0 · Update now" and
-  waits; it still reconnects (step 6), and the new server decides whether it accepts it. If the needed version is
-  not published yet, it checks again every 5 minutes until it is or the server accepts the connection.
-- **is current** (or `client` is empty): it keeps its held seats and engines (F24: without a timeout, across the
-  server restart) and only waits for `reconnectAt`.
+- **needs a newer version** (its version is older than `client`) and has automatic installation on: it checks for an
+  update at once and installs it as F25 §7 does (no game runs any more, so it need not wait). If the needed version
+  is not published yet, it checks again every 5 minutes until it is or the server accepts it.
+- **needs a newer version** with automatic installation off: it is not forced. It shows "The server needs client
+  0.10.0 · Update now" and still tries to reconnect (step 6); the new server refuses it if its protocol is too old
+  (below).
+- **is current** (or `client` is empty): it only waits for `reconnectAt`.
 - Either way, the Status tab says "Server update since 03:00 · reconnecting from 03:02".
 
-A client older than 0.15 gets no `maintenance`; its connection ends at step 4 and it reconnects with its usual
-backoff (F06). If the new server refuses its protocol, that refusal makes it check for an update (F25).
+A client older than 0.15 gets no `maintenance`; its connection ends at step 2 and it reconnects with its usual
+backoff (F06), and is refused if its protocol is too old.
+
+### Refusing clients that are too old
+
+Peter, 2026-12-14: "Clients, die keine ausreichende Protokollversion sprechen, werden abgewiesen. Hinweis in der
+Oberfläche."
+
+- The server has a **minimum client protocol**: `bestnode.clients.minimum-protocol` (default: its own minor, for
+  example `0.15`), which a server release sets when its clients must follow (F28's `client`). A client whose `hello`
+  speaks an older protocol, or another major, is refused with the close code of F02 and a reason naming the needed
+  protocol and client version.
+- A refusal makes the client check for an update at once (F25). Its web UI shows, in the header and on the Servers tab:
+  "play.bestnode.org needs client 0.10.0 or newer · Update now" (or "· Updating…" when automatic installation runs).
+  It retries with its backoff; once updated it is accepted.
+- The server's page of that client shows "Refused: client too old (protocol 0.14, needs 0.15)".
 
 ### 5. The server updates
 
 - With F28 (server self-update on): the server installs the scheduled version as F28 describes and starts again.
 - **Who replaces the server** otherwise: the server ends its application context and its JVM normally, with exit
   code 0, and the operator's platform starts the new one (a new image, `bestnode-dev-update`, a restart). The
-  site settings card says this when scheduling ("At 03:00 the server holds the games, tells the clients and stops.
+  site settings card says this when scheduling ("At 03:00 the server tells the clients and stops.
   Start the new version then."). If the platform simply restarts the same version, step 7 runs anyway.
-- The update's state and the held games are stored before the stop (F24 already stores held games as the same game).
+- The update's state and the interrupted games are stored before the stop (F06's shutdown).
 
 ### 6. Clients reconnect from T + 2 min
 
-- A 0.15 client that got `phase: "update"` does not try to connect before `reconnectAt`, then uses its usual
-  backoff (at once, 1 s, doubling to 30 s, F06). An updated client does the same after its restart: the reconnect
-  time is kept with the stored reconnect of F25.
+Peter, 2026-12-14: clients that went to update early and users who update by hand do not know when the server comes
+back, so the rule is simply **the scheduled time + 2 min**.
+
+- `reconnectAt` is always **T + 2 min** (`bestnode.update.reconnect-delay`), whatever the moment `update` is sent.
+  It is in every `maintenance` message (`scheduled`, `free` and `update`), and a client keeps it, also across its
+  own update (with F25's stored reconnect), so a client that updated early knows it too.
+- A 0.15 client does not try to connect between T and `reconnectAt`, then uses its usual backoff (at once, 1 s,
+  doubling to 30 s, F06). Before T it may connect to the old server as usual.
+- A client started by hand between T and T + 2 min (an owner who updated manually) also waits for its stored
+  `reconnectAt`; one that knows none simply connects with its backoff and is refused or accepted.
 - A refused or failing connection after `reconnectAt` is retried with the backoff, so a server that takes longer to
   start costs nothing but the wait.
 
@@ -174,14 +191,10 @@ After the start, when it finds an update in state `updating`:
 - it records the outcome: `done` (the running version is the scheduled one, or the operator replaced it: any start
   counts), or `failed` with the reason when F28 undid the update; the site settings card shows "Updated from 0.10.3 to
   0.11.0 at 03:01" or "Update to 0.11.0 failed and was undone, see the log";
-- it lifts the update's freeze; a pause an admin set themselves (F24) stays;
-- held games continue as F24's resume says: each one as soon as both of its clients are signed in and ready, with
-  the clocks as they stood; updated clients answer with fresh engines, current ones with the engines they kept;
-- the cutoffs end: tournaments assign games again; replacement games of games that were still running at the stop
-  go first (F06);
-- the banner says "Updated at 03:01" for one hour.
-
-Held games whose client does not come back wait as in F24, as long as the tournament runs.
+- the cutoffs end: tournaments assign games again; the replacement games of the games interrupted at T go first
+  (F06), once both of their clients are back;
+- a pause an admin set themselves (F24) stays, and so do games held by it (F24 keeps them across the restart);
+- the notice says "Updated at 03:01" for one hour.
 
 ### Protocol 0.15
 
@@ -192,7 +205,7 @@ New server message **`maintenance`**:
 | `phase` | `scheduled`, `free`, `update` or `cancelled` |
 | `at` | T (ISO instant); for `cancelled` the T that was cancelled |
 | `client` | the client version the update needs, or `null` |
-| `reconnectAt` | only with `update`: do not connect before this instant |
+| `reconnectAt` | T + 2 min: do not connect between T and this instant |
 
 The server sends it only to clients of 0.15 or later. The client answers nothing. 0.15 is the next free minor after
 F24's 0.14; if another feature takes it first, this one takes the next.
@@ -208,7 +221,7 @@ Admins only (`403` otherwise):
 
 Read by everyone: `GET /api/site` gains `update: {state, at, serverVersion, clientVersion, outcome}` or `null`
 (a finished update stays visible for one hour); the tournament view gains `cutoff` while an update is scheduled.
-The site stream (or the tournament list's stream) sends the change so that banners appear without a reload.
+The site stream (or the tournament list's stream) sends the change so that the notice appears without a reload.
 
 ### Storage
 
@@ -219,18 +232,19 @@ again.
 ### Web UI (server)
 
 - **Site settings, card "Update"** (admins): the running version; with F28 the newest release and its notes; the
-  fields of step 1; the preview table; **Schedule**, then **Change** and **Cancel update**; during `holding` "Holding
-  games: 2 still thinking"; the outcome after the start.
-- **Banner** for everyone on every page while an update is scheduled: "Server update today at 03:00 (in 2 h 10 min).
-  Games that would not end before it start afterwards." During `holding`: "Updating now; games continue in a few
-  minutes."
+  fields of step 1; the preview table; **Schedule**, then **Change** and **Cancel update**; the outcome after the
+  start.
+- **Notice** for everyone on every page while an update is scheduled (Peter: "Gelber Hinweis oben Mitte"): a yellow
+  box at the top centre, under the header: "Server update today at 03:00 (in 2 h 10 min). Games that would not end
+  before it start afterwards." From T on, as long as the page is still open: "Updating now; back at about 03:02."
 - **Tournament page:** "No new games until the update at 03:00 (cutoff 02:39)" while its cutoff has passed.
-- Colours: existing names only. The banner and the cutoff line use **`--color-warning`**, as F24's pause does; no
-  palette change.
+- Colours: existing names only. Yellow is the existing **`--color-warning`** (as F24's pause and "away since" use
+  it), for the notice and the cutoff line; no palette change.
 
 ### Web UI (client)
 
-- Header line and Status tab as in steps 3, 4 and 6.
+- Header line and Status tab as in steps 3, 4 and 6, in the same yellow `--color-warning` notice at the top centre;
+  the refusal notice of "Refusing clients that are too old".
 - The General tab's update section (F25) shows "Server peter@play.bestnode.org needs 0.10.0 from 03:00".
 
 ## Acceptance criteria
@@ -246,29 +260,33 @@ again.
    tells it and lets it play again.
 4. A 0.15 client told `free` with automatic installation on installs a published newer client at once and connects
    again; with the needed version already installed it does nothing.
-5. At T every running game is held after its move (F24), then every connected client gets `phase: "update"` with
-   `reconnectAt` = moment of sending + 2 min, and the connections are closed with 1001. A game whose side to move has
-   not moved within the hold timeout becomes a replacement game after the restart.
-6. A client that needs a newer version installs it and its held seats end without a failure; a current client keeps
-   its held seats and engines (same PIDs). Neither tries to connect before `reconnectAt`.
-7. After the start the update is `done` (or `failed` with F28's reason), the update's freeze is lifted (an admin's
-   own pause stays), held games continue with the clocks as they stood once both clients are ready, and games are
-   assigned again.
-8. A 0.14 client gets no `maintenance`, is not refused, reconnects with its backoff and its games continue.
+5. At T, without waiting, every connected client gets `phase: "update"` with `reconnectAt` = T + 2 min and the
+   connections are closed with 1001; every game still running is interrupted and continues after the start as a
+   replacement game (F06) from its position and clocks.
+6. A client that needs a newer version installs it with automatic installation on; with it off it is not forced and
+   shows the notice. No 0.15 client tries to connect between T and T + 2 min; a client that updated early still knows
+   T + 2 min.
+7. After the start the update is `done` (or `failed` with F28's reason), the replacement games go first and games are
+   assigned again; an admin's own pause stays.
+8. A client below `bestnode.clients.minimum-protocol` (a 0.14 client against a server needing 0.15) is refused with a
+   reason, checks for an update and shows the refusal in its UI; a 0.14 client against a server that still accepts
+   0.14 gets no `maintenance`, reconnects with its backoff and plays on.
 9. Without F28 the server stops with exit code 0 at step 5, and a start of any version runs step 7.
-10. The banner, the cutoff line and the Update card appear as described, in existing palette names only
+10. The yellow notice at the top centre, the cutoff line and the Update card appear as described, in existing palette names only
     (`palette.test.ts` unchanged).
 11. `./gradlew build` green in both repositories; rules unchanged; no test disabled.
 12. By hand with Stockfish: two clients on 0.14 → schedule an update 25 min ahead with a 5+3 and a 1+0.6 tournament
-    running, see the cutoffs, the free notice, the hold at T, a client update to a test release signed with a test
+    running, see the cutoffs, the free notice, the replacement games at T, a client update to a test release signed with a test
     key, the reconnect after 2 minutes and the tournaments finishing.
 
 ## Decisions
 
-- The cutoff is Peter's formula with fixed factors; the margin (5 min), the reconnect delay (2 min) and the hold
-  timeout (10 min) are `bestnode.update.*` properties.
-- At T the server uses F24's `freeze` instead of a new mechanism, so held games survive the restart as the same game
-  and current clients keep their engines and hash.
+- The cutoff is Peter's formula with fixed factors; the margin (5 min) and the reconnect delay (2 min after T) are
+  `bestnode.update.*` properties.
+- At T nothing waits: games still running become replacement games (F06), which already exist for any restart.
+  The cutoff keeps their number small.
+- Clients whose protocol is too old are refused, with a notice in their UI; owners who switched automatic
+  installation off are not forced.
 - The server never pushes code: `maintenance` only tells a client when and which version is needed; what a client
   installs is still only what the signed manifest of ADR 0041 says.
 - A free client stays free until the update, so that nobody updates in the middle of a game.
@@ -277,18 +295,12 @@ again.
   operator replacing the server, for example on the dev server.
 - ADR 0046 records the scheduled update and the `maintenance` message.
 
+## Answers
+
+Peter, 2026-12-14: (1) clients whose protocol is too old are refused, with a notice in the UI; (2) games still running
+at T become replacement games, no waiting; (3) reconnect at the scheduled time + 2 min, since clients that updated
+early and owners who update by hand know nothing else; (4) free is final, yes; (5) a yellow notice at the top centre.
+
 ## Open questions
 
-1. **Client update at T when its owner switched automatic installation off.** Peter wrote "müssen". Recommended: a
-   client with automatic installation off is not forced; it shows "The server needs 0.10.0 · Update now" and
-   reconnects anyway, since the switch is its owner's choice. Alternatively: a server's `update` installs regardless
-   of the switch.
-2. **Games still thinking at T.** Recommended: wait for the move under way at most 10 minutes, then go on and let
-   those games become replacement games (F06) after the restart. Alternatively: wait without a limit, as F24's
-   freeze does.
-3. **`reconnectAt`.** Recommended: moment of sending + 2 min, which is T + 2 min whenever the freeze is reached at
-   once (the usual case). Alternatively: always exactly T + 2 min, even when holding took longer.
-4. **Free is final.** Recommended as above: a client told `free` gets no game before the update, even a short one.
-   Alternatively: it may still get games that fit, and is told `free` again later.
-5. **Notifying people.** Recommended: banner on the server pages and the client's UI only. Alternatively also an
-   e-mail to every owner of a connected client when the update is scheduled (F05 has e-mail).
+None.
