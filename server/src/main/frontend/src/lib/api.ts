@@ -32,6 +32,7 @@ import type {
   RankingView,
   SetupView,
   Site,
+  ReleaseView,
   SiteUpdate,
   SlotRequest,
   UpdateCutoff,
@@ -252,6 +253,14 @@ export const updateApi = {
     call<{ update?: SiteUpdate | null }>('PUT', '/api/site/update', { at, serverVersion, clientVersion }),
   cancel: () => call<{ update?: SiteUpdate | null }>('DELETE', '/api/site/update'),
   preview: (at: string) => call<UpdateCutoff[]>('GET', `/api/site/update/preview?at=${encodeURIComponent(at)}`),
+  /** Early access leaves out the version it waits to install (F28). */
+  skip: () => call<{ update?: SiteUpdate | null }>('POST', '/api/site/update/skip'),
+};
+
+/** The server's own version and releases (F28), for admins. */
+export const releaseApi = {
+  get: () => call<ReleaseView>('GET', '/api/site/release'),
+  check: () => call<ReleaseView>('POST', '/api/site/release/check'),
 };
 
 /** Opening books (F19). */

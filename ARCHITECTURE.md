@@ -27,6 +27,10 @@ behind it are in `docs/decisions/`.
 - **Server**: one Spring Boot WebFlux application on Netty. It owns clocks, legality and results.
 - **Browser**: a React app (`server/src/main/frontend`) built by Gradle and bundled into the server jar.
   Spectators receive live events over SSE.
+- **Launcher** (F28, ADR 0047): `ch.fahsel.bestnode.launcher`, its own source set and jar, plain Java outside the
+  server's rules like the client's. It starts the server version the server chose from the app folder in its own
+  class loader, switches to another in the same JVM when the server asks, and marks a version `broken` and starts
+  the previous one when it does not start. Without an app folder it starts only its own jar.
 - **PostgreSQL**: accounts, engines, tournaments, games, through R2DBC. Flyway migrates the schema.
 
 ## Packages of the server
@@ -43,6 +47,7 @@ Each appeared with the feature that needed it. They are plain packages under
 | `account` | Users, registration, sessions and Spring Security, clients and their tokens, device authorization (ADR 0023), the `/play` page's links | F05 |
 | `book` | Opening books: uploaded EPD and PGN suites and the positions a tournament plays from them (ADR 0031) | F19 |
 | `tablebase` | Syzygy WDL probing for adjudication (ADR 0028) | F16 |
+| `update` | The server's own releases: signed `update.json`, download and verification into the app folder, early access, the hand-over to the launcher (ADR 0047) | F28 |
 | `reactive` | `@SchedulerWrapper` and the few hand-offs: virtual threads, the bounded hashing scheduler (`BlockingEdge`) | F00 |
 
 ## Protocol

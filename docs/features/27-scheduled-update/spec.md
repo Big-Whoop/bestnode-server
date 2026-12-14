@@ -1,6 +1,6 @@
 # F27: Scheduled update of server and clients
 
-- **Status:** building (server built; client open)
+- **Status:** built
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F06 (interrupted games, clients reconnect by themselves), F12 (disconnects on the clock), F21
   (auto-join), F24 (admin pause: `drain`), F25 (client self-update, ADR 0041),

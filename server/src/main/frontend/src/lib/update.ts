@@ -36,6 +36,9 @@ export function updateNotice(update: SiteUpdate | null | undefined, now: number 
   }
   switch (update.state) {
     case 'scheduled':
+      if (update.earlyAccess) {
+        return `The server updates${update.serverVersion ? ` to ${update.serverVersion}` : ''} once the running games have ended. No new games start until then.`;
+      }
       return new Date(update.at).getTime() <= now
         ? `Updating now; back at about ${time(update.reconnectAt)}.`
         : `Server update ${when(update.at, now, time)} (in ${until(update.at, now)}). Games that would not end before it start afterwards.`;
@@ -58,6 +61,9 @@ export function cutoffLine(cutoff: string | null | undefined, update: SiteUpdate
   now: number = Date.now(), time: (iso: string) => string = clockTime): string | null {
   if (!cutoff || !update || update.state !== 'scheduled') {
     return null;
+  }
+  if (update.earlyAccess) {
+    return 'No new games until the server has updated.';
   }
   return new Date(cutoff).getTime() <= now
     ? `No new games until the update at ${time(update.at)} (cutoff ${time(cutoff)}).`

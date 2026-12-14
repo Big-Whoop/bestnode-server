@@ -1256,14 +1256,30 @@ final class Tournaments {
 	 * is scheduled goes on, its timer included.
 	 */
 	void restoreUpdate(SiteUpdate stored, Instant now, Effects restart) {
+		restoreUpdate(stored, now, restart, null);
+	}
+
+	/**
+	 * The update stored by the last run, at the start: one under way is done, or failed when the new version was
+	 * undone (F28: {@code undone} is why); a scheduled one keeps its timer.
+	 */
+	void restoreUpdate(SiteUpdate stored, Instant now, Effects restart, String undone) {
 		if (stored == null) {
 			return;
 		}
 		update = stored;
-		if (stored.state() == SiteUpdate.State.UPDATING) {
+		if (stored.state() == SiteUpdate.State.UPDATING && undone != null) {
+			update = stored.with(SiteUpdate.State.FAILED, undone, now);
+			restart.writes.add(new Effects.SaveUpdate(update));
+			LOG.warn("The update to {} failed and was undone: {}", stored.serverVersion(), undone);
+		}
+		else if (stored.state() == SiteUpdate.State.UPDATING) {
 			update = stored.with(SiteUpdate.State.DONE, "done", now);
 			restart.writes.add(new Effects.SaveUpdate(update));
 			LOG.info("The server started again after the update scheduled for {}", stored.at());
+		}
+		else if (stored.state() == SiteUpdate.State.SCHEDULED && stored.earlyAccess()) {
+			LOG.info("Early access installs {} once no game runs", stored.serverVersion());
 		}
 		else if (stored.state() == SiteUpdate.State.SCHEDULED && !stored.at().isAfter(now)) {
 			// the server was down across T (stopped early or crashed): any start after T counts as the update's
@@ -1351,13 +1367,65 @@ final class Tournaments {
 		return effects.reply(cutoffs(at, now));
 	}
 
-	/** Time passes while an update is scheduled: cutoffs pass, and clients may become free. */
+	/**
+	 * Early access found a new release (F28 §7): no new game starts anywhere, the running games end, and once none
+	 * runs the server updates to it. A newer release replaces the pending one; an update an admin scheduled goes
+	 * first.
+	 */
+	Effects earlyAccess(String serverVersion, String clientVersion, Instant now) {
+		var effects = new Effects();
+		if (update != null && update.state() == SiteUpdate.State.UPDATING || scheduledUpdate() && !update.earlyAccess()) {
+			return effects.reply(updateView(now));
+		}
+		boolean change = scheduledUpdate();
+		if (change && Objects.equals(update.serverVersion(), serverVersion)
+				&& Objects.equals(update.clientVersion(), clientVersion)) {
+			return effects.reply(updateView(now));
+		}
+		update = new SiteUpdate(change ? update.id() : ids.get(), SiteUpdate.State.SCHEDULED, estimatedEnd(now),
+				serverVersion, clientVersion, "early access", change ? update.createdAt() : now, null, null, true);
+		effects.writes.add(new Effects.SaveUpdate(update));
+		freeClients.clear();
+		toldClients.clear();
+		timer(effects);
+		LOG.info("Early access: installing {} once the running games have ended{}", serverVersion,
+				clientVersion == null ? "" : "; clients need " + clientVersion);
+		schedule(effects, now);
+		return effects.reply(updateView(now));
+	}
+
+	/**
+	 * When the running games will have ended at the latest, by Peter's estimate of their time controls: what early
+	 * access tells the clients as T (they reconnect 2 minutes after it unless told the real moment before).
+	 */
+	private Instant estimatedEnd(Instant now) {
+		long longestMs = tournaments.values()
+			.stream()
+			.filter(tournament -> tournament.pairings().stream().anyMatch(pairing -> pairing.status() == Pairing.Status.PLAYING))
+			.mapToLong(tournament -> estimateMs(tournament.settings().timeControl()))
+			.max()
+			.orElse(0);
+		return now.plusMillis(longestMs).plus(MIN_UPDATE_LEAD);
+	}
+
+	/** Time passes while an update is scheduled: cutoffs pass, clients may become free, early access may start. */
 	Effects tick(Instant now) {
 		var effects = new Effects();
 		if (scheduledUpdate() && !stopping) {
 			tellClients(effects, now);
+			if (update.earlyAccess() && running() == 0) {
+				return updateNow(now);
+			}
 		}
 		return effects;
+	}
+
+	private long running() {
+		return tournaments.values()
+			.stream()
+			.flatMap(tournament -> tournament.pairings().stream())
+			.filter(pairing -> pairing.status() == Pairing.Status.PLAYING)
+			.count();
 	}
 
 	/**
@@ -1370,16 +1438,17 @@ final class Tournaments {
 		if (!scheduledUpdate() || stopping) {
 			return effects;
 		}
+		if (update.earlyAccess()) {
+			// the real T: the clients reconnect two minutes from now, not from the estimate they were told
+			update = update.at(now);
+		}
 		update = update.with(SiteUpdate.State.UPDATING, null, null);
 		effects.writes.add(new Effects.SaveUpdate(update));
+		effects.updateVersion = update.serverVersion();
 		stopping = true;
 		effects.notices.add(new Effects.Notice(null, maintenance(Maintenance.Phase.UPDATE)));
 		effects.updateNow = true;
-		long running = tournaments.values()
-			.stream()
-			.flatMap(tournament -> tournament.pairings().stream())
-			.filter(pairing -> pairing.status() == Pairing.Status.PLAYING)
-			.count();
+		long running = running();
 		LOG.info("The update scheduled for {} starts: {} clients are told, {} running games continue as replacement "
 				+ "games after the start", update.at(), lobby.clients().size(), running);
 		return effects;
@@ -1395,14 +1464,18 @@ final class Tournaments {
 	 * control, both whole clocks and 60 moves per side with their increment (Peter's formula), less the margin.
 	 */
 	private Instant cutoff(Tournament tournament, Instant at) {
-		TimeControl timeControl = tournament.settings().timeControl();
-		long estimateMs = 2 * timeControl.initialMs() + 120 * timeControl.incrementMs();
-		return at.minusMillis(estimateMs).minus(updateProperties.margin());
+		return at.minusMillis(estimateMs(tournament.settings().timeControl())).minus(updateProperties.margin());
+	}
+
+	/** Peter's estimate of a game: both whole clocks and 60 moves per side with their increment. */
+	private static long estimateMs(TimeControl timeControl) {
+		return 2 * timeControl.initialMs() + 120 * timeControl.incrementMs();
 	}
 
 	/** Whether the tournament's cutoff before the scheduled update has passed. */
 	private boolean pastCutoff(Tournament tournament, Instant now) {
-		return scheduledUpdate() && !now.isBefore(cutoff(tournament, update.at()));
+		// early access (F28 §7) drains every tournament at once: no new game until the update
+		return scheduledUpdate() && (update.earlyAccess() || !now.isBefore(cutoff(tournament, update.at())));
 	}
 
 	/**
@@ -1470,7 +1543,8 @@ final class Tournaments {
 	/** Sets the director's timer to T of the scheduled update, or clears it. */
 	private void timer(Effects effects) {
 		effects.updateTimerChanged = true;
-		effects.updateAt = scheduledUpdate() ? update.at() : null;
+		// early access has no T to wait for: it starts once no game runs (tick)
+		effects.updateAt = scheduledUpdate() && !update.earlyAccess() ? update.at() : null;
 	}
 
 	private UpdateView updateView(Instant now) {
@@ -1481,7 +1555,8 @@ final class Tournaments {
 		return new UpdateView(new UpdateView.Update(update.id(), update.state(), update.at(),
 				update.at().plus(updateProperties.reconnectDelay()), update.serverVersion(), update.clientVersion(),
 				update.by(), updateProperties.margin().toMillis(), update.outcome(), update.finishedAt(),
-				scheduledUpdate() ? cutoffs(update.at(), now) : List.of()));
+				scheduledUpdate() ? cutoffs(update.at(), now) : List.of(), update.earlyAccess(),
+				update.earlyAccess() && scheduledUpdate() ? running() : 0));
 	}
 
 	private List<UpdateView.Cutoff> cutoffs(Instant at, Instant now) {
@@ -1490,7 +1565,8 @@ final class Tournaments {
 			.filter(tournament -> tournament.status() == TournamentStatus.REGISTERING
 					|| tournament.status() == TournamentStatus.RUNNING)
 			.map(tournament -> {
-				Instant cutoff = cutoff(tournament, at);
+				// early access (F28 §7) drains at once: the cutoff is when it began
+				Instant cutoff = scheduledUpdate() && update.earlyAccess() ? update.createdAt() : cutoff(tournament, at);
 				long notStarted = tournament.pairings()
 					.stream()
 					.filter(pairing -> pairing.status() == Pairing.Status.PENDING && !pairing.bye())
@@ -2551,7 +2627,9 @@ final class Tournaments {
 				tournament.entries().stream().map(entry -> entryView(tournament, entry)).toList(),
 				shown(tournament, tournament.pairings()), Standings.of(tournament), tournament.owner(),
 				tournament.requests(), tournament.roundsPerCycle(), candidates(tournament), pauseView(tournament),
-				waiting(tournament), scheduledUpdate() ? cutoff(tournament, update.at()) : null, tournament.fillers());
+				waiting(tournament), !scheduledUpdate() ? null
+						: update.earlyAccess() ? update.createdAt() : cutoff(tournament, update.at()),
+				tournament.fillers());
 	}
 
 	/**

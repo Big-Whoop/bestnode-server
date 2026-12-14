@@ -1,6 +1,6 @@
 # 0046: An admin schedules updates; new games stop at a cutoff per time control, the rest is replaced
 
-- **Status:** proposed (F27)
+- **Status:** accepted (F27)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (F27 spec, his seven steps of 2026-12-14)
 

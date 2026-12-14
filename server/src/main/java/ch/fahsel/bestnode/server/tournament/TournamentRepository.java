@@ -76,27 +76,31 @@ class TournamentRepository {
 	/** The latest scheduled update (F27), or empty when there never was one. */
 	Mono<SiteUpdate> latestUpdate() {
 		return database.sql("""
-				select id, state, at, server_version, client_version, set_by, created_at, outcome, finished_at
+				select id, state, at, server_version, client_version, set_by, created_at, outcome, finished_at,
+				    started_by
 				from site_update order by created_at desc limit 1
 				""")
 			.map(row -> new SiteUpdate(row.get("id", UUID.class), SiteUpdate.State.of(row.get("state", String.class)),
 					row.get("at", Instant.class), row.get("server_version", String.class),
 					row.get("client_version", String.class), row.get("set_by", String.class),
 					row.get("created_at", Instant.class), row.get("outcome", String.class),
-					row.get("finished_at", Instant.class)))
+					row.get("finished_at", Instant.class), "early-access".equals(row.get("started_by", String.class))))
 			.one();
 	}
 
 	private Mono<Void> saveUpdate(SiteUpdate update) {
 		var spec = database.sql("""
 				insert into site_update (id, state, at, server_version, client_version, set_by, created_at, outcome,
-				    finished_at)
-				values (:id, :state, :at, :serverVersion, :clientVersion, :by, :createdAt, :outcome, :finishedAt)
+				    finished_at, started_by)
+				values (:id, :state, :at, :serverVersion, :clientVersion, :by, :createdAt, :outcome, :finishedAt,
+				    :startedBy)
 				on conflict (id) do update set state = excluded.state, at = excluded.at,
 				    server_version = excluded.server_version, client_version = excluded.client_version,
-				    set_by = excluded.set_by, outcome = excluded.outcome, finished_at = excluded.finished_at
+				    set_by = excluded.set_by, outcome = excluded.outcome, finished_at = excluded.finished_at,
+				    started_by = excluded.started_by
 				""")
 			.bind("id", update.id())
+			.bind("startedBy", update.earlyAccess() ? "early-access" : "admin")
 			.bind("state", update.state().value())
 			.bind("at", update.at())
 			.bind("createdAt", update.createdAt());
