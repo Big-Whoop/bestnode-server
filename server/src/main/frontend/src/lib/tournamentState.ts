@@ -284,7 +284,7 @@ export function limitsText(limits: ClientView['limits']): string {
 export function gameResult(game: Pairing): string {
   switch (game.status) {
     case 'played':
-      return game.outcome ?? '';
+      return game.outcome === '1/2-1/2' ? '½-½' : (game.outcome ?? '');
     case 'forfeit':
       return game.outcome === '1-0' ? '+/−' : game.outcome === '0-1' ? '−/+' : '−/−';
     case 'playing':

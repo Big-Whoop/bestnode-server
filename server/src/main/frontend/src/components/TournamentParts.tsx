@@ -274,7 +274,10 @@ function PairingStart({ settings, game }: { settings: TournamentSettings; game: 
   }
   if (game.startFen == null) {
     return settings.variant === 'chess960' || settings.startFens.length > 0 ? (
-      <span title="Shown when the pairing's first game starts">{settings.variant === 'chess960' ? 'drawn' : 'FEN'}</span>
+      // "#?", not "drawn": next to a pending game "drawn" read as its result (Peter, 2026-12-14)
+      <span title={settings.variant === 'chess960' ? "Chess960 position picked at random, shown when the pairing's first game starts" : "Shown when the pairing's first game starts"}>
+        {settings.variant === 'chess960' ? '#?' : 'FEN'}
+      </span>
     ) : null;
   }
   const n = settings.variant === 'chess960' ? numberOf(game.startFen) : null;
@@ -313,10 +316,10 @@ function BookStart({ game, separator, short = false }: { game: Pairing | null; s
   );
 }
 
-/** " · #12" after a round of a Chess960 tournament, opening its start position; "drawn" while it is secret (F14). */
+/** " · #12" after a round of a Chess960 tournament, opening its start position; "#?" while it is secret (F14). */
 function RoundPosition({ fen }: { fen: string | null }) {
   if (fen == null) {
-    return <span title="Drawn at the start, shown when the round's first game starts"> · drawn</span>;
+    return <span title="Chess960 position picked at random, shown when the round's first game starts"> · #?</span>;
   }
   const n = numberOf(fen);
   return (
