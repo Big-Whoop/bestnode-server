@@ -26,9 +26,11 @@ import java.util.UUID;
  *        registering with auto-join on
  * @param cutoff while an update is scheduled, from when the tournament gets no new game before it (F27); else
  *        {@code null}
+ * @param fillers the engines offered for free open slots at the start, in the order they were offered (F30)
  */
 public record TournamentView(UUID id, long version, TournamentSettings settings, TournamentStatus status,
 		Instant createdAt, Instant startedAt, Instant endedAt, List<EntryView> entries, List<Pairing> games,
 		Standings standings, String owner, List<SlotRequest> requests, int roundsPerCycle,
-		List<Candidate> autoJoinCandidates, PauseView pause, List<WaitingGame> waiting, Instant cutoff) {
+		List<Candidate> autoJoinCandidates, PauseView pause, List<WaitingGame> waiting, Instant cutoff,
+		List<Filler> fillers) {
 }

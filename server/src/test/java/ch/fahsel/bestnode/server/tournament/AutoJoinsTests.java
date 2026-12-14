@@ -106,7 +106,7 @@ class AutoJoinsTests {
 	}
 
 	@Test
-	void theDrawGivesEachUserOneOpenSlotAndIsReproducibleFromItsSeed() {
+	void theDrawGivesTheOpenSlotsToUsersWithoutEntriesFirstAndIsReproducibleFromItsSeed() {
 		List<Candidate> candidates = List.of(candidate("bob", "pc", "sf"), candidate("bob", "pc", "lc0"),
 				candidate("carol", "box", "sf"), candidate("dave", "pi", "sf"), candidate("erin", "mac", "sf"),
 				candidate("frank", "nuc", "sf"));
@@ -260,6 +260,111 @@ class AutoJoinsTests {
 		assertThat(next).containsExactlyInAnyOrder("bob/box/lc0", "bob/pc/obsidian");
 	}
 
+	@Test
+	void tenOpenSlotsAreSharedFourThreeThreeAmongThreeUsers() {
+		List<Candidate> candidates = new ArrayList<>();
+		for (String user : List.of("alice", "bob", "carol")) {
+			candidates.addAll(engines(user, 5));
+		}
+		Set<String> four = new java.util.HashSet<>();
+		for (long seed = 0; seed < 60; seed++) {
+			List<AutoJoins.Taken> taken = share(List.of(), candidates, 10, Map.of(), ALL_FIT, seed);
+
+			assertThat(taken).hasSize(10).allSatisfy(each -> assertThat(each.auto()).isTrue());
+			assertThat(taken).extracting(each -> each.candidate().entrant()).doesNotHaveDuplicates();
+			Map<String, Long> counts = perUser(taken);
+			assertThat(counts.values()).containsExactlyInAnyOrder(4L, 3L, 3L);
+			// the turns go round: nobody gets a second engine before everyone has one
+			assertThat(taken.subList(0, 3)).extracting(each -> each.candidate().user()).doesNotHaveDuplicates();
+			// the same seed shares the same way
+			assertThat(share(List.of(), candidates, 10, Map.of(), ALL_FIT, seed)).isEqualTo(taken);
+			counts.forEach((user, count) -> {
+				if (count == 4) {
+					four.add(user);
+				}
+			});
+		}
+		// who gets the fourth follows the seed
+		assertThat(four).containsExactlyInAnyOrder("alice", "bob", "carol");
+	}
+
+	@Test
+	void aUserWithFewerEnginesLeavesTheRestToTheOthers() {
+		List<Candidate> candidates = new ArrayList<>(engines("alice", 1));
+		candidates.addAll(engines("bob", 9));
+		candidates.addAll(engines("carol", 9));
+
+		Map<String, Long> counts = perUser(share(List.of(), candidates, 10, Map.of(), ALL_FIT, 11));
+
+		assertThat(counts.get("alice")).isEqualTo(1);
+		assertThat(List.of(counts.get("bob"), counts.get("carol"))).containsExactlyInAnyOrder(5L, 4L);
+	}
+
+	@Test
+	void entriesMadeByHandCountWhenSharing() {
+		List<Candidate> candidates = new ArrayList<>(engines("alice", 5));
+		candidates.addAll(engines("bob", 5));
+		candidates.addAll(engines("carol", 5));
+
+		// alice has two entries already: bob and carol catch up first, then the turns go round
+		List<AutoJoins.Taken> taken = share(List.of(), candidates, 4, Map.of("alice", 2), ALL_FIT, 5);
+
+		assertThat(taken.subList(0, 4)).extracting(each -> each.candidate().user())
+			.containsExactlyInAnyOrder("bob", "bob", "carol", "carol");
+		assertThat(perUser(share(List.of(), candidates, 7, Map.of("alice", 2), ALL_FIT, 5)).values())
+			.containsExactlyInAnyOrder(1L, 3L, 3L);
+	}
+
+	@Test
+	void aClientGetsOnlyAsManyEnginesAsItCanCarry() {
+		List<Candidate> candidates = new ArrayList<>(engines("alice", 5));
+		candidates.addAll(engines("bob", 5));
+		// alice's machine carries two games at once
+		BiPredicate<Candidate, List<AutoJoins.Taken>> twoForAlice = (candidate, taken) -> !candidate.user().equals("alice")
+				|| taken.stream().filter(each -> each.candidate().user().equals("alice")).count() < 2;
+
+		Map<String, Long> counts = perUser(share(List.of(), candidates, 6, Map.of(), twoForAlice, 9));
+
+		assertThat(counts).containsEntry("alice", 2L).containsEntry("bob", 4L);
+	}
+
+	@Test
+	void fillersTakeTheOpenSlotsBeforeEnginesThatJoinByThemselves() {
+		List<Candidate> fillers = List.of(candidate("alice", "pc", "lc0"), candidate("alice", "pc", "sf"));
+		List<Candidate> candidates = new ArrayList<>(engines("bob", 3));
+		candidates.addAll(engines("carol", 3));
+		candidates.add(candidate("alice", "pc", "sf"));
+
+		List<AutoJoins.Taken> taken = share(fillers, candidates, 3, Map.of("alice", 1), ALL_FIT, 2);
+
+		// alice's two fillers in the order she offered them, then one engine that joins by itself
+		assertThat(taken).extracting(each -> each.candidate().entrant() + (each.auto() ? " auto" : ""))
+			.startsWith("alice/pc/lc0", "alice/pc/sf");
+		assertThat(taken.get(2).auto()).isTrue();
+		assertThat(taken.get(2).candidate().user()).isIn("bob", "carol");
+		// an engine taken as filler is not taken again by itself
+		assertThat(share(fillers, candidates, 10, Map.of("alice", 1), ALL_FIT, 2))
+			.extracting(each -> each.candidate().entrant())
+			.doesNotHaveDuplicates();
+	}
+
+	@Test
+	void fillersAreSharedEvenlyAndThoseLeftOverAreNotTaken() {
+		List<Candidate> fillers = List.of(candidate("alice", "pc", "a1"), candidate("alice", "pc", "a2"),
+				candidate("alice", "pc", "a3"), candidate("bob", "pc", "b1"));
+
+		List<AutoJoins.Taken> taken = share(fillers, List.of(), 3, Map.of("alice", 1, "bob", 1), ALL_FIT, 4);
+
+		assertThat(taken).extracting(each -> each.candidate().entrant())
+			.containsExactlyInAnyOrder("alice/pc/a1", "alice/pc/a2", "bob/pc/b1");
+		assertThat(taken).noneMatch(AutoJoins.Taken::auto);
+		// a filler that does not fit is skipped, the next one of its user is taken
+		assertThat(share(fillers, List.of(), 1, Map.of("alice", 1, "bob", 2),
+				(candidate, before) -> !candidate.engine().equals("a1"), 4))
+			.extracting(each -> each.candidate().entrant())
+			.containsExactly("alice/pc/a2");
+	}
+
 	private static final BiPredicate<Candidate, List<AutoJoins.Taken>> ALL_FIT = (candidate, taken) -> true;
 
 	private static AutoJoins.Taken drawOne(List<Candidate> candidates, BiPredicate<Candidate, List<AutoJoins.Taken>> fits,
@@ -273,8 +378,29 @@ class AutoJoinsTests {
 		Map<String, List<String>> order = new HashMap<>();
 		candidates.forEach(candidate -> order.computeIfAbsent(candidate.client(), client -> new ArrayList<>())
 			.add(candidate.engine()));
-		return AutoJoins.draw(candidates, slots, open, users, fits, client -> pick,
+		Map<String, Integer> entries = users.stream().collect(Collectors.toMap(user -> user, user -> 1));
+		return AutoJoins.draw(List.of(), candidates, slots, open, entries, fits, ALL_FIT, client -> pick,
 				client -> order.getOrDefault(client, List.of()), last, seed);
+	}
+
+	/** A draw of fillers and candidates into open slots alone, every client picking its first that fits. */
+	private static List<AutoJoins.Taken> share(List<Candidate> fillers, List<Candidate> candidates, int open,
+			Map<String, Integer> entries, BiPredicate<Candidate, List<AutoJoins.Taken>> fits, long seed) {
+		Map<String, List<String>> order = new HashMap<>();
+		candidates.forEach(candidate -> order.computeIfAbsent(candidate.client(), client -> new ArrayList<>())
+			.add(candidate.engine()));
+		return AutoJoins.draw(fillers, candidates, List.of(), open, entries, fits, fits, client -> AutoJoinPick.FIRST,
+				client -> order.getOrDefault(client, List.of()), Map.of(), seed);
+	}
+
+	/** {@code count} engines of one user on one client. */
+	private static List<Candidate> engines(String user, int count) {
+		return IntStream.range(0, count).mapToObj(index -> candidate(user, "pc", "e" + index)).toList();
+	}
+
+	/** How many engines each user got. */
+	private static Map<String, Long> perUser(List<AutoJoins.Taken> taken) {
+		return taken.stream().collect(Collectors.groupingBy(each -> each.candidate().user(), Collectors.counting()));
 	}
 
 	private static Candidate candidate(String user, String machine, String engine) {

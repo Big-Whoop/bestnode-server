@@ -1,6 +1,6 @@
 # F30: Several engines per user in open slots: fillers and auto-join
 
-- **Status:** draft
+- **Status:** built
 - **Repositories:** server (the client and the protocol do not change)
 - **Builds on:** F05 (slots, open slots, Ask), F21 (auto-join at the start), F22 (pick mode, hard limits,
   reservations).

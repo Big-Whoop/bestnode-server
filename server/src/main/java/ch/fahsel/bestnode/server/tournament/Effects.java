@@ -115,6 +115,13 @@ final class Effects {
 	record DeleteRequest(UUID requestId) implements Write {
 	}
 
+	/** An engine offered for a free open slot at the start (F30). */
+	record SaveFiller(UUID tournamentId, Filler filler) implements Write {
+	}
+
+	record DeleteFiller(UUID fillerId) implements Write {
+	}
+
 	record DeleteTournament(UUID tournamentId) implements Write {
 	}
 
