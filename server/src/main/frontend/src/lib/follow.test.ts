@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Follow, TOURNAMENT_PAGE, countdownSeconds, endSentence, pulse, goingText, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
+import { initialTournamentState, reduceTournament } from './tournamentState';
 import type { Adjudication, GameEnd, GameView, Pairing, PairingStatus, TournamentView } from './types';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -222,6 +223,25 @@ describe('follow', () => {
     // "next" opens 1.1.1 whatever order the games are listed in.
     const listed = tournament([game(2, 'b', 'd', 'playing', 'g2'), game(1, 'a', 'c', 'playing', 'g1')]);
     expect(step(listed, TOURNAMENT_PAGE, follow({ kind: 'next' }, TOURNAMENT_PAGE, []))).toEqual({ action: 'go', gameId: 'g1' });
+  });
+
+  it('keeps following while a tournament that has just started has not sent its games yet', () => {
+    // The start tells the status before the pairings; for a large tournament the pairings come a moment later.
+    const registering = tournament([], 'registering');
+    const chosen = follow({ kind: 'next' }, TOURNAMENT_PAGE, []);
+    let state = reduceTournament({ ...initialTournamentState, view: registering }, {
+      type: 'status',
+      status: { status: 'running', startedAt: '2026-12-13T00:01:00Z', endedAt: null },
+      version: 2,
+    });
+    const unpaired = state.view!;
+    expect(hasGames(unpaired, TOURNAMENT_PAGE, { kind: 'next' })).toBe(true);
+    expect(step(unpaired, TOURNAMENT_PAGE, chosen)).toEqual({ action: 'wait', follow: chosen });
+    expect(step(unpaired, 'g1', follow({ kind: 'any' }, 'g1', []))).toEqual({ action: 'wait', follow: follow({ kind: 'any' }, 'g1', []) });
+    state = reduceTournament(state, { type: 'pairing', games: [game(1, 'a', 'b', 'pending'), game(2, 'c', 'd', 'pending')], version: 3 });
+    expect(step(state.view!, TOURNAMENT_PAGE, chosen)).toEqual({ action: 'wait', follow: chosen });
+    state = reduceTournament(state, { type: 'gameStarted', game: game(1, 'a', 'b', 'playing', 'g1'), version: 4 });
+    expect(step(state.view!, TOURNAMENT_PAGE, chosen)).toEqual({ action: 'go', gameId: 'g1' });
   });
 
   it('swings the OK button once in 5 s at first and once a second at the end', () => {

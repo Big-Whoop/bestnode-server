@@ -41,6 +41,12 @@ export function targetOf(key: string): FollowTarget | null {
   return null;
 }
 
+/**
+ * Whether the tournament has started but its games have not come yet: the start tells the status first and the
+ * pairings after it, a moment later for a large tournament. A running tournament always has a game.
+ */
+const unpaired = (view: TournamentView) => view.status === 'running' && view.games.length === 0;
+
 /** A game still to be played or being played; an interrupted game continues in a replacement (F06). */
 const open = (game: Pairing) => game.status === 'pending' || game.status === 'playing' || game.status === 'interrupted';
 
@@ -52,7 +58,7 @@ const involves = (game: Pairing, entrant: string) => game.white === entrant || g
  * open game, an engine an open game of its own. Targets without one are greyed out.
  */
 export function hasGames(view: TournamentView, current: string, target: FollowTarget): boolean {
-  if (view.status === 'registering') {
+  if (view.status === 'registering' || unpaired(view)) {
     // Before the start every game is still to come: any target fits but an engine that is out.
     return target.kind !== 'engine' || view.entries.some((entry) => entry.id === target.entrant && entry.status === 'active');
   }
@@ -98,8 +104,8 @@ export function step(
   // On the tournament's page there is no game to see being played: what plays now is not new for "next".
   const fresh = current === TOURNAMENT_PAGE ? playingIds(view, current) : null;
   const waiting: Follow = follow.from === current ? follow : { ...follow, from: current, seen: fresh, to: null };
-  if (view.status === 'registering') {
-    // Chosen before the start: the first fitting game is new.
+  if (view.status === 'registering' || unpaired(view)) {
+    // Chosen before the start, or started without its games yet: the first fitting game is new.
     return { action: 'wait', follow: { ...waiting, seen: waiting.seen ?? [] } };
   }
   if (view.status !== 'running') {
