@@ -100,11 +100,14 @@ public record SeriesRule(List<String> days, List<String> times, String zone, Str
 			if (!days.contains(weekday(day.getDayOfWeek()))) {
 				continue;
 			}
-			for (LocalTime time : locals) {
-				Instant due = ZonedDateTime.of(day, time, id).toInstant();
-				if (due.isAfter(after)) {
-					return Optional.of(due);
-				}
+			// sorted as instants: a time moved forward by a gap can pass a later local time of the same day
+			LocalDate date = day;
+			Optional<Instant> due = locals.stream()
+				.map(time -> ZonedDateTime.of(date, time, id).toInstant())
+				.filter(instant -> instant.isAfter(after))
+				.min(Instant::compareTo);
+			if (due.isPresent()) {
+				return due;
 			}
 		}
 		return Optional.empty();

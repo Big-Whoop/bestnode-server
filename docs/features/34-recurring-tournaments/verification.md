@@ -8,12 +8,12 @@
 
 | # | Criterion | Checked by | Result |
 |---|---|---|---|
-| 1 | `startsAt` starts the tournament as its owner with auto-join and fillers; starting earlier clears it | `SeriesTests#aTournamentStartsByItselfAtItsStartTime`, `#startingEarlierClearsTheStartTime`; the scheduler calls the same `TournamentStarts.start` as the Start button | pass |
+| 1 | `startsAt` starts the tournament as its owner with auto-join and fillers; starting earlier clears it | `SeriesTests#aTournamentStartsByItselfAtItsStartTime`, `#startingEarlierClearsTheStartTime`, `#anEditThatLeavesOutTheStartTimeKeepsItAndOnlyItsOwnCallTakesItAway`; the scheduler calls the same `TournamentStarts.start` as the Start button | pass |
 | 2 | An admin makes a tournament recurring; the template has its settings; the preview gives 5 starts | `SeriesTests#anOccurrenceOpensBeforeItsStartAndStartsAtIt`, `series.test.ts` (`templateOf`: no "(copy)", no start time, slot ids dropped, only the owner's engines); `POST /api/series/preview` | pass |
 | 3 | A user gets 403 while "Users may create series" is off; with it on at most `max-per-user` | `SeriesTests#onlyAdminsCreateSeriesUnlessUsersMay` | pass |
 | 4 | An occurrence opens `opensBefore` ahead with the generated name, registering, invitations | `SeriesTests#anOccurrenceOpensBeforeItsStartAndStartsAtIt` (name "… 2026-12-15", with the time when several per day; user slots are copied, so the invited see it under Invitations as every tournament) | pass |
 | 5 | At most one open occurrence per series | `SeriesTests#anOccurrenceOpensBeforeItsStartAndStartsAtIt`, `#anOccurrenceWaitsForThePreviousOneOfItsSeries` | pass |
-| 6 | 20:00 Zurich is 19:00 UTC in winter, 18:00 in summer; spring gap and autumn overlap | `SeriesRuleTests` (7 tests, fixed instants) | pass |
+| 6 | 20:00 Zurich is 19:00 UTC in winter, 18:00 in summer; spring gap and autumn overlap | `SeriesRuleTests` (8 tests, fixed instants, including a moved time that passes a later one of the same day) | pass |
 | 7 | Too few entries: retried every minute, started when a second engine joins, else cancelled "not enough entries"; the next still opens | `SeriesTests#aStartWithTooFewEntriesIsRetriedAndThenCancelled` | pass |
 | 8 | Wait for the previous one (admins), off starts next to it, users through F33's queue; never two waiting | `SeriesTests#anOccurrenceWaitsForThePreviousOneOfItsSeries`, `#withoutWaitingAnAdminsOccurrenceStartsNextToThePreviousOne`, `#anOwnerWhoRunsAnotherGetsTheDueOneQueued` | pass |
 | 9 | Pause opens nothing; resume takes the next start ahead, none of the passed | `SeriesTests#aPausedSeriesOpensNothingAndResumesWithTheNextStartAhead` | pass |
@@ -51,5 +51,9 @@ Screenshots, light and dark, rendered from the built web UI with the API answers
   (Make recurring, Change) with only the recurrence fields; the template is the tournament's settings.
 - **A due time whose occurrence cannot open** (the template no longer passes the settings check, its opening book is
   gone, its owner was removed) is recorded as missed, so the series goes on with the next one.
+- **An edit that leaves out `startsAt` keeps it** (as one that leaves out `maxParallel` or `autoJoin`), since the
+  form does not show it; `DELETE /api/tournaments/{id}/starts-at` takes it away, except from an occurrence, which is
+  skipped in its series instead. Found in review: otherwise every edit from the form would have cleared an
+  occurrence's start time and stalled its series.
 - The site's switch "Users may create series" is also in `GET /api/site` (`usersMayCreateSeries`), so the tournament
   page knows whether to show Make recurring to a user who is no admin.

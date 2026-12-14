@@ -28,6 +28,15 @@ class SeriesRuleTests {
 	}
 
 	@Test
+	void aTimeMovedByTheGapDoesNotHideALaterTimeOfTheSameDay() {
+		var rule = new SeriesRule(EVERY_DAY, List.of("02:30", "03:00"), "Europe/Zurich", "2027-03-01", null);
+
+		// 03:00 CEST is 01:00 UTC, before 02:30 moved to 03:30 CEST (01:30 UTC)
+		assertThat(rule.upcoming(Instant.parse("2027-03-27T12:00:00Z"), 2))
+			.containsExactly(Instant.parse("2027-03-28T01:00:00Z"), Instant.parse("2027-03-28T01:30:00Z"));
+	}
+
+	@Test
 	void aTimeThatExistsTwiceInAutumnStartsOnceAtTheEarlierInstant() {
 		var rule = new SeriesRule(EVERY_DAY, List.of("02:30"), "Europe/Zurich", "2027-10-01", null);
 

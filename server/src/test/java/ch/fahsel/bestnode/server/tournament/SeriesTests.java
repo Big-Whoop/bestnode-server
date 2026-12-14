@@ -103,6 +103,32 @@ class SeriesTests {
 	}
 
 	@Test
+	void anEditThatLeavesOutTheStartTimeKeepsItAndOnlyItsOwnCallTakesItAway() {
+		connect("bob/pc");
+		Instant at = T0.plus(Duration.ofHours(1));
+		UUID id = view(tournaments.create(settings("Friday", 2).withStartsAt(at), ALICE, T0)).id();
+		enter(id, BOB, "bob/pc");
+		work(at);
+		Effects refused = tournaments.start(id, ALICE, at);
+		tournaments.startRefused(id, refused.failure().reason(), false, at);
+		assertThat(view(tournaments.view(id)).start().waitingReason()).isNotNull();
+
+		// the form sends no start time
+		assertOk(tournaments.update(id, settings("Friday blitz", 2), ALICE, at.plusSeconds(10), null));
+		assertThat(view(tournaments.view(id)).settings().startsAt()).isEqualTo(at);
+
+		// a later start time forgets why the earlier one waited
+		assertOk(tournaments.update(id, settings("Friday blitz", 2).withStartsAt(at.plus(Duration.ofHours(1))), ALICE,
+				at.plusSeconds(20), null));
+		assertThat(view(tournaments.view(id)).start().waitingReason()).isNull();
+
+		assertRefused(tournaments.clearStartsAt(id, BOB), 403);
+		assertOk(tournaments.clearStartsAt(id, ALICE));
+		assertThat(view(tournaments.view(id)).settings().startsAt()).isNull();
+		assertRefused(tournaments.clearStartsAt(id, ALICE), 409);
+	}
+
+	@Test
 	void anOwnerWhoRunsAnotherGetsTheDueOneQueued() {
 		connect("bob/pc", "carol/pc", "dave/pc", "erin/pc");
 		UUID running = view(tournaments.create(settings("Running", 2), ALICE, T0)).id();
@@ -204,11 +230,37 @@ class SeriesTests {
 		assertThat(view(tournaments.view(second)).start().waitingReason())
 			.isEqualTo("the previous tournament Daily 2026-12-14 is still running");
 
+		// an occurrence keeps its start time through an edit, and cannot lose it
+		assertOk(tournaments.update(second, settings("Daily 2026-12-15", 8), ADMIN, NEXT_DUE.plusSeconds(10), null));
+		assertThat(view(tournaments.view(second)).settings().startsAt()).isEqualTo(NEXT_DUE);
+		assertRefused(tournaments.clearStartsAt(second, ADMIN), 409);
+
 		work(NEXT_DUE.plus(Duration.ofMinutes(31)));
 		TournamentView cancelled = view(tournaments.view(second));
 		assertThat(cancelled.status()).isEqualTo(TournamentStatus.CANCELLED);
 		assertThat(cancelled.start().note()).isEqualTo("the previous tournament Daily 2026-12-14 is still running");
 		assertThat(series.waitForPrevious()).isTrue();
+	}
+
+	@Test
+	void aWaitingOccurrenceStartsAtTheFirstTickAfterThePreviousOneEnded() {
+		connect("bob/pc", "carol/pc", "dave/pc", "erin/pc");
+		series(ADMIN, request("Daily"));
+		UUID first = open(work(DUE.minus(Duration.ofHours(1))).opens().getFirst(), ADMIN, DUE.minus(Duration.ofHours(1)))
+			.id();
+		enter(first, BOB, "bob/pc");
+		enter(first, CAROL, "carol/pc");
+		assertOk(tournaments.start(first, ADMIN, DUE));
+		Instant opens = NEXT_DUE.minus(Duration.ofHours(1));
+		UUID second = open(work(opens).opens().getFirst(), ADMIN, opens).id();
+		enter(second, DAVE, "dave/pc");
+		enter(second, ERIN, "erin/pc");
+		assertThat(work(NEXT_DUE).starts()).isEmpty();
+		assertThat(work(NEXT_DUE.plusSeconds(5)).starts()).isEmpty();
+
+		assertOk(tournaments.cancel(first, ADMIN, NEXT_DUE.plusSeconds(7)));
+
+		assertThat(work(NEXT_DUE.plusSeconds(10)).starts()).containsExactly(new SeriesWork.Start(second, ADMIN.id()));
 	}
 
 	@Test

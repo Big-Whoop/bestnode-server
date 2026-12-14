@@ -139,6 +139,12 @@ public class TournamentController {
 		return answer(tournaments -> tournaments.queue(id, account, Instant.now()), HttpStatus.OK);
 	}
 
+	/** Takes away a tournament's start time (F34); an edit that leaves it out keeps it. */
+	@DeleteMapping("/tournaments/{id}/starts-at")
+	public Mono<ResponseEntity<Object>> clearStartsAt(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.clearStartsAt(id, account), HttpStatus.OK);
+	}
+
 	/** Takes a tournament out of its owner's queue (F33). */
 	@DeleteMapping("/tournaments/{id}/queue")
 	public Mono<ResponseEntity<Object>> unqueue(@AuthenticationPrincipal Account account, @PathVariable UUID id) {

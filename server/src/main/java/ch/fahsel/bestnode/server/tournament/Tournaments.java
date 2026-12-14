@@ -293,8 +293,10 @@ final class Tournaments {
 		TournamentSettings parallel = requested.maxParallel() != null ? requested
 				: requested.withMaxParallel(storedParallel == null ? 1 : storedParallel);
 		// and one that leaves out autoJoin keeps it as stored, off for settings from before F21
-		TournamentSettings asked = parallel.autoJoin() != null ? parallel
+		TournamentSettings joined = parallel.autoJoin() != null ? parallel
 				: parallel.withAutoJoin(tournament.settings().autoJoins());
+		// and one that leaves out startsAt keeps it (F34): the form does not show it, and an occurrence needs it
+		TournamentSettings asked = joined.startsAt() != null ? joined : joined.withStartsAt(tournament.settings().startsAt());
 		TournamentSettings settings = named(withSlotIds(asked.ratedAs(tournament.settings()).withDefaults(properties),
 				tournament.settings().slots()),
 				book);
@@ -313,6 +315,9 @@ final class Tournaments {
 		}
 		Tournament changed = tournament.withSettings(settings);
 		tournaments.put(id, changed);
+		if (!Objects.equals(settings.startsAt(), tournament.settings().startsAt())) {
+			startAttempts.remove(id);
+		}
 		effects.writes.add(new Effects.SaveTournament(changed));
 		event(effects, id, TournamentEvent.SETTINGS, settings);
 		LOG.info("Tournament {} changed its settings", settings.name());
@@ -797,6 +802,33 @@ final class Tournaments {
 		queueNext(effects, out.ownerId());
 		LOG.info("Tournament {} left the queue", out.settings().name());
 		return effects.reply(view(out));
+	}
+
+	/**
+	 * Takes away a tournament's start time (F34), since an edit that leaves it out keeps it. An occurrence keeps its
+	 * start time: it is skipped in its series instead.
+	 */
+	Effects clearStartsAt(UUID id, Account actor) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		Optional<Failure> denied = manageable(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		if (tournament.status() != TournamentStatus.REGISTERING || tournament.settings().startsAt() == null) {
+			return effects.fail(Failure.conflict("the tournament has no start time to take away"));
+		}
+		if (tournament.seriesId() != null) {
+			return effects.fail(Failure.conflict("a tournament of a series keeps its start time; skip it in the series"));
+		}
+		TournamentSettings settings = tournament.settings().withStartsAt(null);
+		Tournament changed = tournament.withSettings(settings);
+		tournaments.put(id, changed);
+		startAttempts.remove(id);
+		effects.writes.add(new Effects.SaveTournament(changed));
+		event(effects, id, TournamentEvent.SETTINGS, settings);
+		event(effects, id, TournamentEvent.STATUS, status(changed));
+		return effects.reply(view(changed));
 	}
 
 	/**
@@ -1850,7 +1882,7 @@ final class Tournaments {
 	static final int UPCOMING = 10;
 
 	/** The longest series name, so that the occurrences' names with date and time fit. */
-	static final int MAX_SERIES_NAME = TournamentSettings.MAX_NAME - 20;
+	static final int MAX_SERIES_NAME = TournamentSettings.MAX_NAME - 22;
 
 	/** The series stored when the server started (F34). */
 	void restoreSeries(List<Series> stored, List<SeriesDue> storedDues) {
@@ -1882,7 +1914,8 @@ final class Tournaments {
 			}
 			Optional<Tournament> previous = previousRunning(tournament);
 			if (previous.isPresent()) {
-				noteAttempt(effects, tournament, new StartAttempt(now, "the previous tournament "
+				// dated a retry back, so that it starts at the first tick after the previous one ended
+				noteAttempt(effects, tournament, new StartAttempt(now.minus(START_RETRY), "the previous tournament "
 						+ previous.get().settings().name() + " is still running"));
 				continue;
 			}
@@ -2082,6 +2115,7 @@ final class Tournaments {
 		startAttempts.remove(id);
 		shownCandidates.remove(id);
 		event(effects, id, TournamentEvent.STATUS, status(cancelled));
+		refreshCandidates(effects);
 		queueChanged(effects, cancelled.ownerId());
 		queueNext(effects, cancelled.ownerId());
 		LOG.info("Tournament {} cancelled before its start: {}", cancelled.settings().name(), note);
@@ -2351,7 +2385,11 @@ final class Tournaments {
 					tournament == null ? 0 : tournament.activeEntries().size(),
 					tournament == null ? null : winner(tournament), tournament == null ? null : tournament.note()));
 		}
-		String warning = each.settings().openSlots() == 0 && each.settings().slots().stream().noneMatch(Slot::forUser)
+		boolean lastMissed = each.state() == Series.State.ACTIVE && !occurrences.isEmpty()
+				&& occurrences.get(0).state() == SeriesDue.State.MISSED;
+		String warning = lastMissed
+				? "The last start could not open: check that the owner can still sign in and that the template's settings and book are valid"
+				: each.settings().openSlots() == 0 && each.settings().slots().stream().noneMatch(Slot::forUser)
 				? "Nobody can join this series by themselves: it has no open slots and invites nobody"
 				: each.settings().openSlots() > 0 && !each.settings().autoJoins()
 						? "Engines do not join this series by themselves: auto-join is off" : null;
