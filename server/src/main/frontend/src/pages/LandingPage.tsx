@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { FeaturedTournament } from '@/components/FeaturedTournament';
 import { Link } from '@/components/Link';
 import { LiveBoards } from '@/components/LiveBoards';
 import { Logo } from '@/components/Logo';
@@ -301,6 +302,7 @@ export function LandingPage() {
           <LatestResults />
         </div>
       </div>
+      <FeaturedTournament />
     </div>
   );
 }

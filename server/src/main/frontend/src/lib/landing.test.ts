@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago, feedOf, latestResults, leaderOf, sidesOf } from './landing';
+import { ago, feedOf, largestRunning, latestResults, leaderOf, sidesOf } from './landing';
 import type { GameListEntry, TournamentStatus, TournamentSummary, TournamentView } from './types';
 
 const tournament = (id: string, status: TournamentStatus, at: string): TournamentSummary =>
@@ -54,6 +54,12 @@ describe('the landing page', () => {
     expect(sidesOf('1-0')).toEqual(['white', 'black', false]);
     expect(sidesOf('0-1')).toEqual(['black', 'white', false]);
     expect(sidesOf('1/2-1/2')).toEqual(['white', 'black', true]);
+  });
+
+  it('features the running tournament with the most entries, then the most games', () => {
+    const t = (id: string, status: TournamentStatus, entries: number, games: number) => ({ ...tournament(id, status, '2026-12-14T00:00:00Z'), entries, games });
+    expect(largestRunning([t('small', 'running', 4, 12), t('open', 'registering', 40, 0), t('big', 'running', 10, 45), t('long', 'running', 10, 90)])?.id).toBe('long');
+    expect(largestRunning([t('done', 'finished', 30, 400)])).toBeNull();
   });
 
   it('says how long ago', () => {

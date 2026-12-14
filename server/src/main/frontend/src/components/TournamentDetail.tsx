@@ -144,7 +144,7 @@ export function entryRows(view: TournamentView): { entry: EntryView | null; stan
  * points, Elo with its interval and LOS to the next place (F18), Sonneborn-Berger, wins, games and (where the list is wide
  * enough) the crosstable, whose cells open the head-to-head, and the entry's actions.
  */
-function EntryStandings({
+export function EntryStandings({
   view,
   act,
   current,
