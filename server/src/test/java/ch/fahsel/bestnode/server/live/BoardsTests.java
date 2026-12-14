@@ -16,6 +16,7 @@ import ch.fahsel.bestnode.server.game.GameEvent;
 import ch.fahsel.bestnode.server.game.GameEvents;
 import ch.fahsel.bestnode.server.game.GameFixtures;
 import ch.fahsel.bestnode.server.game.GameHeader;
+import ch.fahsel.bestnode.server.game.GamePause;
 import ch.fahsel.bestnode.server.game.MachineLoad;
 import ch.fahsel.bestnode.server.game.PlayedMove;
 import ch.fahsel.bestnode.server.tournament.Standings;
@@ -207,6 +208,30 @@ class BoardsTests {
 			.assertNext(event -> assertThat(board(event).fen()).isEqualTo("fen-1"))
 			.thenCancel()
 			.verify(Duration.ofSeconds(5));
+	}
+
+	@Test
+	void countsTheRunningClockDownInALaterViewAndStopsItWhileHeld() throws InterruptedException {
+		UUID id = UUID.randomUUID();
+		publish(new GameEvent.GameStarted(id, header(id, null), 0));
+		publish(move(id, 1, Color.WHITE, "e2e4", "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"));
+		Thread.sleep(120);
+
+		BoardView later = boards.views(null).getFirst();
+		assertThat(later.clocks().blackMs()).isLessThanOrEqualTo(60_000 - 100);
+		assertThat(later.clocks().whiteMs()).isEqualTo(59_000);
+
+		publish(new GameEvent.GameHeld(id, Instant.now()));
+		BoardView held = boards.views(null).getFirst();
+		assertThat(held.state()).isEqualTo(BoardView.BoardState.PAUSED);
+		assertThat(held.clocks().running()).isNull();
+		Thread.sleep(50);
+		assertThat(boards.views(null).getFirst().clocks().blackMs()).isEqualTo(held.clocks().blackMs());
+
+		publish(new GameEvent.GameResumed(id, new GamePause(1, Instant.now(), Instant.now())));
+		BoardView resumed = boards.views(null).getFirst();
+		assertThat(resumed.state()).isEqualTo(BoardView.BoardState.PLAYING);
+		assertThat(resumed.clocks().running()).isEqualTo(Color.BLACK);
 	}
 
 	@Test

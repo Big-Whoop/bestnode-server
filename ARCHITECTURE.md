@@ -44,13 +44,15 @@ Planned; each appears with the feature that needs it. They are plain packages un
 ## Protocol
 
 `protocol` is a plain Java module with the message records exchanged over the WebSocket as JSON:
-`hello`, `engines`, `assign`, `ready`, `go`, `info`, `bestmove`, `stop`, `end`, `ping`, `pong`. Messages
+`hello`, `engines`, `assign`, `ready`, `go`, `info`, `bestmove`, `stop`, `hold`, `end`, `ping`, `pong`. Messages
 about a game name a seat, `gameId` and `color` (ADR 0015). It carries a `ProtocolVersion`; client and server
 agree on a major version in `hello` (ADR 0005). Since 0.3 `assign` carries the tournament's MultiPV and Ponder
 setting, `bestmove` the ponder move and `info` a ponder flag (ADR 0016). Since 0.5 a client reports several engines
 with its limits (ADR 0019). Since 0.7 the server's `hello` names the client's account, `username/client` (ADR 0023).
 Since 0.13 the limits are hard limits in threads and memory with an auto-join share, each engine carries the footprint
 its client measured, and older clients are refused (ADR 0035).
+Since 0.14 `hold` tells a seat that an admin's pause holds its game: the client stops pondering and keeps the
+engine without a time limit until `go` or `end` (ADR 0037); a 0.13 client gets `stop` instead.
 
 ## A game
 

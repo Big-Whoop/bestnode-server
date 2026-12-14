@@ -1,0 +1,240 @@
+package ch.fahsel.bestnode.server.game;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import ch.fahsel.bestnode.protocol.Assign;
+import ch.fahsel.bestnode.protocol.BestMove;
+import ch.fahsel.bestnode.protocol.Color;
+import ch.fahsel.bestnode.protocol.End;
+import ch.fahsel.bestnode.protocol.Go;
+import ch.fahsel.bestnode.protocol.Hold;
+import ch.fahsel.bestnode.protocol.Notation;
+import ch.fahsel.bestnode.protocol.Ready;
+import ch.fahsel.bestnode.protocol.SeatMessage;
+import ch.fahsel.bestnode.protocol.Termination;
+import ch.fahsel.bestnode.protocol.TimeControl;
+import ch.fahsel.bestnode.server.game.Arbiter.Input;
+import ch.fahsel.bestnode.server.game.Arbiter.Step;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/** The arbiter under an admin's pause after current moves (F24). */
+class ArbiterPauseTests {
+
+	private static final UUID GAME = UUID.fromString("00000000-0000-0000-0000-000000000024");
+
+	private static final ArbiterProperties PROPERTIES = new ArbiterProperties(Duration.ofSeconds(1),
+			Duration.ofSeconds(30), new ArbiterProperties.Tolerance(0, 40, 0, 0));
+
+	private static final GameSetup SETUP = new GameSetup(GAME, 1, new TestPlayer("white-client", "white-engine"),
+			new TestPlayer("black-client", "black-engine"), Notation.START_FEN, new TimeControl(60_000, 0));
+
+	private long now;
+
+	private Arbiter arbiter;
+
+	@Test
+	void holdsTheGameAfterTheMoveUnderWayAndItsClocksStand() {
+		started();
+		on(new Input.GoSent());
+
+		assertThat(on(new Input.Freeze(true))).isEqualTo(Step.NOTHING);
+		now += 1_000;
+		Step held = seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 1_000));
+
+		assertThat(held.messages()).extracting(Arbiter.Outgoing::message)
+			.containsExactly(new Hold(GAME, Color.WHITE), new Hold(GAME, Color.BLACK));
+		assertThat(held.goSent()).isFalse();
+		assertThat(held.deadline()).isNull();
+		assertThat(held.events()).extracting(Object::getClass)
+			.containsExactly(GameEvent.MoveMade.class, GameEvent.GameHeld.class);
+		// an hour later black's clock has not moved
+		now += 3_600_000;
+		Step resumed = on(new Input.Freeze(false));
+		assertThat(resumed.messages()).singleElement()
+			.isEqualTo(new Arbiter.Outgoing(Color.BLACK, new Go(GAME, Color.BLACK, List.of("e2e4"), 59_000, 60_000, 0, 0)));
+		assertThat(resumed.events()).singleElement().isInstanceOf(GameEvent.GameResumed.class);
+		assertThat(((GameEvent.GameResumed) resumed.events().getFirst()).pause().ply()).isEqualTo(1);
+		assertThat(on(new Input.GoSent()).deadline()).isNotNull();
+	}
+
+	@Test
+	void aGameFrozenBeforeItsFirstMoveIsHeldOnceItsEnginesAreReady() {
+		arbiter = new Arbiter(SETUP, PROPERTIES, color -> 0, Instant.now());
+		on(new Input.Freeze(true));
+		on(new Input.Start());
+		seat(Color.WHITE, new Ready(GAME, Color.WHITE));
+
+		Step held = seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+
+		assertThat(held.goSent()).isFalse();
+		assertThat(held.messages()).extracting(Arbiter.Outgoing::message).allMatch(Hold.class::isInstance).hasSize(2);
+		assertThat(on(new Input.Freeze(false)).messages()).singleElement()
+			.satisfies(outgoing -> assertThat(outgoing.message()).isInstanceOf(Go.class));
+	}
+
+	@Test
+	void aHeldGameWaitsForAClientThatLeftUntilItIsBack() {
+		heldAfterWhitesMove();
+		on(new Input.Disconnected(Color.BLACK));
+
+		Step resumed = on(new Input.Freeze(false));
+		assertThat(resumed.messages()).isEmpty();
+		assertThat(resumed.events()).isEmpty();
+
+		assertThat(on(new Input.Returned(Color.BLACK)).messages()).singleElement()
+			.satisfies(outgoing -> assertThat(outgoing.message()).isInstanceOf(Assign.class));
+		Step back = seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+		assertThat(back.messages()).singleElement()
+			.satisfies(outgoing -> assertThat(outgoing.message()).isInstanceOf(Go.class));
+		assertThat(back.events()).extracting(Object::getClass)
+			.containsExactly(GameEvent.SeatBack.class, GameEvent.GameResumed.class);
+	}
+
+	@Test
+	void aClientBackWhileTheGameIsStillFrozenIsToldToHold() {
+		heldAfterWhitesMove();
+		on(new Input.Disconnected(Color.BLACK));
+		on(new Input.Returned(Color.BLACK));
+
+		Step back = seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+
+		assertThat(back.messages()).singleElement()
+			.isEqualTo(new Arbiter.Outgoing(Color.BLACK, new Hold(GAME, Color.BLACK)));
+		assertThat(back.goSent()).isFalse();
+	}
+
+	@Test
+	void aSeatReleasedWhileHeldIsNoFailureAndGetsAFreshEngineOnResume() {
+		heldAfterWhitesMove();
+
+		Step released = seat(Color.BLACK, new End(GAME, Color.BLACK, null, null, "released by its owner"));
+		assertThat(released).isEqualTo(Step.NOTHING);
+
+		Step resumed = on(new Input.Freeze(false));
+		assertThat(resumed.messages()).singleElement().satisfies(outgoing -> {
+			assertThat(outgoing.to()).isEqualTo(Color.BLACK);
+			assertThat(outgoing.message()).isInstanceOf(Assign.class);
+		});
+		assertThat(resumed.goSent()).isFalse();
+		Step go = seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+		assertThat(go.messages()).singleElement()
+			.satisfies(outgoing -> assertThat(outgoing.message()).isInstanceOf(Go.class));
+	}
+
+	@Test
+	void aGameWhoseSideCameBackDuringPlayGoesOnAfterItsPause() {
+		started();
+		on(new Input.GoSent());
+		on(new Input.Disconnected(Color.BLACK));
+		on(new Input.Returned(Color.BLACK));
+		seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+		on(new Input.Freeze(true));
+		now += 1_000;
+		seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 1_000));
+
+		Step resumed = on(new Input.Freeze(false));
+
+		assertThat(resumed.messages()).singleElement()
+			.satisfies(outgoing -> assertThat(outgoing.message()).isInstanceOf(Go.class));
+	}
+
+	@Test
+	void aSeatReleasedAfterTheResumeIsAssignedAgainAtOnce() {
+		heldAfterWhitesMove();
+		on(new Input.Disconnected(Color.WHITE));
+		on(new Input.Freeze(false));
+
+		Step released = seat(Color.BLACK, new End(GAME, Color.BLACK, null, null, "released by its owner"));
+
+		assertThat(released.messages()).singleElement().satisfies(outgoing -> {
+			assertThat(outgoing.to()).isEqualTo(Color.BLACK);
+			assertThat(outgoing.message()).isInstanceOf(Assign.class);
+		});
+		seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+		on(new Input.Returned(Color.WHITE));
+		Step go = seat(Color.WHITE, new Ready(GAME, Color.WHITE));
+		assertThat(go.messages()).singleElement()
+			.satisfies(outgoing -> assertThat(outgoing.message()).isInstanceOf(Go.class));
+	}
+
+	@Test
+	void aStopWhileHeldEndsTheGameSilentlyToContinueAsTheSameGame() {
+		heldAfterWhitesMove();
+
+		Step stopped = on(new Input.Interrupted("the server stops"));
+
+		assertThat(stopped.messages()).isEmpty();
+		assertThat(stopped.events()).isEmpty();
+		assertThat(stopped.finished().held()).isTrue();
+		assertThat(stopped.finished().moves()).extracting(PlayedMove::uci).containsExactly("e2e4");
+	}
+
+	@Test
+	void anInterruptedGameKeepsItsPausesForThePgn() {
+		heldAfterWhitesMove();
+		on(new Input.Freeze(false));
+
+		Step interrupted = on(new Input.Interrupted("the server stops"));
+
+		assertThat(interrupted.finished().held()).isFalse();
+		assertThat(interrupted.finished().pauses()).singleElement()
+			.satisfies(pause -> assertThat(pause.ply()).isEqualTo(1));
+	}
+
+	@Test
+	void aGameARestartFoundHeldContinuesAsTheSameGame() {
+		var e4 = new PlayedMove("e2e4", "e4", 58_000, 2_000, 0, null, 0, 0);
+		var e5 = new PlayedMove("e7e5", "e5", 57_000, 3_000, 0, null, 0, 0);
+		Instant since = Instant.parse("2026-12-14T02:00:00Z");
+		var restored = new RunningGame(SETUP, Instant.parse("2026-12-14T01:50:00Z"),
+				"rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2", 58_000, 57_000, List.of(e4, e5), since,
+				List.of());
+		arbiter = new Arbiter(SETUP, PROPERTIES, color -> 0, restored.startedAt(), false, TablebaseProbe.NONE,
+				restored);
+
+		Step start = on(new Input.Start());
+
+		assertThat(start.messages()).extracting(Arbiter.Outgoing::message).allMatch(Assign.class::isInstance).hasSize(2);
+		assertThat(start.events()).extracting(Object::getClass)
+			.containsExactly(GameEvent.GameStarted.class, GameEvent.MoveMade.class, GameEvent.MoveMade.class,
+					GameEvent.GameHeld.class);
+		assertThat(((GameEvent.GameHeld) start.events().getLast()).since()).isEqualTo(since);
+		on(new Input.Freeze(false));
+		assertThat(seat(Color.WHITE, new Ready(GAME, Color.WHITE)).messages()).isEmpty();
+		Step go = seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+		assertThat(go.messages()).singleElement()
+			.isEqualTo(new Arbiter.Outgoing(Color.WHITE,
+					new Go(GAME, Color.WHITE, List.of("e2e4", "e7e5"), 58_000, 57_000, 0, 0)));
+		// the game ends later with its pause in the record
+		Step resign = seat(Color.WHITE, new End(GAME, Color.WHITE, null, Termination.ABANDONED, "gone"));
+		assertThat(resign.finished().pauses()).singleElement()
+			.satisfies(pause -> assertThat(pause.from()).isEqualTo(since));
+	}
+
+	private void heldAfterWhitesMove() {
+		started();
+		on(new Input.Freeze(true));
+		on(new Input.GoSent());
+		now += 1_000;
+		seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 1_000));
+	}
+
+	private void started() {
+		arbiter = new Arbiter(SETUP, PROPERTIES, color -> 0, Instant.now());
+		on(new Input.Start());
+		seat(Color.WHITE, new Ready(GAME, Color.WHITE));
+		seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+	}
+
+	private Step on(Input input) {
+		return arbiter.on(input, now);
+	}
+
+	private Step seat(Color color, SeatMessage message) {
+		return on(new Input.FromSeat(color, message));
+	}
+}

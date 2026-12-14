@@ -18,6 +18,7 @@ import ch.fahsel.bestnode.server.tournament.Standings;
 import ch.fahsel.bestnode.server.tournament.TournamentDirector;
 import ch.fahsel.bestnode.server.tournament.TournamentEvent;
 import ch.fahsel.bestnode.server.tournament.TournamentEvents;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -283,6 +284,12 @@ public class Boards implements SmartLifecycle {
 
 		private Color running;
 
+		/** When the clocks had the values above: a view sent later counts the running clock down from here. */
+		private Instant clocksAt = Instant.now();
+
+		/** Held by an admin's pause (F24). */
+		private boolean held;
+
 		private Analysis analysis;
 
 		private final Set<Color> away = EnumSet.noneOf(Color.class);
@@ -307,7 +314,8 @@ public class Boards implements SmartLifecycle {
 					moves = made.ply();
 					whiteMs = made.whiteMs();
 					blackMs = made.blackMs();
-					running = made.color().opponent();
+					running = held ? null : made.color().opponent();
+					clocksAt = Instant.now();
 					analysis = null;
 					return Kind.STATE;
 				}
@@ -328,7 +336,19 @@ public class Boards implements SmartLifecycle {
 					load = changed.now() == null ? MachineLoad.UNKNOWN : changed.now();
 					return Kind.STATE;
 				}
+				case GameEvent.GameHeld gameHeld -> {
+					stopClock();
+					held = true;
+					return Kind.STATE;
+				}
+				case GameEvent.GameResumed resumed -> {
+					held = false;
+					running = LiveGame.sideToMove(fen);
+					clocksAt = Instant.now();
+					return Kind.STATE;
+				}
 				case GameEvent.GameEnded ended -> {
+					held = false;
 					whiteMs = ended.whiteMs();
 					blackMs = ended.blackMs();
 					running = null;
@@ -343,6 +363,18 @@ public class Boards implements SmartLifecycle {
 			}
 		}
 
+		private void stopClock() {
+			long elapsed = Duration.between(clocksAt, Instant.now()).toMillis();
+			if (running == Color.WHITE) {
+				whiteMs = Math.max(0, whiteMs - elapsed);
+			}
+			else if (running == Color.BLACK) {
+				blackMs = Math.max(0, blackMs - elapsed);
+			}
+			running = null;
+			clocksAt = Instant.now();
+		}
+
 		synchronized BoardView view(Map<String, Standings.Standing> table) {
 			List<BoardLine> lines = analysis == null ? List.of()
 					: analysis.lines()
@@ -352,11 +384,16 @@ public class Boards implements SmartLifecycle {
 						.map(line -> new BoardLine(line.rank(), line.pv().getFirst(), line.score()))
 						.toList();
 			Score best = lines.isEmpty() ? null : lines.getFirst().score();
-			BoardState state = end != null ? BoardState.ENDED : away.isEmpty() ? BoardState.PLAYING : BoardState.WAITING;
+			BoardState state = end != null ? BoardState.ENDED : held ? BoardState.PAUSED
+					: away.isEmpty() ? BoardState.PLAYING : BoardState.WAITING;
+			Instant now = Instant.now();
+			long elapsed = Duration.between(clocksAt, now).toMillis();
+			long white = running == Color.WHITE ? Math.max(0, whiteMs - elapsed) : whiteMs;
+			long black = running == Color.BLACK ? Math.max(0, blackMs - elapsed) : blackMs;
 			return new BoardView(header.id(), header.tournamentId(), header.event(), header.round(), header.variant(),
 					BoardOpening.of(header.opening()), header.timeControl(), header.startedAt(),
 					side(header.white(), table, load.white()), side(header.black(), table, load.black()), fen, lastMove,
-					moves, new Clocks(whiteMs, blackMs, running, Instant.now()), lines, whiteView(best, running), state,
+					moves, new Clocks(white, black, running, now), lines, whiteView(best, held ? LiveGame.sideToMove(fen) : running), state,
 					end);
 		}
 

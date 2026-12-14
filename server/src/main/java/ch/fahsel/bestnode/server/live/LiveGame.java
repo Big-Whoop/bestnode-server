@@ -53,6 +53,9 @@ final class LiveGame {
 
 	private LoadView load = LoadView.UNKNOWN;
 
+	/** Since when an admin's pause holds the game (F24), or {@code null}. */
+	private Instant heldSince;
+
 	private long sequence;
 
 	LiveGame(GameHeader header, int subscriberBuffer) {
@@ -116,6 +119,19 @@ final class LiveGame {
 				load = new LoadView(changed.now(), changed.peak());
 				emit(LiveEvent.LOAD, load);
 			}
+			case GameEvent.GameHeld held -> {
+				heldSince = held.since();
+				running = null;
+				ponder = null;
+				emit(LiveEvent.HELD, new HeldView(heldSince));
+				emit(LiveEvent.CLOCKS, clocks());
+			}
+			case GameEvent.GameResumed resumed -> {
+				heldSince = null;
+				running = sideToMove();
+				emit(LiveEvent.RESUMED, new HeldView(null));
+				emit(LiveEvent.CLOCKS, clocks());
+			}
 			case GameEvent.GameInterrupted gameInterrupted -> {
 				interrupted = true;
 				emit(LiveEvent.INTERRUPTED, new Interrupted(gameInterrupted.reason(),
@@ -141,7 +157,7 @@ final class LiveGame {
 	/** The game now. */
 	synchronized GameView view() {
 		return new GameView(header, end == null ? GameStatus.RUNNING : GameStatus.FINISHED, moves, clocks(), analysis,
-				ponder, end, List.copyOf(away.values()), load);
+				ponder, end, List.copyOf(away.values()), load, heldSince == null ? null : new HeldView(heldSince));
 	}
 
 	/** The game in the list of games. */
@@ -182,6 +198,20 @@ final class LiveGame {
 				spectators.remove(spectator);
 			}
 		}
+	}
+
+	/** The side to move after the moves so far. */
+	private Color sideToMove() {
+		Color first = sideToMove(header.startFen());
+		return moves.size() % 2 == 0 ? first : first.opponent();
+	}
+
+	/**
+	 * The {@code held} and {@code resumed} events and a game view's {@code held} (F24).
+	 *
+	 * @param since since when an admin's pause holds the game, or {@code null} once it goes on
+	 */
+	record HeldView(Instant since) {
 	}
 
 	/** The {@code back} event: the side's client is back. */

@@ -30,8 +30,8 @@
 - **A slow spectator.** Each game's newest view is kept (`onBackpressureLatest`), but a view or two already in flight in
   the merge and in Netty's buffer reaches the spectator too before the newest. The test checks that a spectator who
   does not read receives at most three of 50 views and the last one is the newest.
-- **Paused** is part of the board's state and of the status filter, but the server never sends it until F24 (admin
-  pause) is built.
+- **Paused** comes from F24's `GameHeld` and `GameResumed`, which were merged while this was built: a held game's
+  board says paused and its clocks stand (`BoardsTests#countsTheRunningClockDownInALaterViewAndStopsItWhileHeld`).
 - **A finished game leaves 10 s after its end**, by the server's `removed`, not at the next settling of the order. The
   effect is the same within 10 s.
 - **Small boards stack the bars.** Below 200 px a board's bars no longer have room for the names beside the clocks, so
@@ -44,6 +44,7 @@
 
 ## Notes for later features
 
-- F24 (admin pause) should set `BoardState.PAUSED` in `live.Boards` from its hold events.
+- A board view's clocks are counted down to the moment it is sent, because an analysis view goes out long after the
+  move whose clocks it carries; the browser counts on from receipt.
 - A user preferences feature can move the settings from `localStorage` (`bestnode.boards.<kind>`) to the account.
 - Names are truncated in small tiles; the full names, owners, round and opening are in the tile's tooltip.

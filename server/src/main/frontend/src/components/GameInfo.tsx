@@ -107,7 +107,8 @@ export function GameInfo({
           <span
             className={cn(
               'font-semibold',
-              running && 'bg-info-strong text-info-foreground rounded px-1.5',
+              running && !view.held && 'bg-info-strong text-info-foreground rounded px-1.5',
+              running && view.held && 'text-warning',
               view.end?.interrupted && 'text-danger',
             )}
           >

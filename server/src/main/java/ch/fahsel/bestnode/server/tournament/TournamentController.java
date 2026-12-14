@@ -151,6 +151,44 @@ public class TournamentController {
 		return answer(tournaments -> tournaments.cancel(id, account, Instant.now()), HttpStatus.OK);
 	}
 
+	/** The site's pause (F24), for everyone: {@code {"pause": null}} when there is none. */
+	@GetMapping("/site/pause")
+	public Mono<ResponseEntity<Object>> sitePause() {
+		return answer(Tournaments::sitePause, HttpStatus.OK);
+	}
+
+	/** An admin pauses every tournament, after running games or after current moves (F24). */
+	@PutMapping("/site/pause")
+	public Mono<ResponseEntity<Object>> pauseSite(@AuthenticationPrincipal Account account,
+			@RequestBody PauseRequest request) {
+		return request.mode() == null ? Mono.just(ResponseEntity.badRequest().body(Failure.invalid("mode", "drain or freeze")))
+				: answer(tournaments -> tournaments.pause(null, request.mode(), account, Instant.now()), HttpStatus.OK);
+	}
+
+	/** An admin lifts the site's pause (F24). */
+	@DeleteMapping("/site/pause")
+	public Mono<ResponseEntity<Object>> resumeSite(@AuthenticationPrincipal Account account) {
+		return answer(tournaments -> tournaments.resume(null, account, Instant.now()), HttpStatus.OK);
+	}
+
+	/** An admin pauses one tournament (F24). */
+	@PutMapping("/tournaments/{id}/pause")
+	public Mono<ResponseEntity<Object>> pause(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@RequestBody PauseRequest request) {
+		return request.mode() == null ? Mono.just(ResponseEntity.badRequest().body(Failure.invalid("mode", "drain or freeze")))
+				: answer(tournaments -> tournaments.pause(id, request.mode(), account, Instant.now()), HttpStatus.OK);
+	}
+
+	/** An admin lifts a tournament's own pause (F24). */
+	@DeleteMapping("/tournaments/{id}/pause")
+	public Mono<ResponseEntity<Object>> resume(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.resume(id, account, Instant.now()), HttpStatus.OK);
+	}
+
+	/** @param mode {@code drain} or {@code freeze} */
+	record PauseRequest(PauseMode mode) {
+	}
+
 	/** Fills a user slot ({@code slot} its index or id) or an open slot ({@code open}, the default). */
 	@PostMapping("/tournaments/{id}/entries")
 	public Mono<ResponseEntity<Object>> enter(@AuthenticationPrincipal Account account, @PathVariable UUID id,
