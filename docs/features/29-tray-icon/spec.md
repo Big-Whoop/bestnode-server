@@ -192,10 +192,8 @@ BestNode icon in the tray / menu bar", saved like the other general settings and
 ## Answers
 
 Peter, 2026-12-14: questions 1 to 8 as recommended. Question 9: GitHub's Windows and macOS runners only as long as
-they cost nothing. Standard runners are free for public repositories; until F08 the private repositories use the
-account's included Actions allowance ($12 a month on GitHub Free, macOS at $0.062 a minute, about 190 macOS minutes),
-and the tray check adds only a few minutes to each release run that uses them already. Usage beyond the allowance is
-blocked, not billed, as long as no payment method is on file; if one is, an Actions budget of $0 keeps it so.
+they cost nothing. Both repositories are public (since 2026-12-14), and standard GitHub-hosted runners, macOS
+included, are free for public repositories, so the tray check in the release workflow costs nothing.
 
 <details><summary>The questions as asked</summary>
 
@@ -230,8 +228,6 @@ blocked, not billed, as long as no payment method is on file; if one is, an Acti
 
 ## Open questions
 
-9. **Who checks Windows and macOS?** Recommendation: the release workflow, which already builds the .msi and the .dmg
-   on GitHub-hosted Windows and macOS runners (`windows-latest`, `macos-latest`, `macos-15-intel`, F25), starts the
-   packaged client there and takes a screenshot of the tray / menu bar for `verification.md`. Linux is checked on
-   Peter's desktop with the AppImage (which desktop: KDE, GNOME, Hyprland/Sway?), and Windows by hand if a Windows
-   machine is at hand.
+9. **Which Linux desktop checks the AppImage?** Windows and macOS are checked by the release workflow on GitHub's free
+   runners (answer above). Linux is checked on Peter's desktop with the AppImage: which desktop runs there (KDE,
+   GNOME, Hyprland/Sway)?
