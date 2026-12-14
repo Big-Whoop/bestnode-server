@@ -23,7 +23,7 @@ In:
 - Arbiter: applies the rules after every move, from the scores the engines sent with their moves.
 - Protocol: `Termination.ADJUDICATION` (`"adjudication"`, the PGN value).
 - Web UI: the rules in the tournament form (with the presets Fishtest and TCEC) and on the tournament page; the
-  end sentences in the game page and the follow dialogs; a line in the game page's info box that shows how far
+  end sentences in the game page and the follow dialogs; rows in the game page's info box that show how far
   each rule has got in the position on screen.
 - PGN: `Termination "adjudication"` and a comment naming the rule.
 
@@ -135,7 +135,7 @@ direct encounter.
   - *Black wins by adjudication: white's engine saw itself 6.00 or more behind for 3 moves.* With `bothAgree`:
     *Black wins by adjudication: both engines saw Black 6.00 or more ahead for 3 moves.*
   - *Drawn by adjudication: the game reached the move limit of 200 moves.*
-- Colours: none new; the info box line uses the existing text tokens.
+- Colours: none new; the info box rows use the existing text tokens.
 
 ## Acceptance criteria
 
@@ -169,7 +169,7 @@ direct encounter.
 15. Chess960 (F14): a run of the draw rule with `quietOnly` that contains a castle (king onto its own rook) ends the
     game, and one that contains a real capture does not; the case is in `adjudication-cases.json`, so the Java and
     the frontend tests both check it.
-16. `palette.test.ts` passes without a new colour; screenshots of the form, the info box line and an adjudicated
+16. `palette.test.ts` passes without a new colour; screenshots of the form, the info box rows and an adjudicated
     end in `screenshots/`, light and dark.
 
 ## Decisions

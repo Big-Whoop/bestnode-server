@@ -61,7 +61,7 @@ export function GameInfo({
   title?: ReactNode;
   options: BoardOptions;
   orientation: Color;
-  /** The positions of the game, `fens[p]` after p moves, for the adjudication line (F15). */
+  /** The positions of the game, `fens[p]` after p moves, for the adjudication rows (F15). */
   fens: string[];
   /** The ply on screen. */
   ply: number;

@@ -45,7 +45,8 @@ win rule (client-b lost both, after both engines agreed), one drawn by the draw 
 ## Deviations from the spec
 
 - The adjudication line spans the whole info box (label and counts in one line, wrapping between counts), because
-  in the value column alone it took four lines.
+  in the value column alone it took four lines. Superseded 2026-12-14 (PR 94): the line wrapped to a varying number
+  of lines as the counts changed, so each rule now has its own row (amended spec).
 - The win count shows the side on its way to win, `Win 2/3 (white)`.
 - The move limit holds from Black's move numbered `maxMoves` on (`>=`), so a game from a start position already
   past the limit is drawn after Black's first move instead of never; server and web UI do the same.
