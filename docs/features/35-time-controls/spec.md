@@ -29,7 +29,7 @@ example a weak computer with double time against a strong one.
 In:
 
 - One model for clocks: a list of **stages**, each with a number of moves, a time and an increment. Fischer, moves
-  per period and several stages are all stages; the form offers them as three choices.
+  per period and several stages are all stages.
 - Three fixed searches: time per move, depth, nodes, each with a per-move **move limit** that guards against an
   engine that does not stop.
 - Time odds per entry, as a percentage.
@@ -37,7 +37,7 @@ In:
 - Protocol 0.16: `go` carries `movesToGo`, `moveTimeMs`, `depth`, `nodes`; `assign` carries each side's time control;
   older clients are not assigned games they cannot play.
 - The client: the UCI `go` line for every type, checked, in pondering too.
-- The tournament form, the settings line, game list, game page, mini boards, PGN `TimeControl`.
+- The settings API, the settings line, game list, game page, mini boards, PGN `TimeControl`.
 - Every formula that today reads `initialMs` and `incrementMs` (F12 gain, F21 time per side, F27 cutoff) reads one
   estimate of the time control instead.
 
@@ -97,9 +97,9 @@ are JSON (V3), so they need no migration. Requests may still send only `initialM
 older pages) and get the same; a request with both forms is a 400. Responses carry `timeControl` and, for a single
 open stage, `initialMs` and `incrementMs` as before. A clone copies `timeControl` and the odds.
 
-The three clock choices of the form are only presets of `stages`:
+Fischer, moves per period and several stages are only shapes of `stages`:
 
-| Form choice | Stages |
+| Name | Stages |
 |---|---|
 | Base + increment | one open stage |
 | Moves per period | one stage with moves; it repeats |
@@ -135,9 +135,9 @@ Example: stages `40 / 120 min`, then `rest / 60 min + 15 s`. White starts with 1
 
 ### Time odds
 
-Each entry has `timeOdds`, a whole percentage from 25 to 400, default 100. The owner sets it on the tournament page
-for every entry before the start (in the entries list, "Time ×1.5"), like other entry settings; fillers and
-auto-join entries start at 100. It scales, for that entry's side of each game:
+Each entry has `timeOdds`, a whole percentage from 25 to 400, default 100. The owner sets it per entry before the start
+(`PUT /api/tournaments/{id}/entries/{entry}/odds`, where to edit it in the web UI belongs to the form redesign); the
+entries list shows it ("Time ×1.5"). Fillers and auto-join entries start at 100. It scales, for that entry's side of each game:
 
 - `clock`: every stage's time and increment (moves stay);
 - `movetime`: the move time;
@@ -210,10 +210,9 @@ default.
 
 ### Web UI
 
-- **Form**: "Time control" select with six choices (Base + increment, Moves per period, Several stages, Time per
-  move, Fixed depth, Fixed nodes). Stages are rows of moves, minutes:seconds and increment seconds, with "Add stage"
-  and remove; fixed searches show their one field and the move limit. Times are entered in minutes and seconds, no
-  more in milliseconds.
+- **Tournament form**: not designed here. The form is redesigned as a whole once the specs that add tournament
+  options are settled (Peter, 2026-12-14); until then the build offers the settings of this spec through the API
+  only, and the existing form keeps base and increment.
 - **Short form** (settings line, game list, tournament list, mini boards), the same in every place:
 
 | Control | Short form |
@@ -260,14 +259,14 @@ default.
 12. A server restart during stage 1 continues the replacement game with each side's remaining time and clock moves;
     the control comes at the same move as without the restart.
 13. The PGN tag is as in the table for each type, and `WhiteTimeControl`/`BlackTimeControl` with odds.
-14. The form creates each of the six types; the settings line, game list, mini boards and game page show the short
-    forms of the table; the game page shows moves to the control and the search line (screenshots light and dark).
+14. Each of the six types can be created through the API; the settings line, game list, mini boards and game page
+    show the short forms of the table; the game page shows moves to the control and the search line (screenshots light and dark).
 15. Auto-join: an engine with `searchTypes` without `depth` does not join a `depth` tournament; one without
     `searchTypes` behaves as today.
 
 ## Decisions
 
-- One stage model covers Fischer, moves per period and several stages; the form names them, the data does not
+- One stage model covers Fischer, moves per period and several stages; only their names differ, not the data
   (ADR 0053).
 - Stage moves count clock moves, without book moves, as cutechess and fastchess count them: a book of any length
   shortens no side's first period.
