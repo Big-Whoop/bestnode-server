@@ -70,6 +70,7 @@ Configuration comes from environment variables, or from a file of your own passe
 | `bestnode.mail.log-only` | | `false` | mails go to the log, for local runs; refused on a public https site |
 | `bestnode.access.guest-spectating` | | `true` | `false`: guests see only the account pages and `/play` |
 | `bestnode.tablebases.syzygy-paths` | `BESTNODE_SYZYGY_PATHS` | none | directories with Syzygy WDL files (`*.rtbw`), comma-separated |
+| `bestnode.tablebases.download.folder` | `BESTNODE_TABLEBASE_FOLDER` | `~/.bestnode-server/syzygy` | where the server keeps the Syzygy tables an admin has it download on *Site settings* (3 to 5 pieces: 378 MiB, 3 to 6: 68.2 GiB); empty: downloads off |
 | `bestnode.client-download.url` | | the client's latest GitHub release | where `/play` links the installers |
 | `bestnode.client-download.setup-url` | | `http://localhost:8357/#/setup` | the client's setup on the visitor's computer, opened from `/play` |
 | `bestnode.client-download.source-url` | | the server's GitHub repository | where the start page's "Open source on GitHub" links |

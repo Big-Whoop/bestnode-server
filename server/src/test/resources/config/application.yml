@@ -8,3 +8,6 @@ bestnode:
     log-only: true
   update:
     check: false        # tests never ask GitHub for releases (F28)
+  tablebases:
+    download:
+      folder: ""        # tests never download tables into the home directory (F32)

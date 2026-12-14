@@ -788,3 +788,39 @@ export interface ReleaseView {
   skipped: string[];
   broken?: { version: string; reason: string } | null;
 }
+
+/** One level of Syzygy tables for the card (F32): 5 is 3 to 5 pieces, 6 the 6-piece tables. */
+export interface TablebaseLevel {
+  level: number;
+  files: number;
+  bytes: number;
+  /** How many files are there, downloaded or in a directory of the operator. */
+  present: number;
+  presentBytes: number;
+  /** How many of those the server downloaded itself. */
+  downloaded: number;
+  downloadedBytes: number;
+  /** Whether games use the level. */
+  active: boolean;
+}
+
+/** The server's tables and their download (F32), for admins. */
+export interface TablebaseDownload {
+  /** The pieces the tables are complete up to and used with, 0 for none. */
+  available: number;
+  folder?: string | null;
+  writable: boolean;
+  /** Why downloads are off, when they are. */
+  off?: string | null;
+  freeBytes?: number | null;
+  minFreeBytes: number;
+  /** 0 for none, 5 or 6. */
+  target: number;
+  state: 'idle' | 'downloading' | 'paused' | 'failed' | 'done';
+  error?: string | null;
+  changedAt?: string | null;
+  levels: TablebaseLevel[];
+  current?: { name: string; bytes: number; received: number; checking: boolean } | null;
+  /** Bytes per second. */
+  rate: number;
+}

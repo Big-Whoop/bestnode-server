@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Panel, Problem, useSubmit } from '@/components/Form';
 import { PauseBadge, PauseButtons } from '@/components/Pause';
+import { TablebaseCard } from '@/components/TablebaseCard';
 import { UpdateCard } from '@/components/UpdateCard';
 import { Switch } from '@/components/ui/switch';
 import { accountApi, pauseApi } from '@/lib/api';
@@ -9,11 +10,11 @@ import type { PauseView } from '@/lib/types';
 import { useSession } from '@/lib/session';
 
 /**
- * The site's settings, for admins: whether anyone may register, the pause (F24), the scheduled update (F27); and which
- * tablebases the server has (F16).
+ * The site's settings, for admins: whether anyone may register, the pause (F24), the scheduled update (F27), and the
+ * tablebases the server has and downloads (F16, F32).
  */
 export function SiteSettingsPage() {
-  const { site, account, refresh } = useSession();
+  const { account, refresh } = useSession();
   const [open, setOpen] = useState<boolean | null>(null);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [pause, setPause] = useState<PauseView | null | undefined>(undefined);
@@ -78,14 +79,7 @@ export function SiteSettingsPage() {
         </div>
       )}
       <UpdateCard />
-      {site && (
-        <p className="text-sm" data-tablebases>
-          {site.tablebasePieces > 0
-            ? `Syzygy tablebases: complete up to ${site.tablebasePieces} pieces.`
-            : 'Syzygy tablebases: none configured.'}{' '}
-          <span className="text-muted-foreground text-xs">Set in the server's configuration (bestnode.tablebases).</span>
-        </p>
-      )}
+      <TablebaseCard onChanged={() => void refresh()} />
     </Panel>
   );
 }
