@@ -33,7 +33,8 @@ public class GameStore {
 			g.black_engine_id_name, g.black_display_name, g.start_fen, g.initial_ms, g.increment_ms, g.started_at, g.ended_at, g.result,
 			g.termination, (select count(*) from game_move m where m.game_id = g.id) as moves, g.start_white_ms,
 			g.start_black_ms, g.continues, g.reason, g.variant, g.adjudication::text as adjudication, g.opening::text as opening,
-			(select c.id from game c where c.continues = g.id limit 1) as continued_by, g.white_load, g.black_load
+			(select c.id from game c where c.continues = g.id limit 1) as continued_by, g.white_load, g.black_load,
+			g.play_started_at
 			""";
 
 	private final DatabaseClient database;
@@ -66,11 +67,12 @@ public class GameStore {
 		DatabaseClient.GenericExecuteSpec insert = database.sql("""
 				insert into game (id, tournament_id, event, round, white_client, white_engine, white_engine_id_name,
 				    white_display_name, black_client, black_engine, black_engine_id_name, black_display_name, start_fen, initial_ms, increment_ms, started_at, ended_at, result, termination, pgn,
-				    continues, start_white_ms, start_black_ms, reason, variant, adjudication, opening, white_load, black_load)
+				    continues, start_white_ms, start_black_ms, reason, variant, adjudication, opening, white_load, black_load,
+				    play_started_at)
 				values (:id, :tournamentId, :event, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :whiteDisplayName,
 				    :blackClient, :blackEngine, :blackEngineIdName, :blackDisplayName, :startFen, :initialMs, :incrementMs, :startedAt, :endedAt, :result, :termination, :pgn,
 				    :continues, :startWhiteMs, :startBlackMs, :reason, :variant, cast(:adjudication as jsonb),
-				    cast(:opening as jsonb), :whiteLoad, :blackLoad)
+				    cast(:opening as jsonb), :whiteLoad, :blackLoad, :playStartedAt)
 				""")
 			.bind("id", setup.id())
 			.bind("round", setup.round())
@@ -94,6 +96,8 @@ public class GameStore {
 		insert = nullable(insert, "adjudication",
 				setup.adjudication().none() ? null : json.writeValueAsString(setup.adjudication()));
 		insert = nullable(insert, "opening", setup.opening() == null ? null : json.writeValueAsString(setup.opening()));
+		insert = game.playStartedAt() == null ? insert.bindNull("playStartedAt", Instant.class)
+				: insert.bind("playStartedAt", game.playStartedAt());
 		insert = setup.continues() == null ? insert.bindNull("continues", UUID.class)
 				: insert.bind("continues", setup.continues());
 		insert = load.white() == null ? insert.bindNull("whiteLoad", Short.class)
@@ -235,7 +239,8 @@ public class GameStore {
 				row.get("start_black_ms", Long.class), row.get("continues", UUID.class),
 				Variant.of(row.get("variant", String.class)).orElseThrow(),
 				adjudication == null ? null : json.readValue(adjudication, Adjudication.class),
-				opening == null ? null : json.readValue(opening, Opening.class));
+				opening == null ? null : json.readValue(opening, Opening.class),
+				row.get("play_started_at", Instant.class));
 		String result = row.get("result", String.class);
 		return new GameSummary(header, result == null ? null : byPgn(Result.values(), Result::pgn, result),
 				byPgn(Termination.values(), Termination::pgn, row.get("termination", String.class)),

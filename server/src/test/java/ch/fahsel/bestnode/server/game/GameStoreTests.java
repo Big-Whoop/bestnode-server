@@ -70,6 +70,22 @@ class GameStoreTests {
 	}
 
 	@Test
+	void storesWhenTheFirstClockStartedAndReadsItBack() {
+		var setup = new GameSetup(UUID.randomUUID(), 1, new TestPlayer("w", "one"), new TestPlayer("b", "two"),
+				Notation.START_FEN, new TimeControl(60_000, 0));
+		Instant assigned = Instant.parse("2026-12-14T10:00:00Z");
+		Instant playStarted = Instant.parse("2026-12-14T10:00:25Z");
+		var game = new FinishedGame(setup, Result.DRAW, Termination.NORMAL, "stalemate", List.of(), assigned,
+				Instant.parse("2026-12-14T10:05:00Z"), true, null, List.of(), false, playStarted);
+
+		store.save(game).block(Duration.ofSeconds(10));
+
+		var header = store.game(setup.id()).block(Duration.ofSeconds(10)).summary().header();
+		assertThat(header.startedAt()).isEqualTo(assigned);
+		assertThat(header.playStartedAt()).isEqualTo(playStarted);
+	}
+
+	@Test
 	void storesTheMachineLoadOfEachSideAndReadsItBack() {
 		var setup = new GameSetup(UUID.randomUUID(), 1, new TestPlayer("w", "one"), new TestPlayer("b", "two"),
 				Notation.START_FEN, new TimeControl(60_000, 0));

@@ -29,6 +29,11 @@ public interface GameJournal {
 	/** A move was played; {@code made} has the position and both clocks after it. */
 	Mono<Void> moved(GameSetup setup, GameEvent.MoveMade made);
 
+	/** The game's first clock started at {@code at}. */
+	default Mono<Void> playStarted(GameSetup setup, Instant at) {
+		return Mono.empty();
+	}
+
 	/** An admin's pause held the game since {@code since} (F24). */
 	default Mono<Void> held(GameSetup setup, Instant since) {
 		return Mono.empty();

@@ -62,7 +62,10 @@ export interface GameHeader {
   /** The rules (F14); absent in answers of servers before F14, which mean standard. */
   variant?: Variant | null;
   timeControl: TimeControl;
+  /** When the game was assigned. */
   startedAt: string;
+  /** When its first clock started, which its duration counts from; absent before, and for games stored before. */
+  playStartedAt?: string | null;
   /** White's clock at the start when it differs from the time control: a replacement game (F06). */
   whiteStartMs?: number | null;
   blackStartMs?: number | null;

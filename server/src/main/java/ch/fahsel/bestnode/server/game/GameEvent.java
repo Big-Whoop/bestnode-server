@@ -28,6 +28,16 @@ public sealed interface GameEvent {
 	}
 
 	/**
+	 * The first clock started: the engines were ready and the followers had come. The game's duration counts from
+	 * here.
+	 *
+	 * @param gameId the game
+	 * @param at when
+	 */
+	record PlayStarted(UUID gameId, Instant at) implements GameEvent {
+	}
+
+	/**
 	 * The arbiter accepted a move.
 	 *
 	 * @param gameId the game

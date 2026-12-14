@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { fetchGames, usePolled, useTournamentStream } from '@/lib/api';
 import { formatDuration, formatTimeControl } from '@/lib/clock';
+import { durationStart } from '@/lib/gameState';
 import { displayNames, ownerLine, partsOf } from '@/lib/names';
 import { gauntletText } from '@/lib/schedule';
 import { formatPoints, liveGameOf } from '@/lib/tournamentState';
@@ -49,7 +50,7 @@ function ActiveGame({
   current: string;
   now: number;
 }) {
-  const started = entry ? Date.parse(entry.header.startedAt) : null;
+  const started = entry ? durationStart(entry.header, entry.status) : NaN;
   const side = (color: 'white' | 'black') => {
     const entrant = game[color] ?? '';
     const uci = entry?.header[color].idName ?? engines[entrant] ?? null;
@@ -83,7 +84,7 @@ function ActiveGame({
               live
             </Link>
           </div>
-          <div className="text-muted-foreground font-mono text-xs tabular-nums">{started != null ? formatDuration(now - started) : '–'}</div>
+          <div className="text-muted-foreground font-mono text-xs tabular-nums">{Number.isNaN(started) ? '–' : formatDuration(Math.max(0, now - started))}</div>
         </div>
         {side('white')}
         {side('black')}

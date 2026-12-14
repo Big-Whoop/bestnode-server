@@ -15,13 +15,20 @@ import java.util.List;
  * @param moves the moves written
  * @param heldSince when an admin's pause held the game, while it is held (F24), else {@code null}
  * @param pauses the earlier stretches in which the game was held (F24)
+ * @param playStartedAt when its first clock started, or {@code null} before, and for games written before it was kept
  */
 public record RunningGame(GameSetup setup, Instant startedAt, String fen, long whiteMs, long blackMs,
-		List<PlayedMove> moves, Instant heldSince, List<GamePause> pauses) {
+		List<PlayedMove> moves, Instant heldSince, List<GamePause> pauses, Instant playStartedAt) {
 
 	public RunningGame {
 		moves = List.copyOf(moves);
 		pauses = pauses == null ? List.of() : List.copyOf(pauses);
+	}
+
+	/** A game written without the start of its first clock. */
+	public RunningGame(GameSetup setup, Instant startedAt, String fen, long whiteMs, long blackMs,
+			List<PlayedMove> moves, Instant heldSince, List<GamePause> pauses) {
+		this(setup, startedAt, fen, whiteMs, blackMs, moves, heldSince, pauses, null);
 	}
 
 	/** A game that was not held, as before F24. */
@@ -38,6 +45,6 @@ public record RunningGame(GameSetup setup, Instant startedAt, String fen, long w
 	/** The game as interrupted by the server where it was last written, to be continued by a replacement game. */
 	public FinishedGame interrupted(String reason, Instant now) {
 		return new FinishedGame(setup, null, Termination.ABORTED, reason, moves, startedAt,
-				now, true, new Interruption(fen, whiteMs, blackMs, null));
+				now, true, new Interruption(fen, whiteMs, blackMs, null), List.of(), false, playStartedAt);
 	}
 }

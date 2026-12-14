@@ -23,14 +23,24 @@ import java.util.UUID;
  * @param variant the rules the game is played under (F14)
  * @param adjudication the adjudication rules (F15), {@code null} when none is on
  * @param opening the opening from a book (F19), or {@code null}
+ * @param playStartedAt when the first clock started, which the game's duration counts from; {@code null} before, and
+ *        for games stored before it was kept
  */
 public record GameHeader(UUID id, UUID tournamentId, String event, String round, Competitor white, Competitor black,
 		String startFen, TimeControl timeControl, Instant startedAt, Long whiteStartMs, Long blackStartMs,
-		UUID continues, Variant variant, Adjudication adjudication, Opening opening) {
+		UUID continues, Variant variant, Adjudication adjudication, Opening opening, Instant playStartedAt) {
 
 	public GameHeader {
 		variant = Variant.orStandard(variant);
 		adjudication = adjudication == null || adjudication.none() ? null : adjudication;
+	}
+
+	/** A header of a game whose first clock has not started. */
+	public GameHeader(UUID id, UUID tournamentId, String event, String round, Competitor white, Competitor black,
+			String startFen, TimeControl timeControl, Instant startedAt, Long whiteStartMs, Long blackStartMs,
+			UUID continues, Variant variant, Adjudication adjudication, Opening opening) {
+		this(id, tournamentId, event, round, white, black, startFen, timeControl, startedAt, whiteStartMs, blackStartMs,
+				continues, variant, adjudication, opening, null);
 	}
 
 	/** A header of a game without an opening from a book, as every game before F19. */
@@ -67,5 +77,11 @@ public record GameHeader(UUID id, UUID tournamentId, String event, String round,
 				Competitor.of(setup.white()), Competitor.of(setup.black()), setup.startFen(), setup.timeControl(),
 				startedAt, setup.whiteStartMs(), setup.blackStartMs(), setup.continues(), setup.variant(),
 				setup.adjudication(), setup.opening());
+	}
+
+	/** The same header, the first clock started at {@code at}. */
+	public GameHeader withPlayStartedAt(Instant at) {
+		return new GameHeader(id, tournamentId, event, round, white, black, startFen, timeControl, startedAt,
+				whiteStartMs, blackStartMs, continues, variant, adjudication, opening, at);
 	}
 }

@@ -141,6 +141,9 @@ final class Arbiter {
 	/** The ply {@link #engineGoAt} is for, or -1. */
 	private int engineGoPly = -1;
 
+	/** When the first clock started, which the game's duration counts from, or {@code null} before. */
+	private Instant playStartedAt;
+
 	Arbiter(GameSetup setup, ArbiterProperties properties, ToLongFunction<Color> roundTripMs, Instant startedAt) {
 		this(setup, properties, roundTripMs, startedAt, false);
 	}
@@ -173,6 +176,10 @@ final class Arbiter {
 		this.maxLagCompensationMs = properties.maxLagCompensation().toMillis();
 		this.roundTripMs = roundTripMs;
 		this.startedAt = startedAt;
+		// A game written before the start of its clock was kept counts from its assignment, as it did then.
+		this.playStartedAt = restored == null ? null
+				: restored.playStartedAt() != null || restored.moves().isEmpty() ? restored.playStartedAt()
+						: restored.startedAt();
 		board = Position.of(setup.startFen(), setup.variant());
 		remainingMs.put(Color.WHITE, setup.startMs(Color.WHITE));
 		remainingMs.put(Color.BLACK, setup.startMs(Color.BLACK));
@@ -321,12 +328,25 @@ final class Arbiter {
 	 */
 	private Step go(long now) {
 		Color color = sideToMove();
+		List<GameEvent> events = new ArrayList<>();
+		if (playStartedAt == null) {
+			// The first clock starts: the duration counts from here, not from the assignment.
+			playStartedAt = Instant.now();
+			events.add(new GameEvent.PlayStarted(setup.id(), playStartedAt));
+		}
 		if (absent.contains(color)) {
 			goSentAt = now;
 			clockPly = moves.size();
-			return new Step(List.of(), List.of(), false, deadline(color), null);
+			return new Step(List.of(), events, false, deadline(color), null);
 		}
-		return new Step(List.of(new Outgoing(color, goMessage(color, 0))), List.of(), true, null, null);
+		return new Step(List.of(new Outgoing(color, goMessage(color, 0))), events, true, null, null);
+	}
+
+	/** {@code before}, then what {@code then} brings. */
+	private static List<GameEvent> concat(List<GameEvent> before, List<GameEvent> then) {
+		List<GameEvent> all = new ArrayList<>(before);
+		all.addAll(then);
+		return all;
 	}
 
 	/** {@code go} for the side to move, whose clock has already run for {@code elapsedMs}. */
@@ -364,7 +384,8 @@ final class Arbiter {
 		// A side that was ready and is now away no longer holds up the start, nor does one that never was.
 		if (phase == Phase.AWAITING_READY && !ready && readyToPlay()) {
 			Step go = play(now);
-			return new Step(go.messages(), events, go.goSent(), go.deadline(), null, new Away(color));
+			return new Step(go.messages(), concat(events, go.events()), go.goSent(), go.deadline(), null,
+					new Away(color));
 		}
 		return new Step(List.of(), events, false, null, null, new Away(color));
 	}
@@ -400,7 +421,7 @@ final class Arbiter {
 				return new Step(List.of(), events, false, null, null);
 			}
 			Step go = play(now);
-			return new Step(go.messages(), events, go.goSent(), go.deadline(), null);
+			return new Step(go.messages(), concat(events, go.events()), go.goSent(), go.deadline(), null);
 		}
 		if (phase != Phase.AWAITING_MOVE || color != sideToMove()) {
 			return new Step(List.of(), events, false, null, null);
@@ -490,7 +511,7 @@ final class Arbiter {
 			return hold(List.of(made));
 		}
 		Step go = go(now);
-		return new Step(go.messages(), List.of(made), go.goSent(), go.deadline(), null);
+		return new Step(go.messages(), concat(List.of(made), go.events()), go.goSent(), go.deadline(), null);
 	}
 
 	private Step gameEnd(Color mover, GameEvent made) {
@@ -671,7 +692,7 @@ final class Arbiter {
 		events.add(new GameEvent.GameEnded(setup.id(), result, termination, reason, remainingMs.get(Color.WHITE),
 				remainingMs.get(Color.BLACK)));
 		var finished = new FinishedGame(setup, result, termination, reason, moves, startedAt, Instant.now(), true, null,
-				pausesUntil(Instant.now()), false);
+				pausesUntil(Instant.now()), false, playStartedAt);
 		return new Step(messages, events, false, null, finished);
 	}
 
@@ -694,7 +715,7 @@ final class Arbiter {
 				new GameEvent.GameEnded(setup.id(), null, Termination.ABORTED, reason, interruption.whiteMs(),
 						interruption.blackMs()));
 		var finished = new FinishedGame(setup, null, Termination.ABORTED, reason, moves, startedAt, Instant.now(), true,
-				interruption, pausesUntil(Instant.now()), false);
+				interruption, pausesUntil(Instant.now()), false, playStartedAt);
 		return new Step(messages, events, false, null, finished);
 	}
 
@@ -758,7 +779,7 @@ final class Arbiter {
 		List<GameEvent> events = new ArrayList<>(before);
 		events.add(new GameEvent.GameResumed(setup.id(), pause));
 		Step go = go(now);
-		return new Step(go.messages(), events, go.goSent(), go.deadline(), null);
+		return new Step(go.messages(), concat(events, go.events()), go.goSent(), go.deadline(), null);
 	}
 
 	/** The client ended a held seat, released by its owner or its engine gone: no failure, a fresh engine follows. */
@@ -784,7 +805,7 @@ final class Arbiter {
 		phase = Phase.FINISHED;
 		LOG.info("Game {} stays held across the stop: {}", setup.id(), reason);
 		var finished = new FinishedGame(setup, null, Termination.ABORTED, reason, moves, startedAt, Instant.now(), true,
-				null, List.copyOf(pauses), true);
+				null, List.copyOf(pauses), true, playStartedAt);
 		return new Step(List.of(), List.of(), false, null, finished);
 	}
 
@@ -803,7 +824,7 @@ final class Arbiter {
 	 */
 	private Step restore() {
 		List<GameEvent> events = new ArrayList<>(List.of(new GameEvent.GameStarted(setup.id(),
-				GameHeader.of(setup, startedAt), budgetMs.get(Color.WHITE))));
+				GameHeader.of(setup, startedAt).withPlayStartedAt(playStartedAt), budgetMs.get(Color.WHITE))));
 		for (PlayedMove move : restored.moves()) {
 			Color mover = sideToMove();
 			int moveNumber = board.moveNumber();

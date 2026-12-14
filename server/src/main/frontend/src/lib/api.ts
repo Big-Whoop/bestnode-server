@@ -101,6 +101,7 @@ export function useGameStream(id: string): [GameState, (ply: number | null) => v
     on<LoadView>('load', (load) => dispatch({ type: 'load', load }));
     on<HeldView>('held', (held) => dispatch({ type: 'held', since: held.since ?? null }));
     on<HeldView>('resumed', () => dispatch({ type: 'held', since: null }));
+    on<{ at: string }>('playStarted', (started) => dispatch({ type: 'playStarted', at: started.at }));
     on<GameEnd>('gameEnded', (end) => {
       dispatch({ type: 'gameEnded', end, at: performance.now() });
       ended = true;
