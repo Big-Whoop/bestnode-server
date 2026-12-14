@@ -1,44 +1,84 @@
 package ch.fahsel.bestnode.protocol;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.Arrays;
+import java.util.Optional;
 
 /**
- * How much of its machine a client lets its engines use at the same time (since 0.5).
+ * The hard limits of a client: what all its engine processes together may use (since 0.13, F22, ADR 0035; replaces
+ * the loaded and busy engines of 0.5).
  *
- * @param loaded how many engine processes may run at once, at least 1
- * @param busy how many engines may search or ponder at once, at least 1 and at most {@code loaded}
- * @param cores the machine's physical cores, or its logical CPUs where those are unknown (since 0.10); {@code null}
- *        from an older client
+ * @param threads the search threads of all its games together, 1 to {@value Footprint#MAX_THREADS}
+ * @param memoryMb the memory of all its engine processes together, in MB, 1 MB to 16 TB
+ * @param autoJoinPercent the share of both limits that games of tournaments its engines joined by themselves may use,
+ *        0 to 100
+ * @param autoJoinPick which of its engines the server takes when several match one slot of a tournament that starts;
+ *        {@code null} for {@link AutoJoinPick#FIRST}. The engines' order is the order of the list in {@code engines}.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record Limits(int loaded, int busy, Integer cores) {
+public record Limits(int threads, long memoryMb, int autoJoinPercent, AutoJoinPick autoJoinPick) {
 
-	/** What a client without limits (protocol 0.4 and older, one engine) stands for: one game at a time. */
-	public static final Limits ONE_GAME = new Limits(1, 1);
+	/** The protocol minor version that brought hard limits and footprints: older clients are refused. */
+	public static final int SINCE_MINOR = 13;
 
-	/** The cores a client is taken to have when it does not say (before 0.10). */
-	public static final int UNKNOWN_CORES = 2;
-
-	/** Limits without the machine's cores, as before 0.10. */
-	public Limits(int loaded, int busy) {
-		this(loaded, busy, null);
+	/** Limits that take the first matching engine. */
+	public Limits(int threads, long memoryMb, int autoJoinPercent) {
+		this(threads, memoryMb, autoJoinPercent, null);
 	}
 
-	/** Whether the values are in range: both at least 1, {@code busy} at most {@code loaded}, cores at least 1. */
+	/** Whether the values are in range. */
 	public boolean valid() {
-		return loaded >= 1 && busy >= 1 && busy <= loaded && (cores == null || cores >= 1);
+		return new Footprint(threads, memoryMb).valid() && autoJoinPercent >= 0 && autoJoinPercent <= 100;
 	}
 
-	/** The machine's cores, or {@link #UNKNOWN_CORES} when the client did not say. */
-	public int coresOrDefault() {
-		return cores == null ? UNKNOWN_CORES : cores;
+	/** The pick, {@link AutoJoinPick#FIRST} when none was sent. */
+	public AutoJoinPick pickOrDefault() {
+		return autoJoinPick == null ? AutoJoinPick.FIRST : autoJoinPick;
 	}
 
-	/**
-	 * How many games one engine of a machine with this many cores plays at once by default (F20): half its cores, at
-	 * least 1 and at most 4. Also the client's default {@code busy}.
-	 */
-	public static int automatic(int cores) {
-		return Math.clamp(cores / 2, 1, 4);
+	/** Both limits as one footprint. */
+	@JsonIgnore
+	public Footprint all() {
+		return new Footprint(threads, memoryMb);
+	}
+
+	/** The auto-join share of both limits, rounded down. */
+	@JsonIgnore
+	public Footprint autoJoined() {
+		return new Footprint(threads * autoJoinPercent / 100, memoryMb * autoJoinPercent / 100);
+	}
+
+	/** Which of a client's matching engines takes a slot of a tournament that starts (F22). */
+	public enum AutoJoinPick {
+
+		/** The topmost matching engine that fits. */
+		@JsonProperty("first")
+		FIRST("first"),
+
+		/** The next matching engine that fits below the one that joined last, wrapping to the top. */
+		@JsonProperty("round-robin")
+		ROUND_ROBIN("round-robin"),
+
+		/** A matching engine that fits, drawn at random. */
+		@JsonProperty("random")
+		RANDOM("random");
+
+		private final String value;
+
+		AutoJoinPick(String value) {
+			this.value = value;
+		}
+
+		/** The value as it is written in JSON and in the client's configuration. */
+		public String value() {
+			return value;
+		}
+
+		/** The pick written as {@code value}, if any. */
+		public static Optional<AutoJoinPick> of(String value) {
+			return Arrays.stream(values()).filter(pick -> pick.value.equals(value)).findFirst();
+		}
 	}
 }

@@ -201,8 +201,6 @@ export const tournamentsApi = {
   start: (id: string) => call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/start`),
   cancel: (id: string) => call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/cancel`),
   /** Games per entry at once (F20), also while the tournament runs: 0 for automatic. */
-  maxParallel: (id: string, maxParallel: number) =>
-    call<TournamentView>('PUT', `/api/tournaments/${encodeURIComponent(id)}/max-parallel`, { maxParallel }),
   /** Fills a slot: a user slot's id, or `open`; in yolo mode the slot may be left out. */
   enter: (id: string, slot: string | null, client: string, engine: string) =>
     call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/entries`, { slot, client, engine }),

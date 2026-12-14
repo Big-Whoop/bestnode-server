@@ -29,7 +29,7 @@ class EnginesPerClientTests {
 
 	private static final Instant T0 = Instant.parse("2026-12-12T10:00:00Z");
 
-	private static final Limits DEFAULTS = new Limits(2, 1);
+	private static final Limits DEFAULTS = Fakes.limits(2, 1);
 
 	private final AtomicInteger ids = new AtomicInteger();
 
@@ -38,47 +38,29 @@ class EnginesPerClientTests {
 	private final Clients clients = new Clients();
 
 	@Test
-	void entersASecondEngineOfAClientOnlyWhenItsEnginesCanMeet() {
-		lobby(clients.connect("one", new Limits(1, 1), engines("one", 2))
+	void entersASecondEngineOfAClientOnlyWhenOneGamePerEntryFitsItsLimits() {
+		lobby(clients.connect("one", Fakes.limits(1, 1), engines("one", 2))
 			.connect("box", DEFAULTS, engines("box", 2))
-			.connect("big", new Limits(2, 2), engines("big", 2)));
+			.connect("big", Fakes.limits(2, 2), engines("big", 2)));
 		UUID plain = create("plain", false);
 		UUID pondering = create("pondering", true);
 
 		assertThat(enter(plain, "one", "e1").failure()).isNull();
-		assertThat(enter(plain, "one", "e2").failure().reason()).contains("only 1 loaded engine");
+		assertThat(enter(plain, "one", "e2").failure().reason()).contains("one cannot carry one more game per entry");
 		assertThat(enter(plain, "box", "e1").failure()).isNull();
-		assertThat(enter(plain, "box", "e2").failure()).as("the defaults let two engines meet without pondering").isNull();
+		assertThat(enter(plain, "box", "e2").failure().reason()).as("one thread for two entries")
+			.contains("box cannot carry one more game per entry");
 		assertThat(enter(plain, "box", "nope").failure().reason()).contains("does not announce an engine nope");
 
-		assertThat(enter(pondering, "box", "e1").failure()).isNull();
-		assertThat(enter(pondering, "box", "e2").failure().reason()).contains("only 1 busy engine");
 		assertThat(enter(pondering, "big", "e1").failure()).isNull();
 		assertThat(enter(pondering, "big", "e2").failure()).isNull();
 
-		assertThat(view(tournaments.view(plain)).entries()).extracting(EntryView::id)
-			.containsExactly("one/e1", "box/e1", "box/e2");
-	}
-
-	@Test
-	void switchingPonderingOnRemovesTheLaterEngineOfAClientThatCannotLetThemMeet() {
-		lobby(clients.connect("box", DEFAULTS, engines("box", 2)).connect("other", DEFAULTS, engines("other", 1)));
-		UUID id = create("t", false);
-		enter(id, "box", "e1");
-		enter(id, "other", "e1");
-		enter(id, "box", "e2");
-
-		Effects changed = tournaments.update(id, settings("t", true), YOLO, T0);
-
-		assertThat(view(changed).entries()).extracting(EntryView::id).containsExactly("box/e1", "other/e1");
-		assertThat(changed.events).anyMatch(event -> event.data() instanceof EntryView entry
-				&& entry.id().equals("box/e2") && entry.status().equals("removed")
-				&& entry.withdrawnReason().contains("1 busy engine"));
+		assertThat(view(tournaments.view(plain)).entries()).extracting(EntryView::id).containsExactly("one/e1", "box/e1");
 	}
 
 	@Test
 	void aReconnectWithLowerLimitsOrWithoutAnEngineWithdrawsTheLaterEntries() {
-		lobby(clients.connect("box", new Limits(3, 1), engines("box", 3)).connect("other", DEFAULTS, engines("other", 1)));
+		lobby(clients.connect("box", Fakes.limits(3, 3), engines("box", 3)).connect("other", DEFAULTS, engines("other", 1)));
 		UUID id = create("t", false);
 		enter(id, "box", "e1");
 		enter(id, "box", "e2");
@@ -87,7 +69,7 @@ class EnginesPerClientTests {
 		tournaments.start(id, YOLO, T0);
 
 		// e2 is no longer announced; the limits now let no two engines of box meet.
-		lobby(clients.connect("box", new Limits(1, 1), Fakes.engine("e1", "box e1", 500, true),
+		lobby(clients.connect("box", Fakes.limits(1, 1), Fakes.engine("e1", "box e1", 500, true),
 				Fakes.engine("e3", "box e3", 500, true)));
 
 		TournamentView view = view(tournaments.view(id));
@@ -99,12 +81,12 @@ class EnginesPerClientTests {
 			.satisfies(entry -> assertThat(entry.withdrawnReason()).contains("no longer announces e2"));
 		assertThat(view.entries()).filteredOn(entry -> entry.id().equals("box/e3"))
 			.singleElement()
-			.satisfies(entry -> assertThat(entry.withdrawnReason()).contains("only 1 loaded engine"));
+			.satisfies(entry -> assertThat(entry.withdrawnReason()).contains("box cannot carry one more game per entry"));
 	}
 
 	@Test
-	void aClientWithFourEnginesAndTheDefaultsHoldsOneGameAtATimeAndItsEnginesMeet() {
-		lobby(clients.connect("box", DEFAULTS, engines("box", 4))
+	void aClientWithFourEnginesWithinItsLimitsLetsThemMeet() {
+		lobby(clients.connect("box", Fakes.limits(4, 4), engines("box", 4))
 			.connect("x", DEFAULTS, engines("x", 1))
 			.connect("y", DEFAULTS, engines("y", 1)));
 		UUID id = create("t", false);
@@ -118,12 +100,13 @@ class EnginesPerClientTests {
 		TournamentView view = view(tournaments.view(id));
 		assertThat(view.status()).isEqualTo(TournamentStatus.FINISHED);
 		assertThat(view.games()).hasSize(15).allMatch(pairing -> pairing.status() == Pairing.Status.PLAYED);
-		assertThat(most).containsEntry("box", 1).containsEntry("x", 1).containsEntry("y", 1);
+		assertThat(most).containsEntry("x", 1).containsEntry("y", 1);
+		assertThat(most.get("box")).isBetween(1, 4);
 	}
 
 	@Test
 	void largerLimitsHoldTwoGamesAtOnceButNeverMore() {
-		lobby(clients.connect("box", new Limits(4, 2), engines("box", 2))
+		lobby(clients.connect("box", Fakes.limits(4, 2), engines("box", 2))
 			.connect("x", DEFAULTS, engines("x", 1))
 			.connect("y", DEFAULTS, engines("y", 1))
 			.connect("z", DEFAULTS, engines("z", 1)));
@@ -141,7 +124,7 @@ class EnginesPerClientTests {
 
 	@Test
 	void theLimitsHoldAcrossTournaments() {
-		lobby(clients.connect("box", DEFAULTS, engines("box", 2))
+		lobby(clients.connect("box", Fakes.limits(2, 2), engines("box", 2))
 			.connect("x", DEFAULTS, engines("x", 1))
 			.connect("y", DEFAULTS, engines("y", 1)));
 		UUID first = create("first", false);
@@ -155,15 +138,16 @@ class EnginesPerClientTests {
 		Effects other = tournaments.start(second, YOLO, T0);
 
 		assertThat(one.launches).hasSize(1);
-		assertThat(other.launches).as("box is busy with the first tournament").isEmpty();
-		Effects after = tournaments.gameEnded(played(one.launches.getFirst().setup()), T0);
-		assertThat(after.launches).singleElement()
-			.satisfies(launch -> assertThat(launch.setup().event()).isEqualTo("second"));
+		assertThat(other.launches).as("box has a second thread").hasSize(1);
+		UUID third = create("third", false);
+		lobby(clients.connect("z", DEFAULTS, engines("z", 1)));
+		assertThat(enter(third, "box", "e1").failure().reason()).as("a third entry of box next to running tournaments")
+			.contains("box cannot carry one more game per entry");
 	}
 
 	@Test
 	void aClientWithoutLimitsPlaysOneGameAtATime() {
-		lobby(clients.connect("old", Limits.ONE_GAME, engines("old", 1))
+		lobby(clients.connect("old", Fakes.ONE_GAME, engines("old", 1))
 			.connect("x", DEFAULTS, engines("x", 1))
 			.connect("y", DEFAULTS, engines("y", 1)));
 		UUID id = create("t", false);

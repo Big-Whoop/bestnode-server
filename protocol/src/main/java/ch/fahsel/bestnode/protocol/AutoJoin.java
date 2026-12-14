@@ -1,7 +1,6 @@
 package ch.fahsel.bestnode.protocol;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -14,7 +13,7 @@ import java.util.Optional;
 
 /**
  * Which tournaments an engine joins by itself when they start (since 0.11, F21, ADR 0033). A missing field means
- * "any", except {@code maxTournaments}, which means 1.
+ * "any". How many tournaments it joins at once follows from its client's limits (since 0.13, F22, ADR 0035).
  *
  * @param variants the variants it plays, or {@code null} for every variant it can play
  * @param minSecondsPerSide the shortest estimated time per side, base + 40 × increment, or {@code null}
@@ -23,14 +22,13 @@ import java.util.Optional;
  * @param ponder with or without pondering, or {@code null} for any
  * @param formats the tournament formats as the server names them, such as {@code round-robin}, or {@code null} for all
  * @param maxGames the most games it plays in one tournament, or {@code null}
- * @param maxTournaments the most running tournaments it joined by itself at once on one server, or {@code null} for 1
  * @param owners the users whose tournaments it joins, or {@code null} (or empty) for anyone's
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record AutoJoin(
 		@JsonFormat(with = JsonFormat.Feature.READ_UNKNOWN_ENUM_VALUES_AS_NULL) List<Variant> variants, Integer minSecondsPerSide, Integer maxSecondsPerSide, Integer maxMultiPv,
-		Ponder ponder, List<String> formats, Integer maxGames, Integer maxTournaments, List<String> owners) {
+		Ponder ponder, List<String> formats, Integer maxGames, List<String> owners) {
 
 	/** The longest time per side, in seconds: one day. */
 	public static final int MAX_SECONDS = 86_400;
@@ -40,9 +38,6 @@ public record AutoJoin(
 
 	/** The most games per tournament. */
 	public static final int MAX_GAMES = 100_000;
-
-	/** The most tournaments at once. */
-	public static final int MAX_TOURNAMENTS = 16;
 
 	/** The most owners named. */
 	public static final int MAX_OWNERS = 32;
@@ -63,12 +58,6 @@ public record AutoJoin(
 	/** The estimated time per side of a time control, in milliseconds: base + 40 × increment. */
 	public static long msPerSide(long initialMs, long incrementMs) {
 		return initialMs + MOVES_PER_GAME * incrementMs;
-	}
-
-	/** {@code maxTournaments}, or 1 when it is missing. */
-	@JsonIgnore
-	public int tournamentsAtOnce() {
-		return maxTournaments == null ? 1 : maxTournaments;
 	}
 
 	/**
@@ -95,9 +84,6 @@ public record AutoJoin(
 		}
 		if (outside(maxGames, 1, MAX_GAMES)) {
 			return Optional.of("autoJoin.maxGames: between 1 and " + MAX_GAMES);
-		}
-		if (outside(maxTournaments, 1, MAX_TOURNAMENTS)) {
-			return Optional.of("autoJoin.maxTournaments: between 1 and " + MAX_TOURNAMENTS);
 		}
 		if (owners != null && (owners.size() > MAX_OWNERS
 				|| owners.stream().anyMatch(owner -> owner == null || owner.isBlank() || owner.length() > 32))) {

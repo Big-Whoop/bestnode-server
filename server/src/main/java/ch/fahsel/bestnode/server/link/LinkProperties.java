@@ -14,16 +14,11 @@ import org.springframework.util.unit.DataSize;
  * @param maxFrame the largest frame a client may send
  * @param open gone with F05, replaced by {@code bestnode.account.yolo}; a configuration that sets it does not start
  * @param maxEnginesPerClient the most engines one client may report
- * @param maxParallelPerEngine the most games one engine may say it plays at once (F20)
  */
 @ConfigurationProperties("bestnode.link")
 public record LinkProperties(@DefaultValue("10s") Duration helloTimeout, @DefaultValue("5s") Duration pingInterval,
 		@DefaultValue("5") int rttSamples, @DefaultValue("64KB") DataSize maxFrame,
-		Boolean open, @DefaultValue("64") int maxEnginesPerClient,
-		@DefaultValue("" + LinkProperties.DEFAULT_MAX_PARALLEL) int maxParallelPerEngine) {
-
-	/** The most games one engine may say it plays at once, unless configured otherwise (F20). */
-	static final int DEFAULT_MAX_PARALLEL = 64;
+		Boolean open, @DefaultValue("64") int maxEnginesPerClient) {
 
 	public LinkProperties {
 		if (open != null) {
@@ -41,9 +36,6 @@ public record LinkProperties(@DefaultValue("10s") Duration helloTimeout, @Defaul
 		}
 		if (maxEnginesPerClient < 1) {
 			throw new IllegalArgumentException("bestnode.link.max-engines-per-client must be at least 1");
-		}
-		if (maxParallelPerEngine < 1) {
-			throw new IllegalArgumentException("bestnode.link.max-parallel-per-engine must be at least 1");
 		}
 		if (maxFrame.toBytes() < 1024 || maxFrame.toBytes() > Integer.MAX_VALUE) {
 			throw new IllegalArgumentException("bestnode.link.max-frame must be between 1KB and 2GB");

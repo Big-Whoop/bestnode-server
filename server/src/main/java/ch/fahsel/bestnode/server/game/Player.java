@@ -33,6 +33,14 @@ public interface Player {
 	}
 
 	/**
+	 * Whether the seat belongs to an entry that joined its tournament by itself (F21); the client learns it in
+	 * {@code assign} and counts the game against its auto-join share (F22).
+	 */
+	default boolean autoJoined() {
+		return false;
+	}
+
+	/**
 	 * Whether the client knows that a game can have other rules than standard chess: protocol 0.8 or later (F14).
 	 * An older client would play a Chess960 game as a standard one.
 	 */

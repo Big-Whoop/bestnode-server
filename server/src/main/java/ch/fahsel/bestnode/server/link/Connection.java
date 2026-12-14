@@ -5,6 +5,7 @@ import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.End;
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.protocol.Engines;
+import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Info;
 import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.Message;
@@ -67,9 +68,6 @@ final class Connection {
 
 	private final int maxEngines;
 
-	/** The most games one engine may say it plays at once (F20). */
-	private final int maxParallel;
-
 	/** The protocol version the client sent in its {@code hello}. */
 	private final Version protocol;
 
@@ -80,12 +78,6 @@ final class Connection {
 
 	Connection(String client, UUID clientId, Sinks.Many<Message> outbound, RoundTrips roundTrips,
 			ClientRegistry registry, int maxEngines, Version protocol) {
-		this(client, clientId, outbound, roundTrips, registry, maxEngines, protocol, LinkProperties.DEFAULT_MAX_PARALLEL);
-	}
-
-	Connection(String client, UUID clientId, Sinks.Many<Message> outbound, RoundTrips roundTrips,
-			ClientRegistry registry, int maxEngines, Version protocol, int maxParallel) {
-		this.maxParallel = maxParallel;
 		this.protocol = protocol;
 		this.client = client;
 		this.clientId = clientId;
@@ -119,7 +111,7 @@ final class Connection {
 	/** Handles a message from the client that arrived at {@code at}; called on the session's thread only. */
 	void receive(Message message, long at) {
 		switch (message) {
-			case Engines engines -> registry.engines(this, checked(engines.engines()), checked(engines.limitsOrDefault()));
+			case Engines engines -> registry.engines(this, checked(engines.engines()), checked(engines.limits()));
 			case Pong pong -> {
 				if (!roundTrips.answered(pong.nonce(), at)) {
 					LOG.debug("Client {} answered an unknown ping {}", client, pong.nonce());
@@ -197,9 +189,11 @@ final class Connection {
 				throw new LinkRefusal(LinkRefusal.INVALID_ENGINES,
 						"the display name " + engine.displayName() + " is reported twice");
 			}
-			if (engine.parallel() != null && (engine.parallel() < 1 || engine.parallel() > maxParallel)) {
-				throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "the engine " + engine.name() + " plays 1 to "
-						+ maxParallel + " games at once, not " + engine.parallel());
+			if (engine.footprint() == null || !engine.footprint().valid()) {
+				throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "the footprint of " + engine.name() + " is "
+						+ (engine.footprint() == null ? "missing" : "out of range: " + engine.footprint().threads()
+								+ " threads, " + engine.footprint().memoryMb() + " MB")
+						+ " (1 to " + Footprint.MAX_THREADS + " threads, 1 MB to 16 TB)");
 			}
 			if (engine.autoJoin() != null) {
 				Optional<String> problem = engine.autoJoin().problem()
@@ -215,9 +209,13 @@ final class Connection {
 	}
 
 	private static Limits checked(Limits limits) {
+		if (limits == null) {
+			throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "limits missing");
+		}
 		if (!limits.valid()) {
-			throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "limits out of range: loaded " + limits.loaded() + ", busy "
-					+ limits.busy() + ", cores " + limits.cores() + " (all at least 1, busy at most loaded)");
+			throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "limits out of range: " + limits.threads() + " threads, "
+					+ limits.memoryMb() + " MB, auto-join " + limits.autoJoinPercent() + " % (1 to "
+					+ Footprint.MAX_THREADS + " threads, 1 MB to 16 TB, 0 to 100 %)");
 		}
 		return limits;
 	}

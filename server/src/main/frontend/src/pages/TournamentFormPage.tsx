@@ -228,10 +228,10 @@ export function TournamentFormPage({ id, from }: { id?: string; from?: string })
             </select>
           </Field>
           <Field
-            label="Games per engine at once"
+            label="Limit games per engine at once"
             hint={
               roundByRoundHint(form.roundMode, form.maxParallel) ??
-              'Engines play up to this many games at the same time if their owner allows it. Parallel games cost an engine speed: see each game\'s machine load.'
+              "Engines play as many games at once as their owners' limits allow. Set a limit to lower that, e.g. 1 for one game at a time."
             }
           >
             <select className={input} value={form.maxParallel} onChange={(e) => set('maxParallel', Number(e.target.value))}>

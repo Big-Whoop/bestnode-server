@@ -68,7 +68,7 @@ const engine = (changes: Partial<EngineView> = {}): EngineView => ({
 const client = (name: string, changes: Partial<ClientView> = {}): ClientView => ({
   name,
   connected: true,
-  limits: { loaded: 2, busy: 1 },
+  limits: { threads: 2, memoryMb: 1000, autoJoinPercent: 50 },
   engines: [engine()],
   ...changes,
 });
@@ -173,17 +173,19 @@ describe('tournament state', () => {
     expect(userOf('bob/pc')).toBe('bob');
   });
 
-  it('lets a second engine of a client enter only when its limits let them meet', () => {
-    const lc0 = engine({ name: 'lc0', idName: 'Lc0' });
+  it('lets a second engine of a client enter only when one game per entry fits its limits (F22)', () => {
+    const footprint = { threads: 1, memoryMb: 400 };
+    const lc0 = engine({ name: 'lc0', idName: 'Lc0', footprint });
     const plain = { ...view, settings: { ...view.settings, ponder: false } };
-    expect(whyNotEnter(client('a'), lc0, plain)).toBeNull();
-    expect(whyNotEnter(client('a', { limits: { loaded: 1, busy: 1 } }), lc0, plain)).toBe(
-      'a allows only 1 loaded engine, so two of its engines cannot meet',
+    const withEngines = (limits: ClientView['limits']) =>
+      client('a', { limits, engines: [engine({ name: 'sf', footprint }), lc0] });
+    expect(whyNotEnter(withEngines({ threads: 2, memoryMb: 1000, autoJoinPercent: 50 }), lc0, plain)).toBeNull();
+    expect(whyNotEnter(withEngines({ threads: 1, memoryMb: 1000, autoJoinPercent: 50 }), lc0, plain)).toBe(
+      'a cannot carry one more game per entry: its limits are 1 thread, 1000 MB, auto-join 50 %',
     );
-    expect(whyNotEnter(client('a'), lc0, view)).toBe('a allows only 1 busy engine, so two of its engines cannot meet with pondering');
-    expect(whyNotEnter(client('a', { limits: { loaded: 2, busy: 2 } }), lc0, view)).toBeNull();
-    expect(limitsText({ loaded: 2, busy: 1 })).toBe('2 loaded, 1 busy');
-    expect(limitsText({ loaded: 5, busy: 4, cores: 16 })).toBe('5 loaded, 4 busy, 16 cores');
+    expect(whyNotEnter(withEngines({ threads: 4, memoryMb: 700, autoJoinPercent: 50 }), lc0, plain)).toContain('cannot carry');
+    expect(whyNotEnter(client('a', { limits: null }), lc0, plain)).toBe('has not reported its engines yet');
+    expect(limitsText({ threads: 16, memoryMb: 65536, autoJoinPercent: 25 })).toBe('16 threads, 64.0 GB, auto-join 25 %');
   });
 
   it('shows results, rounds and points', () => {

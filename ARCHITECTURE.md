@@ -48,8 +48,9 @@ Planned; each appears with the feature that needs it. They are plain packages un
 about a game name a seat, `gameId` and `color` (ADR 0015). It carries a `ProtocolVersion`; client and server
 agree on a major version in `hello` (ADR 0005). Since 0.3 `assign` carries the tournament's MultiPV and Ponder
 setting, `bestmove` the ponder move and `info` a ponder flag (ADR 0016). Since 0.5 a client reports several engines
-with its limits, how many may be loaded and busy at once (ADR 0019). Since 0.7 the server's `hello` names the
-client's account, `username/client` (ADR 0023).
+with its limits (ADR 0019). Since 0.7 the server's `hello` names the client's account, `username/client` (ADR 0023).
+Since 0.13 the limits are hard limits in threads and memory with an auto-join share, each engine carries the footprint
+its client measured, and older clients are refused (ADR 0035).
 
 ## A game
 

@@ -18,22 +18,25 @@ class MessageJsonTests {
 
 	private final JsonMapper json = JsonMapper.builder().build();
 
+	private static final Limits LIMITS = new Limits(16, 65_536, 25);
+
 	static Stream<Message> everyType() {
 		return Stream.of(new Hello(Version.current(), "bestnode-client 0.1.0", "laptop", "t".repeat(32)),
 				new Hello(Version.current(), "bestnode-server 0.1.0", null, null),
 				new Engines(List.of(new EngineDescription("stockfish", "Stockfish 17", "the Stockfish developers",
 						List.of(new UciOption.Check("Ponder", false), new UciOption.Spin("Hash", 16, 1, 33554432),
 								new UciOption.Combo("Style", "Normal", List.of("Solid", "Normal", "Risky")),
-								new UciOption.Button("Clear Hash"), new UciOption.Text("Debug Log File", ""))))),
+								new UciOption.Button("Clear Hash"), new UciOption.Text("Debug Log File", "")))),
+						LIMITS),
 				new Engines(List.of(new EngineDescription("sf", "Stockfish 17", null, List.of()),
-						new EngineDescription("lc0", "Lc0 v0.32.1", null, List.of())), new Limits(2, 1)),
-				new Engines(List.of(new EngineDescription("sf", "Stockfish 17", null, List.of(), 1, 8L, 256L,
+						new EngineDescription("lc0", "Lc0 v0.32.1", null, List.of())), LIMITS),
+				new Engines(List.of(new EngineDescription("sf", "Stockfish 17", null, List.of(), 8L, 256L,
 						new AutoJoin(List.of(Variant.STANDARD, Variant.CHESS960), 30, 600, 4, AutoJoin.Ponder.ANY,
-								List.of("round-robin"), 200, 2, List.of("peter"))),
-						new EngineDescription("lc0", "Lc0 v0.32.1", null, List.of(), null, null, null,
-								new AutoJoin(null, null, null, null, null, null, null, null, null))), new Limits(2, 1)),
+								List.of("round-robin"), 200, List.of("peter")), null, new Footprint(8, 300)),
+						new EngineDescription("lc0", "Lc0 v0.32.1", null, List.of(), null, null,
+								new AutoJoin(null, null, null, null, null, null, null, null), null, null)), LIMITS),
 				new Engines(List.of(new EngineDescription("k7m2q9xd", "Stockfish 17", null, List.of(), null, null, null,
-						null, "Stockfish 17 (2)")), new Limits(2, 1)),
+						"Stockfish 17 (2)", null)), LIMITS),
 				new Assign(GAME, Color.WHITE, "stockfish", Notation.START_FEN, new TimeControl(60_000, 1_000),
 						"stockfish (other-box)"),
 				new Assign(GAME, Color.BLACK, "stockfish", Notation.START_FEN, new TimeControl(60_000, 1_000),
@@ -109,25 +112,27 @@ class MessageJsonTests {
 	}
 
 	@Test
-	void readsEnginesWithoutLimitsAsOneGameAtATime() {
-		Message engines = json.readValue(
-				"{\"type\":\"engines\",\"engines\":[{\"name\":\"sf\",\"idName\":\"Stockfish 17\",\"options\":[]}]}",
-				Message.class);
+	void marksTheAssignOfAnEntryThatJoinedByItself() {
+		var assign = new Assign(GAME, Color.WHITE, "sf", Notation.START_FEN, new TimeControl(1_000, 0), "x", null, null,
+				"Winter cup", "1.1", null, null, null, true);
 
-		assertThat(engines).isInstanceOfSatisfying(Engines.class, read -> {
-			assertThat(read.limits()).isNull();
-			assertThat(read.limitsOrDefault()).isEqualTo(new Limits(1, 1));
-		});
-		assertThat(json.writeValueAsString(new Engines(List.of(), new Limits(2, 1))))
-			.contains("\"limits\":{\"loaded\":2,\"busy\":1}");
+		String written = json.writeValueAsString(assign);
+
+		assertThat(written).contains("\"autoJoined\":true");
+		assertThat(json.readValue(written, Message.class)).isEqualTo(assign);
+		assertThat(assign.joinedByItself()).isTrue();
+		assertThat(json.writeValueAsString(new Assign(GAME, Color.WHITE, "sf", Notation.START_FEN,
+				new TimeControl(1_000, 0), "x"))).doesNotContain("autoJoined");
+		assertThat(new Assign(GAME, Color.WHITE, "sf", Notation.START_FEN, new TimeControl(1_000, 0), "x")
+			.joinedByItself()).isFalse();
 	}
 
 	@Test
 	void carriesTheDisplayNameAndFallsBackToIdNameThenKey() {
-		var named = new EngineDescription("k7m2q9xd", "Integral v8", null, List.of(), null, null, null, null,
-				"Integral (MultiPV 2)");
+		var named = new EngineDescription("k7m2q9xd", "Integral v8", null, List.of(), null, null, null,
+				"Integral (MultiPV 2)", null);
 
-		String written = json.writeValueAsString(new Engines(List.of(named)));
+		String written = json.writeValueAsString(new Engines(List.of(named), LIMITS));
 
 		assertThat(written).contains("\"displayName\":\"Integral (MultiPV 2)\"").doesNotContain("shownName");
 		assertThat(named.shownName()).isEqualTo("Integral (MultiPV 2)");
@@ -139,50 +144,52 @@ class MessageJsonTests {
 	}
 
 	@Test
-	void carriesParallelGamesThreadsHashAndCores() {
-		var engines = new Engines(List.of(new EngineDescription("sf", "Stockfish 17", null, List.of(), 6, 1L, 256L),
-				new EngineDescription("lc0", "Lc0", null, List.of())), new Limits(5, 4, 16));
+	void carriesHardLimitsFootprintsAndThePick() {
+		var engines = new Engines(List.of(new EngineDescription("sf", "Stockfish 17", null, List.of(), 1L, 256L, null,
+				null, new Footprint(1, 290)), new EngineDescription("lc0", "Lc0", null, List.of())),
+				new Limits(16, 65_536, 25, Limits.AutoJoinPick.ROUND_ROBIN));
 
 		String written = json.writeValueAsString(engines);
 
-		assertThat(written).contains("\"parallel\":6", "\"threads\":1", "\"hashMb\":256", "\"cores\":16")
-			.doesNotContain("\"parallel\":null");
+		assertThat(written).contains("\"footprint\":{\"threads\":1,\"memoryMb\":290}",
+				"\"limits\":{\"threads\":16,\"memoryMb\":65536,\"autoJoinPercent\":25,\"autoJoinPick\":\"round-robin\"}")
+			.doesNotContain("\"footprint\":null", "parallel", "loaded");
 		assertThat(json.readValue(written, Message.class)).isEqualTo(engines);
 	}
 
 	@Test
-	void readsEnginesOfZeroNineWithoutParallelGamesOrCores() {
+	void readsAMissingPickAsFirstAndIgnoresTheLimitsOfOlderClients() {
 		Message engines = json.readValue("{\"type\":\"engines\",\"engines\":[{\"name\":\"sf\",\"idName\":\"SF\","
-				+ "\"options\":[]}],\"limits\":{\"loaded\":2,\"busy\":1}}", Message.class);
+				+ "\"options\":[],\"parallel\":2}],\"limits\":{\"threads\":8,\"memoryMb\":1024,\"autoJoinPercent\":50,"
+				+ "\"loaded\":2,\"busy\":1}}", Message.class);
 
 		assertThat(engines).isInstanceOfSatisfying(Engines.class, read -> {
-			assertThat(read.engines().getFirst().parallel()).isNull();
-			assertThat(read.engines().getFirst().threads()).isNull();
-			assertThat(read.limitsOrDefault().cores()).isNull();
-			assertThat(read.limitsOrDefault().coresOrDefault()).isEqualTo(Limits.UNKNOWN_CORES);
+			assertThat(read.limits().pickOrDefault()).isEqualTo(Limits.AutoJoinPick.FIRST);
+			assertThat(read.engines().getFirst().footprint()).isNull();
 		});
 	}
 
 	@Test
-	void choosesHalfTheCoresBetweenOneAndFour() {
-		assertThat(Limits.automatic(1)).isEqualTo(1);
-		assertThat(Limits.automatic(2)).isEqualTo(1);
-		assertThat(Limits.automatic(3)).isEqualTo(1);
-		assertThat(Limits.automatic(4)).isEqualTo(2);
-		assertThat(Limits.automatic(6)).isEqualTo(3);
-		assertThat(Limits.automatic(8)).isEqualTo(4);
-		assertThat(Limits.automatic(16)).isEqualTo(4);
+	void computesTheAutoJoinShareRoundedDown() {
+		assertThat(new Limits(16, 65_536, 25).autoJoined()).isEqualTo(new Footprint(4, 16_384));
+		assertThat(new Limits(3, 1_000, 50).autoJoined()).isEqualTo(new Footprint(1, 500));
+		assertThat(new Limits(3, 1_000, 0).autoJoined()).isEqualTo(new Footprint(0, 0));
 	}
 
 	@Test
-	void checksTheRangeOfLimits() {
-		assertThat(new Limits(2, 1).valid()).isTrue();
-		assertThat(new Limits(1, 1).valid()).isTrue();
-		assertThat(new Limits(0, 1).valid()).isFalse();
-		assertThat(new Limits(1, 0).valid()).isFalse();
-		assertThat(new Limits(1, 2).valid()).isFalse();
-		assertThat(new Limits(2, 1, 0).valid()).isFalse();
-		assertThat(new Limits(2, 1, 16).valid()).isTrue();
+	void checksTheRangeOfLimitsAndFootprints() {
+		assertThat(new Limits(16, 65_536, 25).valid()).isTrue();
+		assertThat(new Limits(1, 1, 0).valid()).isTrue();
+		assertThat(new Limits(1024, Footprint.MAX_MEMORY_MB, 100).valid()).isTrue();
+		assertThat(new Limits(0, 1, 0).valid()).isFalse();
+		assertThat(new Limits(1025, 1, 0).valid()).isFalse();
+		assertThat(new Limits(1, 0, 0).valid()).isFalse();
+		assertThat(new Limits(1, Footprint.MAX_MEMORY_MB + 1, 0).valid()).isFalse();
+		assertThat(new Limits(1, 1, -1).valid()).isFalse();
+		assertThat(new Limits(1, 1, 101).valid()).isFalse();
+		assertThat(new Footprint(1, 1).valid()).isTrue();
+		assertThat(new Footprint(0, 1).valid()).isFalse();
+		assertThat(new Footprint(1, 0).valid()).isFalse();
 	}
 
 	@Test

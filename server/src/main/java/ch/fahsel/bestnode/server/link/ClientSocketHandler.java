@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.link;
 
 import ch.fahsel.bestnode.protocol.Engines;
 import ch.fahsel.bestnode.protocol.Hello;
+import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.Message;
 import ch.fahsel.bestnode.protocol.Ping;
 import ch.fahsel.bestnode.protocol.ProtocolVersion;
@@ -183,10 +184,14 @@ class ClientSocketHandler implements WebSocketHandler {
 					+ (hello.protocol() == null ? "missing" : hello.protocol().major()) + ", server speaks "
 					+ ProtocolVersion.MAJOR));
 		}
+		if (hello.protocol().major() == 0 && hello.protocol().minor() < Limits.SINCE_MINOR) {
+			// one scheduling rule only: hard limits and measured footprints (F22, ADR 0035)
+			return Mono.error(new LinkRefusal(LinkRefusal.INCOMPATIBLE_VERSION, "update the client: this server needs "
+					+ "protocol 0." + Limits.SINCE_MINOR));
+		}
 		return identify(hello).map(identity -> {
 			var connection = new Connection(identity.client(), identity.clientId(), outbound,
-					new RoundTrips(properties.rttSamples()), registry, properties.maxEnginesPerClient(), hello.protocol(),
-					properties.maxParallelPerEngine());
+					new RoundTrips(properties.rttSamples()), registry, properties.maxEnginesPerClient(), hello.protocol());
 			registry.register(connection);
 			LOG.info("Client {} connected with {}, protocol {}.{}", identity.client(), hello.software(),
 					hello.protocol().major(), hello.protocol().minor());
