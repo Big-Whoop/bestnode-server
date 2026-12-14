@@ -13,7 +13,7 @@ import { pauseLine, waitingLines } from '@/lib/pause';
 import { rulesText, tablebaseWarning } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
 import { openingsText, positionsPerText } from '@/lib/openings';
-import { engineDetailsText, entryParallelText, gamesRunning, maxParallelText } from '@/lib/parallel';
+import { engineDetailsText, entryParallelShort, entryParallelText, gamesRunning, maxParallelText } from '@/lib/parallel';
 import { formatTimeControl } from '@/lib/clock';
 import { crossCell, gauntletText, inverted } from '@/lib/schedule';
 import { formatElo, formatError, formatPercent } from '@/lib/elo';
@@ -208,7 +208,7 @@ function EntryStandings({
                       {gauntlet ? name(column) : index + 1}
                     </th>
                   ))}
-                  <th className="hidden @xl:table-cell" />
+                  {!single && <th className="hidden @xl:table-cell" />}
                 </tr>
               </thead>
             )}
@@ -279,17 +279,27 @@ function EntryStandings({
                           </Link>
                         )}
                       </div>
-                      <div className="text-muted-foreground text-xs wrap-anywhere">
-                        {ownerLine(entry?.client ?? partsOf(entrant).client)}
-                        {entry && entryParallelText(entry, gamesRunning(view.games, entrant)) && (
-                          <span className="ml-2">{entryParallelText(entry, gamesRunning(view.games, entrant))}</span>
-                        )}
-                        {entry?.absentSince && <span className="ml-2 text-warning">away since {since(entry.absentSince)}</span>}
-                        {entry?.status === 'withdrawn' && (
-                          <span className="ml-2 text-danger">withdrawn: {entry.withdrawnReason}</span>
-                        )}
-                      </div>
-                      <div className="-ml-3 @xl:hidden [&_button]:h-7 [&_button]:text-xs">{buttons}</div>
+                      {(() => {
+                        const running = gamesRunning(view.games, entrant);
+                        const owner = ownerLine(entry?.client ?? partsOf(entrant).client);
+                        const parallel = entryParallelText(entry, running);
+                        const away = entry?.absentSince ? `away since ${since(entry.absentSince)}` : null;
+                        const withdrawn = entry?.status === 'withdrawn' ? `withdrawn${entry.withdrawnReason ? `: ${entry.withdrawnReason}` : ''}` : null;
+                        // beside the board the line stays one line: shorter words, cut with an ellipsis, all of it on hover
+                        const shown = single ? entryParallelShort(entry, running) : parallel;
+                        return (
+                          <div
+                            className={cn('text-muted-foreground text-xs', single ? 'truncate' : 'wrap-anywhere')}
+                            title={single ? [owner, parallel, away, withdrawn].filter(Boolean).join(' · ') : undefined}
+                          >
+                            {owner}
+                            {shown && <span className="ml-2">{shown}</span>}
+                            {away && <span className="ml-2 text-warning">{away}</span>}
+                            {withdrawn && <span className="ml-2 text-danger">{withdrawn}</span>}
+                          </div>
+                        );
+                      })()}
+                      {!single && <div className="-ml-3 @xl:hidden [&_button]:h-7 [&_button]:text-xs">{buttons}</div>}
                     </td>
                     {scored && (
                       <>
@@ -333,8 +343,7 @@ function EntryStandings({
                         })}
                       </>
                     )}
-                    <td className="hidden px-2 py-1 text-right align-top @xl:table-cell">{buttons}
-                    </td>
+                    {!single && <td className="hidden px-2 py-1 text-right align-top @xl:table-cell">{buttons}</td>}
                   </tr>,
                 ];
               })}
