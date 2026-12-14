@@ -32,6 +32,11 @@ describe('the landing page', () => {
     expect(leaderOf(view)).toEqual({ name: 'Fish', owner: 'peter · ryzen', points: 2.5 });
     const before = { ...view, standings: { standings: [{ entrant: 'peter/ryzen/sf', points: 0, played: 0 }] } } as unknown as TournamentView;
     expect(leaderOf(before)).toBeNull();
+    const gauntlet = {
+      ...view,
+      standings: { standings: [{ entrant: 'c/x/a', points: 1, played: 2 }, { entrant: 'peter/ryzen/sf', points: 1.5, played: 2 }] },
+    } as unknown as TournamentView;
+    expect(leaderOf(gauntlet)?.name).toBe('Fish');
   });
 
   it('lists the latest decided games, newest first, without interrupted ones', () => {

@@ -135,16 +135,17 @@ function FeedItem({ tournament, view }: { tournament: TournamentSummary; view?: 
           </span>
         )}
       </span>
-      <span className="text-right text-sm">
+      <span className="max-w-40 min-w-0 text-right text-sm sm:max-w-64">
         {status === 'registering' ? (
           <span className="text-brand font-medium">Enter →</span>
         ) : leader ? (
           <>
             <span className="text-muted-foreground block text-xs">{status === 'finished' ? 'winner' : 'leads'}</span>
-            <span className="font-semibold">
-              {leader.name} <span className="tabular-nums">{leader.points}</span>
+            <span className="flex justify-end gap-1 font-semibold">
+              <span className="truncate">{leader.name}</span>
+              <span className="tabular-nums">{leader.points}</span>
             </span>
-            <span className="text-muted-foreground block text-xs">{leader.owner}</span>
+            <span className="text-muted-foreground block truncate text-xs">{leader.owner}</span>
           </>
         ) : null}
       </span>

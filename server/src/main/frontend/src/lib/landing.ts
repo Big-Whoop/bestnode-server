@@ -17,12 +17,16 @@ export interface Leader {
   points: number;
 }
 
-/** Who leads a tournament, or won it: the first of its standings, or null before any game counted. */
+/**
+ * Who leads a tournament, or won it: the most points, the first in the standings' order on a tie (a gauntlet lists
+ * its challengers first, so the field's best counts too); null before any game counted.
+ */
 export function leaderOf(view: TournamentView): Leader | null {
-  const first = view.standings.standings[0];
-  if (!first || view.standings.standings.every((standing) => standing.played === 0)) {
+  const standings = view.standings.standings;
+  if (standings.every((standing) => standing.played === 0)) {
     return null;
   }
+  const first = standings.reduce((best, standing) => (standing.points > best.points ? standing : best));
   const entry = view.entries.find((candidate) => candidate.id === first.entrant);
   return {
     name: entry ? shownNameOf({ id: entry.id, displayName: entry.displayName, engineIdName: entry.engineIdName }) : partsOf(first.entrant).engine,
