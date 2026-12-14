@@ -36,7 +36,7 @@ jobs:
       # start, which nothing shows before it is run (the release, 2026-12-14).
       - name: Only GitHub's own actions
         run: |
-          if grep -nE '^\s*-?\s*uses:' .github/workflows/*.yml | grep -vE 'uses:\s*actions/'; then
+          if grep -nE 'uses:' .github/workflows/*.y*ml | grep -vE '^[^:]+:[0-9]+:\s*#' | grep -vE "uses:\s*[\"']?(actions/|\./)"; then
             echo "only actions/* may be used here (ADR 0045): do it with a run step"; exit 1
           fi
       # A pull request that changes only documentation (a spec, an ADR, a README row) needs no build.
