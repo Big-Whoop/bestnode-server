@@ -25,7 +25,7 @@ A feature that touches the client gets a pull request in each repository; the sp
 
 ## Backlog
 
-Built: F01 to F06 and F09 to F32. Open: F07 (operation), F08 (going public) and F33 (queued start). A spec's `Status` line says where it
+Built: F01 to F06 and F09 to F33. Open: F07 (operation), F08 (going public) and F34 (recurring tournaments). A spec's `Status` line says where it
 stands.
 
 Tournaments (F04) come before accounts (F05), decided by Peter on 2026-12-12: tournaments are usable
@@ -69,3 +69,4 @@ numbers in merged specs stay valid.
 | F31 | Docker and Podman | Signed multi-arch images of server and client on `ghcr.io`, Compose files and Quadlet units for Docker and rootless Podman: server with PostgreSQL, client with its engines inside the container, limits taken from the container, self-update into the volume or image updates. |
 | F32 | Tablebase download | An admin chooses 3 to 5 or 3 to 6 pieces on *Site settings*; the server downloads the Syzygy WDL files from a mirror, resumable, checked against SHA-256 sums it ships, within the free disk space, with progress, and uses each complete level without a restart. |
 | F33 | Queued start | An owner who already runs a tournament queues the next one, which starts by itself when the running one ends; admins may run several tournaments at once. |
+| F34 | Recurring tournaments | A tournament may start by itself at a set time; an admin makes a tournament recurring as a series (weekdays, local times, time zone), whose occurrences the server opens ahead as ordinary tournaments and starts on time, filled by auto-join; pause, skip, end; a start that cannot happen is retried within a late start allowance, then cancelled. |

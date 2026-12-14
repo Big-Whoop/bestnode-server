@@ -161,14 +161,17 @@ class TournamentRepository {
 					(map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
 		Flux<Row> rows = database.sql("""
 				select t.id, t.settings::text as settings, t.status, t.created_at, t.started_at, t.ended_at, t.owner_id,
-				    u.username as owner
+				    u.username as owner, t.queued_at, t.queue_refused_at, t.queue_refusal
 				from tournament t left join app_user u on u.id = t.owner_id
 				""")
 			.map(row -> new Row(row.get("id", UUID.class),
 					json.readValue(row.get("settings", String.class), TournamentSettings.class),
 					TournamentStatus.of(row.get("status", String.class)), row.get("created_at", Instant.class),
 					row.get("started_at", Instant.class), row.get("ended_at", Instant.class),
-					row.get("owner_id", UUID.class), row.get("owner", String.class)))
+					row.get("owner_id", UUID.class), row.get("owner", String.class), row.get("queued_at", Instant.class),
+					row.get("queue_refused_at", Instant.class) == null ? null
+							: new Tournament.QueueRefusal(row.get("queue_refused_at", Instant.class),
+									row.get("queue_refusal", String.class))))
 			.all();
 		return Mono.zip(rows.collectList(), entries, pairings, requests, fillers)
 			.map(all -> all.getT1()
@@ -176,7 +179,8 @@ class TournamentRepository {
 				.map(row -> new Tournament(row.id(), row.settings(), row.status(), row.createdAt(), row.startedAt(),
 						row.endedAt(), all.getT2().getOrDefault(row.id(), List.of()),
 						all.getT3().getOrDefault(row.id(), List.of()), row.ownerId(), row.owner(),
-						all.getT4().getOrDefault(row.id(), List.of()), all.getT5().getOrDefault(row.id(), List.of())))
+						all.getT4().getOrDefault(row.id(), List.of()), all.getT5().getOrDefault(row.id(), List.of()),
+						row.queuedAt(), row.queueRefusal()))
 				.toList());
 	}
 
@@ -238,10 +242,13 @@ class TournamentRepository {
 
 	private Mono<Void> saveTournament(Tournament tournament) {
 		var spec = database.sql("""
-				insert into tournament (id, name, settings, status, created_at, started_at, ended_at, owner_id)
-				values (:id, :name, cast(:settings as jsonb), :status, :createdAt, :startedAt, :endedAt, :ownerId)
+				insert into tournament (id, name, settings, status, created_at, started_at, ended_at, owner_id, queued_at,
+				    queue_refused_at, queue_refusal)
+				values (:id, :name, cast(:settings as jsonb), :status, :createdAt, :startedAt, :endedAt, :ownerId, :queuedAt,
+				    :queueRefusedAt, :queueRefusal)
 				on conflict (id) do update set name = excluded.name, settings = excluded.settings, status = excluded.status,
-				    started_at = excluded.started_at, ended_at = excluded.ended_at
+				    started_at = excluded.started_at, ended_at = excluded.ended_at, queued_at = excluded.queued_at,
+				    queue_refused_at = excluded.queue_refused_at, queue_refusal = excluded.queue_refusal
 				""")
 			.bind("id", tournament.id())
 			.bind("name", tournament.settings().name())
@@ -250,6 +257,10 @@ class TournamentRepository {
 			.bind("createdAt", tournament.createdAt());
 		spec = instant(spec, "startedAt", tournament.startedAt());
 		spec = instant(spec, "endedAt", tournament.endedAt());
+		spec = instant(spec, "queuedAt", tournament.queuedAt());
+		Tournament.QueueRefusal refusal = tournament.queueRefusal();
+		spec = instant(spec, "queueRefusedAt", refusal == null ? null : refusal.at());
+		spec = refusal == null ? spec.bindNull("queueRefusal", String.class) : spec.bind("queueRefusal", refusal.reason());
 		spec = tournament.ownerId() == null ? spec.bindNull("ownerId", UUID.class) : spec.bind("ownerId", tournament.ownerId());
 		return spec.then();
 	}
@@ -386,6 +397,7 @@ class TournamentRepository {
 	}
 
 	private record Row(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
-			Instant startedAt, Instant endedAt, UUID ownerId, String owner) {
+			Instant startedAt, Instant endedAt, UUID ownerId, String owner, Instant queuedAt,
+			Tournament.QueueRefusal queueRefusal) {
 	}
 }

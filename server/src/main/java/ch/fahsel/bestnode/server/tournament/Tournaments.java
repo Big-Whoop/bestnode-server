@@ -221,6 +221,14 @@ final class Tournaments {
 			versions.put(tournament.id(), 0L);
 		}
 		running.keySet().forEach(gameId -> restart.writes.add(new Effects.ForgetRunningGame(gameId)));
+		// an owner whose tournament ended just before the stop still gets their queued one (F33)
+		tournaments.values()
+			.stream()
+			.filter(Tournament::queued)
+			.map(Tournament::ownerId)
+			.filter(Objects::nonNull)
+			.distinct()
+			.forEach(owner -> queueNext(restart, owner));
 	}
 
 	// Requests
@@ -348,6 +356,9 @@ final class Tournaments {
 		}
 		effects.writes.add(new Effects.DeleteTournament(id));
 		event(effects, id, TournamentEvent.DELETED, id);
+		queueChanged(effects, tournament.ownerId());
+		// it may have been the one about to start (F33)
+		queueNext(effects, tournament.ownerId());
 		versions.remove(id);
 		shownCandidates.remove(id);
 		LOG.info("Tournament {} deleted", tournament.settings().name());
@@ -621,10 +632,22 @@ final class Tournaments {
 	 * start then answers why.
 	 */
 	Effects bookPlan(UUID id, Account actor) {
-		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
-		if (manageable(tournament, actor).isPresent() || tournament.status() != TournamentStatus.REGISTERING
-				|| tournament.settings().openings() == null) {
+		if (manageable(tournament, actor).isPresent()) {
+			return new Effects().reply(null);
+		}
+		return bookPlan(tournament);
+	}
+
+	/** What the start of a queued tournament needs from its book (F33), as {@link #bookPlan(UUID, Account)}. */
+	Effects queuedBookPlan(UUID id) {
+		Tournament tournament = tournaments.get(id);
+		return tournament == null ? new Effects().reply(null) : bookPlan(tournament);
+	}
+
+	private Effects bookPlan(Tournament tournament) {
+		var effects = new Effects();
+		if (tournament.status() != TournamentStatus.REGISTERING || tournament.settings().openings() == null) {
 			return effects.reply(null);
 		}
 		// fillers (F30) and the engines that join by themselves (F21) count too; how many join can depend on the draw
@@ -660,6 +683,115 @@ final class Tournaments {
 		if (denied.isPresent()) {
 			return effects.fail(denied.get());
 		}
+		// an admin may run any number of tournaments at once (F33)
+		return begin(effects, tournament, actor.admin(), now, plan, book);
+	}
+
+	/**
+	 * Starts the first queued tournament of its owner (F33) once they run none, as if they had started it now. A
+	 * refused start takes it out of the queue with the reason, and the next one of the queue is asked for. Replies
+	 * {@code null}: nobody waits for the answer.
+	 */
+	Effects startQueued(UUID id, Instant now, BookPlan plan, List<StartPosition> book) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		// deleted, started meanwhile or out of the queue: the next one may be due; the owner started another one: the
+		// queue waits for that one's end
+		if (tournament == null) {
+			return effects.reply(null);
+		}
+		if (!tournament.queued() || tournament.status() != TournamentStatus.REGISTERING) {
+			queueNext(effects, tournament.ownerId());
+			return effects.reply(null);
+		}
+		if (runningOf(tournament.ownerId()).isPresent()) {
+			return effects.reply(null);
+		}
+		if (!queueOf(tournament.ownerId()).getFirst().id().equals(id)) {
+			queueNext(effects, tournament.ownerId());
+			return effects.reply(null);
+		}
+		Effects started = begin(effects, tournament, false, now, plan, book);
+		if (started.failure() == null) {
+			LOG.info("Tournament {} started from the queue of {}", tournament.settings().name(), tournament.owner());
+			return started.reply(null);
+		}
+		var refusal = new Effects();
+		if (started.failure().reason().equals(CHANGED_WHILE_STARTING)) {
+			// a client came or went, or an entry changed, while the book was read: read it again
+			LOG.info("Tournament {} changed while it was starting from the queue; trying again", tournament.settings().name());
+			refusal.queuedStarts.add(id);
+			return refusal.reply(null);
+		}
+		String reason = started.failure().reason();
+		Tournament refused = tournaments.get(id).withQueueRefusal(new Tournament.QueueRefusal(now, reason));
+		tournaments.put(id, refused);
+		refusal.writes.add(new Effects.SaveTournament(refused));
+		queueChanged(refusal, refused.ownerId());
+		LOG.info("Tournament {} could not start from the queue of {}: {}", tournament.settings().name(),
+				tournament.owner(), reason);
+		queueNext(refusal, refused.ownerId());
+		return refusal.reply(null);
+	}
+
+	/**
+	 * Puts a registering tournament into its owner's queue (F33): it starts by itself once the owner's running
+	 * tournament ends. Only while the owner runs one; otherwise it is simply started.
+	 */
+	Effects queue(UUID id, Account actor, Instant now) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		Optional<Failure> denied = manageable(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		if (tournament.status() != TournamentStatus.REGISTERING) {
+			return effects.fail(Failure.conflict("the tournament has already started"));
+		}
+		if (tournament.queued()) {
+			return effects.fail(Failure.conflict("the tournament is already queued"));
+		}
+		if (tournament.ownerId() == null || runningOf(tournament.ownerId()).isEmpty()) {
+			return effects.fail(Failure.conflict(
+					(tournament.owner() == null ? "its owner" : tournament.owner()) + " runs no tournament; start it"));
+		}
+		Tournament queued = tournament.withQueuedAt(now);
+		tournaments.put(id, queued);
+		effects.writes.add(new Effects.SaveTournament(queued));
+		queueChanged(effects, queued.ownerId());
+		LOG.info("Tournament {} queued to start after {}", queued.settings().name(),
+				runningOf(queued.ownerId()).map(running -> running.settings().name()).orElse(""));
+		return effects.reply(view(queued));
+	}
+
+	/** Takes a tournament out of its owner's queue (F33); it stays open for entries. */
+	Effects unqueue(UUID id, Account actor) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		Optional<Failure> denied = manageable(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		if (!tournament.queued()) {
+			return effects.fail(Failure.conflict("the tournament is not queued"));
+		}
+		Tournament out = tournament.withQueuedAt(null);
+		tournaments.put(id, out);
+		effects.writes.add(new Effects.SaveTournament(out));
+		queueChanged(effects, out.ownerId());
+		// it may have been the one about to start (F33)
+		queueNext(effects, out.ownerId());
+		LOG.info("Tournament {} left the queue", out.settings().name());
+		return effects.reply(view(out));
+	}
+
+	/**
+	 * Starts a registering tournament; {@code admin} when an admin starts it, who may run several at once (F33). Every
+	 * refusal comes before the first change.
+	 */
+	private Effects begin(Effects effects, Tournament tournament, boolean admin, Instant now, BookPlan plan,
+			List<StartPosition> book) {
+		UUID id = tournament.id();
 		if (tournament.status() != TournamentStatus.REGISTERING) {
 			return effects.fail(Failure.conflict("the tournament has already started"));
 		}
@@ -677,20 +809,17 @@ final class Tournaments {
 		if (tournament.settings().openings() != null && (plan == null
 				|| !plan.equals(new BookPlan(tournament.settings().openings(), positionCount(tournament, entryCount), seed)))) {
 			// the settings or the entries changed while the openings were read
-			return effects.fail(Failure.conflict("the tournament changed while it was starting; start it again"));
+			return effects.fail(Failure.conflict(CHANGED_WHILE_STARTING));
 		}
 		if (tournament.settings().openings() != null && book.size() < plan.positions()) {
 			return effects.fail(Failure.conflict("the openings of the book " + tournament.settings().openings().bookName()
 					+ " could not be read; is it deleted? Choose another book"));
 		}
-		if (tournament.ownerId() != null) {
-			Optional<Tournament> other = tournaments.values()
-				.stream()
-				.filter(each -> tournament.ownerId().equals(each.ownerId()) && each.status() == TournamentStatus.RUNNING)
-				.findFirst();
+		if (tournament.ownerId() != null && !admin) {
+			Optional<Tournament> other = runningOf(tournament.ownerId());
 			if (other.isPresent()) {
 				return effects.fail(Failure.conflict(tournament.owner() + " already runs " + other.get().settings().name()
-						+ "; an owner runs one tournament at a time"));
+						+ "; an owner runs one tournament at a time: queue this one to start after it"));
 			}
 		}
 		Optional<String> overloaded = startAdmission(tournament, joining);
@@ -708,7 +837,9 @@ final class Tournaments {
 		List<String> entrants = current.entries().stream().map(Entry::id).toList();
 		List<Pairing> pairings = Schedule.pairings(entrants, current.challengers(), current.settings(),
 				new SecureRandom(), book);
-		Tournament started = current.withPairings(pairings).withStatus(TournamentStatus.RUNNING, now, null);
+		Tournament started = current.withPairings(pairings)
+			.withStatus(TournamentStatus.RUNNING, now, null)
+			.withQueuedAt(null);
 		tournaments.put(id, started);
 		effects.writes.add(new Effects.SaveTournament(started));
 		effects.writes.add(new Effects.SavePairings(id, started.pairings()));
@@ -722,7 +853,84 @@ final class Tournaments {
 		}
 		schedule(effects, now);
 		refreshCandidates(effects);
+		queueChanged(effects, started.ownerId());
 		return effects.reply(view(tournaments.get(id)));
+	}
+
+	// The queue (F33)
+
+	/** Why a start is refused when the settings or entries changed while the book was read (F19). */
+	private static final String CHANGED_WHILE_STARTING = "the tournament changed while it was starting; start it again";
+
+	/** The owner's running tournament that started first, if they run any. */
+	private Optional<Tournament> runningOf(UUID owner) {
+		return owner == null ? Optional.empty() : tournaments.values()
+			.stream()
+			.filter(each -> owner.equals(each.ownerId()) && each.status() == TournamentStatus.RUNNING)
+			.min(Comparator.comparing(Tournament::startedAt).thenComparing(Tournament::id));
+	}
+
+	/** The owner's queue, first queued first. */
+	private List<Tournament> queueOf(UUID owner) {
+		return tournaments.values()
+			.stream()
+			.filter(each -> owner.equals(each.ownerId()) && each.status() == TournamentStatus.REGISTERING
+					&& each.queued())
+			.sorted(Comparator.comparing(Tournament::queuedAt).thenComparing(Tournament::id))
+			.toList();
+	}
+
+	/** Asks the director to start the owner's first queued tournament once they run none (F33). */
+	private void queueNext(Effects effects, UUID owner) {
+		if (owner == null || runningOf(owner).isPresent()) {
+			return;
+		}
+		List<Tournament> queue = queueOf(owner);
+		if (!queue.isEmpty()) {
+			effects.queuedStarts.add(queue.getFirst().id());
+		}
+	}
+
+	/** Tells the streams of the owner's registering tournaments where they stand in the queue (F33). */
+	private void queueChanged(Effects effects, UUID owner) {
+		if (owner == null) {
+			return;
+		}
+		tournaments.values()
+			.stream()
+			.filter(each -> owner.equals(each.ownerId()) && each.status() == TournamentStatus.REGISTERING)
+			.forEach(each -> event(effects, each.id(), TournamentEvent.STATUS, status(each)));
+	}
+
+	/**
+	 * Whether everyone who may see {@code seen} may also see {@code other}: public before users before participants;
+	 * participants only for another participants-only tournament never, since their participants differ.
+	 */
+	private static boolean atLeastAsOpen(Tournament other, Tournament seen) {
+		Visibility shown = other.settings().visibility();
+		return shown == Visibility.PUBLIC
+				|| shown == Visibility.USERS && seen.settings().visibility() != Visibility.PUBLIC;
+	}
+
+	/**
+	 * Where a registering tournament stands in its owner's queue (F33), or {@code null} when it is neither queued nor
+	 * could be, nor was refused. The running tournament is named only to those who may see it.
+	 */
+	private QueueView queueView(Tournament tournament) {
+		if (tournament.status() != TournamentStatus.REGISTERING || tournament.ownerId() == null) {
+			return null;
+		}
+		Optional<Tournament> running = runningOf(tournament.ownerId());
+		if (!tournament.queued() && running.isEmpty() && tournament.queueRefusal() == null) {
+			return null;
+		}
+		int position = tournament.queued() ? queueOf(tournament.ownerId()).stream().map(Tournament::id).toList()
+			.indexOf(tournament.id()) + 1 : 0;
+		return new QueueView(tournament.queuedAt(), position,
+				running.map(other -> new QueueView.Running(other.id(),
+						atLeastAsOpen(other, tournament) ? other.settings().name() : null))
+					.orElse(null),
+				tournament.queueRefusal());
 	}
 
 	/**
@@ -782,6 +990,8 @@ final class Tournaments {
 		event(effects, id, TournamentEvent.STATUS, status(cancelled));
 		LOG.info("Tournament {} cancelled", tournament.settings().name());
 		refreshCandidates(effects);
+		queueChanged(effects, cancelled.ownerId());
+		queueNext(effects, cancelled.ownerId());
 		return effects.reply(view(cancelled));
 	}
 
@@ -2216,6 +2426,8 @@ final class Tournaments {
 		effects.writes.add(new Effects.SaveTournament(finished));
 		event(effects, id, TournamentEvent.STATUS, status(finished));
 		LOG.info("Tournament {} finished", finished.settings().name());
+		queueChanged(effects, finished.ownerId());
+		queueNext(effects, finished.ownerId());
 	}
 
 	/**
@@ -2629,7 +2841,7 @@ final class Tournaments {
 				tournament.requests(), tournament.roundsPerCycle(), candidates(tournament), pauseView(tournament),
 				waiting(tournament), !scheduledUpdate() ? null
 						: update.earlyAccess() ? update.createdAt() : cutoff(tournament, update.at()),
-				tournament.fillers());
+				tournament.fillers(), queueView(tournament));
 	}
 
 	/**
@@ -2673,8 +2885,8 @@ final class Tournaments {
 				entry.auto(), entry.shownName());
 	}
 
-	private static StatusView status(Tournament tournament) {
-		return new StatusView(tournament.status(), tournament.startedAt(), tournament.endedAt());
+	private StatusView status(Tournament tournament) {
+		return new StatusView(tournament.status(), tournament.startedAt(), tournament.endedAt(), queueView(tournament));
 	}
 
 	private TournamentSummary summary(Tournament tournament, Account viewer) {
@@ -2701,7 +2913,13 @@ final class Tournaments {
 					.filter(entry -> tournament.challengers().contains(entry.id()))
 					.map(Entry::shownName)
 					.toList(),
-				pauseView(tournament));
+				pauseView(tournament), queuePosition(tournament));
+	}
+
+	/** The tournament's place in its owner's queue (F33), 1 first; 0 when it is not queued. */
+	private int queuePosition(Tournament tournament) {
+		QueueView queue = queueView(tournament);
+		return queue == null ? 0 : queue.position();
 	}
 
 	private void event(Effects effects, UUID id, String type, Object data) {

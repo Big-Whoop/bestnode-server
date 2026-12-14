@@ -22,16 +22,17 @@ import java.util.UUID;
  *        otherwise
  * @param challengerNames the challengers' shown names ({@link Entry#shownName()}, F23), in the same order
  * @param pause the tournament's effective pause (F24), or {@code null}
+ * @param queuePosition its place in its owner's queue (F33), 1 first; 0 when it is not queued
  */
 public record TournamentSummary(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
 		Instant startedAt, Instant endedAt, int entries, int gamesPlayed, int games, String owner, boolean invited,
-		List<String> challengers, List<String> challengerNames, PauseView pause) {
+		List<String> challengers, List<String> challengerNames, PauseView pause, int queuePosition) {
 
 	/** A summary whose challengers are shown by their entrants, as before F23. */
 	public TournamentSummary(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
 			Instant startedAt, Instant endedAt, int entries, int gamesPlayed, int games, String owner, boolean invited,
 			List<String> challengers) {
 		this(id, settings, status, createdAt, startedAt, endedAt, entries, gamesPlayed, games, owner, invited,
-				challengers, challengers, null);
+				challengers, challengers, null, 0);
 	}
 }

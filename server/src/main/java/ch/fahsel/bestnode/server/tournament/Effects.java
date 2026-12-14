@@ -36,6 +36,9 @@ final class Effects {
 	/** Changes of running games' machine load, for their spectators (F20). */
 	final List<GameEvent.LoadChanged> loads = new ArrayList<>();
 
+	/** Queued tournaments whose owner runs none any more, to start in this order (F33). */
+	final List<UUID> queuedStarts = new ArrayList<>();
+
 	/** Messages about a scheduled update, for clients (F27). */
 	final List<Notice> notices = new ArrayList<>();
 
