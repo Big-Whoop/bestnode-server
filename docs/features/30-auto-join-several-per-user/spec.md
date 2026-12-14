@@ -108,8 +108,8 @@ give B, A, C, B, A, C, B, A, C, B: B gets 4, A and C 3 each.
    an entry sees Enter while an open slot is free.
 5. A filler takes no open slot before the start: another user can still Enter into it.
 6. At the start fillers fill free open slots before auto-join: with 3 free open slots, 2 fillers of user A and
-   auto-join engines of B and C, the turns give the slots first among fillers (A gets one per turn while A has the
-   fewest entries), then auto-join takes what is left.
+   auto-join engines of B and C, A's 2 fillers take 2 slots, then auto-join gives
+   the last one to B or C by the seed.
 7. Fillers that get no slot, or whose client is away or no longer fits, are dropped at the start and logged; their
    table rows are gone after the start.
 8. A client's hard limits, auto-join share and reservations hold across all engines taken in one start.
