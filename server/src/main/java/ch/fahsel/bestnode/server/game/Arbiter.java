@@ -176,10 +176,15 @@ final class Arbiter {
 		this.maxLagCompensationMs = properties.maxLagCompensation().toMillis();
 		this.roundTripMs = roundTripMs;
 		this.startedAt = startedAt;
-		// A game written before the start of its clock was kept counts from its assignment, as it did then.
-		this.playStartedAt = restored == null ? null
-				: restored.playStartedAt() != null || restored.moves().isEmpty() ? restored.playStartedAt()
-						: restored.startedAt();
+		// A game written with engine moves but without the start of its clock was written before it was kept: it counts
+		// from its assignment, as it did then. Book moves are played before the first clock (F19).
+		if (restored == null || restored.playStartedAt() != null
+				|| restored.moves().stream().allMatch(PlayedMove::book)) {
+			this.playStartedAt = restored == null ? null : restored.playStartedAt();
+		}
+		else {
+			this.playStartedAt = restored.startedAt();
+		}
 		board = Position.of(setup.startFen(), setup.variant());
 		remainingMs.put(Color.WHITE, setup.startMs(Color.WHITE));
 		remainingMs.put(Color.BLACK, setup.startMs(Color.BLACK));
@@ -691,8 +696,9 @@ final class Arbiter {
 		List<GameEvent> events = new ArrayList<>(before);
 		events.add(new GameEvent.GameEnded(setup.id(), result, termination, reason, remainingMs.get(Color.WHITE),
 				remainingMs.get(Color.BLACK)));
-		var finished = new FinishedGame(setup, result, termination, reason, moves, startedAt, Instant.now(), true, null,
-				pausesUntil(Instant.now()), false, playStartedAt);
+		Instant endedAt = Instant.now();
+		var finished = new FinishedGame(setup, result, termination, reason, moves, startedAt, endedAt, true, null,
+				pausesUntil(endedAt), false, playedFrom(endedAt));
 		return new Step(messages, events, false, null, finished);
 	}
 
@@ -714,8 +720,9 @@ final class Arbiter {
 		List<GameEvent> events = List.of(new GameEvent.GameInterrupted(setup.id(), interruption, reason),
 				new GameEvent.GameEnded(setup.id(), null, Termination.ABORTED, reason, interruption.whiteMs(),
 						interruption.blackMs()));
-		var finished = new FinishedGame(setup, null, Termination.ABORTED, reason, moves, startedAt, Instant.now(), true,
-				interruption, pausesUntil(Instant.now()), false, playStartedAt);
+		Instant endedAt = Instant.now();
+		var finished = new FinishedGame(setup, null, Termination.ABORTED, reason, moves, startedAt, endedAt, true,
+				interruption, pausesUntil(endedAt), false, playedFrom(endedAt));
 		return new Step(messages, events, false, null, finished);
 	}
 
@@ -807,6 +814,14 @@ final class Arbiter {
 		var finished = new FinishedGame(setup, null, Termination.ABORTED, reason, moves, startedAt, Instant.now(), true,
 				null, List.copyOf(pauses), true, playStartedAt);
 		return new Step(List.of(), List.of(), false, null, finished);
+	}
+
+	/**
+	 * Where the duration of a game that ends at {@code endedAt} counts from: a game that ends before its first clock
+	 * took no time, rather than the wait before it.
+	 */
+	private Instant playedFrom(Instant endedAt) {
+		return playStartedAt == null ? endedAt : playStartedAt;
 	}
 
 	/** The pauses so far, the current one ending at {@code now}. */

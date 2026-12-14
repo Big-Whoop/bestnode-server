@@ -106,6 +106,16 @@ class ArbiterTests {
 	}
 
 	@Test
+	void aGameThatEndsBeforeItsFirstClockTookNoTime() {
+		arbiter = arbiter(Notation.START_FEN, 60_000, 0);
+		arbiter.on(new Input.Start(), now);
+
+		FinishedGame finished = arbiter.on(new Input.ReadyTimedOut(), now).finished();
+
+		assertThat(finished.playStartedAt()).isEqualTo(finished.endedAt());
+	}
+
+	@Test
 	void aGameReleasedBeforeItsEnginesAreReadyStartsWhenTheyAre() {
 		var setup = new GameSetup(GAME, 1, new TestPlayer("white-client", "white-engine"),
 				new TestPlayer("black-client", "black-engine"), Notation.START_FEN, new TimeControl(60_000, 0));
