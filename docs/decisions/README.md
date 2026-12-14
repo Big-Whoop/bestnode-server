@@ -45,3 +45,5 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0034](0034-engine-display-names.md) | Engines are shown by a display name; their configuration name is a hidden key | proposed (F23) |
 | [0035](0035-hard-limits-and-measured-footprints.md) | Hard limits in threads and memory, measured footprints, configuration locked while connected | proposed (F22) |
 | [0036](0036-palette-changes-only-with-peters-consent.md) | Palette changes only with Peter's explicit consent | accepted |
+| [0038](0038-client-installers-with-their-own-runtime.md) | The client ships as installers with their own Java runtime | proposed (F25) |
+| [0039](0039-engine-catalogue-in-the-client.md) | A curated engine catalogue ships with the client, which downloads engines from their projects | proposed (F25) |
