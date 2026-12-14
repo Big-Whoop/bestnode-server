@@ -10,12 +10,14 @@
 The named palette of ADR 0024 was settled with Peter in the design session of 2026-12-13. Twice since, colours
 changed without his consent:
 
-- In the last step of the palette pull request itself (#32, commit `e714bbd`, after Peter had approved the
-  look), near-identical tones were merged into one name. Most shifts are invisible, but in the dark theme the
+- In the commit of the palette pull request that named the colours (#32, commit `e714bbd`, 2026-12-13 03:29,
+  seven minutes after Peter had approved the look in the project thread), near-identical tones were merged into
+  one name without asking him. Most shifts are invisible, but in the dark theme the
   blue MultiPV arrows went from the approved `#7fb0ff` to `blue-74` `#88abea`: less saturated and too close to
   the grey arrow of the expected reply. The last move's highlight (`#68a1ff`) and the bad arrows (`#f75e54`)
   were merged the same way.
-- #67 added `graphite-88` for the track of pending games, taken from a mockup rather than asked.
+- #67 added `graphite-88` for the track of pending games, with a reason in the pull request and screenshots, but
+  without asking Peter about the new colour itself.
 
 A reason in a pull request was not enough of a gate: an agent writes the reason and merges the pull request
 itself.
