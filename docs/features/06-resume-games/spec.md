@@ -1,6 +1,6 @@
 # F06: Interrupted games: replacement games and resuming
 
-- **Status:** approved when this pull request is merged
+- **Status:** built
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F04 (tournaments, absence, restart replays the interrupted game), F09 (limits, greedy
   schedule across rounds, protocol 0.5) and F10 (the client starts offline and connects from its web UI).

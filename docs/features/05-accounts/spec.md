@@ -1,6 +1,6 @@
 # F05: Accounts
 
-- **Status:** draft, approved when this pull request is merged
+- **Status:** built
 - **Repositories:** server (the spec lives here), protocol (one optional field), client (connects through a
   device authorization, shows the account it plays for).
 - **Builds on:** F02 (client tokens in `hello`), F03 (spectating), F04 (tournaments, open and closed), F09

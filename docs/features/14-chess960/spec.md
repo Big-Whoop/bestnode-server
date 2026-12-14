@@ -1,6 +1,6 @@
 # F14: Chess960
 
-- **Status:** approved
+- **Status:** built
 - **Repositories:** server (the spec lives here), protocol (one optional field, castling letters in a FEN), client
   (sets `UCI_Chess960`, checks the new FEN form).
 - **Builds on:** F04 (tournaments, start positions by round, capability checks, ADR 0012), F06 (replacement

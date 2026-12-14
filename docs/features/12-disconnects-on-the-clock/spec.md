@@ -1,6 +1,6 @@
 # F12: Disconnects on the clock
 
-- **Status:** approved when this pull request is merged
+- **Status:** built
 - **Repositories:** server, client (the spec lives here, in server). The protocol does not change.
 - **Builds on:** F02 (lag compensation, ADR 0014), F04 (absence), F06 (interrupted games, reconnecting) and
   F11 (round modes). Replaces F04's absence timeout and F06's handling of a lost client.

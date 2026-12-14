@@ -1,6 +1,6 @@
 # F22: Play tab and hard limits
 
-- **Status:** draft
+- **Status:** built
 - **Repositories:** client, server, protocol (the spec lives here, in server)
 - **Builds on:** F09 (limits), F10 (client web UI), F20 (parallel games), F21 (auto-join).
 - **Decision record:** [ADR 0035](../../decisions/0035-hard-limits-and-measured-footprints.md), which replaces the

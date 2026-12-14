@@ -1,6 +1,6 @@
 # F26: Live boards
 
-- **Status:** approved when this pull request is merged
+- **Status:** built
 - **Repositories:** server (the client is not touched)
 - **Builds on:** F03 (live spectating, game page), F04 (tournaments page), F05 (visibility), F14 (Chess960), F17
   (cycles), F18 (Elo estimates), F19 (openings), F20 (machine load), F23 (display names), F24 (paused games), ADR 0017
