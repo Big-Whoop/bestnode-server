@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Follow, TOURNAMENT_PAGE, countdownSeconds, endSentence, playerOf, pulse, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
+import { type Follow, SETTLE_MS, TOURNAMENT_PAGE, countdownSeconds, endSentence, playerOf, pulse, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
 import { initialTournamentState, reduceTournament } from './tournamentState';
 import type { Adjudication, GameEnd, GameView, Pairing, PairingStatus, TournamentView } from './types';
 
@@ -87,9 +87,26 @@ describe('follow', () => {
   it('follows an engine into its game being played, or waits for it', () => {
     const away = tournament([game(1, 'a', 'b', 'played', 'g1'), game(2, 'c', 'd', 'playing', 'g2'), game(3, 'b', 'e', 'pending')]);
     expect(step(away, 'g1', follow({ kind: 'engine', entrant: 'b' }, 'g1', ['g2']))).toMatchObject({ action: 'wait' });
-    expect(step(away, 'g1', follow({ kind: 'engine', entrant: 'd' }, 'g1', ['g2']))).toEqual({ action: 'go', gameId: 'g2' });
+    // d plays only a game that was already being played: a moment for a game that starts fresh, then that one
+    const settling = step(away, 'g1', follow({ kind: 'engine', entrant: 'd' }, 'g1', ['g2']), 1_000);
+    expect(settling).toEqual({ action: 'wait', follow: { ...follow({ kind: 'engine', entrant: 'd' }, 'g1', ['g2']), endedAt: 1_000 } });
+    const settled = settling.action === 'wait' ? settling.follow : follow({ kind: 'any' });
+    expect(step(away, 'g1', settled, 1_000 + SETTLE_MS - 1)).toMatchObject({ action: 'wait' });
+    expect(step(away, 'g1', settled, 1_000 + SETTLE_MS)).toEqual({ action: 'go', gameId: 'g2' });
     const started = tournament([game(1, 'a', 'b', 'played', 'g1'), game(2, 'c', 'd', 'playing', 'g2'), game(3, 'b', 'e', 'playing', 'g3')]);
     expect(step(started, 'g1', follow({ kind: 'engine', entrant: 'b' }, 'g1', ['g2']))).toEqual({ action: 'go', gameId: 'g3' });
+  });
+
+  it('prefers for an engine and "any" the game that starts fresh, which waits for the page, to one already played', () => {
+    // b plays g2 in parallel (F20); once g1 has ended, b's next game g4 starts and waits for the page
+    const seen = ['g2', 'g3'];
+    const resultFirst = tournament([game(1, 'a', 'b', 'played', 'g1'), game(2, 'b', 'c', 'playing', 'g2'), game(3, 'd', 'e', 'playing', 'g3'), game(4, 'b', 'd', 'pending')]);
+    const waiting = step(resultFirst, 'g1', follow({ kind: 'engine', entrant: 'b' }, 'g1', seen), 0);
+    expect(waiting).toMatchObject({ action: 'wait' });
+    const started = tournament([game(1, 'a', 'b', 'played', 'g1'), game(2, 'b', 'c', 'playing', 'g2'), game(3, 'd', 'e', 'playing', 'g3'), game(4, 'b', 'd', 'playing', 'g4')]);
+    const kept = waiting.action === 'wait' ? waiting.follow : follow({ kind: 'any' });
+    expect(step(started, 'g1', kept, 100)).toEqual({ action: 'go', gameId: 'g4' });
+    expect(step(started, 'g1', follow({ kind: 'any' }, 'g1', seen), 100)).toEqual({ action: 'go', gameId: 'g4' });
   });
 
   it('does not move a page opened on a game that has already ended', () => {
