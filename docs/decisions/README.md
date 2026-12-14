@@ -48,4 +48,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0037](0037-admin-pause.md) | Admins pause tournaments after running games or after current moves; held seats keep their engines | proposed (F24) |
 | [0038](0038-client-installers-with-their-own-runtime.md) | The client ships as installers with their own Java runtime | proposed (F25) |
 | [0039](0039-engine-catalogue-in-the-client.md) | A curated engine catalogue ships with the client, which downloads engines from their projects | proposed (F25) |
-| [0040](0040-client-updates-itself.md) | The client updates itself, signed, between games, in its own JVM | proposed (F25) |
+| [0041](0041-client-updates-itself.md) | The client updates itself, signed, between games, in its own JVM | proposed (F25) |

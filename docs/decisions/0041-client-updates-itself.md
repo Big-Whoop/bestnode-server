@@ -1,4 +1,4 @@
-# 0040: The client updates itself, signed, between games, in its own JVM
+# 0041: The client updates itself, signed, between games, in its own JVM
 
 - **Status:** proposed (F25)
 - **Date:** 2026-12-14

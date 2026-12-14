@@ -6,7 +6,7 @@
 - **Builds on:** F05 (device authorization), F10 (client web UI), F20 (hardware), F21 (auto-join), F22 (hard limits,
   footprint measurement, Play tab), F23 (display names).
 - **Decision records:** [ADR 0038](../../decisions/0038-client-installers-with-their-own-runtime.md) (installers with
-  their own Java runtime), [ADR 0040](../../decisions/0040-client-updates-itself.md) (the client updates itself),
+  their own Java runtime), [ADR 0041](../../decisions/0041-client-updates-itself.md) (the client updates itself),
   [ADR 0039](../../decisions/0039-engine-catalogue-in-the-client.md) (a curated engine
   catalogue in the client; changes the rule "only `link` makes HTTP calls" of the client).
 
@@ -43,7 +43,7 @@ In:
 - **Engine updates** from a newer catalogue (that is, a newer client), offline only.
 - **Connect at start** and **start at login** as two opt-in settings.
 - **Self-update** of the client: it checks for new releases, verifies them with BestNode's own signature, and
-  switches to them between games, by itself when the user allows it (ADR 0040).
+  switches to them between games, by itself when the user allows it (ADR 0041).
 - Server: a **Play with your engines** page with the download buttons and a link that opens the client's wizard with
   this server filled in.
 
@@ -313,7 +313,7 @@ asks "Also delete its files (48 MB)?".
     disabled with the reason.
   - With start at login, `bestnode.ui.open-browser` is false for that start: the client starts quietly.
 
-### 7. Self-update (ADR 0040)
+### 7. Self-update (ADR 0041)
 
 Newcomers will not follow release notes, and an old client is refused by a server with a newer protocol. So the
 client keeps itself current.
@@ -426,7 +426,7 @@ client's page; a server never pushes an update.
 19. The server's `/play` page offers the visitor's system first, links from `bestnode.client-download.url`, and the
     setup button carries the server's site URL.
 20. `palette.test.ts` passes in both repositories unchanged: no colour added or changed.
-21. The ArchUnit rule of ADRs 0039 and 0040 holds: only `link`, `catalogue` and `update` use the HTTP client, `catalogue` only for GETs of
+21. The ArchUnit rule of ADRs 0039 and 0041 holds: only `link`, `catalogue` and `update` use the HTTP client, `catalogue` only for GETs of
     catalogue URLs (review) and never the server's.
 22. An `update.json` with a wrong signature, a jar with a wrong checksum and a redirect outside `allowed-hosts` are
     each refused and nothing is installed (tests with a local HTTPS stub and a test key).
@@ -447,12 +447,12 @@ client's page; a server never pushes an update.
   downloads or runs. A catalogue engine is written into the client's configuration before it is started, so "the client
   starts only programs from its own configuration" still holds; the user's click on Download is the consent.
 - **New package `catalogue` may make HTTP calls** (ADR 0039): the client's rule "only `link` talks to the server" becomes
-  "only `link` talks to the server and only `catalogue` downloads engines and only `update` client releases (ADR 0040); nothing else uses an HTTP client".
+  "only `link` talks to the server and only `catalogue` downloads engines and only `update` client releases (ADR 0041); nothing else uses an HTTP client".
 - **Pinned checksums over signatures**: the engines' projects do not sign their releases; a SHA-256 in a reviewed file
   of a signed client release (once signed) is the trust anchor.
 - **No mirror**: downloads come from the projects' own release pages, so BestNode does not redistribute.
 - **CPU detection without processes**, through files and FFM; a SIGILL on the test is the safety net.
-- **The client updates itself in the same JVM** (ADR 0040): a launcher loads the newest verified jar from the user's
+- **The client updates itself in the same JVM** (ADR 0041): a launcher loads the newest verified jar from the user's
   folder; no process, no administrator, no write into the installation; updates signed with BestNode's own Ed25519
   key, applied only between games, undone when the new version does not start.
 - **One install at a time** (`concatMap`), as F22's measurement, so the measurements do not disturb each other.
@@ -489,7 +489,7 @@ Each with a recommendation; answered by Peter before the spec is merged.
     by how many games and how fast, not by one huge search. A user who wants 8 threads changes it on the Engines tab.
 11. **Server page `/play` and the setup link with `?server=`.** Recommendation: yes, with the server only filled in,
     never contacted before Sign in.
-12. **Feature number and ADR numbers**: F25, ADRs 0038 and 0039 (F24, merged, holds 0037). Recommendation: renumber in the
+12. **Feature number and ADR numbers**: F25, ADRs 0038, 0039 and 0041 (F24 holds 0037, F26 holds 0040). Recommendation: renumber in the
     pull request if another spec is merged first.
 13. **Linux: AppImage only, or also `.deb` and `.rpm`?** (Peter's idea, 2026-12-14: AppImage.) Recommendation: AppImage
     plus the portable `.tar.gz` in v1, no `.deb`/`.rpm`: one file for every distribution, no root, nothing to
