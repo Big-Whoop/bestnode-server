@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { HeadToHeadDialog, MatchBox, summaryText } from '@/components/HeadToHead';
 import { Link } from '@/components/Link';
 import { RoundProgress } from '@/components/RoundProgress';
+import { SharedList, SharedLists, useStoredFlag } from '@/components/SharedList';
 import { Rounds } from '@/components/TournamentParts';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -121,13 +122,16 @@ function EntryStandings({
   view,
   act,
   current,
-  liveLinks,
+  single = false,
 }: {
   view: TournamentView;
   act: (run: () => Promise<unknown>, confirm?: string) => void;
   current?: string;
-  liveLinks: boolean;
+  /** In the game page's tournament column: a list of {@link SharedLists}, without the live links (the rounds have them). */
+  single?: boolean;
 }) {
+  const [open, setOpen] = useStoredFlag('bestnode.tournamentColumn.standings', true);
+  const liveLinks = !single;
   const { account } = useSession();
   const owner = manages(account, view.owner);
   const actions = allowedActions(view.status, startingEntries(view));
@@ -152,29 +156,32 @@ function EntryStandings({
   const width = 8 + (scored ? 1 : 0) + columns.length;
   const [pair, setPair] = useState<[string, string] | null>(null);
   const summary = summaryText(view.standings.summary);
-  return (
-    <Card className="@container">
-      <CardHeader className="flex-wrap">
-        <div className="min-w-0">
-          <h2 className="font-semibold">{scored ? 'Standings' : 'Entries'}</h2>
-          {summary && <p className="text-muted-foreground text-xs">{summary}</p>}
-        </div>
-        <div className="flex items-center gap-2">
-          {summary && rows.length >= 2 && (
-            <Button variant="ghost" className="h-7 text-xs" title="Elo difference, LOS and results of two entries" onClick={() => setPair([rows[0].entrant, rows[1].entrant])}>
-              Compare
-            </Button>
-          )}
-          <span className="text-muted-foreground text-sm">{view.entries.filter((entry) => entry.status === 'active').length} entries</span>
-        </div>
-      </CardHeader>
+  const title = (
+    <div className="min-w-0">
+      <h2 className="font-semibold">{scored ? 'Standings' : 'Entries'}</h2>
+      {summary && <p className="text-muted-foreground text-xs">{summary}</p>}
+    </div>
+  );
+  const controls = (
+    <div className="flex items-center gap-2">
+      {summary && rows.length >= 2 && (
+        <Button variant="ghost" className="h-7 text-xs" title="Elo difference, LOS and results of two entries" onClick={() => setPair([rows[0].entrant, rows[1].entrant])}>
+          Compare
+        </Button>
+      )}
+      <span className="text-muted-foreground text-sm">{view.entries.filter((entry) => entry.status === 'active').length} entries</span>
+    </div>
+  );
+  const body = (
+    <>
       {pair && <HeadToHeadDialog view={view} pair={pair} onPair={setPair} onClose={() => setPair(null)} name={name} />}
       {rows.length === 0 && <CardContent className="text-muted-foreground text-sm">No entry yet.</CardContent>}
       {rows.length > 0 && (
-        <div className="overflow-x-auto">
+        // beside the board the list scrolls itself, so that the table's header can stick to its top
+        <div className={single ? undefined : 'overflow-x-auto'}>
           <table className="w-full text-sm tabular-nums">
             {scored && (
-              <thead className="text-muted-foreground text-xs whitespace-nowrap">
+              <thead className={cn('text-muted-foreground text-xs whitespace-nowrap', single && 'bg-card sticky top-0 z-10')}>
                 <tr className="border-b border-border">
                   <th className="px-3 py-1 text-left">#</th>
                   <th className="px-2 py-1 text-left">Entry</th>
@@ -332,6 +339,22 @@ function EntryStandings({
           </table>
         </div>
       )}
+    </>
+  );
+  if (single) {
+    return (
+      <SharedList title={title} name="the standings" controls={controls} open={open} onOpen={setOpen} scrollKey={`${view.id}.standings`} className="@container">
+        {body}
+      </SharedList>
+    );
+  }
+  return (
+    <Card className="@container">
+      <CardHeader className="flex-wrap">
+        {title}
+        {controls}
+      </CardHeader>
+      {body}
     </Card>
   );
 }
@@ -491,8 +514,8 @@ function Requests({ view, act }: { view: TournamentView; act: (run: () => Promis
 /**
  * A tournament's detail view: name, settings, status and actions; entries and standings in one list; entering
  * a client while it registers; the rounds. The tournament page shows it, and the game page in its wide
- * tournament column (`single`: one column, rounds first and the only way to another game, `current` marks the
- * game on screen, `follow` the follow dropdown).
+ * tournament column (`single`: one column, the standings and the running rounds sharing its height, the rounds the
+ * only way to another game, `current` marks the game on screen, `follow` the follow dropdown).
  */
 export function TournamentDetail({
   view,
@@ -524,7 +547,7 @@ export function TournamentDetail({
   );
   const invitations = account && !account.yolo && view.status === 'registering' ? emptySlotsOf(view, account.username) : [];
   return (
-    <div className={cn('flex flex-col', single ? 'gap-3' : 'gap-4')}>
+    <div className={cn('flex flex-col', single ? 'shared-host gap-3' : 'gap-4')}>
       <Card>
         <CardHeader className="flex-wrap">
           <div className="min-w-0">
@@ -618,9 +641,15 @@ export function TournamentDetail({
           </CardContent>
         )}
       </Card>
-      {single && <Rounds view={view} current={current} single />}
       <MatchBox view={view} name={displayNames(view.entries)} />
-      <EntryStandings view={view} act={act} current={current} liveLinks={!single} />
+      {single && (
+        // beside the board: standings on top, the rounds below, sharing the column's height (Peter, 2026-12-14)
+        <SharedLists>
+          <EntryStandings view={view} act={act} current={current} single />
+          <Rounds view={view} current={current} single />
+        </SharedLists>
+      )}
+      {!single && <EntryStandings view={view} act={act} current={current} />}
       <Requests view={view} act={act} />
       {actions.includes('enter') && account && !(owner && wayIn(view, account).kind === 'none') && <Enter view={view} act={act} />}
       {!single && <Rounds view={view} current={current} />}

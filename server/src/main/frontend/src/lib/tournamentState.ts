@@ -316,6 +316,26 @@ export function rounds(games: Pairing[], entrants: string[] = []): { round: numb
   return [...byRound.entries()].sort(([a], [b]) => a - b).map(([round, list]) => ({ round, ...list }));
 }
 
+/**
+ * The rounds the game page's tournament column shows (Peter, 2026-12-14): while the tournament runs, only the rounds
+ * with a game being played and the round of the game on screen (`current`); with `onlyRunning` also only those games
+ * in them, without who sits out. A tournament that does not run shows every round, as there is none being played.
+ */
+export function shownRounds<R extends { games: Pairing[]; sittingOut: string[] }>(
+  list: R[],
+  running: boolean,
+  current: string | undefined,
+  onlyRunning: boolean,
+): R[] {
+  if (!running) {
+    return list;
+  }
+  const shown = (game: Pairing) => game.status === 'playing' || (current != null && game.gameId === current);
+  return list
+    .filter((round) => round.games.some(shown))
+    .map((round) => (onlyRunning ? { ...round, games: round.games.filter(shown), sittingOut: [] } : round));
+}
+
 /** `1½`, `2`, `0` for points. */
 export function formatPoints(points: number): string {
   const whole = Math.floor(points);
