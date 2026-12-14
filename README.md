@@ -72,6 +72,7 @@ Configuration comes from environment variables, or from a file of your own passe
 | `bestnode.tablebases.syzygy-paths` | `BESTNODE_SYZYGY_PATHS` | none | directories with Syzygy WDL files (`*.rtbw`), comma-separated |
 | `bestnode.client-download.url` | | the client's latest GitHub release | where `/play` links the installers |
 | `bestnode.client-download.setup-url` | | `http://localhost:8357/#/setup` | the client's setup on the visitor's computer, opened from `/play` |
+| `bestnode.client-download.source-url` | | the server's GitHub repository | where the start page's "Open source on GitHub" links |
 | `bestnode.account.yolo` | | `false` | `true`: no sign-in, everyone is one admin; only for local tests, refused with users |
 
 The server listens on port 8080 (`server.port`). Behind a reverse proxy that terminates TLS:

@@ -69,7 +69,7 @@ public class AccountController {
 			.zipWith(tablebases.pieces())
 			.map(both -> new SiteView(site.siteName(), properties.yolo(), both.getT1(), access.guestSpectating(),
 					both.getT2(), site.link(""), clientDownload.url().toString(),
-					clientDownload.setupUrl().toString()));
+					clientDownload.setupUrl().toString(), clientDownload.sourceUrl().toString()));
 	}
 
 	@GetMapping("/site-settings")
@@ -308,9 +308,10 @@ public class AccountController {
 	 * @param siteUrl where browsers reach the site, which the client's setup is filled in with (F25)
 	 * @param clientDownloadUrl where the client's installers are (F25)
 	 * @param clientSetupUrl the client's setup on the visitor's computer (F25)
+	 * @param sourceUrl where BestNode's source is, for the landing page
 	 */
 	public record SiteView(String name, boolean yolo, boolean registrationOpen, boolean guestSpectating,
-			int tablebasePieces, String siteUrl, String clientDownloadUrl, String clientSetupUrl) {
+			int tablebasePieces, String siteUrl, String clientDownloadUrl, String clientSetupUrl, String sourceUrl) {
 	}
 
 	/** @param registrationOpen whether anyone may register */

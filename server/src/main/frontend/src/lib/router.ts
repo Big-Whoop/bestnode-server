@@ -67,6 +67,7 @@ export function gameId(path: string): string | null {
 }
 
 export type Route =
+  | { page: 'landing' }
   | { page: 'games' }
   | { page: 'game'; id: string }
   | { page: 'tournaments' }
@@ -104,6 +105,9 @@ export function route(path: string): Route {
   if (game) {
     return { page: 'game', id: game };
   }
+  if (/^\/games\/?$/.test(path)) {
+    return { page: 'games' };
+  }
   if (/^\/tournaments\/?$/.test(path)) {
     return { page: 'tournaments' };
   }
@@ -134,7 +138,7 @@ export function route(path: string): Route {
       setup: [setup[2], setup[3], setup[4]].map(decodeURIComponent).join('/'),
     };
   }
-  return { page: 'games' };
+  return { page: 'landing' };
 }
 
 /** Whether a path segment can be decoded: a stray `%` cannot. */
