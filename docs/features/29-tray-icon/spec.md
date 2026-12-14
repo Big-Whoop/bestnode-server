@@ -189,9 +189,11 @@ BestNode icon in the tray / menu bar", saved like the other general settings and
 - macOS: menu bar only, no Dock icon (question 3).
 - No new colour and no new drawing: the favicon PNGs as they are.
 
-## Open questions
+## Answers
 
-Each with a recommendation; answered by Peter before the spec is merged.
+Peter, 2026-12-14: questions 1 to 8 as recommended.
+
+<details><summary>The questions as asked</summary>
 
 1. **Menu items.** Recommendation: status line, *Open BestNode*, *Connect* / *Disconnect*, *Install update* (only when
    one waits), *Quit BestNode*, as above. Not in v1: *Start at login* as a checkbox, pausing auto-join, a list of
@@ -219,7 +221,13 @@ Each with a recommendation; answered by Peter before the spec is merged.
    variants, signals and an exported menu; dbus-java is MIT, pure Java, maintained (5.2.2, 2026), and `DesktopPortal`
    moves onto it so that only one D-Bus code remains. Alternative: extend `DesktopPortal` by hand (about 600 more
    lines, no dependency).
-9. **Who checks Windows and macOS?** Recommendation: the release workflow starts the packaged client on the Windows
-   and macOS runners and takes a screenshot of the tray / menu bar for `verification.md`; you check Linux on your own
-   desktop with the AppImage (which desktop do you use there: KDE, GNOME, Hyprland/Sway?), and Windows by hand if you
-   have a Windows machine at hand.
+
+</details>
+
+## Open questions
+
+9. **Who checks Windows and macOS?** Recommendation: the release workflow, which already builds the .msi and the .dmg
+   on GitHub-hosted Windows and macOS runners (`windows-latest`, `macos-latest`, `macos-15-intel`, F25), starts the
+   packaged client there and takes a screenshot of the tray / menu bar for `verification.md`. Linux is checked on
+   Peter's desktop with the AppImage (which desktop: KDE, GNOME, Hyprland/Sway?), and Windows by hand if a Windows
+   machine is at hand.
