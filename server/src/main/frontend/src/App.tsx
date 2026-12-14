@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@/components/Link';
 import { Logo } from '@/components/Logo';
+import { SiteUpdateChanged, SiteUpdateContext, UpdateNotice, useSiteUpdate } from '@/components/UpdateNotice';
 import { AccountPage } from '@/pages/AccountPage';
 import { ConfirmPage, PasswordForgottenPage, RegisterPage, ResetPage, SetupPage, SignInPage } from '@/pages/AuthPages';
 import { ConnectPage } from '@/pages/ConnectPage';
@@ -169,6 +170,7 @@ function UserMenu() {
 
 function Shell() {
   const path = usePath();
+  const [update, setUpdate] = useSiteUpdate();
   const link = (href: string, active: boolean, label: string) => (
     <Link href={href} className={active ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'}>
       {label}
@@ -194,8 +196,13 @@ function Shell() {
           <UserMenu />
         </div>
       </header>
+      <UpdateNotice update={update} />
       <main>
-        <Page path={path} />
+        <SiteUpdateContext.Provider value={update}>
+          <SiteUpdateChanged.Provider value={setUpdate}>
+            <Page path={path} />
+          </SiteUpdateChanged.Provider>
+        </SiteUpdateContext.Provider>
       </main>
     </div>
   );

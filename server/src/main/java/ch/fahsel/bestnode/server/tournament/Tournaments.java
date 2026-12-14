@@ -7,6 +7,8 @@ import ch.fahsel.bestnode.server.book.Book;
 import ch.fahsel.bestnode.server.game.Opening;
 import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Limits;
+import ch.fahsel.bestnode.protocol.Maintenance;
+import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.server.game.AutoJoinedPlayer;
 import ch.fahsel.bestnode.server.game.AwayPlayer;
 import ch.fahsel.bestnode.protocol.EngineDescription;
@@ -20,6 +22,7 @@ import ch.fahsel.bestnode.server.game.MachineLoad;
 import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.RunningGame;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -37,6 +40,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -59,6 +63,15 @@ final class Tournaments {
 	 * machines, few enough that the games between machines do not fall behind.
 	 */
 	private static final int LOOK_AHEAD = 2;
+
+	/** How far ahead an update is scheduled at least (F27). */
+	private static final Duration MIN_UPDATE_LEAD = Duration.ofMinutes(1);
+
+	/** How long an update that ended stays visible (F27). */
+	private static final Duration SHOW_ENDED_UPDATE = Duration.ofHours(1);
+
+	/** A version as releases name them, such as {@code 0.10.0} or {@code 1.2.0-rc.1}. */
+	private static final Pattern VERSION = Pattern.compile("[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.-]{1,30})?");
 
 	private final TournamentProperties properties;
 
@@ -105,6 +118,18 @@ final class Tournaments {
 
 	/** The pause state last sent on each tournament's stream (F24). */
 	private final Map<UUID, PauseState> shownPauses = new HashMap<>();
+
+	/** The scheduled update (F27): {@code null} when there was none since the start. */
+	private SiteUpdate update;
+
+	/** The update's timings: margin, reconnect delay (F27). */
+	private UpdateProperties updateProperties = UpdateProperties.DEFAULTS;
+
+	/** The clients told that they get no more game before the update; final until it changes (F27). */
+	private final Set<String> freeClients = new HashSet<>();
+
+	/** The connected clients told where the update stands, since they connected or it changed (F27). */
+	private final Set<String> toldClients = new HashSet<>();
 
 	/**
 	 * @param loaded the tournaments from the database; a game that was being played when the server stopped
@@ -1152,6 +1177,286 @@ final class Tournaments {
 	record SitePause(PauseView pause) {
 	}
 
+	// The scheduled update (F27, ADR 0046)
+
+	/** The update's timings, from {@code bestnode.update}. */
+	void updateProperties(UpdateProperties properties) {
+		this.updateProperties = properties;
+	}
+
+	/**
+	 * The update the database holds, at the start: one that was {@code updating} has ended with this start; one that
+	 * is scheduled goes on, its timer included.
+	 */
+	void restoreUpdate(SiteUpdate stored, Instant now, Effects restart) {
+		if (stored == null) {
+			return;
+		}
+		update = stored;
+		if (stored.state() == SiteUpdate.State.UPDATING) {
+			update = stored.with(SiteUpdate.State.DONE, "done", now);
+			restart.writes.add(new Effects.SaveUpdate(update));
+			LOG.info("The server started again after the update scheduled for {}", stored.at());
+		}
+		else if (stored.state() == SiteUpdate.State.SCHEDULED && !stored.at().isAfter(now)) {
+			// the server was down across T (stopped early or crashed): any start after T counts as the update's
+			update = stored.with(SiteUpdate.State.DONE, "the server started after T", now);
+			restart.writes.add(new Effects.SaveUpdate(update));
+			LOG.info("The server started after the update scheduled for {}; the update is done", stored.at());
+		}
+		else if (stored.state() == SiteUpdate.State.SCHEDULED) {
+			timer(restart);
+			LOG.info("An update is scheduled for {}", stored.at());
+		}
+	}
+
+	/**
+	 * An admin schedules the update for T, or changes the one scheduled. T is at least a minute ahead. Every client is
+	 * told again, and those that were free may get games again until they are free once more.
+	 */
+	Effects scheduleUpdate(Instant at, String serverVersion, String clientVersion, Account actor, Instant now) {
+		var effects = new Effects();
+		Optional<Failure> refused = updatable(actor);
+		if (refused.isPresent()) {
+			return effects.fail(refused.get());
+		}
+		if (update != null && update.state() == SiteUpdate.State.UPDATING) {
+			return effects.fail(Failure.conflict("the update is under way"));
+		}
+		if (at == null || at.isBefore(now.plus(MIN_UPDATE_LEAD))) {
+			return effects.fail(Failure.invalid("at", "at least a minute ahead"));
+		}
+		Optional<Failure> badVersion = version("serverVersion", serverVersion)
+			.or(() -> version("clientVersion", clientVersion));
+		if (badVersion.isPresent()) {
+			return effects.fail(badVersion.get());
+		}
+		boolean change = scheduledUpdate();
+		update = new SiteUpdate(change ? update.id() : ids.get(), SiteUpdate.State.SCHEDULED, at, blankToNull(serverVersion),
+				blankToNull(clientVersion), actor.username(), change ? update.createdAt() : now, null, null);
+		effects.writes.add(new Effects.SaveUpdate(update));
+		freeClients.clear();
+		toldClients.clear();
+		timer(effects);
+		LOG.info("{} {} an update for {}{}", actor.username(), change ? "changed" : "scheduled", at,
+				update.clientVersion() == null ? "" : ", clients need " + update.clientVersion());
+		schedule(effects, now);
+		return effects.reply(updateView(now));
+	}
+
+	/** An admin cancels the scheduled update: the cutoffs end and every client may get games again. */
+	Effects cancelUpdate(Account actor, Instant now) {
+		var effects = new Effects();
+		Optional<Failure> refused = updatable(actor);
+		if (refused.isPresent()) {
+			return effects.fail(refused.get());
+		}
+		if (!scheduledUpdate()) {
+			return effects.fail(Failure.conflict("no update is scheduled"));
+		}
+		effects.notices.add(new Effects.Notice(null,
+				new Maintenance(Maintenance.Phase.CANCELLED, update.at(), null, null)));
+		update = update.with(SiteUpdate.State.CANCELLED, null, now);
+		effects.writes.add(new Effects.SaveUpdate(update));
+		freeClients.clear();
+		toldClients.clear();
+		timer(effects);
+		LOG.info("{} cancelled the update scheduled for {}", actor.username(), update.at());
+		schedule(effects, now);
+		return effects.reply(updateView(now));
+	}
+
+	/** The scheduled update as everyone may see it. */
+	Effects siteUpdate(Instant now) {
+		return new Effects().reply(updateView(now));
+	}
+
+	/** For an admin, the cutoffs an update at {@code at} would give the tournaments that register or run. */
+	Effects updatePreview(Instant at, Account actor, Instant now) {
+		var effects = new Effects();
+		Optional<Failure> refused = updatable(actor);
+		if (refused.isPresent()) {
+			return effects.fail(refused.get());
+		}
+		if (at == null) {
+			return effects.fail(Failure.invalid("at", "missing"));
+		}
+		return effects.reply(cutoffs(at, now));
+	}
+
+	/** Time passes while an update is scheduled: cutoffs pass, and clients may become free. */
+	Effects tick(Instant now) {
+		var effects = new Effects();
+		if (scheduledUpdate() && !stopping) {
+			tellClients(effects, now);
+		}
+		return effects;
+	}
+
+	/**
+	 * T has come: no game starts any more, every connected client is told to update and to reconnect from T + 2
+	 * minutes, and the server stops (F27). The games still running are interrupted by the stop and continue as
+	 * replacement games after the start (F06), without waiting.
+	 */
+	Effects updateNow(Instant now) {
+		var effects = new Effects();
+		if (!scheduledUpdate() || stopping) {
+			return effects;
+		}
+		update = update.with(SiteUpdate.State.UPDATING, null, null);
+		effects.writes.add(new Effects.SaveUpdate(update));
+		stopping = true;
+		effects.notices.add(new Effects.Notice(null, maintenance(Maintenance.Phase.UPDATE)));
+		effects.updateNow = true;
+		long running = tournaments.values()
+			.stream()
+			.flatMap(tournament -> tournament.pairings().stream())
+			.filter(pairing -> pairing.status() == Pairing.Status.PLAYING)
+			.count();
+		LOG.info("The update scheduled for {} starts: {} clients are told, {} running games continue as replacement "
+				+ "games after the start", update.at(), lobby.clients().size(), running);
+		return effects;
+	}
+
+	/** Whether an update is scheduled and T has not come yet. */
+	private boolean scheduledUpdate() {
+		return update != null && update.state() == SiteUpdate.State.SCHEDULED;
+	}
+
+	/**
+	 * The moment a tournament gets its last new game before an update at {@code at}: T less the estimate of its time
+	 * control, both whole clocks and 60 moves per side with their increment (Peter's formula), less the margin.
+	 */
+	private Instant cutoff(Tournament tournament, Instant at) {
+		TimeControl timeControl = tournament.settings().timeControl();
+		long estimateMs = 2 * timeControl.initialMs() + 120 * timeControl.incrementMs();
+		return at.minusMillis(estimateMs).minus(updateProperties.margin());
+	}
+
+	/** Whether the tournament's cutoff before the scheduled update has passed. */
+	private boolean pastCutoff(Tournament tournament, Instant now) {
+		return scheduledUpdate() && !now.isBefore(cutoff(tournament, update.at()));
+	}
+
+	/**
+	 * Whether a client will get no more game before the update: none of its engines plays or has an interrupted game
+	 * to continue, and every tournament that registers or runs with one of its engines has passed its cutoff, or has
+	 * no pending game left for it. A client without entries is free at once.
+	 */
+	private boolean free(String client, Instant now) {
+		for (Tournament tournament : tournaments.values()) {
+			if (tournament.status() != TournamentStatus.REGISTERING && tournament.status() != TournamentStatus.RUNNING) {
+				continue;
+			}
+			Set<String> mine = tournament.activeEntriesOf(client)
+				.stream()
+				.map(Entry::id)
+				.collect(Collectors.toSet());
+			if (mine.isEmpty()) {
+				continue;
+			}
+			boolean past = pastCutoff(tournament, now);
+			if (!past && tournament.status() == TournamentStatus.REGISTERING) {
+				return false;
+			}
+			for (Pairing pairing : tournament.pairings()) {
+				if (!mine.contains(pairing.white()) && !mine.contains(pairing.black()) || pairing.bye()) {
+					continue;
+				}
+				if (pairing.status() == Pairing.Status.PLAYING || pairing.status() == Pairing.Status.INTERRUPTED
+						|| !past && pairing.status() == Pairing.Status.PENDING) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Tells the connected clients where the update stands: a client that connected or was not told since the update
+	 * changed hears that it is scheduled, or that it is free; a client that became free hears it once.
+	 */
+	private void tellClients(Effects effects, Instant now) {
+		toldClients.retainAll(lobby.clients());
+		if (!scheduledUpdate()) {
+			return;
+		}
+		for (String client : new TreeSet<>(lobby.clients())) {
+			boolean wasFree = freeClients.contains(client);
+			if (!wasFree && free(client, now)) {
+				freeClients.add(client);
+				toldClients.remove(client);
+				LOG.info("Client {} gets no more game before the update and may update now", client);
+			}
+			if (toldClients.add(client)) {
+				effects.notices.add(new Effects.Notice(client, maintenance(freeClients.contains(client)
+						? Maintenance.Phase.FREE : Maintenance.Phase.SCHEDULED)));
+			}
+		}
+	}
+
+	private Maintenance maintenance(Maintenance.Phase phase) {
+		return new Maintenance(phase, update.at(), update.clientVersion(),
+				update.at().plus(updateProperties.reconnectDelay()));
+	}
+
+	/** Sets the director's timer to T of the scheduled update, or clears it. */
+	private void timer(Effects effects) {
+		effects.updateTimerChanged = true;
+		effects.updateAt = scheduledUpdate() ? update.at() : null;
+	}
+
+	private UpdateView updateView(Instant now) {
+		if (update == null || update.state() == SiteUpdate.State.CANCELLED
+				|| update.finishedAt() != null && update.finishedAt().plus(SHOW_ENDED_UPDATE).isBefore(now)) {
+			return new UpdateView(null);
+		}
+		return new UpdateView(new UpdateView.Update(update.id(), update.state(), update.at(),
+				update.at().plus(updateProperties.reconnectDelay()), update.serverVersion(), update.clientVersion(),
+				update.by(), updateProperties.margin().toMillis(), update.outcome(), update.finishedAt(),
+				scheduledUpdate() ? cutoffs(update.at(), now) : List.of()));
+	}
+
+	private List<UpdateView.Cutoff> cutoffs(Instant at, Instant now) {
+		return tournaments.values()
+			.stream()
+			.filter(tournament -> tournament.status() == TournamentStatus.REGISTERING
+					|| tournament.status() == TournamentStatus.RUNNING)
+			.map(tournament -> {
+				Instant cutoff = cutoff(tournament, at);
+				long notStarted = tournament.pairings()
+					.stream()
+					.filter(pairing -> pairing.status() == Pairing.Status.PENDING && !pairing.bye())
+					.count();
+				return new UpdateView.Cutoff(tournament.id(), tournament.settings().name(), cutoff,
+						!now.isBefore(cutoff), notStarted);
+			})
+			.sorted(Comparator.comparing(UpdateView.Cutoff::cutoff))
+			.toList();
+	}
+
+	private static Optional<Failure> updatable(Account actor) {
+		if (actor == null) {
+			return Optional.of(Failure.unauthorized("sign in"));
+		}
+		if (!actor.admin()) {
+			return Optional.of(Failure.forbidden("only admins schedule updates"));
+		}
+		return Optional.empty();
+	}
+
+	/** A version such as {@code 0.10.0}, or nothing. */
+	private static Optional<Failure> version(String field, String value) {
+		if (value == null || value.isBlank() || VERSION.matcher(value.strip()).matches()) {
+			return Optional.empty();
+		}
+		return Optional.of(Failure.invalid(field, "a version such as 0.10.0"));
+	}
+
+	private static String blankToNull(String value) {
+		return value == null || value.isBlank() ? null : value.strip();
+	}
+
 	// Owners, slots and permissions (F05)
 
 	/** Why the actor may not manage the tournament: unknown, not visible, or neither owner nor admin. */
@@ -1278,6 +1583,10 @@ final class Tournaments {
 		Set<String> usersWithEntry = usersWithEntry(tournament);
 		List<Candidate> found = new ArrayList<>();
 		for (String client : new TreeSet<>(lobby.clients())) {
+			if (freeClients.contains(client)) {
+				// told that it gets no more game before the update (F27)
+				continue;
+			}
 			String user = AutoJoins.userOf(client);
 			// an invited user slot is filled only by its own user (F05)
 			boolean invited = emptySlotUsers.contains(user);
@@ -1765,7 +2074,10 @@ final class Tournaments {
 		// Round by round, only the released round's games start (F11); its replacement games are always released.
 		// With available opponents, only games up to LOOK_AHEAD rounds past the lowest one due (ADR 0044).
 		// A paused tournament starts no new game (F24); its replacement games, above, continue games that were running.
-		running = running.stream().filter(id -> effective(tournaments.get(id)) == null).toList();
+		// Nor does one whose cutoff before a scheduled update has passed (F27).
+		running = running.stream()
+			.filter(id -> effective(tournaments.get(id)) == null && !pastCutoff(tournaments.get(id), now))
+			.toList();
 		for (UUID id : running) {
 			Tournament tournament = tournaments.get(id);
 			if (tournament.settings().roundByRound()) {
@@ -1784,6 +2096,7 @@ final class Tournaments {
 			startWithoutAway(effects, id, usage, counts);
 		}
 		updateLoads(effects, usage);
+		tellClients(effects, now);
 	}
 
 	/**
@@ -2025,6 +2338,11 @@ final class Tournaments {
 			}
 			Entry whiteEntry = tournament.entry(pairing.white()).orElseThrow();
 			Entry blackEntry = tournament.entry(pairing.black()).orElseThrow();
+			// A client told that it gets no more game before the update gets none (F27).
+			if (pairing.status() == Pairing.Status.PENDING
+					&& (freeClients.contains(whiteEntry.client()) || freeClients.contains(blackEntry.client()))) {
+				continue;
+			}
 			Optional<Player> white = player(whiteEntry);
 			Optional<Player> black = player(blackEntry);
 			// An engine that is away plays from the start without its client (F12) and costs its client nothing.
@@ -2116,7 +2434,7 @@ final class Tournaments {
 				tournament.entries().stream().map(entry -> entryView(tournament, entry)).toList(),
 				shown(tournament, tournament.pairings()), Standings.of(tournament), tournament.owner(),
 				tournament.requests(), tournament.roundsPerCycle(), candidates(tournament), pauseView(tournament),
-				waiting(tournament));
+				waiting(tournament), scheduledUpdate() ? cutoff(tournament, update.at()) : null);
 	}
 
 	/**

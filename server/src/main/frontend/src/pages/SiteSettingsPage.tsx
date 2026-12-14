@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Panel, Problem, useSubmit } from '@/components/Form';
 import { PauseBadge, PauseButtons } from '@/components/Pause';
+import { UpdateCard } from '@/components/UpdateCard';
 import { Switch } from '@/components/ui/switch';
 import { accountApi, pauseApi } from '@/lib/api';
 import { pauseLine } from '@/lib/pause';
 import type { PauseView } from '@/lib/types';
 import { useSession } from '@/lib/session';
 
-/** The site's settings, for admins: whether anyone may register; and which tablebases the server has (F16). */
+/**
+ * The site's settings, for admins: whether anyone may register, the pause (F24), the scheduled update (F27); and which
+ * tablebases the server has (F16).
+ */
 export function SiteSettingsPage() {
   const { site, account, refresh } = useSession();
   const [open, setOpen] = useState<boolean | null>(null);
@@ -73,6 +77,7 @@ export function SiteSettingsPage() {
           </span>
         </div>
       )}
+      <UpdateCard />
       {site && (
         <p className="text-sm" data-tablebases>
           {site.tablebasePieces > 0

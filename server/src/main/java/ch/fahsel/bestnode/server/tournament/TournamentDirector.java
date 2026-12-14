@@ -1,10 +1,12 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Termination;
+import ch.fahsel.bestnode.server.ApplicationExit;
 import ch.fahsel.bestnode.server.account.AccessProperties;
 import ch.fahsel.bestnode.server.book.BookUse;
 import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.account.ClientUse;
+import ch.fahsel.bestnode.server.game.ClientNotices;
 import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameEvents;
 import ch.fahsel.bestnode.server.game.GameRunner;
@@ -13,6 +15,7 @@ import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.Pausing;
 import ch.fahsel.bestnode.server.game.PlayerDirectory;
 import ch.fahsel.bestnode.server.game.RunningGame;
+import ch.fahsel.bestnode.server.reactive.BlockingEdge;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -68,12 +71,25 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 
 	private final GameEvents gameEvents;
 
+	private final ClientNotices notices;
+
+	private final UpdateProperties update;
+
+	private final ApplicationExit exit;
+
+	private final BlockingEdge edge;
+
 	private Disposable running;
 
 	TournamentDirector(TournamentRepository repository, PlayerDirectory directory, GameRunner runner,
 			TournamentEvents events, TournamentProperties properties, ShutdownProperties shutdown, AccessProperties access,
-			GameEvents gameEvents) {
+			GameEvents gameEvents, ClientNotices notices, UpdateProperties update, ApplicationExit exit,
+			BlockingEdge edge) {
 		this.gameEvents = gameEvents;
+		this.notices = notices;
+		this.update = update;
+		this.exit = exit;
+		this.edge = edge;
 		this.repository = repository;
 		this.directory = directory;
 		this.runner = runner;
@@ -129,6 +145,11 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 	/** The site's pause as everyone may see it (F24). */
 	public Mono<Object> sitePause() {
 		return ask(Tournaments::sitePause).map(Effects::reply);
+	}
+
+	/** The scheduled update as everyone may see it (F27). */
+	public Mono<Object> siteUpdate() {
+		return ask(tournaments -> tournaments.siteUpdate(Instant.now())).map(Effects::reply);
 	}
 
 	/** A tournament as it is now, or empty for an unknown one. */
@@ -192,6 +213,22 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 			Map<UUID, Sinks.One<GameRunner.Abort>> aborts = new HashMap<>();
 			Map<UUID, Sinks.Many<Boolean>> freezes = new HashMap<>();
 			var stopping = new Stopping();
+			// T of the scheduled update (F27): the latest one counts, an empty one clears the timer.
+			Sinks.Many<Optional<Instant>> updateTimer = Sinks.many().replay().latest();
+			// The server stops for its update once the clients were told (F27).
+			Sinks.One<Boolean> updating = Sinks.one();
+			Flux<Input> updateInputs = Flux.merge(
+					updateTimer.asFlux()
+						.switchMap(at -> at.map(time -> Mono.delay(until(time)).<Input>map(tick -> new Input.UpdateNow()))
+							.orElse(Mono.empty())),
+					Flux.interval(update.tick(), update.tick()).onBackpressureLatest().map(tick -> new Input.Tick()));
+			Mono<Void> stopForUpdate = updating.asMono()
+				.flatMap(now -> edge.blocking(() -> {
+					LOG.info("The server stops for its update");
+					exit.exit(0);
+					return true;
+				}))
+				.then();
 			Flux<Input> ended = launches.asFlux()
 				.flatMap(game -> runner
 					.play(game.setup(), game.abort().asMono(), game.followWait(),
@@ -210,21 +247,25 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 					report.run();
 				}))
 				.then();
-			return Mono.zip(repository.load(), repository.leftBehind(), repository.pauses()).flatMapMany(loaded -> {
+			return Mono.zip(repository.load(), repository.leftBehind(), repository.pauses(),
+					repository.latestUpdate().map(Optional::of).defaultIfEmpty(Optional.empty())).flatMapMany(loaded -> {
 				var restart = new Effects();
 				var tournaments = new Tournaments(loaded.getT1(), loaded.getT2(), loaded.getT3(), properties,
 						UUID::randomUUID, restart, Instant.now());
+				tournaments.updateProperties(update);
+				tournaments.restoreUpdate(loaded.getT4().orElse(null), Instant.now(), restart);
 				LOG.info("{} tournaments loaded, {} games left behind by the last run", loaded.getT1().size(),
 						loaded.getT2().size());
 				Flux<Input> inputs = Flux.merge(requests.asFlux(), directory.lobby().map(Input.LobbyChanged::new),
-						ended);
+						ended, updateInputs);
 				// One input at a time, each carried out before the next is handled.
 				tournaments.refreshPauses(restart);
-				return carryOut(new Handled(restart, null), launches, aborts, freezes).thenMany(inputs
-					.concatMap(input -> Mono.defer(() -> carryOut(handle(tournaments, input, aborts, stopping), launches,
-							aborts, freezes))
+				return carryOut(new Handled(restart, null), launches, aborts, freezes, updateTimer, updating)
+					.thenMany(inputs.concatMap(input -> Mono
+						.defer(() -> carryOut(handle(tournaments, input, aborts, stopping), launches, aborts, freezes,
+								updateTimer, updating))
 						.then(Mono.fromRunnable(() -> stopping.finishIfDone(aborts)))));
-			}).then().mergeWith(stopTimeout);
+			}).then().mergeWith(stopTimeout).mergeWith(stopForUpdate);
 		});
 	}
 
@@ -244,6 +285,8 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 					yield new Handled(tournaments.gameEnded(game, now), null);
 				}
 				case Input.Held(UUID gameId, boolean held) -> new Handled(tournaments.held(gameId, held), null);
+				case Input.Tick() -> new Handled(tournaments.tick(now), null);
+				case Input.UpdateNow() -> new Handled(tournaments.updateNow(now), null);
 			};
 			tournaments.refreshPauses(handled.effects());
 			return handled;
@@ -257,7 +300,8 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 	}
 
 	private Mono<Void> carryOut(Handled handled, Sinks.Many<Running> launches,
-			Map<UUID, Sinks.One<GameRunner.Abort>> aborts, Map<UUID, Sinks.Many<Boolean>> freezes) {
+			Map<UUID, Sinks.One<GameRunner.Abort>> aborts, Map<UUID, Sinks.Many<Boolean>> freezes,
+			Sinks.Many<Optional<Instant>> updateTimer, Sinks.One<Boolean> updating) {
 		Effects effects = handled.effects();
 		// The state in memory has changed already and is what the games follow, so a failed write must not stop
 		// the launches, aborts and events: the tournament goes on, and the next write of the same rows repairs it.
@@ -285,10 +329,31 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 			for (Effects.AbortGame stop : effects.aborts) {
 				Optional.ofNullable(aborts.get(stop.gameId())).ifPresent(abort -> abort.tryEmitValue(stop.abort()));
 			}
+			for (Effects.Notice notice : effects.notices) {
+				if (notice.client() == null) {
+					notices.maintenanceToAll(notice.message());
+				}
+				else {
+					notices.maintenance(notice.client(), notice.message());
+				}
+			}
+			if (effects.updateTimerChanged) {
+				updateTimer.tryEmitNext(Optional.ofNullable(effects.updateAt));
+			}
+			if (effects.updateNow) {
+				notices.goingAway();
+				updating.tryEmitValue(true);
+			}
 			if (handled.reply() != null) {
 				handled.reply().tryEmitValue(effects);
 			}
 		})).then();
+	}
+
+	/** How long until {@code time}; nothing when it has passed. */
+	private static Duration until(Instant time) {
+		Duration left = Duration.between(Instant.now(), time);
+		return left.isNegative() ? Duration.ZERO : left;
 	}
 
 	private static FinishedGame notPlayed(GameSetup setup, String reason) {
@@ -354,6 +419,14 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 
 		/** An admin's pause holds a running game, or it goes on (F24). */
 		record Held(UUID gameId, boolean held) implements Input {
+		}
+
+		/** Time passes while an update is scheduled (F27). */
+		record Tick() implements Input {
+		}
+
+		/** T of the scheduled update has come (F27). */
+		record UpdateNow() implements Input {
 		}
 
 		/** The server stops: interrupt and store the running games, then run {@code stopped} (F06). */

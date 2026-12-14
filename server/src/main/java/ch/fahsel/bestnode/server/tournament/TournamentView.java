@@ -24,9 +24,11 @@ import java.util.UUID;
  * @param waiting the held games that may go on but wait for their engines (F24)
  * @param autoJoinCandidates the engines that would join by themselves if it started now (F21); empty unless it is
  *        registering with auto-join on
+ * @param cutoff while an update is scheduled, from when the tournament gets no new game before it (F27); else
+ *        {@code null}
  */
 public record TournamentView(UUID id, long version, TournamentSettings settings, TournamentStatus status,
 		Instant createdAt, Instant startedAt, Instant endedAt, List<EntryView> entries, List<Pairing> games,
 		Standings standings, String owner, List<SlotRequest> requests, int roundsPerCycle,
-		List<Candidate> autoJoinCandidates, PauseView pause, List<WaitingGame> waiting) {
+		List<Candidate> autoJoinCandidates, PauseView pause, List<WaitingGame> waiting, Instant cutoff) {
 }

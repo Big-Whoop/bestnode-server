@@ -3,6 +3,7 @@ import { HeadToHeadDialog, MatchBox, summaryText } from '@/components/HeadToHead
 import { LiveBoards } from '@/components/LiveBoards';
 import { Link } from '@/components/Link';
 import { PauseBadge, PauseButtons } from '@/components/Pause';
+import { useCurrentSiteUpdate } from '@/components/UpdateNotice';
 import { RoundProgress } from '@/components/RoundProgress';
 import { SharedList, SharedLists, useStoredFlag } from '@/components/SharedList';
 import { Rounds } from '@/components/TournamentParts';
@@ -10,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, usePolled } from '@/lib/api';
 import { pauseLine, waitingLines } from '@/lib/pause';
+import { cutoffLine } from '@/lib/update';
 import { rulesText, tablebaseWarning } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
 import { openingsText, positionsPerText } from '@/lib/openings';
@@ -574,6 +576,9 @@ export function TournamentDetail({
     run().catch((problem: Error) => setFailure(problem.message));
   };
   const { account } = useSession();
+  const siteUpdate = useCurrentSiteUpdate();
+  // the polled update has every tournament's cutoff, also after the admin changed T; the view's is the snapshot's
+  const updateLine = cutoffLine(siteUpdate?.cutoffs.find((cutoff) => cutoff.tournamentId === view.id)?.cutoff ?? view.cutoff, siteUpdate);
   const owner = manages(account, view.owner);
   const actions = allowedActions(view.status, startingEntries(view)).filter(
     (action) => owner || action === 'enter' || action === 'remove' || action === 'withdraw',
@@ -648,6 +653,11 @@ export function TournamentDetail({
         {view.status !== 'registering' && view.games.length > 0 && (
           <CardContent>
             <RoundProgress view={view} />
+          </CardContent>
+        )}
+        {updateLine && (view.status === 'running' || view.status === 'registering') && (
+          <CardContent className="text-sm text-warning" data-update-cutoff>
+            {updateLine}
           </CardContent>
         )}
         {view.pause && (

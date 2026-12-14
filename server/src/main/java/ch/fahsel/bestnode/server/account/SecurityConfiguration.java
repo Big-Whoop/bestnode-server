@@ -58,7 +58,7 @@ class SecurityConfiguration {
 	 * itself up, sign in and out. Everything else answers 403 with the field {@code setup}.
 	 */
 	private static final ServerWebExchangeMatcher SETUP_ALLOWED = new OrServerWebExchangeMatcher(
-			ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/account", "/api/site", "/api/clients",
+			ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/account", "/api/site", "/api/site/update", "/api/clients",
 					"/api/games", "/api/games/*", "/api/games/*/events", "/api/games/*/pgn", "/api/tournaments",
 					"/api/tournaments/*", "/api/tournaments/*/events", "/api/tournaments/*/pgn", "/api/rankings/**"),
 			ServerWebExchangeMatchers.pathMatchers(HttpMethod.PUT, "/api/account/setup", "/api/follows/*"),

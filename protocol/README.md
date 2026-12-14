@@ -17,6 +17,10 @@ an unknown `type` is refused. Frames are at most 64 KB.
    measured footprint, and the client's hard limits (threads, memory, auto-join share).
 4. From then on the server sends `ping` every 5 s; the client answers `pong` with the same nonce at once. The round
    trips are the server's lag compensation.
+5. Since 0.15 the server may send `maintenance` at any time: an update is scheduled (`phase: "scheduled"`), the
+   client gets no more game before it (`"free"`), the update starts now (`"update"`) or was cancelled
+   (`"cancelled"`), with `at`, the needed `client` version and `reconnectAt`, before which the client does not
+   connect again (F27, ADR 0046). The client answers nothing.
 
 ## A game
 
@@ -38,8 +42,9 @@ line itself from these typed fields, never from text the server sent.
 
 ## Versions and refusals
 
-`ProtocolVersion` is `MAJOR.MINOR` (now 0.14). Client and server agree on the major version in `hello`; a newer minor
-version only adds. Since 0.13 the server refuses older clients, whose limits it cannot read.
+`ProtocolVersion` is `MAJOR.MINOR` (now 0.15). Client and server agree on the major version in `hello`; a newer minor
+version only adds. Since 0.13 the server refuses older clients, whose limits it cannot read; an operator may ask for a newer minor
+with `bestnode.link.minimum-protocol` (F27).
 
 The server ends a connection with a WebSocket close code:
 
@@ -50,6 +55,7 @@ The server ends a connection with a WebSocket close code:
 | 4002 | incompatible protocol version (an installed client then looks for an update) |
 | 4004 | invalid engines: none, duplicate names, too many, or limits out of range |
 | 4005 | replaced by a newer connection of the same client |
+| 1001 | the server goes away for a scheduled update; a 0.15 client connects again from `reconnectAt` on |
 | 1012 | the server restarts; the client connects again by itself |
 
 ## Getting it

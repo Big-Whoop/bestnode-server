@@ -3,6 +3,7 @@ package ch.fahsel.bestnode.protocol;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -56,7 +57,10 @@ class MessageJsonTests {
 				new Hold(GAME, Color.BLACK),
 				new End(GAME, Color.WHITE, Result.DRAW, Termination.TIME_FORFEIT, "white's flag fell"),
 				new End(GAME, Color.BLACK, Result.DRAW, Termination.ADJUDICATION, "move limit: 200 moves"),
-				new End(GAME, Color.BLACK, null, null, "engine exited"), new Ping(7), new Pong(7));
+				new End(GAME, Color.BLACK, null, null, "engine exited"), new Ping(7), new Pong(7),
+				new Maintenance(Maintenance.Phase.SCHEDULED, Instant.parse("2026-12-20T02:00:00Z"), "0.10.0",
+						Instant.parse("2026-12-20T02:02:00Z")),
+				new Maintenance(Maintenance.Phase.CANCELLED, Instant.parse("2026-12-20T02:00:00Z"), null, null));
 	}
 
 	@ParameterizedTest
@@ -76,6 +80,10 @@ class MessageJsonTests {
 			.contains("\"type\":\"end\"", "\"result\":\"1-0\"", "\"termination\":\"normal\"");
 		assertThat(json.writeValueAsString(new Hold(GAME, Color.WHITE)))
 			.isEqualTo("{\"type\":\"hold\",\"gameId\":\"" + GAME + "\",\"color\":\"white\"}");
+		assertThat(json.writeValueAsString(new Maintenance(Maintenance.Phase.UPDATE, Instant.parse("2026-12-20T02:00:00Z"),
+				"0.10.0", Instant.parse("2026-12-20T02:02:00Z"))))
+			.isEqualTo("{\"type\":\"maintenance\",\"phase\":\"update\",\"at\":\"2026-12-20T02:00:00Z\","
+					+ "\"client\":\"0.10.0\",\"reconnectAt\":\"2026-12-20T02:02:00Z\"}");
 		assertThat(json.writeValueAsString(new UciOption.Spin("Hash", 16, 1, 1024)))
 			.isEqualTo("{\"type\":\"spin\",\"name\":\"Hash\",\"default\":16,\"min\":1,\"max\":1024}");
 		assertThat(json.writeValueAsString(new Hello(Version.current(), "x", null, null))).doesNotContain("token");
