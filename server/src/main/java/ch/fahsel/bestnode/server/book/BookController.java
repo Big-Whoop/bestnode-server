@@ -3,6 +3,7 @@ package ch.fahsel.bestnode.server.book;
 import ch.fahsel.bestnode.server.account.Account;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.core.io.buffer.DataBufferLimitException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.multipart.FilePart;
@@ -30,8 +31,11 @@ class BookController {
 
 	private final Books books;
 
-	BookController(Books books) {
+	private final BookProperties properties;
+
+	BookController(Books books, BookProperties properties) {
 		this.books = books;
+		this.properties = properties;
 	}
 
 	@GetMapping
@@ -42,7 +46,13 @@ class BookController {
 	/** Uploads a book: the multipart fields {@code file}, and optionally {@code name} and {@code variant}. */
 	@PostMapping
 	Mono<ResponseEntity<Books.Upload>> upload(@AuthenticationPrincipal Account account, ServerWebExchange exchange) {
-		return exchange.getMultipartData().flatMap(parts -> books
+		// A file part beyond spring.webflux.multipart.max-disk-usage-per-part (the book limit) fails while the request
+		// is read, before Books sees it: a refusal of the file, not a server error (2026-12-14).
+		return exchange.getMultipartData()
+			.onErrorMap(DataBufferLimitException.class, error -> BookException.invalid("file",
+					"the file is larger than " + properties.maxUploadBytes().toMegabytes()
+							+ " MB, the most a book may hold"))
+			.flatMap(parts -> books
 			.upload(account, parts.getFirst("file") instanceof FilePart file ? file : null, field(parts, "name"),
 					field(parts, "variant"))
 			.map(upload -> ResponseEntity.status(HttpStatus.CREATED).body(upload)));
