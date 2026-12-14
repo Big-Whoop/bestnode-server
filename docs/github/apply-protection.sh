@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Sets up the GitHub protection of both repositories (ADR 0045). Peter runs it once, logged in to gh as himself:
 # agents' tokens may not change rulesets or settings. Run it only once a repository is public: secret scanning
-# needs that, and rulesets are not enforced on a private repository of a free account. Running it again is harmless.
+# needs that, and rulesets are not enforced on a private repository of a free account. Running it again brings the
+# rulesets back to the JSON files here. Needs gh and jq.
 set -euo pipefail
+command -v jq > /dev/null || { echo "this script needs jq"; exit 1; }
 cd "$(dirname "$0")"
 owner=Big-Whoop
 
@@ -12,10 +14,12 @@ for repo in bestnode-server bestnode-client; do
   [ "$(gh api "$r" --jq .visibility)" = public ] || { echo "$repo is not public yet: skipped"; continue; }
 
   # rulesets: main through pull requests with a green build, squash only; release tags never moved or deleted
-  existing=$(gh api "$r/rulesets" --jq '.[].name')
   for file in ruleset-main.json ruleset-release-tags.json; do
     name=$(jq -r .name "$file")
-    if grep -qxF "$name" <<< "$existing"; then echo "ruleset '$name' exists"; else
+    id=$(gh api "$r/rulesets?includes_parents=false&per_page=100" --jq ".[] | select(.name == \"$name\") | .id")
+    if [ -n "$id" ]; then
+      gh api -X PUT "$r/rulesets/$id" --input "$file" --jq '"ruleset \(.name) updated (\(.id))"'
+    else
       gh api -X POST "$r/rulesets" --input "$file" --jq '"ruleset \(.name) created (\(.id))"'
     fi
   done

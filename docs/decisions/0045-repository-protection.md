@@ -35,7 +35,9 @@ Agents' tokens may not change rulesets or settings, so Peter applies them with
 
 ## Consequences
 
-- A pull request from a fork shows a red `build` and cannot be merged as it is.
+- A pull request from a fork shows `build` waiting for approval, and red once approved; it cannot be merged as it is.
+- Creating a `v*` tag stays open to everyone with write access (Peter and the agents), as before; such a tag starts the
+  client's release, which runs on llmb and gets the update key. Agents do not push tags (they dispatch the release).
 - Pushing straight to main is refused for everyone. In an emergency Peter switches the ruleset off and on again.
 - Dependabot security updates are not switched on: their pull requests would build on llmb and need an agent to
   handle them. Gradle dependencies show in the alerts only once the dependency graph gets them submitted.
