@@ -6,3 +6,5 @@ bestnode:
     have-i-been-pwned: false
   mail:
     log-only: true
+  update:
+    check: false        # tests never ask GitHub for releases (F28)

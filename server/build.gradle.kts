@@ -9,6 +9,17 @@ plugins {
 
 description = "BestNode server: accounts, tournaments, game arbitration and live spectating"
 
+// The server's own version line (F28, ADR 0047), independent of the client's: a release sets it from its dispatch
+// (-Pbestnode.version=0.10.0); everything else is a snapshot of the next one.
+version = providers.gradleProperty("bestnode.version").getOrElse("0.10.0-SNAPSHOT")
+
+springBoot {
+    // META-INF/build-info.properties: the version in hello, on the site settings and in /actuator/info
+    buildInfo {
+        excludes = setOf("time")
+    }
+}
+
 repositories {
     // chesslib is published on JitPack only; nothing else may come from there (ADR 0007).
     exclusiveContent {
@@ -20,6 +31,10 @@ repositories {
         }
     }
 }
+
+// The server's launcher (F28, ADR 0047): a small program of its own, plain Java, outside the server application and
+// its rules, like the client's (client ADR 1005); it starts the server version the server chose, in this JVM.
+val launcher: SourceSet = sourceSets.create("launcher")
 
 dependencies {
     implementation(platform(SpringBootPlugin.BOM_COORDINATES))
@@ -39,12 +54,32 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation(launcher.output)
     testImplementation("io.projectreactor:reactor-test")
     testImplementation("org.springframework.security:spring-security-test")
     testImplementation(libs.archunit.junit5)
     testImplementation(libs.embedded.postgres)
     testImplementation(platform(libs.embedded.postgres.binaries.bom))
     testRuntimeOnly("io.zonky.test.postgres:embedded-postgres-binaries-linux-amd64")
+}
+
+tasks.bootJar {
+    manifest {
+        attributes("Implementation-Version" to project.version)
+    }
+}
+
+val launcherJar = tasks.register<Jar>("launcherJar") {
+    description = "Packs the server's launcher (F28)."
+    archiveFileName = "bestnode-server-launcher.jar"
+    from(launcher.output)
+    manifest {
+        attributes("Main-Class" to "ch.fahsel.bestnode.launcher.Launcher", "Implementation-Version" to project.version)
+    }
+}
+
+tasks.assemble {
+    dependsOn(launcherJar)
 }
 
 // The web UI (ADR 0009): built with the Node version below, tested with Vitest in `check`, and served from the

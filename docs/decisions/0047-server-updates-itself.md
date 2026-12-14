@@ -1,6 +1,6 @@
 # 0047: The server updates itself at a scheduled update, signed, in its own JVM; migrations only expand
 
-- **Status:** proposed (F28)
+- **Status:** accepted (F28)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (F28 spec; "für Server brauchen wir auch noch ein Self-Update", 2026-12-14)
 

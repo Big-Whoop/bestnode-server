@@ -10,10 +10,12 @@ import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.account.AccountProperties;
 import ch.fahsel.bestnode.server.account.ClientAccounts;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.socket.WebSocketHandler;
 import org.springframework.web.reactive.socket.WebSocketMessage;
@@ -44,8 +46,12 @@ class ClientSocketHandler implements WebSocketHandler {
 
 	private final MessageCodec codec;
 
+	/** What the server tells in its {@code hello}: {@code bestnode-server 0.10.0} (F28). */
+	private final String software;
+
 	ClientSocketHandler(LinkProperties properties, ClientAccounts clients, AccountProperties accounts,
-			ClientRegistry registry, MessageCodec codec) {
+			ClientRegistry registry, MessageCodec codec, Optional<BuildProperties> build) {
+		this.software = build.map(info -> SOFTWARE + " " + info.getVersion()).orElse(SOFTWARE);
 		this.properties = properties;
 		this.clients = clients;
 		this.accounts = accounts;
@@ -73,7 +79,7 @@ class ClientSocketHandler implements WebSocketHandler {
 						return signIn(message, outbound).flatMap(signed -> {
 							signedIn.set(signed);
 							// the name the client plays under, username/client (F05)
-							signed.send(new Hello(Version.current(), SOFTWARE, signed.client(), null));
+							signed.send(new Hello(Version.current(), software, signed.client(), null));
 							connected.tryEmitValue(signed);
 							return seen(signed, null);
 						});

@@ -1,0 +1,154 @@
+name: release
+
+# F28 (ADR 0047): dispatched from main with a version (agents cannot push tags), the server jar and its launcher are
+# built and tested on llmb (only there the protocol is reachable, ADR 0020), and the release gets both jars,
+# SHA256SUMS and update.json signed with BestNode's update key (ADR 0041), product "server". A pre-release is taken
+# only by servers in early access; releases/latest, which servers in mode scheduled read, skips it.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, MAJOR.MINOR.PATCH, or MAJOR.MINOR.PATCH-suffix for a pre-release
+        required: true
+      prerelease:
+        description: Pre-release (only servers in early access install it)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  jar:
+    runs-on: bestnode-server-bld
+    timeout-minutes: 40
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      protocol: ${{ steps.version.outputs.protocol }}
+      client: ${{ steps.version.outputs.client }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: version
+        name: Version from the dispatch
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          [ "$GITHUB_REF_NAME" = main ] || { echo "a release is dispatched from main only"; exit 1; }
+          version="$INPUT_VERSION"
+          if [ "$PRERELEASE" = true ]; then
+            pattern='^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-[0-9A-Za-z.]{1,30})?$'
+          else
+            # a release is MAJOR.MINOR.PATCH: servers in mode scheduled take releases/latest
+            pattern='^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$'
+          fi
+          [[ "$version" =~ $pattern ]] || { echo "the version $version does not fit"; exit 1; }
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then
+            echo "the tag v$version exists already: release another version"; exit 1
+          fi
+          protocol=$(sed -n 's/^version = "\(.*\)"$/\1/p' protocol/build.gradle.kts)
+          [ -n "$protocol" ] || { echo "no version in protocol/build.gradle.kts"; exit 1; }
+          client=$(sed -n 's/^bestnode\.client-version=\(.*\)$/\1/p' gradle.properties)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "protocol=${protocol%.*}" >> "$GITHUB_OUTPUT"
+          echo "client=$client" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./gradlew build "-Pbestnode.version=$VERSION"
+      - env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          cp "server/build/libs/bestnode-server-$VERSION.jar" dist/
+          cp server/build/libs/bestnode-server-launcher.jar dist/
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jars
+          path: dist/
+
+  release:
+    needs: jar
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.jar.outputs.version }}
+      PROTOCOL: ${{ needs.jar.outputs.protocol }}
+      CLIENT: ${{ needs.jar.outputs.client }}
+      PRERELEASE: ${{ inputs.prerelease }}
+      REPOSITORY: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: jars
+          path: release
+      - name: Signed update.json (ADR 0041, 0047)
+        env:
+          UPDATE_KEY: ${{ secrets.BESTNODE_UPDATE_KEY }}
+        run: |
+          [ -n "$UPDATE_KEY" ] || { echo "the secret BESTNODE_UPDATE_KEY is missing"; exit 1; }
+          umask 077
+          trap 'rm -f key.pem' EXIT
+          printf '%s\n' "$UPDATE_KEY" > key.pem
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, datetime
+          version = os.environ["VERSION"]
+          base = f"https://github.com/{os.environ['REPOSITORY']}/releases/download/v{version}/"
+          def file(name):
+              data = pathlib.Path("release", name).read_bytes()
+              return {"url": base + name, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+          manifest = {
+              "product": "server",
+              "version": version,
+              "published": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "runtime": 25,
+              "protocol": os.environ["PROTOCOL"],
+              "jar": file(f"bestnode-server-{version}.jar"),
+              "notes": f"https://github.com/{os.environ['REPOSITORY']}/releases/tag/v{version}",
+          }
+          if os.environ.get("CLIENT"):
+              manifest["client"] = os.environ["CLIENT"]
+          canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+          pathlib.Path("canonical.json").write_bytes(canonical.encode("utf-8"))
+          pathlib.Path("manifest.json").write_text(json.dumps(manifest))
+          PY
+          openssl pkeyutl -sign -inkey key.pem -rawin -in canonical.json -out signature.bin
+          rm -f key.pem
+          python3 - <<'PY'
+          import base64, json, pathlib
+          manifest = json.loads(pathlib.Path("manifest.json").read_text())
+          manifest["signature"] = base64.b64encode(pathlib.Path("signature.bin").read_bytes()).decode()
+          pathlib.Path("release/update.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          PY
+      - name: The manifest verifies with the public key compiled into the server
+        run: |
+          python3 - <<'PY'
+          import base64, json, pathlib
+          manifest = json.loads(pathlib.Path("release/update.json").read_text())
+          signature = base64.b64decode(manifest.pop("signature"))
+          pathlib.Path("check.json").write_bytes(json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+          pathlib.Path("check.sig").write_bytes(signature)
+          PY
+          printf '%s\n' '-----BEGIN PUBLIC KEY-----' 'MCowBQYDK2VwAyEAIerYLyjUOWRrRbHD2Xt1E7pGYScfqUGqUCzLK92JNcQ=' '-----END PUBLIC KEY-----' > public.pem
+          openssl pkeyutl -verify -pubin -inkey public.pem -rawin -in check.json -sigfile check.sig
+      - name: SHA256SUMS
+        run: cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # the release creates the tag on the built commit, so it must still not exist (a tag pushed meanwhile would
+          # make gh attach the release to it and ignore --target)
+          if gh api "repos/$REPOSITORY/git/ref/tags/v$VERSION" > /dev/null 2>&1; then
+            echo "the tag v$VERSION appeared while the release was built"; exit 1
+          fi
+          flags=()
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          gh release create "v$VERSION" release/* --repo "$REPOSITORY" --target "$GITHUB_SHA" \
+            --title "BestNode server $VERSION" --generate-notes "${flags[@]}"

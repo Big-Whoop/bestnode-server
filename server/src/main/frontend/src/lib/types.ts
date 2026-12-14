@@ -749,4 +749,27 @@ export interface SiteUpdate {
   outcome?: string | null;
   finishedAt?: string | null;
   cutoffs: UpdateCutoff[];
+  /** Started by early access (F28): it installs once no game runs, `at` is an estimate. */
+  earlyAccess?: boolean;
+  /** While early access waits, the games it waits for. */
+  runningGames?: number;
+}
+
+/** The server's own version and its releases, for admins (F28). */
+export interface ReleaseView {
+  version: string;
+  selfUpdate: boolean;
+  selfUpdateNote?: string | null;
+  mode: 'scheduled' | 'early-access';
+  /** Why the server does not check for releases; null when it does. */
+  checking?: string | null;
+  lastCheck?: string | null;
+  /** The newest release when newer than the running version. */
+  latest?: string | null;
+  notes?: string | null;
+  failure?: string | null;
+  prepared: string[];
+  preparing?: string | null;
+  skipped: string[];
+  broken?: { version: string; reason: string } | null;
 }

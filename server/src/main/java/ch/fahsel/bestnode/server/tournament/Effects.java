@@ -48,6 +48,9 @@ final class Effects {
 	/** Whether the server is to stop now for its scheduled update (F27). */
 	boolean updateNow;
 
+	/** The server version that update installs (F28), or {@code null} when the operator replaces the server. */
+	String updateVersion;
+
 	Effects reply(Object value) {
 		this.reply = value;
 		return this;
