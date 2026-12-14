@@ -1,6 +1,6 @@
 # 0043: Every game that waits for room holds it within its tournament
 
-- **Status:** accepted
+- **Status:** superseded by [0044](0044-look-ahead-instead-of-holding-room.md)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (asked again for the first pairing from the top, after round 7 games started within seconds)
 - **Amends:** [0042](0042-earliest-waiting-game-holds-room.md)

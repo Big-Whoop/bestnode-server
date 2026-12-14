@@ -24,51 +24,6 @@ class UsageTests {
 			: new Limits(1024, 1_048_576, 100)));
 
 	@Test
-	void theEarliestHeldGameCountsForEveryTournamentTheOthersForTheirOwn() {
-		UUID other = UUID.randomUUID();
-		for (int game = 0; game < 14; game++) {
-			usage.add(List.of(seat("a", "sf" + game, SF)), false);
-		}
-		// a has two threads left; two games between a and b wait for b
-		usage.hold(TOURNAMENT, List.of(seat("a", "first", SF), seat("b", "busy", SF)), false);
-		usage.hold(TOURNAMENT, List.of(seat("a", "second", SF), seat("b", "busy", SF)), false);
-
-		assertThat(usage.fits(List.of(seat("a", "later", SF)), false)).as("a later game of the tournament").isFalse();
-		assertThat(usage.fits(List.of(seat(other, "a", "later", SF)), false)).as("of another tournament").isTrue();
-		assertThat(usage.fits(List.of(seat(other, "a", "later", new Footprint(2, 290))), false))
-			.as("not with the first held game's thread")
-			.isFalse();
-		assertThat(usage.fits(List.of(seat("b", "elsewhere", SF)), false)).as("b has plenty").isTrue();
-	}
-
-	@Test
-	void aLaterHeldGameKeepsItsEntriesReservationsForOtherTournaments() {
-		UUID other = UUID.randomUUID();
-		for (int game = 0; game < 13; game++) {
-			usage.add(List.of(seat("a", "sf" + game, SF)), false);
-		}
-		usage.reserve(seat("a", "idle", SF));
-		usage.hold(TOURNAMENT, List.of(seat("a", "first", SF), seat("b", "busy", SF)), false);
-		usage.hold(TOURNAMENT, List.of(seat("a", "idle", SF), seat("b", "busy", SF)), false);
-
-		assertThat(usage.fits(List.of(seat(other, "a", "later", new Footprint(2, 290))), false))
-			.as("the idle entry's thread stays its own")
-			.isFalse();
-		assertThat(usage.fits(List.of(seat(other, "a", "later", SF)), false)).isTrue();
-	}
-
-	@Test
-	void aHeldGameTakesThePlaceOfItsEntriesReservations() {
-		for (int game = 0; game < 14; game++) {
-			usage.add(List.of(seat("a", "sf" + game, SF)), false);
-		}
-		usage.reserve(seat("a", "waits", SF));
-		usage.hold(TOURNAMENT, List.of(seat("a", "waits", SF), seat("b", "busy", SF)), false);
-
-		assertThat(usage.fits(List.of(seat("a", "later", SF)), false)).as("the 16th thread, not counted twice").isTrue();
-	}
-
-	@Test
 	void aSeatCostsItsFootprint() {
 		assertThat(Usage.cost(List.of(seat("a", "sf", SF), seat("b", "obsidian", OBSIDIAN)), false))
 			.isEqualTo(Map.of("a", SF, "b", OBSIDIAN));
@@ -158,11 +113,7 @@ class UsageTests {
 	}
 
 	private static Usage.Seat seat(String client, String engine, Footprint footprint) {
-		return seat(TOURNAMENT, client, engine, footprint);
-	}
-
-	private static Usage.Seat seat(UUID tournament, String client, String engine, Footprint footprint) {
-		return new Usage.Seat(new EntryKey(tournament, client + "/" + engine), client, footprint, false);
+		return new Usage.Seat(new EntryKey(TOURNAMENT, client + "/" + engine), client, footprint, false);
 	}
 
 	private static Usage.Seat auto(String client, String engine, Footprint footprint) {

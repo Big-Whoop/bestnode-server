@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 
 /** Round by round and available opponents (F11), on the state machine. */
@@ -258,49 +257,72 @@ class RoundModesTests {
 
 	/**
 	 * Asserts that every pending game before a game just started, in playing order, waits for an engine that plays a
-	 * game that ran before or started ahead of it, or for an engine whose machine keeps room for an earlier game that
-	 * waits (ADR 0043): no later game took an engine the earlier one could have had. Holds for one tournament
-	 * without replacement games or away engines, on machines with room for one game each.
+	 * game that ran before or started ahead of it: no later game took an engine the earlier one could have had. Holds
+	 * for one tournament without replacement games or away engines, whose engines play one game at a time.
 	 */
 	private void assertEarliestFirst(UUID id, Effects effects) {
 		List<Pairing> games = view(tournaments.view(id)).games();
 		Set<UUID> launched = new HashSet<>();
 		effects.launches.forEach(launch -> launched.add(launch.setup().id()));
-		Predicate<Pairing> busy = pairing -> games.stream()
-			.anyMatch(other -> other.status() == Pairing.Status.PLAYING
-					&& (other.involves(pairing.white()) || other.involves(pairing.black()))
-					&& (!launched.contains(other.gameId()) || Tournament.PLAYING_ORDER.compare(other, pairing) < 0));
 		for (Effects.Launch launch : effects.launches) {
 			Pairing started = games.stream().filter(pairing -> launch.setup().id().equals(pairing.gameId())).findFirst()
 				.orElseThrow();
 			games.stream()
 				.filter(pairing -> pairing.status() == Pairing.Status.PENDING
 						&& Tournament.PLAYING_ORDER.compare(pairing, started) < 0)
-				.forEach(earlier -> assertThat(busy.test(earlier) || games.stream()
-					.anyMatch(held -> held.status() == Pairing.Status.PENDING && !busy.test(held)
-							&& Tournament.PLAYING_ORDER.compare(held, earlier) < 0
-							&& (held.involves(earlier.white()) || held.involves(earlier.black()))))
-					.as("%s waits for an engine, yet %s started", earlier.label(), started.label())
-					.isTrue());
+				.forEach(earlier -> assertThat(games).as("%s waits for an engine, yet %s started", earlier.label(),
+						started.label())
+					.anyMatch(other -> other.status() == Pairing.Status.PLAYING
+							&& (other.involves(earlier.white()) || other.involves(earlier.black()))
+							&& (!launched.contains(other.gameId()) || Tournament.PLAYING_ORDER.compare(other, earlier) < 0)));
 		}
+	}
+
+	@Test
+	void availableOpponentsKeepsPlayingWhileTwoEnginesThatMeetAreAway() {
+		tournaments.lobby(clients.connect("a", "b", "c", "d", "e", "f").lobby(), T0);
+		UUID id = started(RoundMode.AVAILABLE_OPPONENTS, "a", "b", "c", "d", "e", "f");
+		tournaments.lobby(clients.disconnect("a").disconnect("b").lobby(), T0);
+		List<GameSetup> running = new ArrayList<>(lastStart.launches.stream().map(Effects.Launch::setup).toList());
+		for (int step = 0; step < 100 && !running.isEmpty(); step++) {
+			GameSetup done = running.removeFirst();
+			tournaments.gameEnded(played(done), T0.plusSeconds(step)).launches.forEach(launch -> running.add(launch.setup()));
+		}
+
+		// a's and b's game against each other waits for one of them; nothing else does (ADR 0044)
+		assertThat(view(tournaments.view(id)).games()).filteredOn(pairing -> pairing.status() == Pairing.Status.PENDING)
+			.singleElement()
+			.satisfies(pairing -> assertThat(pairing.involves("a/engine") && pairing.involves("b/engine")).isTrue());
 	}
 
 	@Test
 	void availableOpponentsKeepsRoomForAGameBetweenTwoClientsThatIsDue() {
 		// Two machines with a thread to spare each: without holding room, every freed thread would go to a later
 		// game within the machine, and the games between the machines would fall behind round after round.
-		// Before ADR 0042 the games within a machine ran 27 rounds ahead here.
+		// Without the look-ahead of ADR 0044 the games within a machine ran 27 rounds ahead here.
 		assertThat(roundsAhead(3, 4, 3, 4, 1, 6)).as("rounds a started game was ahead of the lowest pending one")
 			.isLessThanOrEqualTo(2);
 	}
 
 	@Test
-	void availableOpponentsGivesAFreedThreadToTheEarliestGameAlsoWhenItsEngineIsIdle() {
+	void availableOpponentsStaysWithinTwoRoundsAlsoWhenAnIdleEngineCouldPlayFarAhead() {
 		// As on the dev server: 9 engines on 12 threads and 8 on 8, two games per encounter. An idle engine's kept
-		// room must not pay for a game far ahead while earlier games wait for room. With only the earliest waiting
-		// game holding room, games within a machine ran 33 rounds ahead here.
+		// room must not pay for a game far ahead while earlier games wait for room. Without the look-ahead of ADR 0044
+		// games within a machine ran 33 rounds ahead here.
 		assertThat(roundsAhead(9, 12, 8, 8, 2, 2)).as("rounds a started game was ahead of the lowest pending one")
 			.isLessThanOrEqualTo(2);
+	}
+
+	@Test
+	void availableOpponentsLetsAnEngineWithRoomOfItsOwnPlayOnlyAsFarAheadAsItsShare() {
+		// x has room for 4 games per engine, y for 1: x's engines may play games of 4 rounds at once, starting at most
+		// at the look-ahead's last round (ADR 0044)
+		assertThat(roundsAhead(3, 12, 3, 3, 1, 10)).isLessThanOrEqualTo(2 + 3);
+	}
+
+	@Test
+	void availableOpponentsLetsEnginesWithAShareOfTwoPlayOneRoundFurther() {
+		assertThat(roundsAhead(4, 8, 4, 8, 2, 4)).isLessThanOrEqualTo(2 + 1);
 	}
 
 	/**
