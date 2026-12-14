@@ -178,7 +178,7 @@ function Shell() {
     <div className={path.startsWith('/games/') ? 'mx-auto max-w-[2400px] p-2 sm:p-3' : wide ? 'mx-auto max-w-[2400px] p-3 sm:p-4' : 'mx-auto max-w-7xl p-3 sm:p-4'}>
       <header className="mb-3 flex items-center gap-4">
         <Link href="/" className="flex items-center gap-1.5 text-lg font-bold tracking-tight">
-          <Logo className="-my-1 h-10 w-10" />
+          <Logo className="-my-2 h-15 w-15" />
           <span>
             Best<span className="text-brand">Node</span>
           </span>
