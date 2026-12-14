@@ -41,7 +41,7 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0030](0030-elo-estimates.md) | Elo estimates: Ordo's model, a small prior, game pairs as units, rankings over a window | accepted (F18) |
 | [0031](0031-opening-books.md) | Opening books as suites, positions per round or encounter, book moves in the game | accepted (F19) |
 | [0032](0032-parallel-games-per-engine.md) | Parallel games per engine, allowed by both owners and recorded per game | accepted, the caps superseded by 0035 |
-| [0033](0033-auto-join-from-client-criteria.md) | Engines join matching tournaments by themselves, from criteria in the client | accepted (F21), tournaments at once superseded by 0035 |
+| [0033](0033-auto-join-from-client-criteria.md) | Engines join matching tournaments by themselves, from criteria in the client | accepted (F21), tournaments at once superseded by 0035, one open slot per user for auto-join by 0048 |
 | [0034](0034-engine-display-names.md) | Engines are shown by a display name; their configuration name is a hidden key | accepted (F23) |
 | [0035](0035-hard-limits-and-measured-footprints.md) | Hard limits in threads and memory, measured footprints, configuration locked while connected | accepted (F22) |
 | [0036](0036-palette-changes-only-with-peters-consent.md) | Palette changes only with Peter's explicit consent | accepted |
@@ -54,3 +54,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0043](0043-every-waiting-game-holds-room.md) | Every game that waits for room holds it within its tournament | superseded by 0044 |
 | [0044](0044-look-ahead-instead-of-holding-room.md) | Available opponents looks two rounds ahead instead of holding room | accepted |
 | [0045](0045-repository-protection.md) | Both repositories are protected by rulesets, and fork pull requests stay off the runners | accepted |
+| [0048](0048-auto-join-shares-open-slots-evenly.md) | Auto-join shares the free open slots evenly among users | proposed (F30) |
