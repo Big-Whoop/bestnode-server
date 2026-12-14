@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { Link } from '@/components/Link';
 import { LiveBoards } from '@/components/LiveBoards';
 import { PauseBadge } from '@/components/Pause';
@@ -14,7 +15,7 @@ import { useSession } from '@/lib/session';
 import type { TournamentStatus, TournamentSummary } from '@/lib/types';
 
 
-export function TournamentRow({ tournament }: { tournament: TournamentSummary }) {
+function TournamentRow({ tournament }: { tournament: TournamentSummary }) {
   const { settings } = tournament;
   return (
     <Link
@@ -74,7 +75,7 @@ const SECTIONS: [TournamentStatus, string][] = [
   ['cancelled', 'Cancelled'],
 ];
 
-/** Every tournament by status; refreshed every 10 s. */
+/** Every tournament by status, the live boards below the running ones; refreshed every 10 s. */
 export function TournamentListPage() {
   const { account } = useSession();
   const { data, error } = usePolled(tournamentsApi.list, 10_000, [account?.username]);
@@ -83,17 +84,18 @@ export function TournamentListPage() {
   const { data: site } = usePolled(pauseApi.site, 10_000, []);
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold">Tournaments</h1>
-        {account && <Button onClick={() => navigate('/tournaments/new')}>New tournament</Button>}
-      </div>
+      {/* no title: the menu says which page this is */}
+      {account && (
+        <div className="flex justify-end">
+          <Button onClick={() => navigate('/tournaments/new')}>New tournament</Button>
+        </div>
+      )}
       {site?.pause && (
         <p className="rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-sm text-warning" data-site-pause>
           {pauseLine(site.pause)}
         </p>
       )}
       {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
-      <LiveBoards kind="tournaments" />
       {data && tournaments.length === 0 && (
         <Card>
           <CardContent className="text-muted-foreground text-sm">No tournament yet.</CardContent>
@@ -101,7 +103,10 @@ export function TournamentListPage() {
       )}
       <Section title="Invitations" tournaments={invitations} />
       {SECTIONS.map(([status, title]) => (
-        <Section key={status} title={title} tournaments={tournaments.filter((t) => t.status === status)} />
+        <Fragment key={status}>
+          <Section title={title} tournaments={tournaments.filter((t) => t.status === status)} />
+          {status === 'running' && <LiveBoards kind="tournaments" />}
+        </Fragment>
       ))}
     </div>
   );

@@ -1,13 +1,12 @@
 import type { MouseEvent } from 'react';
 import { LiveBoards } from '@/components/LiveBoards';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { tournamentsApi, useGames, usePolled } from '@/lib/api';
+import { useGames } from '@/lib/api';
 import { formatTimeControl } from '@/lib/clock';
 import { namedOf, ownerLine, shownNameOf } from '@/lib/names';
 import { openingLabel } from '@/lib/openings';
 import { navigate } from '@/lib/router';
 import type { GameListEntry } from '@/lib/types';
-import { TournamentRow } from '@/pages/TournamentListPage';
 
 function open(event: MouseEvent, id: string) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
@@ -74,29 +73,14 @@ function Section({ title, games, empty }: { title: string; games: GameListEntry[
   );
 }
 
-/** Running games on top, then the finished ones; refreshed every 10 s. */
+/** Running games, their live boards, then the finished games; refreshed every 10 s. */
 export function GameListPage() {
   const { running, finished, error } = useGames();
-  const { data: tournaments } = usePolled(tournamentsApi.list, 10_000);
-  const runningTournaments = (tournaments ?? []).filter((tournament) => tournament.status === 'running');
   return (
     <div className="flex flex-col gap-4">
       {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
-      <LiveBoards kind="games" />
-      {runningTournaments.length > 0 && (
-        <Card>
-          <CardHeader>
-            <h2 className="font-semibold">Running tournaments</h2>
-            <span className="text-muted-foreground text-sm">{runningTournaments.length}</span>
-          </CardHeader>
-          <div className="divide-y divide-border text-sm">
-            {runningTournaments.map((tournament) => (
-              <TournamentRow key={tournament.id} tournament={tournament} />
-            ))}
-          </div>
-        </Card>
-      )}
       <Section title="Running" games={running} empty="No game is running." />
+      <LiveBoards kind="games" />
       <Section title="Finished" games={finished} empty="No game has finished yet." />
     </div>
   );
