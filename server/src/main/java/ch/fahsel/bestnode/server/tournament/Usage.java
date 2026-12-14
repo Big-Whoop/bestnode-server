@@ -2,16 +2,12 @@ package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Limits;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
 import java.util.function.Function;
 
 /**
@@ -24,12 +20,6 @@ import java.util.function.Function;
  * Every present entry of a running tournament that has no game running reserves one game's footprint on its client,
  * so that the games of other entries never take what it needs for its next game: a game starts only if it fits next
  * to all reservations but those of its own entries.
- * <p>
- * A game whose engines are free but that waits for room on its clients holds that room (ADR 0042, 0043): its cost
- * counts as if it ran, so that no later game of its tournament takes a thread it waits for, not even with the room
- * an idle entry keeps. The earliest such game of each tournament holds its room against every later game, also of
- * tournaments started after it. A game between two clients thus gets its turn once both have room, instead of
- * losing every freed thread to games within one client.
  */
 final class Usage {
 
@@ -42,27 +32,6 @@ final class Usage {
 	private final Map<String, Footprint> autoUsed = new HashMap<>();
 
 	private final Map<String, Integer> games = new HashMap<>();
-
-	/** What the earliest held game of each tournament would use, per client (ADR 0042); it counts for every game. */
-	private final Map<String, Footprint> held = new HashMap<>();
-
-	/** What the earliest held games' auto-joined seats would use, per client. */
-	private final Map<String, Footprint> autoHeld = new HashMap<>();
-
-	/** What the other held games would use, per tournament and client; they count for their tournament's games. */
-	private final Map<UUID, Map<String, Footprint>> heldIn = new HashMap<>();
-
-	/** What the other held games' auto-joined seats would use, per tournament and client. */
-	private final Map<UUID, Map<String, Footprint>> autoHeldIn = new HashMap<>();
-
-	/**
-	 * The entries of the other held games, per tournament: their reservations stay for other tournaments and are left
-	 * out only for their own, where the held games count instead.
-	 */
-	private final Map<UUID, Set<EntryKey>> heldEntries = new HashMap<>();
-
-	/** The tournaments that hold room for a game in this pass. */
-	private final Set<UUID> holding = new HashSet<>();
 
 	/** The reservations of entries without a running game, per client, by entry. */
 	private final Map<String, Map<EntryKey, Seat>> reserved = new HashMap<>();
@@ -116,19 +85,14 @@ final class Usage {
 			if (limit.isEmpty()) {
 				return false;
 			}
-			List<EntryKey> own = new ArrayList<>(seats.stream().map(Seat::entry).toList());
-			if (!seats.isEmpty()) {
-				own.addAll(heldEntries.getOrDefault(seats.getFirst().entry().tournamentId(), Set.of()));
-			}
+			List<EntryKey> own = seats.stream().map(Seat::entry).toList();
 			Footprint others = reservedExcept(client, own, false);
 			Footprint autoOthers = reservedExcept(client, own, true);
-			Footprint heldThere = held(held, heldIn, seats, client);
-			if (!within(used(client).plus(heldThere).plus(each.getValue()).plus(others), limit.get().all())) {
+			if (!within(used(client).plus(each.getValue()).plus(others), limit.get().all())) {
 				return false;
 			}
 			if (auto.containsKey(client)
-					&& !within(autoUsed(client).plus(held(autoHeld, autoHeldIn, seats, client)).plus(auto.get(client))
-						.plus(autoOthers), limit.get().autoJoined())) {
+					&& !within(autoUsed(client).plus(auto.get(client)).plus(autoOthers), limit.get().autoJoined())) {
 				return false;
 			}
 		}
@@ -144,43 +108,6 @@ final class Usage {
 		cost(seats.stream().filter(Seat::auto).toList(), ponder).forEach((client, cost) -> autoUsed.merge(client, cost,
 				Footprint::plus));
 		seats.forEach(seat -> Optional.ofNullable(reserved.get(seat.client())).ifPresent(own -> own.remove(seat.entry())));
-	}
-
-	/**
-	 * What held games take on a client for a game with these seats: the earliest of every tournament, and the others
-	 * of its own tournament.
-	 */
-	private static Footprint held(Map<String, Footprint> earliest, Map<UUID, Map<String, Footprint>> perTournament,
-			List<Seat> seats, String client) {
-		Footprint own = seats.isEmpty() ? NOTHING
-				: perTournament.getOrDefault(seats.getFirst().entry().tournamentId(), Map.of()).getOrDefault(client,
-						NOTHING);
-		return earliest.getOrDefault(client, NOTHING).plus(own);
-	}
-
-	/**
-	 * Holds room for a game whose engines are free but that waits for room on its clients (ADR 0043): its cost counts
-	 * as if it ran, in place of its entries' reservations, so that no later game of its tournament takes what it waits
-	 * for; the earliest of each tournament also against the games of other tournaments.
-	 */
-	void hold(UUID tournamentId, List<Seat> seats, boolean ponder) {
-		// a client that has not reported its limits cannot start the game at all; it holds nothing
-		if (seats.stream().anyMatch(seat -> limits.apply(seat.client()).isEmpty())) {
-			return;
-		}
-		boolean earliest = holding.add(tournamentId);
-		Map<String, Footprint> all = earliest ? held : heldIn.computeIfAbsent(tournamentId, id -> new HashMap<>());
-		Map<String, Footprint> auto = earliest ? autoHeld
-				: autoHeldIn.computeIfAbsent(tournamentId, id -> new HashMap<>());
-		cost(seats, ponder).forEach((client, cost) -> all.merge(client, cost, Footprint::plus));
-		cost(seats.stream().filter(Seat::auto).toList(), ponder).forEach((client, cost) -> auto.merge(client, cost,
-				Footprint::plus));
-		if (earliest) {
-			seats.forEach(seat -> Optional.ofNullable(reserved.get(seat.client())).ifPresent(own -> own.remove(seat.entry())));
-		}
-		else {
-			seats.forEach(seat -> heldEntries.computeIfAbsent(tournamentId, id -> new HashSet<>()).add(seat.entry()));
-		}
 	}
 
 	/** What the client's running games use. */

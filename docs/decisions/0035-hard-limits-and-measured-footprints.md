@@ -1,6 +1,6 @@
 # 0035: Hard limits in threads and memory, measured footprints, configuration locked while connected
 
-- **Status:** accepted (F22 spec merged 2026-12-14), scheduling amended by [0042](0042-earliest-waiting-game-holds-room.md)
+- **Status:** accepted (F22 spec merged 2026-12-14)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (merging the F22 spec)
 - **Replaces:** the limits `loaded`/`busy` of ADR 0019; the engine's `parallel` and the tournament's `maxParallel`

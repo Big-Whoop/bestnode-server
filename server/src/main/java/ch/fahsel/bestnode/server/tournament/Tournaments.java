@@ -54,6 +54,12 @@ final class Tournaments {
 	/** What a player without a measured footprint is taken to use: one thread and one MB (F22). */
 	private static final Footprint LEAST_FOOTPRINT = new Footprint(1, 1);
 
+	/**
+	 * How many rounds past the lowest one due games start with available opponents (ADR 0044): enough to fill the
+	 * machines, few enough that the games between machines do not fall behind.
+	 */
+	private static final int LOOK_AHEAD = 2;
+
 	private final TournamentProperties properties;
 
 	private final Supplier<UUID> ids;
@@ -1757,18 +1763,87 @@ final class Tournaments {
 			.toList();
 		running.forEach(id -> startGames(effects, id, Pairing::resumable, false, usage, counts));
 		// Round by round, only the released round's games start (F11); its replacement games are always released.
+		// With available opponents, only games up to LOOK_AHEAD rounds past the lowest one due (ADR 0044).
 		// A paused tournament starts no new game (F24); its replacement games, above, continue games that were running.
 		running = running.stream().filter(id -> effective(tournaments.get(id)) == null).toList();
 		for (UUID id : running) {
 			Tournament tournament = tournaments.get(id);
-			int upTo = tournament.settings().roundByRound() ? tournament.releasedRound() : Integer.MAX_VALUE;
-			startGames(effects, id, pairing -> pairing.status() == Pairing.Status.PENDING && pairing.round() <= upTo,
-					false, usage, counts);
+			if (tournament.settings().roundByRound()) {
+				int released = tournament.releasedRound();
+				startGames(effects, id, pairing -> pairing.status() == Pairing.Status.PENDING
+						&& pairing.round() <= released, false, usage, counts);
+				continue;
+			}
+			int upTo = lowestDue(tournament) + LOOK_AHEAD;
+			Set<Pairing.Key> next = nextOfEachEntry(tournament);
+			startGames(effects, id, pairing -> pairing.status() == Pairing.Status.PENDING
+					&& (pairing.round() <= upTo || next.contains(pairing.key())), false, usage, counts);
 		}
 		for (UUID id : running) {
 			startWithoutAway(effects, id, usage, counts);
 		}
 		updateLoads(effects, usage);
+	}
+
+	/**
+	 * The lowest round with a pending game that both engines could play now (ADR 0044): of active entries, both
+	 * connected. A game that waits for an engine that is away holds nobody back.
+	 */
+	private int lowestDue(Tournament tournament) {
+		return tournament.pairings()
+			.stream()
+			.filter(pairing -> pairing.status() == Pairing.Status.PENDING && !pairing.bye() && active(tournament, pairing)
+					&& here(tournament, pairing.white()) && here(tournament, pairing.black()))
+			.mapToInt(Pairing::round)
+			.min()
+			.orElse(Integer.MAX_VALUE - LOOK_AHEAD);
+	}
+
+	/**
+	 * The pending games that are among the next ones of both their entries (ADR 0044): per entry whose share of its
+	 * client is more than one game, its first pending games, as many as that share, so that an engine with room for
+	 * several games at once still plays them beyond the look-ahead, as a challenger against a field.
+	 */
+	private Set<Pairing.Key> nextOfEachEntry(Tournament tournament) {
+		Map<String, Integer> left = new HashMap<>();
+		for (Entry entry : tournament.activeEntries()) {
+			int share = share(tournament, entry);
+			// with room for one game it waits for the look-ahead like the rest
+			left.put(entry.id(), share > 1 ? share : 0);
+		}
+		Map<Pairing.Key, Integer> seen = new HashMap<>();
+		for (Pairing pairing : tournament.pairings()) {
+			if (pairing.status() != Pairing.Status.PENDING || pairing.bye()) {
+				continue;
+			}
+			for (String entrant : List.of(pairing.white(), pairing.black())) {
+				int remaining = left.getOrDefault(entrant, 0);
+				if (remaining > 0) {
+					left.put(entrant, remaining - 1);
+					seen.merge(pairing.key(), 1, Integer::sum);
+				}
+			}
+		}
+		Set<Pairing.Key> next = new HashSet<>();
+		seen.forEach((key, entries) -> {
+			if (entries == 2) {
+				next.add(key);
+			}
+		});
+		return next;
+	}
+
+	/**
+	 * An entry's share of its client (ADR 0044): the games of its engine that fit its client, divided among the
+	 * client's active entries in running tournaments, at least one.
+	 */
+	private int share(Tournament tournament, Entry entry) {
+		long entries = tournaments.values()
+			.stream()
+			.filter(each -> each.status() == TournamentStatus.RUNNING)
+			.mapToLong(each -> each.activeEntriesOf(entry.client()).size())
+			.sum();
+		return (int) Math.max(1, maxParallel(tournament, entry) / Math.max(1, entries));
 	}
 
 	/** The client of an entrant whose engine is connected, or {@code null} while it is away (F12). */
@@ -1951,12 +2026,7 @@ final class Tournaments {
 				black = black.or(() -> awayPlayer(blackEntry));
 			}
 			if (white.isEmpty() || black.isEmpty() || !free(tournament, whiteEntry, counts)
-					|| !free(tournament, blackEntry, counts)) {
-				continue;
-			}
-			if (!usage.fits(seats, settings.ponder())) {
-				// a game that waits only for room keeps it from later games (ADR 0042, 0043)
-				usage.hold(id, seats, settings.ponder());
+					|| !free(tournament, blackEntry, counts) || !usage.fits(seats, settings.ponder())) {
 				continue;
 			}
 			white = white.map(player -> whiteEntry.auto() ? new AutoJoinedPlayer(player) : player);

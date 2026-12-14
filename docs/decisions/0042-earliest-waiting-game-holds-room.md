@@ -1,6 +1,6 @@
 # 0042: The earliest game that waits for room on its machines holds that room
 
-- **Status:** accepted, amended by [0043](0043-every-waiting-game-holds-room.md)
+- **Status:** superseded by [0044](0044-look-ahead-instead-of-holding-room.md)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (asked that available opponents take the first pairing from the top, 2026-12-14)
 - **Amends:** the scheduling of [0035](0035-hard-limits-and-measured-footprints.md) and F11's "as far as engines and limits allow"
