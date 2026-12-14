@@ -1951,7 +1951,12 @@ final class Tournaments {
 				black = black.or(() -> awayPlayer(blackEntry));
 			}
 			if (white.isEmpty() || black.isEmpty() || !free(tournament, whiteEntry, counts)
-					|| !free(tournament, blackEntry, counts) || !usage.fits(seats, settings.ponder())) {
+					|| !free(tournament, blackEntry, counts)) {
+				continue;
+			}
+			if (!usage.fits(seats, settings.ponder())) {
+				// the earliest game that waits only for room keeps it from later games (ADR 0042)
+				usage.hold(id, seats, settings.ponder());
 				continue;
 			}
 			white = white.map(player -> whiteEntry.auto() ? new AutoJoinedPlayer(player) : player);
