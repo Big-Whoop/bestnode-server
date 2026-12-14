@@ -1,6 +1,8 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -29,22 +31,22 @@ public record Series(UUID id, UUID ownerId, String owner, String name, Tournamen
 	/** Where a series stands. */
 	public enum State {
 
-		@com.fasterxml.jackson.annotation.JsonProperty("active")
+		@JsonProperty("active")
 		ACTIVE,
 
-		@com.fasterxml.jackson.annotation.JsonProperty("paused")
+		@JsonProperty("paused")
 		PAUSED,
 
-		@com.fasterxml.jackson.annotation.JsonProperty("ended")
+		@JsonProperty("ended")
 		ENDED;
 
 		/** The value in JSON and in the database. */
 		public String value() {
-			return name().toLowerCase(java.util.Locale.ROOT);
+			return name().toLowerCase(Locale.ROOT);
 		}
 
 		static State of(String value) {
-			return valueOf(value.toUpperCase(java.util.Locale.ROOT));
+			return valueOf(value.toUpperCase(Locale.ROOT));
 		}
 	}
 

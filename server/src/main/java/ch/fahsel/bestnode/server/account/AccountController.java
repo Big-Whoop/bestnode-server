@@ -65,12 +65,11 @@ public class AccountController {
 	/** What the UI needs before anything else: the site's name and switches. */
 	@GetMapping("/site")
 	public Mono<SiteView> site() {
-		return accounts.registrationOpen()
-			.zipWith(tablebases.pieces())
-			.map(both -> new SiteView(site.siteName(), properties.yolo(), both.getT1(), access.guestSpectating(),
-					both.getT2(), site.link(""), clientDownload.url().toString(),
+		return Mono.zip(accounts.registrationOpen(), tablebases.pieces(), accounts.usersMayCreateSeries())
+			.map(all -> new SiteView(site.siteName(), properties.yolo(), all.getT1(), access.guestSpectating(),
+					all.getT2(), site.link(""), clientDownload.url().toString(),
 					clientDownload.setupUrl().toString(), clientDownload.sourceUrl().toString(),
-					clientDownload.composeUrl().toString(), clientDownload.containerDocsUrl().toString()));
+					clientDownload.composeUrl().toString(), clientDownload.containerDocsUrl().toString(), all.getT3()));
 	}
 
 	@GetMapping("/site-settings")
@@ -318,10 +317,11 @@ public class AccountController {
 	 * @param sourceUrl where BestNode's source is, for the landing page
 	 * @param clientComposeUrl the client's Compose file for Docker and Podman (F31)
 	 * @param clientContainerDocsUrl what the client's README says about Docker and Podman (F31)
+	 * @param usersMayCreateSeries whether users who are no admins may create series (F34)
 	 */
 	public record SiteView(String name, boolean yolo, boolean registrationOpen, boolean guestSpectating,
 			int tablebasePieces, String siteUrl, String clientDownloadUrl, String clientSetupUrl, String sourceUrl,
-			String clientComposeUrl, String clientContainerDocsUrl) {
+			String clientComposeUrl, String clientContainerDocsUrl, boolean usersMayCreateSeries) {
 	}
 
 	/**

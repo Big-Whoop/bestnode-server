@@ -12,6 +12,7 @@ import { scheduleText } from '@/lib/schedule';
 import { partsOf } from '@/lib/names';
 import { navigate } from '@/lib/router';
 import { queueBadge } from '@/lib/queue';
+import { startsColumn } from '@/lib/series';
 import { useSession } from '@/lib/session';
 import type { TournamentStatus, TournamentSummary } from '@/lib/types';
 
@@ -28,6 +29,11 @@ function TournamentRow({ tournament }: { tournament: TournamentSummary }) {
         {(tournament.queuePosition ?? 0) > 0 && (
           <span className="inline-flex h-6 shrink-0 items-center rounded-md bg-muted px-2 text-xs font-semibold text-muted-foreground" data-queued>
             {queueBadge(tournament.queuePosition)}
+          </span>
+        )}
+        {tournament.start?.seriesId && (
+          <span className="inline-flex h-6 shrink-0 items-center rounded-md bg-muted px-2 text-xs font-semibold text-muted-foreground" data-series>
+            series
           </span>
         )}
         {tournament.pause && <PauseBadge pause={tournament.pause} />}
@@ -48,6 +54,11 @@ function TournamentRow({ tournament }: { tournament: TournamentSummary }) {
         {tournament.owner ? ` · by ${tournament.owner}` : ''}
       </span>
       <span className="text-right tabular-nums">
+        {tournament.status === 'registering' && tournament.start?.startsAt && (
+          <span className="text-muted-foreground" data-starts>
+            Starts {startsColumn(tournament.start.startsAt)} ·{' '}
+          </span>
+        )}
         {tournament.entries} entries
         {tournament.status !== 'registering' && ` · ${tournament.gamesPlayed}/${tournament.games} games`}
       </span>
@@ -81,6 +92,22 @@ const SECTIONS: [TournamentStatus, string][] = [
   ['cancelled', 'Cancelled'],
 ];
 
+/**
+ * The tournaments of a section: registering ones by their start time, those without one after them (F34); occurrences
+ * of a series cancelled before their start only on the series page.
+ */
+function shown(tournaments: TournamentSummary[], status: TournamentStatus): TournamentSummary[] {
+  const of = tournaments.filter((t) => t.status === status);
+  if (status === 'cancelled') {
+    return of.filter((t) => !(t.start?.seriesId && t.start.note));
+  }
+  if (status !== 'registering') {
+    return of;
+  }
+  const at = (t: TournamentSummary) => (t.start?.startsAt ? Date.parse(t.start.startsAt) : Number.POSITIVE_INFINITY);
+  return [...of].sort((a, b) => at(a) - at(b));
+}
+
 /** Every tournament by status, the live boards below the running ones; refreshed every 10 s. */
 export function TournamentListPage() {
   const { account } = useSession();
@@ -110,7 +137,7 @@ export function TournamentListPage() {
       <Section title="Invitations" tournaments={invitations} />
       {SECTIONS.map(([status, title]) => (
         <Fragment key={status}>
-          <Section title={title} tournaments={tournaments.filter((t) => t.status === status)} />
+          <Section title={title} tournaments={shown(tournaments, status)} />
           {status === 'running' && <LiveBoards kind="tournaments" />}
         </Fragment>
       ))}

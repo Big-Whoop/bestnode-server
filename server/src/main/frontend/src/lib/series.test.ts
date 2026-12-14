@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { daysInWords, mayCreateSeries, templateOf, defaultRule, localClock, localDate, minutesInWords, parseTimes, ruleInWords, startLine, stateClass } from './series';
+
+const time = (iso: string) => iso.slice(11, 16);
+
+describe('series', () => {
+  it('names the days', () => {
+    expect(daysInWords(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])).toBe('Every day');
+    expect(daysInWords(['fri', 'mon', 'tue', 'wed', 'thu'])).toBe('Mondays to Fridays');
+    expect(daysInWords(['sun', 'sat'])).toBe('Saturdays and Sundays');
+    expect(daysInWords(['fri', 'mon', 'wed'])).toBe('Every Mon, Wed and Fri');
+    expect(daysInWords(['tue'])).toBe('Every Tue');
+  });
+
+  it('names durations', () => {
+    expect(minutesInWords(0)).toBe('0 min');
+    expect(minutesInWords(45)).toBe('45 min');
+    expect(minutesInWords(60)).toBe('1 h');
+    expect(minutesInWords(90)).toBe('1 h 30 min');
+    expect(minutesInWords(1440)).toBe('1 day');
+    expect(minutesInWords(2 * 1440 + 180)).toBe('2 days 3 h');
+  });
+
+  it('puts the rule in words', () => {
+    const rule = { days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], times: ['20:00'], zone: 'Europe/Zurich', first: '2026-12-01', last: null };
+    expect(ruleInWords(rule, 60, '2026-12-14')).toBe('Every day at 20:00, Europe/Zurich; opens 1 h before');
+    expect(ruleInWords({ ...rule, times: ['12:00', '20:00'], first: '2026-12-20', last: '2027-01-31' }, 0, '2026-12-14')).toBe(
+      'Every day at 12:00 and 20:00, Europe/Zurich, from 2026-12-20, until 2027-01-31; opens at the start',
+    );
+  });
+
+  it('colours the states with existing tokens only', () => {
+    expect(stateClass('active')).toBe('text-info');
+    expect(stateClass('paused')).toBe('text-warning');
+    expect(stateClass('ended')).toBe('text-muted-foreground');
+  });
+
+  it('reads dates and clocks in the series zone', () => {
+    // 2026-12-14T23:30Z is already the 15th in Zurich (UTC+1), and 2026-07-01T18:00Z is 20:00 there (UTC+2)
+    expect(localDate(Date.parse('2026-12-14T23:30:00Z'), 'Europe/Zurich')).toBe('2026-12-15');
+    expect(localClock('2026-07-01T18:00:00Z', 'Europe/Zurich')).toBe('20:00');
+    expect(localClock('2026-12-01T19:00:00Z', 'Europe/Zurich')).toBe('20:00');
+  });
+
+  it('defaults to every day at the next full hour', () => {
+    expect(defaultRule(Date.parse('2026-12-14T18:20:00Z'), 'Europe/Zurich')).toEqual({
+      days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+      times: ['20:00'],
+      zone: 'Europe/Zurich',
+      first: '2026-12-14',
+      last: null,
+    });
+    // the next full hour is past midnight in Zurich: from tomorrow
+    expect(defaultRule(Date.parse('2026-12-14T22:20:00Z'), 'Europe/Zurich').first).toBe('2026-12-15');
+  });
+
+  it('reads typed times', () => {
+    expect(parseTimes('20:00, 9:30 20:00;12:00')).toEqual(['09:30', '12:00', '20:00']);
+    expect(parseTimes('')).toEqual([]);
+  });
+
+  it('says when a tournament starts or why it waits', () => {
+    const now = Date.parse('2026-12-14T18:48:00Z');
+    expect(startLine(null, now, time)).toBe('');
+    expect(startLine({ startsAt: '2026-12-14T20:00:00Z' }, now, time)).toBe('Starts automatically at 20:00 (in 1 h 12 min).');
+    expect(startLine({ startsAt: '2026-12-14T18:48:00Z' }, now, time)).toBe('Starts automatically at 18:48 (now).');
+    expect(startLine({ waitingReason: 'not enough entries', until: '2026-12-14T19:30:00Z' }, now, time)).toBe(
+      'Waiting to start: not enough entries, cancelled at 19:30 if it still cannot start.',
+    );
+    expect(startLine({ seriesId: 's', seriesName: 'Daily' }, now, time)).toBe('');
+  });
+
+  it('lets admins create series, and users when the site allows it', () => {
+    expect(mayCreateSeries(null, { usersMayCreateSeries: true })).toBe(false);
+    expect(mayCreateSeries({ admin: true }, { usersMayCreateSeries: false })).toBe(true);
+    expect(mayCreateSeries({ admin: false }, { usersMayCreateSeries: false })).toBe(false);
+    expect(mayCreateSeries({ admin: false }, { usersMayCreateSeries: true })).toBe(true);
+  });
+
+  it('takes the template as Clone does', () => {
+    const engine = (client: string) => ({ client, engine: 'sf' });
+    const settings = {
+      name: 'Blitz (copy)',
+      startsAt: '2026-12-15T19:00:00Z',
+      slots: [{ id: 'a', engine: engine('peter/home') }, { id: 'b', engine: engine('anna/pc') }, { id: 'c', user: 'anna', challenger: true }],
+    } as unknown as Parameters<typeof templateOf>[0];
+    const template = templateOf(settings, 'peter');
+    expect(template.name).toBe('Blitz');
+    expect(template.startsAt).toBeNull();
+    expect(template.slots).toEqual([{ engine: engine('peter/home') }, { user: 'anna', challenger: true }]);
+  });
+});

@@ -1,6 +1,8 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -17,22 +19,22 @@ public record SeriesDue(UUID seriesId, Instant due, State state, UUID tournament
 	/** What became of a due time. */
 	public enum State {
 
-		@com.fasterxml.jackson.annotation.JsonProperty("skipped")
+		@JsonProperty("skipped")
 		SKIPPED,
 
-		@com.fasterxml.jackson.annotation.JsonProperty("opened")
+		@JsonProperty("opened")
 		OPENED,
 
-		@com.fasterxml.jackson.annotation.JsonProperty("missed")
+		@JsonProperty("missed")
 		MISSED;
 
 		/** The value in JSON and in the database. */
 		public String value() {
-			return name().toLowerCase(java.util.Locale.ROOT);
+			return name().toLowerCase(Locale.ROOT);
 		}
 
 		static State of(String value) {
-			return valueOf(value.toUpperCase(java.util.Locale.ROOT));
+			return valueOf(value.toUpperCase(Locale.ROOT));
 		}
 	}
 }
