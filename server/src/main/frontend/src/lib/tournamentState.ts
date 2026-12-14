@@ -328,8 +328,9 @@ export function formatPoints(points: number): string {
 
 /**
  * The terminations that mean an engine failed: it broke the rules (an illegal move, a move not in UCI notation) or
- * its side abandoned the game (the engine crashed or quit, did not get ready in time, its client stayed away). A
- * flag that fell is a chess result and no failure; an interrupted game is the server's doing, not an engine's.
+ * its side abandoned the game (the engine crashed or quit, did not get ready in time, its client stayed away; also
+ * a withdrawal during the game, which the pairing cannot tell apart). A flag that fell is a chess result and no
+ * failure; an interrupted game is the server's doing, not an engine's.
  */
 const FAILURES = new Set(['rules infraction', 'abandoned']);
 

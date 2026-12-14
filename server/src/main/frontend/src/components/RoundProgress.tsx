@@ -73,9 +73,9 @@ const titleOf = (round: RoundCounts) =>
   `Round ${round.round}: ${round.completed} completed, ${round.failed > 0 ? `${round.failed} failed, ` : ''}${round.running} running, ${round.pending} pending`;
 
 /**
- * A tournament's progress (F11): the games completed, running and pending, of the released round in round by round
- * mode and of the whole tournament otherwise; a bar with one segment per round; the legend in the same colours,
- * with the optional action beside it.
+ * A tournament's progress (F11): the games completed, failed, running and pending, of the released round in round
+ * by round mode and of the whole tournament otherwise; a bar with one segment per round; the legend in the same
+ * colours, with the optional action beside it.
  */
 export function RoundProgress({ view, action }: { view: TournamentView; action?: React.ReactNode }) {
   const progress = progressOf(view);
