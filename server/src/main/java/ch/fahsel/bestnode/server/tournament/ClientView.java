@@ -8,8 +8,7 @@ import java.util.List;
  *
  * @param name {@code username/client}
  * @param connected whether it is connected
- * @param limits how many engines it lets be loaded and busy at once, or {@code null} before it reported its
- *        engines
+ * @param limits its hard limits (F22), or {@code null} before it reported its engines
  * @param engines the engines it announces, empty before it reported them
  */
 public record ClientView(String name, boolean connected, Limits limits, List<EngineView> engines) {

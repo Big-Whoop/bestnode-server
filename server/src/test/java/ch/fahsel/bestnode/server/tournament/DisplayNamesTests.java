@@ -21,7 +21,7 @@ class DisplayNamesTests {
 
 	private static final Instant T0 = Instant.parse("2026-12-14T10:00:00Z");
 
-	private static final Limits DEFAULTS = new Limits(2, 1);
+	private static final Limits DEFAULTS = Fakes.limits(2, 1);
 
 	private final AtomicInteger ids = new AtomicInteger();
 
@@ -86,8 +86,8 @@ class DisplayNamesTests {
 
 	private static EngineDescription named(String key, String idName, String displayName) {
 		EngineDescription engine = Fakes.engine(key, idName, 500, true);
-		return new EngineDescription(engine.name(), engine.idName(), engine.idAuthor(), engine.options(), null, null,
-				null, null, displayName);
+		return new EngineDescription(engine.name(), engine.idName(), engine.idAuthor(), engine.options(), null,
+				null, null, displayName, Fakes.FOOTPRINT);
 	}
 
 	private void enter(UUID id, String client, String engine) {

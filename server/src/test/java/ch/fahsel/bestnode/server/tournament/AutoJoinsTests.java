@@ -3,16 +3,22 @@ package ch.fahsel.bestnode.server.tournament;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.fahsel.bestnode.protocol.AutoJoin;
+import ch.fahsel.bestnode.protocol.Limits.AutoJoinPick;
 import ch.fahsel.bestnode.protocol.Variant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /** The criteria and the draw of auto-join (F21), as plain functions. */
 class AutoJoinsTests {
 
-	private static final AutoJoin ANY = new AutoJoin(null, null, null, null, null, null, null, null, null);
+	private static final AutoJoin ANY = new AutoJoin(null, null, null, null, null, null, null, null);
 
 	/** 3+2: 180 s + 40 × 2 s = 260 s per side; MultiPV 2, pondering, round robin, 4 slots. */
 	private static final TournamentSettings BLITZ = new TournamentSettings("Blitz", Format.ROUND_ROBIN, 180_000L, 2_000L,
@@ -26,52 +32,50 @@ class AutoJoinsTests {
 
 	@Test
 	void theVariantMustBeOneItPlays() {
-		assertThat(AutoJoins.mismatch(criteria(List.of(Variant.CHESS960), null, null, null, null, null, null, null), BLITZ,
+		assertThat(AutoJoins.mismatch(criteria(List.of(Variant.CHESS960), null, null, null, null, null, null), BLITZ,
 				"alice")).contains("not a variant it plays");
-		assertThat(AutoJoins.mismatch(criteria(List.of(Variant.STANDARD, Variant.CHESS960), null, null, null, null, null,
-				null, null), BLITZ, "alice")).isEmpty();
+		assertThat(AutoJoins.mismatch(criteria(List.of(Variant.STANDARD, Variant.CHESS960), null, null, null, null, null, null), BLITZ, "alice")).isEmpty();
 	}
 
 	@Test
 	void theTimePerSideIsWithinTheRangeBoundsIncluded() {
-		assertThat(AutoJoins.mismatch(criteria(null, 260, 260, null, null, null, null, null), BLITZ, "alice")).isEmpty();
-		assertThat(AutoJoins.mismatch(criteria(null, 261, null, null, null, null, null, null), BLITZ, "alice"))
+		assertThat(AutoJoins.mismatch(criteria(null, 260, 260, null, null, null, null), BLITZ, "alice")).isEmpty();
+		assertThat(AutoJoins.mismatch(criteria(null, 261, null, null, null, null, null), BLITZ, "alice"))
 			.contains("a shorter time control than it plays");
-		assertThat(AutoJoins.mismatch(criteria(null, null, 259, null, null, null, null, null), BLITZ, "alice"))
+		assertThat(AutoJoins.mismatch(criteria(null, null, 259, null, null, null, null), BLITZ, "alice"))
 			.contains("a longer time control than it plays");
 		// one millisecond beyond a bound is beyond it
 		TournamentSettings longer = withTime(180_001L, 2_000L);
-		assertThat(AutoJoins.mismatch(criteria(null, null, 260, null, null, null, null, null), longer, "alice"))
+		assertThat(AutoJoins.mismatch(criteria(null, null, 260, null, null, null, null), longer, "alice"))
 			.contains("a longer time control than it plays");
 		TournamentSettings shorter = withTime(179_999L, 2_000L);
-		assertThat(AutoJoins.mismatch(criteria(null, 260, null, null, null, null, null, null), shorter, "alice"))
+		assertThat(AutoJoins.mismatch(criteria(null, 260, null, null, null, null, null), shorter, "alice"))
 			.contains("a shorter time control than it plays");
 	}
 
 	@Test
 	void multiPvPonderFormatGamesAndOwners() {
-		assertThat(AutoJoins.mismatch(criteria(null, null, null, 1, null, null, null, null), BLITZ, "alice"))
+		assertThat(AutoJoins.mismatch(criteria(null, null, null, 1, null, null, null), BLITZ, "alice"))
 			.contains("more MultiPV lines than it searches");
-		assertThat(AutoJoins.mismatch(criteria(null, null, null, 2, null, null, null, null), BLITZ, "alice")).isEmpty();
+		assertThat(AutoJoins.mismatch(criteria(null, null, null, 2, null, null, null), BLITZ, "alice")).isEmpty();
 		assertThat(AutoJoins.mismatch(withPonder(AutoJoin.Ponder.OFF), BLITZ, "alice"))
 			.contains("pondering, which it does not want");
 		assertThat(AutoJoins.mismatch(withPonder(AutoJoin.Ponder.ON), BLITZ, "alice")).isEmpty();
 		assertThat(AutoJoins.mismatch(withPonder(AutoJoin.Ponder.ANY), BLITZ, "alice")).isEmpty();
-		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, List.of("gauntlet"), null,
-				null, null), BLITZ, "alice")).contains("not a format it plays");
-		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, List.of("round-robin"), null, null, null), BLITZ,
+		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, List.of("gauntlet"), null, null), BLITZ, "alice")).contains("not a format it plays");
+		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, List.of("round-robin"), null, null), BLITZ,
 				"alice")).isEmpty();
 		// 4 slots, round robin: 3 games per entry
-		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, null, 2, null, null), BLITZ, "alice"))
+		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, null, 2, null), BLITZ, "alice"))
 			.contains("more games than it plays in one tournament");
-		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, null, 3, null, null), BLITZ, "alice")).isEmpty();
-		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, null, null, null, List.of("bob")), BLITZ, "alice"))
+		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, null, 3, null), BLITZ, "alice")).isEmpty();
+		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, null, null, List.of("bob")), BLITZ, "alice"))
 			.contains("not a tournament of a user it joins");
-		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, null, null, null, List.of("bob")), BLITZ, null))
+		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, null, null, List.of("bob")), BLITZ, null))
 			.contains("not a tournament of a user it joins");
-		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, null, null, null, List.of("bob", "alice")), BLITZ,
+		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, null, null, List.of("bob", "alice")), BLITZ,
 				"alice")).isEmpty();
-		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, null, null, null, List.of()), BLITZ, "alice"))
+		assertThat(AutoJoins.mismatch(criteria(null, null, null, null, null, null, List.of()), BLITZ, "alice"))
 			.isEmpty();
 	}
 
@@ -107,20 +111,21 @@ class AutoJoinsTests {
 				candidate("carol", "box", "sf"), candidate("dave", "pi", "sf"), candidate("erin", "mac", "sf"),
 				candidate("frank", "nuc", "sf"));
 
-		List<AutoJoins.Taken> first = AutoJoins.draw(candidates, List.of(), 3, Set.of("frank"), (candidate, taken) -> true,
-				42);
+		List<AutoJoins.Taken> first = draw(candidates, List.of(), 3, Set.of("frank"), ALL_FIT, AutoJoinPick.RANDOM,
+				Map.of(), 42);
 
 		assertThat(first).hasSize(3).allSatisfy(taken -> assertThat(taken.slot()).isEqualTo(Entry.OPEN));
 		assertThat(first).extracting(taken -> taken.candidate().user()).doesNotHaveDuplicates().doesNotContain("frank");
-		// the same seed draws the same, whatever the order of the candidates
-		assertThat(AutoJoins.draw(candidates.reversed(), List.of(), 3, Set.of("frank"), (candidate, taken) -> true, 42))
+		// the same seed draws the same
+		assertThat(draw(candidates, List.of(), 3, Set.of("frank"), ALL_FIT, AutoJoinPick.RANDOM, Map.of(), 42))
 			.isEqualTo(first);
-		// and over many seeds every user and engine gets its chance
+		// and over many seeds every user and, at random, every engine gets its chance
 		Set<String> drawn = IntStream.range(0, 200)
 			.boxed()
-			.flatMap(seed -> AutoJoins.draw(candidates, List.of(), 1, Set.of(), (candidate, taken) -> true, seed).stream())
+			.flatMap(seed -> draw(candidates, List.of(), 1, Set.of(), ALL_FIT, AutoJoinPick.RANDOM, Map.of(), seed)
+				.stream())
 			.map(taken -> taken.candidate().entrant())
-			.collect(java.util.stream.Collectors.toSet());
+			.collect(Collectors.toSet());
 		assertThat(drawn).containsExactlyInAnyOrder("bob/pc/sf", "bob/pc/lc0", "carol/box/sf", "dave/pi/sf", "erin/mac/sf",
 				"frank/nuc/sf");
 	}
@@ -133,11 +138,12 @@ class AutoJoinsTests {
 		Slot bobsSecond = new Slot("slot-2", null, "bob");
 		Slot daves = new Slot("slot-3", null, "dave");
 
-		List<AutoJoins.Taken> taken = AutoJoins.draw(candidates, List.of(bobs, bobsSecond, daves), 5, Set.of(),
-				(candidate, before) -> true, 7);
+		List<AutoJoins.Taken> taken = draw(candidates, List.of(bobs, bobsSecond, daves), 5, Set.of(), ALL_FIT,
+				AutoJoinPick.FIRST, Map.of(), 7);
 
 		assertThat(taken).extracting(AutoJoins.Taken::slot).containsExactly("slot-1", "slot-2", Entry.OPEN);
-		assertThat(taken.subList(0, 2)).extracting(each -> each.candidate().user()).containsOnly("bob");
+		assertThat(taken.subList(0, 2)).extracting(each -> each.candidate().entrant())
+			.containsExactly("bob/pc/sf", "bob/pc/lc0");
 		// bob has his slots, so the open slot goes to carol alone
 		assertThat(taken.get(2).candidate().user()).isEqualTo("carol");
 	}
@@ -148,11 +154,110 @@ class AutoJoinsTests {
 		List<Slot> slots = List.of(new Slot("slot-1", null, "bob"), new Slot("slot-2", null, "bob"));
 
 		// bob's client lets only one of its engines play: the second slot stays empty
-		List<AutoJoins.Taken> taken = AutoJoins.draw(candidates, slots, 0, Set.of(),
+		List<AutoJoins.Taken> taken = draw(candidates, slots, 0, Set.of(),
 				(candidate, before) -> before.stream().noneMatch(each -> each.candidate().client().equals(candidate.client())),
-				3);
+				AutoJoinPick.FIRST, Map.of(), 3);
 
 		assertThat(taken).hasSize(1);
+	}
+
+	@Test
+	void firstMatchingTakesTheTopmostEngineThatFits() {
+		List<Candidate> three = List.of(candidate("bob", "pc", "sf"), candidate("bob", "pc", "lc0"),
+				candidate("bob", "pc", "berserk"));
+
+		assertThat(drawOne(three, ALL_FIT, AutoJoinPick.FIRST, Map.of()).candidate().engine()).isEqualTo("sf");
+		// the topmost does not fit: the next one that does is taken, out of turn
+		AutoJoins.Taken skipped = drawOne(three, (candidate, taken) -> !candidate.engine().equals("sf"), AutoJoinPick.FIRST,
+				Map.of());
+		assertThat(skipped.candidate().engine()).isEqualTo("lc0");
+		assertThat(skipped.inTurn()).isFalse();
+	}
+
+	@Test
+	void roundRobinGoesOnAfterTheEngineThatJoinedLastAndWrapsToTheTop() {
+		List<Candidate> three = List.of(candidate("bob", "pc", "sf"), candidate("bob", "pc", "lc0"),
+				candidate("bob", "pc", "berserk"));
+		Map<String, String> last = new HashMap<>();
+		List<String> taken = new ArrayList<>();
+
+		for (int tournament = 0; tournament < 4; tournament++) {
+			AutoJoins.Taken one = drawOne(three, ALL_FIT, AutoJoinPick.ROUND_ROBIN, last);
+			taken.add(one.candidate().engine());
+			assertThat(one.inTurn()).isTrue();
+			last.put("bob/pc", one.candidate().engine());
+		}
+
+		assertThat(taken).containsExactly("sf", "lc0", "berserk", "sf");
+	}
+
+	@Test
+	void roundRobinSkipsAnEngineThatDoesNotFitAndKeepsItFirstInLine() {
+		List<Candidate> three = List.of(candidate("bob", "pc", "sf"), candidate("bob", "pc", "lc0"),
+				candidate("bob", "pc", "berserk"));
+		Map<String, String> last = Map.of("bob/pc", "sf");
+
+		AutoJoins.Taken skipping = drawOne(three, (candidate, taken) -> !candidate.engine().equals("lc0"),
+				AutoJoinPick.ROUND_ROBIN, last);
+
+		// lc0 was next but does not fit: berserk joins, nobody waits for lc0, and lc0 stays next
+		assertThat(skipping.candidate().engine()).isEqualTo("berserk");
+		assertThat(skipping.inTurn()).isFalse();
+		assertThat(drawOne(three, ALL_FIT, AutoJoinPick.ROUND_ROBIN, last).candidate().engine()).isEqualTo("lc0");
+		// an engine that joined last but no longer matches does not stop the turn
+		assertThat(drawOne(three.subList(1, 3), ALL_FIT, AutoJoinPick.ROUND_ROBIN, Map.of("bob/pc", "gone"))
+			.candidate()
+			.engine()).isEqualTo("lc0");
+	}
+
+	@Test
+	void randomTakesOnlyEnginesThatFit() {
+		List<Candidate> three = List.of(candidate("bob", "pc", "sf"), candidate("bob", "pc", "lc0"),
+				candidate("bob", "pc", "berserk"));
+
+		Set<String> drawn = IntStream.range(0, 100)
+			.mapToObj(seed -> draw(three, List.of(), 1, Set.of(), (candidate, taken) -> !candidate.engine().equals("sf"),
+					AutoJoinPick.RANDOM, Map.of(), seed * 0x9E3779B97F4A7C15L).getFirst().candidate().engine())
+			.collect(Collectors.toSet());
+
+		assertThat(drawn).containsExactlyInAnyOrder("lc0", "berserk");
+	}
+
+	@Test
+	void aUserWithTwoClientsHasOneOfThemDrawnAndThatClientPicks() {
+		List<Candidate> candidates = List.of(candidate("bob", "box", "sf"), candidate("bob", "box", "lc0"),
+				candidate("bob", "pc", "berserk"), candidate("bob", "pc", "obsidian"));
+
+		Set<String> drawn = IntStream.range(0, 100)
+			.mapToObj(seed -> draw(candidates, List.of(), 1, Set.of(), ALL_FIT, AutoJoinPick.FIRST, Map.of(),
+					seed * 0x9E3779B97F4A7C15L)
+				.getFirst()
+				.candidate()
+				.entrant())
+			.collect(Collectors.toSet());
+
+		// each client in turn takes its topmost engine
+		assertThat(drawn).containsExactlyInAnyOrder("bob/box/sf", "bob/pc/berserk");
+		// a client none of whose engines fits is not drawn
+		assertThat(draw(candidates, List.of(), 1, Set.of(), (candidate, taken) -> candidate.client().equals("bob/pc"),
+				AutoJoinPick.FIRST, Map.of(), 5).getFirst().candidate().entrant()).isEqualTo("bob/pc/berserk");
+	}
+
+	private static final BiPredicate<Candidate, List<AutoJoins.Taken>> ALL_FIT = (candidate, taken) -> true;
+
+	private static AutoJoins.Taken drawOne(List<Candidate> candidates, BiPredicate<Candidate, List<AutoJoins.Taken>> fits,
+			AutoJoinPick pick, Map<String, String> last) {
+		return draw(candidates, List.of(), 1, Set.of(), fits, pick, last, 1).getFirst();
+	}
+
+	/** A draw in which every client picks the same way and orders its engines as the candidates come. */
+	private static List<AutoJoins.Taken> draw(List<Candidate> candidates, List<Slot> slots, int open, Set<String> users,
+			BiPredicate<Candidate, List<AutoJoins.Taken>> fits, AutoJoinPick pick, Map<String, String> last, long seed) {
+		Map<String, List<String>> order = new HashMap<>();
+		candidates.forEach(candidate -> order.computeIfAbsent(candidate.client(), client -> new ArrayList<>())
+			.add(candidate.engine()));
+		return AutoJoins.draw(candidates, slots, open, users, fits, client -> pick,
+				client -> order.getOrDefault(client, List.of()), last, seed);
 	}
 
 	private static Candidate candidate(String user, String machine, String engine) {
@@ -160,12 +265,12 @@ class AutoJoinsTests {
 	}
 
 	private static AutoJoin criteria(List<Variant> variants, Integer min, Integer max, Integer multiPv, List<String> formats,
-			Integer games, Integer tournaments, List<String> owners) {
-		return new AutoJoin(variants, min, max, multiPv, null, formats, games, tournaments, owners);
+			Integer games, List<String> owners) {
+		return new AutoJoin(variants, min, max, multiPv, null, formats, games, owners);
 	}
 
 	private static AutoJoin withPonder(AutoJoin.Ponder ponder) {
-		return new AutoJoin(null, null, null, null, ponder, null, null, null, null);
+		return new AutoJoin(null, null, null, null, ponder, null, null, null);
 	}
 
 	private static TournamentSettings withTime(long initialMs, long incrementMs) {

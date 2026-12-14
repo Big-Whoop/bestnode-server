@@ -5,6 +5,7 @@ import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.book.Book;
 import ch.fahsel.bestnode.server.game.Opening;
+import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.server.game.AwayPlayer;
 import ch.fahsel.bestnode.protocol.EngineDescription;
@@ -36,6 +37,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,6 +49,9 @@ import org.slf4j.LoggerFactory;
 final class Tournaments {
 
 	private static final Logger LOG = LoggerFactory.getLogger(Tournaments.class);
+
+	/** What a player without a measured footprint is taken to use: one thread and one MB (F22). */
+	private static final Footprint LEAST_FOOTPRINT = new Footprint(1, 1);
 
 	private final TournamentProperties properties;
 
@@ -61,6 +66,12 @@ final class Tournaments {
 
 	/** The auto-join candidates last sent on each registering tournament's stream (F21). */
 	private final Map<UUID, List<Candidate>> shownCandidates = new HashMap<>();
+
+	/**
+	 * Per client, the engine that last joined a tournament by itself in turn, for round robin (F22); kept in memory
+	 * only, so that it starts from the top after a restart.
+	 */
+	private final Map<String, String> lastAutoJoined = new HashMap<>();
 
 	/** Whether the server is stopping: no game starts any more, and no entry is withdrawn (F06). */
 	private boolean stopping;
@@ -234,7 +245,7 @@ final class Tournaments {
 				removeEntry(effects, id, entry, lack.get());
 			}
 		}
-		// e.g. pondering switched on with two engines of a client that allows one busy engine
+		// e.g. an entry that joined by itself beyond its client's auto-join share
 		tournaments.get(id)
 			.entries()
 			.stream()
@@ -243,39 +254,6 @@ final class Tournaments {
 			.toList()
 			.forEach(client -> fitLimits(effects, id, client, now));
 		refreshCandidates(effects);
-		return effects.reply(view(tournaments.get(id)));
-	}
-
-	/**
-	 * Changes how many games each entry may play at once (F20), also while the tournament runs: lowering it starts no
-	 * games beyond the new value and stops none.
-	 */
-	Effects maxParallel(UUID id, Integer value, Account actor, Instant now) {
-		var effects = new Effects();
-		Tournament tournament = tournaments.get(id);
-		Optional<Failure> denied = manageable(tournament, actor);
-		if (denied.isPresent()) {
-			return effects.fail(denied.get());
-		}
-		if (tournament.status() != TournamentStatus.REGISTERING && tournament.status() != TournamentStatus.RUNNING) {
-			return effects.fail(Failure.conflict("the tournament is over"));
-		}
-		if (value == null) {
-			return effects.fail(Failure.invalid("maxParallel", "a number"));
-		}
-		Optional<Failure> problem = TournamentSettings.maxParallelProblem(value, properties);
-		if (problem.isPresent()) {
-			return effects.fail(problem.get());
-		}
-		TournamentSettings settings = tournament.settings().withMaxParallel(value);
-		Tournament changed = tournament.withSettings(settings);
-		tournaments.put(id, changed);
-		effects.writes.add(new Effects.SaveTournament(changed));
-		event(effects, id, TournamentEvent.SETTINGS, settings);
-		changed.entries().forEach(entry -> event(effects, id, TournamentEvent.ENTRY, entryView(changed, entry)));
-		LOG.info("Tournament {} lets each entry play {} games at once", settings.name(),
-				value == TournamentSettings.AUTO_PARALLEL ? "auto" : value);
-		schedule(effects, now);
 		return effects.reply(view(tournaments.get(id)));
 	}
 
@@ -575,6 +553,10 @@ final class Tournaments {
 						+ "; an owner runs one tournament at a time"));
 			}
 		}
+		Optional<String> overloaded = startAdmission(tournament, joining);
+		if (overloaded.isPresent()) {
+			return effects.fail(Failure.conflict(overloaded.get()));
+		}
 		join(effects, tournament, joining, seed, now);
 		Tournament joined = tournaments.get(id);
 		// Empty slots are dropped and open requests declined (F05).
@@ -741,7 +723,7 @@ final class Tournaments {
 						.stream()
 						.map(player -> new EngineView(player.engine().name(), player.engine().idName(),
 								Capabilities.multiPvMax(player.engine()), Capabilities.ponders(player.engine()),
-								Capabilities.chess960(player.engine()) && player.knowsVariants(), player.engine().parallel(),
+								Capabilities.chess960(player.engine()) && player.knowsVariants(), player.engine().footprint(),
 								player.engine().threads(), player.engine().hashMb(), player.shownName()))
 						.toList()))
 			.toList();
@@ -986,9 +968,9 @@ final class Tournaments {
 
 	/**
 	 * The connected engines that would join the tournament by themselves if it started now: their criteria fit, they
-	 * could enter (connected, capable, within their client's limits), their user could fill a slot (an empty user slot
-	 * of theirs, or a free open slot while they have no entry), and they joined fewer running tournaments by themselves
-	 * than they allow. Sorted by user, client and engine.
+	 * could enter (connected, capable), their user could fill a slot (an empty user slot of theirs, or a free open slot
+	 * while they have no entry), and one more game of theirs fits their client's auto-join share next to its
+	 * reservations (F22). Sorted by user, client and the engines' order on their client.
 	 */
 	private List<Candidate> candidates(Tournament tournament) {
 		TournamentSettings settings = tournament.settings();
@@ -1013,16 +995,28 @@ final class Tournaments {
 				AutoJoin criteria = player.engine().autoJoin();
 				if (criteria == null
 						|| AutoJoins.mismatch(criteria, settings, tournament.owner()).isPresent()
-						|| autoJoined(client, player.engine().name()) >= criteria.tournamentsAtOnce()
-						|| whyNot(tournament, client, player.engine().name()).isPresent()) {
+						|| whyNot(tournament, client, player.engine().name()).isPresent()
+						|| admission(client, tournament, List.of(newSeat(tournament, client, player, true))).isPresent()) {
 					continue;
 				}
 				found.add(new Candidate(user, client, player.engine().name(), player.engine().idName(),
 						player.shownName()));
 			}
 		}
-		found.sort(Comparator.comparing(Candidate::user).thenComparing(Candidate::client).thenComparing(Candidate::engine));
+		found.sort(Comparator.comparing(Candidate::user).thenComparing(Candidate::client)
+			.thenComparingInt(candidate -> position(candidate.client(), candidate.engine())));
 		return found;
+	}
+
+	/** Where the engine stands in its client's order (F22). */
+	private int position(String client, String engine) {
+		List<Player> players = lobby.players(client);
+		for (int index = 0; index < players.size(); index++) {
+			if (players.get(index).engine().name().equals(engine)) {
+				return index;
+			}
+		}
+		return Integer.MAX_VALUE;
 	}
 
 	/** The user slots no entry fills yet, in their order. */
@@ -1039,16 +1033,6 @@ final class Tournaments {
 		return tournament.activeEntries().stream().map(entry -> AutoJoins.userOf(entry.client())).collect(Collectors.toSet());
 	}
 
-	/** The running tournaments in which this engine is active by auto-join. */
-	private int autoJoined(String client, String engine) {
-		String entrant = Entry.id(client, engine);
-		return (int) tournaments.values()
-			.stream()
-			.filter(tournament -> tournament.status() == TournamentStatus.RUNNING)
-			.filter(tournament -> tournament.entry(entrant).filter(entry -> entry.auto() && entry.active()).isPresent())
-			.count();
-	}
-
 	/** Draws the engines that join the tournament at its start, with the slots they fill. */
 	private List<AutoJoins.Taken> joining(Tournament tournament, long seed) {
 		List<Candidate> candidates = candidates(tournament);
@@ -1056,17 +1040,48 @@ final class Tournaments {
 			return List.of();
 		}
 		List<Slot> slots = emptyUserSlots(tournament);
-		boolean ponder = tournament.settings().ponder();
+		// an engine that does not fit is skipped and the next that fits is taken, whatever the pick (F22)
 		return AutoJoins.draw(candidates, slots,
 				Math.max(0, tournament.settings().openSlots() - tournament.openEntries().size()),
 				usersWithEntry(tournament), (candidate, taken) -> {
 					String client = candidate.client();
-					boolean another = !tournament.activeEntriesOf(client).isEmpty()
-							|| taken.stream().anyMatch(each -> each.candidate().client().equals(client));
-					return !another || lobby.limits(client)
-						.map(limits -> Usage.whyOwnEnginesCannotMeet(client, limits, ponder) == null)
-						.orElse(false);
-				}, seed);
+					List<Usage.Seat> seats = new ArrayList<>();
+					taken.stream()
+						.map(AutoJoins.Taken::candidate)
+						.filter(each -> each.client().equals(client))
+						.forEach(each -> lobby.player(client, each.engine())
+							.ifPresent(player -> seats.add(newSeat(tournament, client, player, true))));
+					lobby.player(client, candidate.engine())
+						.ifPresent(player -> seats.add(newSeat(tournament, client, player, true)));
+					return admission(client, tournament, seats).isEmpty();
+				}, client -> lobby.limits(client).map(Limits::pickOrDefault).orElse(Limits.AutoJoinPick.FIRST),
+				client -> lobby.players(client).stream().map(player -> player.engine().name()).toList(),
+				lastAutoJoined, seed);
+	}
+
+	/**
+	 * Why a client of the tournament cannot carry it next to its running tournaments (F22): one game's footprint per
+	 * entry, those drawn to join included.
+	 */
+	private Optional<String> startAdmission(Tournament tournament, List<AutoJoins.Taken> joining) {
+		Set<String> clients = new TreeSet<>();
+		tournament.activeEntries().forEach(entry -> clients.add(entry.client()));
+		joining.forEach(taken -> clients.add(taken.candidate().client()));
+		for (String client : clients) {
+			if (!lobby.reported(client)) {
+				continue;
+			}
+			List<Usage.Seat> extra = new ArrayList<>();
+			joining.stream()
+				.filter(taken -> taken.candidate().client().equals(client))
+				.forEach(taken -> lobby.player(client, taken.candidate().engine())
+					.ifPresent(player -> extra.add(newSeat(tournament, client, player, true))));
+			Optional<String> why = admission(client, tournament, extra);
+			if (why.isPresent()) {
+				return Optional.of(why.get() + "; lower the entries of " + client + " or raise its limits");
+			}
+		}
+		return Optional.empty();
 	}
 
 	/** Enters the engines drawn at the start and logs the draw. */
@@ -1076,6 +1091,10 @@ final class Tournaments {
 		}
 		joining.forEach(taken -> addEntry(effects, tournament.id(), taken.candidate().client(), taken.candidate().engine(),
 				taken.slot(), now, true));
+		// round robin goes on after the engine taken in turn; one taken after skipping leaves the skipped first (F22)
+		joining.stream()
+			.filter(AutoJoins.Taken::inTurn)
+			.forEach(taken -> lastAutoJoined.put(taken.candidate().client(), taken.candidate().engine()));
 		Set<Candidate> taken = joining.stream().map(AutoJoins.Taken::candidate).collect(Collectors.toSet());
 		List<String> left = candidates(tournament).stream().filter(candidate -> !taken.contains(candidate))
 			.map(Candidate::entrant).toList();
@@ -1138,11 +1157,10 @@ final class Tournaments {
 			return Optional.of("the tournament is full (" + properties.maxEntrants() + " entries)");
 		}
 		Optional<String> lack = Capabilities.lack(player.get(), tournament.settings());
-		if (lack.isPresent() || tournament.activeEntriesOf(client).isEmpty()) {
+		if (lack.isPresent()) {
 			return lack;
 		}
-		return Optional.ofNullable(
-				Usage.whyOwnEnginesCannotMeet(client, lobby.limits(client).orElseThrow(), tournament.settings().ponder()));
+		return admission(client, tournament, List.of(newSeat(tournament, client, player.get(), false)));
 	}
 
 	private static Optional<String> lackOnConnection(Tournament tournament, Entry entry, Lobby next) {
@@ -1215,19 +1233,23 @@ final class Tournaments {
 	}
 
 	/**
-	 * Keeps the entries of a client in this tournament within its limits: when two of its engines could never
-	 * meet, the first entered stays and the later ones go.
+	 * Keeps the entries of a client in this tournament within its limits (F22): while one game's footprint per entry
+	 * does not fit them, the last entered goes; the first stays as long as one game of its own fits.
 	 */
 	private void fitLimits(Effects effects, UUID id, String client, Instant now) {
-		Tournament tournament = tournaments.get(id);
-		List<Entry> own = tournament.activeEntriesOf(client);
 		Optional<Limits> limits = lobby.limits(client);
-		if (own.size() < 2 || limits.isEmpty()) {
+		if (limits.isEmpty()) {
 			return;
 		}
-		String why = Usage.whyOwnEnginesCannotMeet(client, limits.get(), tournament.settings().ponder());
-		if (why != null) {
-			own.subList(1, own.size()).forEach(later -> drop(effects, id, later, why, now));
+		while (true) {
+			Tournament tournament = tournaments.get(id);
+			List<Entry> own = tournament.activeEntriesOf(client);
+			List<Usage.Seat> seats = own.stream().map(entry -> seat(tournament, entry)).flatMap(Optional::stream).toList();
+			Optional<String> why = Usage.admission(client, limits.get(), seats);
+			if (why.isEmpty() || own.isEmpty()) {
+				return;
+			}
+			drop(effects, id, own.getLast(), why.get(), now);
 		}
 	}
 
@@ -1250,7 +1272,7 @@ final class Tournaments {
 		return entry.engine() == null ? Optional.empty()
 				: Optional.of(new AwayPlayer(entry.client(),
 						new EngineDescription(entry.engine(), entry.engineIdName(), null, List.of(), null, null, null,
-								null, entry.displayName())));
+								entry.displayName(), null)));
 	}
 
 	private void removeEntry(Effects effects, UUID id, Entry entry, String reason) {
@@ -1387,7 +1409,7 @@ final class Tournaments {
 		if (stopping) {
 			return;
 		}
-		var usage = new Usage(client -> lobby.limits(client).orElse(Limits.ONE_GAME));
+		var usage = new Usage(lobby::limits);
 		var counts = new GameCounts();
 		for (Tournament tournament : tournaments.values()) {
 			for (Pairing pairing : tournament.pairings()) {
@@ -1397,8 +1419,18 @@ final class Tournaments {
 				counts.add(tournament.id(), pairing.white());
 				counts.add(tournament.id(), pairing.black());
 				// An engine that is away costs its client nothing (F12).
-				usage.add(presentClient(tournament, pairing.white()), presentClient(tournament, pairing.black()),
-						tournament.settings().ponder());
+				usage.add(seats(tournament, pairing), tournament.settings().ponder());
+			}
+		}
+		// Every present entry without a running game keeps one game's footprint for itself (F22, ADR 0035).
+		for (Tournament tournament : tournaments.values()) {
+			if (tournament.status() != TournamentStatus.RUNNING) {
+				continue;
+			}
+			for (Entry entry : tournament.activeEntries()) {
+				if (counts.inTournament(tournament.id(), entry.id()) == 0 && open(tournament, entry)) {
+					seat(tournament, entry).ifPresent(usage::reserve);
+				}
 			}
 		}
 		List<UUID> running = tournaments.values()
@@ -1426,9 +1458,82 @@ final class Tournaments {
 		return tournament.entry(entrant).filter(entry -> player(entry).isPresent()).map(Entry::client).orElse(null);
 	}
 
+	/** The seats of a game whose engines are connected: an engine that is away costs its client nothing (F12). */
+	private List<Usage.Seat> seats(Tournament tournament, Pairing pairing) {
+		return Stream.of(pairing.white(), pairing.black())
+			.map(tournament::entry)
+			.flatMap(Optional::stream)
+			.map(entry -> seat(tournament, entry))
+			.flatMap(Optional::stream)
+			.toList();
+	}
+
+	/** The seat of an entry whose engine is connected, with its engine's footprint (F22). */
+	private Optional<Usage.Seat> seat(Tournament tournament, Entry entry) {
+		return player(entry).map(player -> new Usage.Seat(new EntryKey(tournament.id(), entry.id()), entry.client(),
+				footprint(player), entry.auto()));
+	}
+
+	/** The footprint the engine's client measured; the least footprint for a player without one. */
+	private static Footprint footprint(Player player) {
+		Footprint measured = player.engine().footprint();
+		return measured == null ? LEAST_FOOTPRINT : measured;
+	}
+
+	/** Whether the entry has a game left to play: one pending, interrupted or running. */
+	private static boolean open(Tournament tournament, Entry entry) {
+		return tournament.pairings()
+			.stream()
+			.anyMatch(pairing -> pairing.involves(entry.id()) && !pairing.bye()
+					&& (pairing.status() == Pairing.Status.PENDING || pairing.status() == Pairing.Status.INTERRUPTED
+							|| pairing.status() == Pairing.Status.PLAYING));
+	}
+
 	/**
-	 * Brings the machine load of every running game up to date (F20): for each side whose engine is connected, the
-	 * busy engines of its client over all running games. A change is told to the game's spectators.
+	 * The reservations of a client: one game's footprint per active entry with a connected engine in its running
+	 * tournaments that still has a game to play, and per active entry in {@code also}, a tournament before its start
+	 * (F22).
+	 */
+	private List<Usage.Seat> reservations(String client, Tournament also) {
+		List<Usage.Seat> seats = new ArrayList<>();
+		for (Tournament tournament : tournaments.values()) {
+			boolean starting = also != null && tournament.id().equals(also.id());
+			Tournament current = starting ? also : tournament;
+			if (!starting && current.status() != TournamentStatus.RUNNING) {
+				continue;
+			}
+			for (Entry entry : current.activeEntriesOf(client)) {
+				if (starting || open(current, entry)) {
+					seat(current, entry).ifPresent(seats::add);
+				}
+			}
+		}
+		return seats;
+	}
+
+	/**
+	 * Why the client cannot carry its reservations and {@code extra} (F22): entering, joining and starting need one
+	 * game's footprint per entry within its limits, and per auto-joined entry within its auto-join share.
+	 */
+	private Optional<String> admission(String client, Tournament tournament, List<Usage.Seat> extra) {
+		Optional<Limits> limits = lobby.limits(client);
+		if (limits.isEmpty()) {
+			return Optional.of(client + " has not reported its engines yet");
+		}
+		List<Usage.Seat> all = new ArrayList<>(reservations(client, tournament));
+		all.addAll(extra);
+		return Usage.admission(client, limits.get(), all);
+	}
+
+	/** The seat a connected engine of a client would take as a new entry. */
+	private static Usage.Seat newSeat(Tournament tournament, String client, Player player, boolean auto) {
+		return new Usage.Seat(new EntryKey(tournament.id(), Entry.id(client, player.engine().name())), client,
+				footprint(player), auto);
+	}
+
+	/**
+	 * Brings the machine load of every running game up to date (F20, F22): for each side whose engine is connected,
+	 * the games its client runs at once. A change is told to the game's spectators.
 	 */
 	private void updateLoads(Effects effects, Usage usage) {
 		Set<UUID> runningGames = new HashSet<>();
@@ -1440,8 +1545,8 @@ final class Tournaments {
 				runningGames.add(pairing.gameId());
 				String white = presentClient(tournament, pairing.white());
 				String black = presentClient(tournament, pairing.black());
-				var current = new MachineLoad(white == null ? null : usage.busy(white),
-						black == null ? null : usage.busy(black));
+				var current = new MachineLoad(white == null ? null : usage.games(white),
+						black == null ? null : usage.games(black));
 				Loads before = loads.get(pairing.gameId());
 				MachineLoad peak = before == null ? current : before.peak().max(current);
 				var after = new Loads(current, peak);
@@ -1522,14 +1627,13 @@ final class Tournaments {
 			Optional<Player> white = player(whiteEntry);
 			Optional<Player> black = player(blackEntry);
 			// An engine that is away plays from the start without its client (F12) and costs its client nothing.
-			String whiteClient = white.isPresent() ? whiteEntry.client() : null;
-			String blackClient = black.isPresent() ? blackEntry.client() : null;
+			List<Usage.Seat> seats = seats(tournament, pairing);
 			if (withAway) {
 				white = white.or(() -> awayPlayer(whiteEntry));
 				black = black.or(() -> awayPlayer(blackEntry));
 			}
 			if (white.isEmpty() || black.isEmpty() || !free(tournament, whiteEntry, counts)
-					|| !free(tournament, blackEntry, counts) || !usage.fits(whiteClient, blackClient, settings.ponder())) {
+					|| !free(tournament, blackEntry, counts) || !usage.fits(seats, settings.ponder())) {
 				continue;
 			}
 			UUID gameId = ids.get();
@@ -1546,7 +1650,7 @@ final class Tournaments {
 			started.add(pairing.with(Pairing.Status.PLAYING, null, null, gameId));
 			counts.add(id, pairing.white());
 			counts.add(id, pairing.black());
-			usage.add(whiteClient, blackClient, settings.ponder());
+			usage.add(seats, settings.ponder());
 			if (resume != null) {
 				// A replacement game keeps the peak of the part it continues (F20).
 				Optional.ofNullable(carriedLoads.remove(new Carried(id, pairing.key())))
@@ -1573,32 +1677,30 @@ final class Tournaments {
 	}
 
 	/**
-	 * Whether an entry may start one more game (F20): fewer games in this tournament than it allows the entry, half
-	 * the cores of the entry's machine between 1 and 4 for {@code auto}, and fewer across all tournaments than the
-	 * engine allows itself. An engine that is away plays one game at a time without it, so that it does not find
-	 * several clocks running when it comes back.
+	 * Whether an entry may start one more game (F20, F22): fewer games in this tournament than the tournament's limit,
+	 * if it set one; the client's hard limits are checked by {@link Usage}. An engine that is away plays one game at a
+	 * time without it, so that it does not find several clocks running when it comes back.
 	 */
 	private boolean free(Tournament tournament, Entry entry, GameCounts counts) {
-		Optional<Player> player = player(entry);
-		if (player.isEmpty()) {
+		if (player(entry).isEmpty()) {
 			return counts.free(tournament.id(), entry.id(), 1, 1);
 		}
-		int cores = lobby.limits(entry.client()).orElse(Limits.ONE_GAME).coresOrDefault();
-		Integer own = player.get().engine().parallel();
-		return counts.free(tournament.id(), entry.id(), tournament.settings().maxParallelFor(cores),
-				own == null ? Integer.MAX_VALUE : own);
+		return counts.free(tournament.id(), entry.id(), tournament.settings().maxParallelCap(), Integer.MAX_VALUE);
 	}
 
-	/** The most games the entry may play at once in its tournament, for its view (F20); 1 while its engine is away. */
+	/**
+	 * The most games the entry may play at once in its tournament, for its view (F20, F22): the smaller of the
+	 * tournament's limit and how many games of its engine fit its client's limits, its auto-join share for an entry
+	 * that joined by itself; 1 while its engine is away.
+	 */
 	private int maxParallel(Tournament tournament, Entry entry) {
 		Optional<Player> player = player(entry);
-		if (player.isEmpty()) {
+		Optional<Limits> limits = lobby.limits(entry.client());
+		if (player.isEmpty() || limits.isEmpty()) {
 			return 1;
 		}
-		int cores = lobby.limits(entry.client()).orElse(Limits.ONE_GAME).coresOrDefault();
-		int cap = tournament.settings().maxParallelFor(cores);
-		Integer own = player.get().engine().parallel();
-		return own == null ? cap : Math.min(cap, own);
+		Footprint limit = entry.auto() ? limits.get().autoJoined() : limits.get().all();
+		return Math.min(tournament.settings().maxParallelCap(), Usage.gamesThatFit(footprint(player.get()), limit));
 	}
 
 	// Views
@@ -1745,9 +1847,6 @@ final class Tournaments {
 		List<T> copy = new ArrayList<>(list);
 		copy.add(element);
 		return copy;
-	}
-
-	private record EntryKey(UUID tournamentId, String entrant) {
 	}
 
 	/** Nobody, before the first lobby. */

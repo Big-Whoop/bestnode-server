@@ -50,8 +50,8 @@ class GameStoreTests {
 
 	@Test
 	void storesTheNameEachSideWasShownUnder() {
-		var named = new TestPlayer("w", new EngineDescription("k7m2q9xd", "Integral v8", null, List.of(), null, null,
-				null, null, "Integral (MultiPV 2)"), (game, color) -> null);
+		var named = new TestPlayer("w", new EngineDescription("k7m2q9xd", "Integral v8", null, List.of(), null,
+				null, null, "Integral (MultiPV 2)", null), (game, color) -> null);
 		var setup = new GameSetup(UUID.randomUUID(), 1, named, new TestPlayer("b", "two"), Notation.START_FEN,
 				new TimeControl(60_000, 0));
 		var game = new FinishedGame(setup, Result.DRAW, Termination.NORMAL, "stalemate", List.of(), Instant.now(),

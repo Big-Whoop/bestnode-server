@@ -123,13 +123,20 @@ export function whyNotEnter(client: ClientView, engine: EngineView, view: Tourna
   if (settings.variant === 'chess960' && !engine.chess960) {
     return 'lacks Chess960';
   }
-  const own = view.entries.filter((entry) => entry.client === client.name && entry.status === 'active').length;
-  const limits = client.limits ?? { loaded: 1, busy: 1 };
-  if (own > 0 && limits.loaded < 2) {
-    return `${client.name} allows only 1 loaded engine, so two of its engines cannot meet`;
+  // One game's footprint per entry of the client must fit its hard limits (F22); the server also counts the
+  // client's running tournaments.
+  const limits = client.limits;
+  if (!limits) {
+    return 'has not reported its engines yet';
   }
-  if (own > 0 && settings.ponder && limits.busy < 2) {
-    return `${client.name} allows only 1 busy engine, so two of its engines cannot meet with pondering`;
+  const footprints = view.entries
+    .filter((entry) => entry.client === client.name && entry.status === 'active')
+    .map((entry) => client.engines.find((each) => each.name === entry.engine)?.footprint)
+    .concat(engine.footprint);
+  const threads = footprints.reduce((sum, footprint) => sum + (footprint?.threads ?? 0), 0);
+  const memoryMb = footprints.reduce((sum, footprint) => sum + (footprint?.memoryMb ?? 0), 0);
+  if (threads > limits.threads || memoryMb > limits.memoryMb) {
+    return `${client.name} cannot carry one more game per entry: its limits are ${limitsText(limits)}`;
   }
   return null;
 }
@@ -260,12 +267,13 @@ export function autoJoinText(preview: AutoJoinPreview): string {
   return `Auto-join: ${matching}. Up to ${slots.join(' and ')} ${verb} filled from them when the tournament starts.`;
 }
 
-/** How a client's limits read: `2 loaded, 1 busy`. */
+/** How a client's hard limits read: `16 threads, 64.0 GB, auto-join 25 %` (F22). */
 export function limitsText(limits: ClientView['limits']): string {
   if (!limits) {
     return '';
   }
-  return `${limits.loaded} loaded, ${limits.busy} busy${limits.cores != null ? `, ${limits.cores} cores` : ''}`;
+  const memory = limits.memoryMb < 1024 ? `${limits.memoryMb} MB` : `${(limits.memoryMb / 1024).toFixed(1)} GB`;
+  return `${limits.threads} thread${limits.threads === 1 ? '' : 's'}, ${memory}, auto-join ${limits.autoJoinPercent} %`;
 }
 
 /** A game's result from its status: `1-0`, `+/−` for forfeits, `playing`, or empty while pending. */

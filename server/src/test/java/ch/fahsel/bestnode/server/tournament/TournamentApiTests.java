@@ -77,9 +77,8 @@ class TournamentApiTests {
 		WebTestClient carol = TestAccounts.http(port, database, "carol");
 		WebTestClient guest = TestAccounts.http(port, database, null);
 		List<TestClient> clients = new ArrayList<>();
-		// alice/c1 brings two engines with the default limits (2 loaded, 1 busy); bob/c2 and carol/c3 are clients of
-		// protocol 0.4 with one engine and no limits.
-		var twoEngines = new PlayingClient(List.of("engine1", "engine4"), new Limits(2, 1), 1);
+		// alice/c1 brings two engines with room for two games; bob/c2 and carol/c3 one engine with room for one game.
+		var twoEngines = new PlayingClient(List.of("engine1", "engine4"), Fakes.limits(2, 2), 1);
 		try {
 			for (int i = 1; i <= 3; i++) {
 				TestClient client = TestClient.connect(uri(), i == 1 ? twoEngines : new PlayingClient("engine" + i, i));
@@ -92,13 +91,14 @@ class TournamentApiTests {
 			http.get().uri("/api/clients").exchange().expectStatus().isOk().expectBody()
 				.jsonPath("$.length()").isEqualTo(1)
 				.jsonPath("$[0].name").isEqualTo("alice/c1")
-				.jsonPath("$[0].limits.loaded").isEqualTo(2)
-				.jsonPath("$[0].limits.busy").isEqualTo(1)
+				.jsonPath("$[0].limits.threads").isEqualTo(2)
+				.jsonPath("$[0].limits.memoryMb").isEqualTo(200)
+				.jsonPath("$[0].engines[0].footprint.threads").isEqualTo(1)
 				.jsonPath("$[0].engines[1].name").isEqualTo("engine4")
 				.jsonPath("$[0].engines[1].idName").isEqualTo("engine4 1.0");
 			bob.get().uri("/api/clients").exchange().expectStatus().isOk().expectBody()
 				.jsonPath("$[0].name").isEqualTo("bob/c2")
-				.jsonPath("$[0].limits.loaded").isEqualTo(1);
+				.jsonPath("$[0].limits.threads").isEqualTo(1);
 
 			guest.post().uri("/api/tournaments").bodyValue(Map.of("name", "Guest cup")).exchange()
 				.expectStatus().isUnauthorized();
@@ -219,7 +219,7 @@ class TournamentApiTests {
 			assertThat(games).hasSize(6).allSatisfy(game -> assertThat(game.get("status")).isEqualTo("played"));
 			assertThat(games).as("the two engines of c1 meet").anyMatch(game -> Set.of(game.get("white"), game.get("black"))
 				.equals(Set.of("alice/c1/engine1", "alice/c1/engine4")));
-			assertThat(twoEngines.mostGamesAtOnce()).as("c1 plays one game at a time").isEqualTo(1);
+			assertThat(twoEngines.mostGamesAtOnce()).as("c1 plays at most two games at once").isBetween(1, 2);
 
 			List<String> types = events.stream().map(ServerSentEvent::event).toList();
 			assertThat(types.getFirst()).isEqualTo("snapshot");

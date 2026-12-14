@@ -70,7 +70,7 @@ class PgnTests {
 	@Test
 	void namesEachSideByItsDisplayNameWithItsClient() {
 		var named = new TestPlayer("peter/ryzen", new ch.fahsel.bestnode.protocol.EngineDescription("k7m2q9xd",
-				"Integral v8", null, List.of(), null, null, null, null, "Integral (MultiPV 2)"), (game, color) -> null);
+				"Integral v8", null, List.of(), null, null, null, "Integral (MultiPV 2)", null), (game, color) -> null);
 		var setup = new GameSetup(UUID.randomUUID(), 1, named, new TestPlayer("anna/laptop", "sf"),
 				ch.fahsel.bestnode.protocol.Notation.START_FEN, new TimeControl(60_000, 0));
 		var game = new FinishedGame(setup, Result.DRAW, Termination.ABANDONED, "x", List.of(), Instant.now(),

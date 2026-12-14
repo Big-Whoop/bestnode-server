@@ -3,7 +3,6 @@ package ch.fahsel.bestnode.server.tournament;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.fahsel.bestnode.protocol.AutoJoin;
-import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.server.support.EmbeddedDatabase;
 import ch.fahsel.bestnode.server.support.PlayingClient;
 import ch.fahsel.bestnode.server.support.TestAccounts;
@@ -56,11 +55,11 @@ class AutoJoinApiTests {
 	void enginesThatJoinByThemselvesPlayAnOpenTournament() throws Exception {
 		WebTestClient olga = TestAccounts.http(port, database, "olga");
 		var blitz = new AutoJoin(null, 10, 600, null, AutoJoin.Ponder.ANY, List.of("round-robin", "double-round-robin"),
-				null, null, null);
+				null, null);
 		List<TestClient> clients = new ArrayList<>();
 		try {
-			clients.add(TestClient.connect(uri(), new PlayingClient(List.of("sf"), Limits.ONE_GAME, 1, blitz)));
-			clients.add(TestClient.connect(uri(), new PlayingClient(List.of("sf"), Limits.ONE_GAME, 2, blitz)));
+			clients.add(TestClient.connect(uri(), new PlayingClient(List.of("sf"), PlayingClient.ONE_GAME, 1, blitz)));
+			clients.add(TestClient.connect(uri(), new PlayingClient(List.of("sf"), PlayingClient.ONE_GAME, 2, blitz)));
 			clients.getFirst().send(PlayingClient.hello(TOKEN + "1"));
 			clients.getLast().send(PlayingClient.hello(TOKEN + "2"));
 

@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.EngineDescription;
+import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.UciOption;
 import ch.fahsel.bestnode.server.game.Lobby;
@@ -18,7 +19,21 @@ import java.util.UUID;
 /** Players and lobbies for the tournament tests. */
 final class Fakes {
 
+	/** What a test engine uses per game (F22): one thread and 100 MB. */
+	static final Footprint FOOTPRINT = new Footprint(1, 100);
+
+	/** Limits for one game of a test engine at a time, as before F09; two of its engines cannot meet. */
+	static final Limits ONE_GAME = limits(1, 1);
+
 	private Fakes() {
+	}
+
+	/**
+	 * Hard limits that carry what loaded and busy engines carried before F22, for engines with {@link #FOOTPRINT}:
+	 * {@code busy} threads and {@code loaded} × 100 MB, all of it for auto-join.
+	 */
+	static Limits limits(int loaded, int busy) {
+		return new Limits(busy, loaded * FOOTPRINT.memoryMb(), 100);
 	}
 
 	/** An engine with MultiPV up to {@code multiPvMax} (none if 0) and, if {@code ponder}, the Ponder option. */
@@ -36,14 +51,14 @@ final class Fakes {
 		if (ponder) {
 			options.add(new UciOption.Check("Ponder", false));
 		}
-		return new EngineDescription(name, idName, "tests", options);
+		return new EngineDescription(name, idName, "tests", options).withFootprint(FOOTPRINT);
 	}
 
 	/** An engine with the UCI_Chess960 option, MultiPV up to 500 and Ponder (F14). */
 	static EngineDescription chess960Engine(String idName) {
 		List<UciOption> options = new ArrayList<>(engine(idName, 500, true).options());
 		options.add(new UciOption.Check("UCI_Chess960", false));
-		return new EngineDescription("engine", idName, "tests", options);
+		return new EngineDescription("engine", idName, "tests", options).withFootprint(FOOTPRINT);
 	}
 
 	/** An engine of a client that speaks a protocol older than 0.8, which knows no variants (F14). */
@@ -78,7 +93,7 @@ final class Fakes {
 
 		/** A client with one engine, as before F09: one game at a time. */
 		Clients connect(String client, EngineDescription engine) {
-			return connect(client, Limits.ONE_GAME, engine);
+			return connect(client, ONE_GAME, engine);
 		}
 
 		/** A client with several engines and its limits, on a new connection. */
@@ -95,7 +110,7 @@ final class Fakes {
 		/** A client with one engine that speaks a protocol older than 0.8 (F14). */
 		Clients connectOld(String client, EngineDescription engine) {
 			++connections;
-			present.put(client, new Present(List.of(new OldClientPlayer(client, engine)), Limits.ONE_GAME));
+			present.put(client, new Present(List.of(new OldClientPlayer(client, engine)), ONE_GAME));
 			return this;
 		}
 
