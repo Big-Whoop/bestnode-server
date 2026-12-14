@@ -59,3 +59,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0048](0048-auto-join-shares-open-slots-evenly.md) | Free open slots are shared evenly among users, fillers before auto-join | accepted (F30) |
 | [0049](0049-container-images.md) | Container images from a Containerfile, signed, on ghcr.io, for server and client | proposed (F31) |
 | [0050](0050-server-downloads-tablebases.md) | The server downloads Syzygy tables itself, checked against checksums it ships | accepted (F32) |
+| [0053](0053-time-controls-as-stages-and-fixed-searches.md) | Time controls are stages or one fixed search, scaled per entry by odds | proposed (F35) |
