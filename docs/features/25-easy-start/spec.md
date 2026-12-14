@@ -6,7 +6,8 @@
 - **Builds on:** F05 (device authorization), F10 (client web UI), F20 (hardware), F21 (auto-join), F22 (hard limits,
   footprint measurement, Play tab), F23 (display names).
 - **Decision records:** [ADR 0038](../../decisions/0038-client-installers-with-their-own-runtime.md) (installers with
-  their own Java runtime), [ADR 0039](../../decisions/0039-engine-catalogue-in-the-client.md) (a curated engine
+  their own Java runtime), [ADR 0040](../../decisions/0040-client-updates-itself.md) (the client updates itself),
+  [ADR 0039](../../decisions/0039-engine-catalogue-in-the-client.md) (a curated engine
   catalogue in the client; changes the rule "only `link` makes HTTP calls" of the client).
 
 ## Goal
@@ -41,13 +42,16 @@ In:
   run by a more general one.
 - **Engine updates** from a newer catalogue (that is, a newer client), offline only.
 - **Connect at start** and **start at login** as two opt-in settings.
+- **Self-update** of the client: it checks for new releases, verifies them with BestNode's own signature, and
+  switches to them between games, by itself when the user allows it (ADR 0040).
 - Server: a **Play with your engines** page with the download buttons and a link that opens the client's wizard with
   this server filled in.
 
 Not in:
 
 - Signed installers (Windows Authenticode, Apple notarization): open question 4; v1 is unsigned and says how to open it.
-- Self-update of the client itself; a later feature. The server already refuses an incompatible protocol.
+- Self-update of the bundled Java runtime: a release that needs a new Java major version asks for the new installer
+  (rare; see section 8).
 - Lc0 and other engines that need a GPU or a separate network file; engines with commercial licences.
 - A Docker image for headless Linux machines (F07 territory), package repositories (winget, Homebrew, apt, AUR).
 - A phone layout (the client runs on a real computer, Peter 2026-12-14).
@@ -167,7 +171,7 @@ enabled when no engine is still in progress and at least one is ready, or when t
 ![Step 4](screenshots/08-play-light.png)
 ![Step 4, dark](screenshots/09-play-dark.png)
 
-Three switches, then **Finish and connect** (or **Finish** when the first is off and the second too):
+Four switches, then **Finish and connect** (or **Finish** when the first is off and the second too):
 
 - **Let my engines join tournaments by themselves** (on): switches F21/F22 auto-join on for the engines installed in
   this run with the broadest criteria (standard chess, any time, any MultiPV, any pondering, any format, any owner).
@@ -175,6 +179,7 @@ Three switches, then **Finish and connect** (or **Finish** when the first is off
 - **Connect to <server> whenever the client starts** (on): the new setting `bestnode.connect-at-start: <server id>`
   (open question 6). Off: the client starts offline as today.
 - **Start the client when I log in to this computer** (off): writes the login item of the system (below).
+- **Install updates automatically** (on): the client keeps itself current between games (section 7).
 
 Finish saves, connects when asked, and goes to Status.
 
@@ -289,7 +294,9 @@ asks "Also delete its files (48 MB)?".
   so its setups, entries and history stay; its UCI `id name` changes with the version, as with any engine build.
 - The previous version's folder is kept until the next update: **Use previous version** switches back. Older folders
   are deleted.
-- The client never updates by itself.
+- Without self-update the client never updates an engine by itself. With **Install updates automatically** (section 8)
+  it also updates catalogue engines that are not entered in an unfinished tournament, offline between two sessions,
+  measured again before it connects.
 
 ### 6. Connect at start and start at login
 
@@ -306,7 +313,69 @@ asks "Also delete its files (48 MB)?".
     disabled with the reason.
   - With start at login, `bestnode.ui.open-browser` is false for that start: the client starts quietly.
 
-### 7. Server: "Play with your engines"
+### 7. Self-update (ADR 0040)
+
+Newcomers will not follow release notes, and an old client is refused by a server with a newer protocol. So the
+client keeps itself current.
+
+**What is published.** Each client release attaches, besides the installers, the plain jar and `update.json`:
+
+```json
+{ "version": "0.9.0", "published": "2026-12-20T10:00:00Z", "runtime": 25, "protocol": "0.15",
+  "jar": { "url": "https://github.com/Big-Whoop/bestnode-client/releases/download/v0.9.0/bestnode-client-0.9.0.jar",
+           "sha256": "…", "size": 41234567 },
+  "notes": "https://github.com/Big-Whoop/bestnode-client/releases/tag/v0.9.0",
+  "signature": "<Ed25519 over the canonical JSON without this field>" }
+```
+
+The release workflow signs it with BestNode's update key (an Ed25519 key, the private half only as a secret of the
+release workflow); the public half is compiled into the client. Java verifies Ed25519 itself, no library needed. A
+manifest whose signature does not verify is ignored with a WARN, whatever its host says.
+
+**Checking.** At start and then every 24 hours (`Flux.interval`), and at once when a server refuses the client's
+protocol as too old, the client fetches `bestnode.update.url` (configuration; default the latest release's
+`update.json`, redirects only to `bestnode.catalogue.allowed-hosts`). `bestnode.update.check: false` switches checking
+off (for example for packagers). Nothing of the server's decides what is installed; a refusal only triggers a check.
+
+**Installing.** The installed application contains a small **launcher** (no Spring) and the client jar of its release.
+The launcher starts the newest jar under `~/.bestnode/app/<version>/` that is verified, needs the bundled runtime's
+major version and has not been marked broken, else the bundled one; it loads it in its own class loader and starts it
+in the same JVM (Spring Boot's `JarLauncher`), so **no process is started** and nothing in the installation folder
+is written (no administrator, no locked files on Windows, a read-only AppImage stays as it is). An update is:
+
+1. download the jar to `~/.bestnode/app/.partial/`, check size and SHA-256 from the verified manifest, move it to
+   `~/.bestnode/app/<version>/`;
+2. wait until **no game runs**: the client refuses new assignments as "Disconnect: after the running games" does
+   (F10), at most until the running games end;
+3. close the application context (engines quit, connection closed as a normal disconnect), and the launcher starts the
+   new jar in a fresh class loader; with `connect-at-start` it connects again at once. Entries in tournaments are away
+   for those seconds only, between games (F12).
+
+**Safety net.** The new version writes `started` into its folder once its UI answers and, when it was connected
+before, it signed in again. A version that does not get there within 2 minutes, or ends with an error before, is
+marked `broken`; the launcher returns to the previous version and the UI says "Update to 0.9.0 failed and was undone"
+with the log lines. The previous version is kept; older ones are deleted after a successful start.
+
+**A new Java runtime.** When `runtime` is higher than the bundled one, the client does not update itself; it shows
+"0.10.0 needs a new installation" with the download link for this system. On Linux with an AppImage the client may
+replace the AppImage file (`APPIMAGE`) instead, since it is a single user-owned file: download, verify, write next to
+it and rename it over the old one; the new file takes effect at the client's next start (login, or Quit and start
+ again), which the UI says (open question 16).
+
+**The web UI.**
+
+- A line in the header when an update is ready: "BestNode client 0.9.0 is ready · What's new · Update now" (`Update
+  now` waits for running games like step 2, with a counter "after 2 running games").
+- General: **Install updates automatically** (on by default, set in the wizard's step 4 as a fourth switch), the
+  installed and the newest version, the time of the last check, **Check now**, and **Use previous version** after an
+  update.
+- With automatic updates the client installs a new version by itself, at the first moment no game runs, at most once a
+  day, and logs it at INFO; the Status tab says "Updated to 0.9.0 at 04:12".
+
+**Versions and servers.** The client sends its version in `hello` (`software`, as today), the server shows it on the
+client's page; a server never pushes an update.
+
+### 8. Server: "Play with your engines"
 
 - A page `/play` on the server, linked in the header for everyone ("Play with your engines") and from the empty state of
   the user's engines.
@@ -357,8 +426,18 @@ asks "Also delete its files (48 MB)?".
 19. The server's `/play` page offers the visitor's system first, links from `bestnode.client-download.url`, and the
     setup button carries the server's site URL.
 20. `palette.test.ts` passes in both repositories unchanged: no colour added or changed.
-21. The ArchUnit rule of ADR 0039 holds: only `link` and `catalogue` use the HTTP client, `catalogue` only for GETs of
+21. The ArchUnit rule of ADRs 0039 and 0040 holds: only `link`, `catalogue` and `update` use the HTTP client, `catalogue` only for GETs of
     catalogue URLs (review) and never the server's.
+22. An `update.json` with a wrong signature, a jar with a wrong checksum and a redirect outside `allowed-hosts` are
+    each refused and nothing is installed (tests with a local HTTPS stub and a test key).
+23. A verified update is installed only when no game runs: with games running it waits, refuses new assignments, and
+    switches after the last game; the new version runs in the same JVM (no `ProcessBuilder`, ArchUnit) and connects
+    again with `connect-at-start`.
+24. A new version that does not reach `started` within 2 minutes is marked broken, the previous version runs again and
+    the UI says so; Use previous version switches back by hand.
+25. A manifest with a higher `runtime` is not installed; the UI shows the installer link for this system.
+26. A server refusing the protocol as too old triggers a check at once.
+27. Install updates automatically off: the client only shows the update; on: it installs at most once a day by itself.
 
 ## Decisions
 
@@ -368,11 +447,14 @@ asks "Also delete its files (48 MB)?".
   downloads or runs. A catalogue engine is written into the client's configuration before it is started, so "the client
   starts only programs from its own configuration" still holds; the user's click on Download is the consent.
 - **New package `catalogue` may make HTTP calls** (ADR 0039): the client's rule "only `link` talks to the server" becomes
-  "only `link` talks to the server and only `catalogue` downloads engines; nothing else uses an HTTP client".
+  "only `link` talks to the server and only `catalogue` downloads engines and only `update` client releases (ADR 0040); nothing else uses an HTTP client".
 - **Pinned checksums over signatures**: the engines' projects do not sign their releases; a SHA-256 in a reviewed file
   of a signed client release (once signed) is the trust anchor.
 - **No mirror**: downloads come from the projects' own release pages, so BestNode does not redistribute.
 - **CPU detection without processes**, through files and FFM; a SIGILL on the test is the safety net.
+- **The client updates itself in the same JVM** (ADR 0040): a launcher loads the newest verified jar from the user's
+  folder; no process, no administrator, no write into the installation; updates signed with BestNode's own Ed25519
+  key, applied only between games, undone when the new version does not start.
 - **One install at a time** (`concatMap`), as F22's measurement, so the measurements do not disturb each other.
 
 ## Open questions
@@ -412,3 +494,13 @@ Each with a recommendation; answered by Peter before the spec is merged.
 13. **Linux: AppImage only, or also `.deb` and `.rpm`?** (Peter's idea, 2026-12-14: AppImage.) Recommendation: AppImage
     plus the portable `.tar.gz` in v1, no `.deb`/`.rpm`: one file for every distribution, no root, nothing to
     uninstall but the file, and two package formats fewer to build and test. Packages for distributions later if asked.
+14. **Install updates automatically on by default?** Recommendation: yes, between games and at most once a day: a
+    newcomer's client stays compatible with the server without anyone thinking of it. Off for whoever wants to decide.
+15. **Own update signature (Ed25519) or only HTTPS and the checksum from GitHub?** Recommendation: own signature. The
+    installers are unsigned, so this key is what protects users if the GitHub account or a release is tampered with.
+    It needs a secret: Peter creates the key pair once (command in the build's verification), keeps the private half
+    offline as a backup and stores it as the release workflow's secret.
+16. **AppImage replacing itself** when a release needs a new Java runtime? Recommendation: yes on Linux (one user file),
+    elsewhere the installer link; new runtimes come about twice a year at most.
+17. **Update channel**: only stable releases, or also pre-releases for those who opt in? Recommendation: stable only in
+    v1; a `beta` channel later if Peter wants to test releases with friends first.
