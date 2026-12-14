@@ -144,7 +144,7 @@ export function GamePage({ id }: { id: string }) {
 
   const title = !tournamentId && (
     <div className="min-w-0">
-      <button type="button" className="text-muted-foreground hover:underline" onClick={() => navigate('/')}>
+      <button type="button" className="text-muted-foreground hover:underline" onClick={() => navigate('/games')}>
         ← All games
       </button>
       <h1 className="truncate text-sm font-semibold">

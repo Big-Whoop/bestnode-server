@@ -7,6 +7,7 @@ import { ConfirmPage, PasswordForgottenPage, RegisterPage, ResetPage, SetupPage,
 import { ConnectPage } from '@/pages/ConnectPage';
 import { PlayPage } from '@/pages/PlayPage';
 import { GameListPage } from '@/pages/GameListPage';
+import { LandingPage } from '@/pages/LandingPage';
 import { GamePage } from '@/pages/GamePage';
 import { SiteSettingsPage } from '@/pages/SiteSettingsPage';
 import { BooksPage } from '@/pages/BooksPage';
@@ -71,8 +72,10 @@ function Page({ path }: { path: string }) {
       return <RankingsPage key={current.variant} variant={current.variant} tab={current.tab} />;
     case 'setup':
       return <RankedSetupPage key={`${current.variant}/${current.setup}`} variant={current.variant} setup={current.setup} />;
-    default:
+    case 'games':
       return <GameListPage />;
+    default:
+      return <LandingPage />;
   }
 }
 
@@ -187,7 +190,6 @@ function Shell() {
         </Link>
         {/* on a phone the links take a line of their own below the logo, so nothing runs off the screen */}
         <nav className="order-last flex w-full flex-wrap gap-x-3 gap-y-1 text-sm sm:order-none sm:w-auto sm:flex-1">
-          {link('/', path === '/' || path.startsWith('/games'), 'Games')}
           {link('/tournaments', path.startsWith('/tournaments'), 'Tournaments')}
           {link('/rankings', path.startsWith('/rankings'), 'Rankings')}
           <span className="ml-auto">{link('/play', path === '/play', 'Play with your engines')}</span>

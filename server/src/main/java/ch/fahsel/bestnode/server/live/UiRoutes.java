@@ -24,6 +24,7 @@ class UiRoutes {
 				? ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(index)
 				: ServerResponse.notFound().build();
 		return RouterFunctions.route()
+			.GET("/games", page)
 			.GET("/games/{id}", page)
 			.GET("/tournaments", page)
 			.GET("/tournaments/new", page)
@@ -43,6 +44,11 @@ class UiRoutes {
 			.GET("/opening-books", page)
 			// the client's download and setup (F25)
 			.GET("/play", page)
+			// rankings and a setup's page (F18)
+			.GET("/rankings", page)
+			.GET("/rankings/{variant}", page)
+			.GET("/rankings/{variant}/{tab}", page)
+			.GET("/rankings/{variant}/setups/{user}/{client}/{engine}", page)
 			.build();
 	}
 }

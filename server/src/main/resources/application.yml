@@ -38,6 +38,7 @@ bestnode:
   client-download:                 # F25: the "Play with your engines" page links the client's installers here
     url: https://github.com/Big-Whoop/bestnode-client/releases/latest
     setup-url: http://localhost:8357/#/setup  # the client's setup on the visitor's computer (client UI default port)
+    source-url: https://github.com/Big-Whoop/bestnode-server  # the landing page's "Open source on GitHub"
   mail:
     from: ${BESTNODE_MAIL_FROM:BestNode <noreply@localhost>}
     log-only: false                # true: mails go to the log; refused on a public https site

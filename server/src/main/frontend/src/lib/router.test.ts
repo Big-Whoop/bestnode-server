@@ -10,20 +10,22 @@ describe('router', () => {
   });
 
   it('finds the page of a path', () => {
-    expect(route('/')).toEqual({ page: 'games' });
+    expect(route('/')).toEqual({ page: 'landing' });
+    expect(route('/games')).toEqual({ page: 'games' });
+    expect(route('/games/')).toEqual({ page: 'games' });
     expect(route('/games/g1')).toEqual({ page: 'game', id: 'g1' });
     expect(route('/tournaments')).toEqual({ page: 'tournaments' });
     expect(route('/tournaments/new')).toEqual({ page: 'newTournament' });
     expect(route('/tournaments/t1')).toEqual({ page: 'tournament', id: 't1' });
     expect(route('/tournaments/t1/edit')).toEqual({ page: 'editTournament', id: 't1' });
     expect(route('/tournaments/t1/clone')).toEqual({ page: 'cloneTournament', id: 't1' });
-    expect(route('/elsewhere')).toEqual({ page: 'games' });
+    expect(route('/elsewhere')).toEqual({ page: 'landing' });
     expect(route('/sign-in')).toEqual({ page: 'signIn' });
     expect(route('/password-forgotten')).toEqual({ page: 'passwordForgotten' });
     expect(route('/connect')).toEqual({ page: 'connect' });
     expect(route('/site-settings/')).toEqual({ page: 'siteSettings' });
     expect(route('/opening-books')).toEqual({ page: 'books' });
-    expect(route('/constructor')).toEqual({ page: 'games' });
+    expect(route('/constructor')).toEqual({ page: 'landing' });
   });
 
   it('finds the rankings and the setup pages (F18)', () => {
@@ -31,8 +33,8 @@ describe('router', () => {
     expect(route('/rankings/chess960')).toEqual({ page: 'rankings', variant: 'chess960', tab: 'setups' });
     expect(route('/rankings/standard/users')).toEqual({ page: 'rankings', variant: 'standard', tab: 'users' });
     expect(route('/rankings/standard/setups/peter/ryzen%209/sf%2017')).toEqual({ page: 'setup', variant: 'standard', setup: 'peter/ryzen 9/sf 17' });
-    expect(route('/rankings/shogi')).toEqual({ page: 'games' });
-    expect(route('/rankings/standard/setups/a/b%/c')).toEqual({ page: 'games' });
+    expect(route('/rankings/shogi')).toEqual({ page: 'landing' });
+    expect(route('/rankings/standard/setups/a/b%/c')).toEqual({ page: 'landing' });
     expect(setupPath('chess960', 'peter/ryzen 9/sf')).toBe('/rankings/chess960/setups/peter/ryzen%209/sf');
     expect(route(setupPath('chess960', 'a/b/c'))).toEqual({ page: 'setup', variant: 'chess960', setup: 'a/b/c' });
     expect(rankingsPath('standard')).toBe('/rankings');

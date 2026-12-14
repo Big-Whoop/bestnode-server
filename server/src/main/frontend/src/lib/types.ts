@@ -609,6 +609,8 @@ export interface Site {
   clientDownloadUrl: string;
   /** The client's setup on the visitor's computer, without the server (F25). */
   clientSetupUrl: string;
+  /** Where BestNode's source is, for the landing page's GitHub link. */
+  sourceUrl: string;
 }
 
 /** The signed-in user; in yolo mode the one built-in admin. */

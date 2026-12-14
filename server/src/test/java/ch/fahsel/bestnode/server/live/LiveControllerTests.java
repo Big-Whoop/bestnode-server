@@ -173,6 +173,10 @@ class LiveControllerTests {
 		http().get().uri("/games/{id}", UUID.randomUUID()).exchange().expectStatus().isOk()
 			.expectHeader().contentTypeCompatibleWith(MediaType.TEXT_HTML)
 			.expectBody(String.class).isEqualTo(index);
+		for (String page : List.of("/games", "/rankings", "/rankings/chess960", "/rankings/standard/users",
+				"/rankings/standard/setups/peter/ryzen/sf")) {
+			http().get().uri(page).exchange().expectStatus().isOk().expectBody(String.class).isEqualTo(index);
+		}
 		var asset = java.util.regex.Pattern.compile("src=\"(/assets/[^\"]+\\.js)\"").matcher(index);
 		assertThat(asset.find()).isTrue();
 		http().get().uri(asset.group(1)).exchange().expectStatus().isOk();
