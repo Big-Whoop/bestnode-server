@@ -326,10 +326,28 @@ export function formatPoints(points: number): string {
   return String(whole);
 }
 
-/** The round being played: the first with a game not yet decided, else the last; and how many there are. */
-/** Games of a round or a tournament by state: completed (played or forfeited), running and pending (the rest). */
+/**
+ * The terminations that mean an engine failed: it broke the rules (an illegal move, a move not in UCI notation) or
+ * its side abandoned the game (the engine crashed or quit, did not get ready in time, its client stayed away). A
+ * flag that fell is a chess result and no failure; an interrupted game is the server's doing, not an engine's.
+ */
+const FAILURES = new Set(['rules infraction', 'abandoned']);
+
+/** The side whose engine failed in a played game, or null when the game ended without a failure. */
+export function failedSide(game: Pairing): 'white' | 'black' | null {
+  if (game.status !== 'played' || game.termination == null || !FAILURES.has(game.termination)) {
+    return null;
+  }
+  return game.outcome === '1-0' ? 'black' : game.outcome === '0-1' ? 'white' : null;
+}
+
+/**
+ * Games of a round or a tournament by state: completed (played without a failure, or forfeited), failed (played,
+ * and an engine failed, see {@link failedSide}), running and pending (the rest).
+ */
 export interface GameCounts {
   completed: number;
+  failed: number;
   running: number;
   pending: number;
 }
@@ -348,12 +366,14 @@ export interface Progress {
 }
 
 function countOf(games: Pairing[]): GameCounts {
-  const counts = { completed: 0, running: 0, pending: 0 };
+  const counts = { completed: 0, failed: 0, running: 0, pending: 0 };
   for (const game of games) {
     if (game.status === 'bye') {
       continue;
     }
-    if (game.status === 'played' || game.status === 'forfeit') {
+    if (failedSide(game) != null) {
+      counts.failed++;
+    } else if (game.status === 'played' || game.status === 'forfeit') {
       counts.completed++;
     } else if (game.status === 'playing') {
       counts.running++;
