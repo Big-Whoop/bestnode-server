@@ -20,12 +20,20 @@ round 76, within peter-9950x round 29, games between them round 7.
   fit its clients' limits holds room: its cost counts on its clients as if it ran, in place of its entries'
   reservations, for the rest of the pass. Later games of that tournament, and of tournaments started after it, start
   only next to it.
-- One game per tournament holds room at a time; the others are skipped as before.
-- Earlier started tournaments are scheduled first, as before.
+- One game per tournament holds room in a pass; the others are skipped as before. A replacement game that waits
+  uses that one hold before the tournament's pending games do.
+- The order of a pass is unchanged: replacement games of every running tournament, then pending games, then games
+  without an away engine (F12), each in the order the tournaments started. A hold counts for everything after it in
+  the pass, so a hold of a later tournament's replacement game also comes before an earlier tournament's pending
+  games.
+- A client that has not reported its limits holds nothing.
 
 ## Consequences
 
 - A game between machines starts as soon as both have room, and the rounds stay close together.
-- A thread can stay idle for a while, until the other machine of the held game frees one too. With one held game per
-  tournament this is at most one game's footprint per machine.
+- A thread can stay idle until the other machine of the held game frees one too: at most one game's footprint per
+  machine and holding tournament. How long has no fixed bound: games scheduled before the hold, such as those of an
+  earlier started tournament, can keep the other machine full, and meanwhile the held tournament's games within the
+  first machine wait. Nothing waits for ever, because the held game fits as soon as its machines run nothing else
+  (every entry keeps one game's footprint, F22).
 - Round by round profits the same way within its released round.

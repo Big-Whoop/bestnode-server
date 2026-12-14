@@ -135,7 +135,8 @@ final class Usage {
 	 * that no later game takes what it waits for.
 	 */
 	void hold(UUID tournamentId, List<Seat> seats, boolean ponder) {
-		if (!holding.add(tournamentId)) {
+		// a client that has not reported its limits cannot start the game at all; it holds nothing
+		if (seats.stream().anyMatch(seat -> limits.apply(seat.client()).isEmpty()) || !holding.add(tournamentId)) {
 			return;
 		}
 		cost(seats, ponder).forEach((client, cost) -> held.merge(client, cost, Footprint::plus));

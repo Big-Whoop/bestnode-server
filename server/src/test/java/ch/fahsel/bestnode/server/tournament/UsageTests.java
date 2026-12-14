@@ -24,6 +24,30 @@ class UsageTests {
 			: new Limits(1024, 1_048_576, 100)));
 
 	@Test
+	void theEarliestGameThatWaitsForRoomHoldsItOncePerTournament() {
+		for (int game = 0; game < 15; game++) {
+			usage.add(List.of(seat("a", "sf" + game, SF)), false);
+		}
+		// a has one thread left; a game between a and b that waits for b holds it
+		usage.hold(TOURNAMENT, List.of(seat("a", "waits", SF), seat("b", "busy", SF)), false);
+
+		assertThat(usage.fits(List.of(seat("a", "later", SF)), false)).as("a later game on a").isFalse();
+		usage.hold(TOURNAMENT, List.of(seat("a", "also", SF)), false);
+		assertThat(usage.fits(List.of(seat("b", "elsewhere", SF)), false)).as("b has plenty").isTrue();
+	}
+
+	@Test
+	void aHeldGameTakesThePlaceOfItsEntriesReservations() {
+		for (int game = 0; game < 14; game++) {
+			usage.add(List.of(seat("a", "sf" + game, SF)), false);
+		}
+		usage.reserve(seat("a", "waits", SF));
+		usage.hold(TOURNAMENT, List.of(seat("a", "waits", SF), seat("b", "busy", SF)), false);
+
+		assertThat(usage.fits(List.of(seat("a", "later", SF)), false)).as("the 16th thread, not counted twice").isTrue();
+	}
+
+	@Test
 	void aSeatCostsItsFootprint() {
 		assertThat(Usage.cost(List.of(seat("a", "sf", SF), seat("b", "obsidian", OBSIDIAN)), false))
 			.isEqualTo(Map.of("a", SF, "b", OBSIDIAN));

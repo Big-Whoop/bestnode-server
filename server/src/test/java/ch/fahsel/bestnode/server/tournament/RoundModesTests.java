@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 
 /** Round by round and available opponents (F11), on the state machine. */
@@ -265,7 +266,7 @@ class RoundModesTests {
 		List<Pairing> games = view(tournaments.view(id)).games();
 		Set<UUID> launched = new HashSet<>();
 		effects.launches.forEach(launch -> launched.add(launch.setup().id()));
-		java.util.function.Predicate<Pairing> busy = pairing -> games.stream()
+		Predicate<Pairing> busy = pairing -> games.stream()
 			.anyMatch(other -> other.status() == Pairing.Status.PLAYING
 					&& (other.involves(pairing.white()) || other.involves(pairing.black()))
 					&& (!launched.contains(other.gameId()) || Tournament.PLAYING_ORDER.compare(other, pairing) < 0));
