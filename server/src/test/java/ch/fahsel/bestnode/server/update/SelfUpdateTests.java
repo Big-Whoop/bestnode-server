@@ -96,6 +96,45 @@ class SelfUpdateTests {
 				new StaticApplicationContext(), Optional.of(new BuildProperties(build)));
 	}
 
+	/** F31: the card says when the volume's version runs instead of the image's. */
+	@Test
+	void saysWhenAVersionOfTheFolderRunsInsteadOfTheInstallationsOwn() {
+		assertThat(update.view().selfUpdateNote()).isEqualTo("folder " + app);
+		var launcher = new LauncherBridge() {
+
+			@Override
+			boolean present() {
+				return true;
+			}
+
+			@Override
+			Optional<String> startedVersion() {
+				return Optional.of("0.10.0");
+			}
+
+			@Override
+			Optional<String> installedVersion() {
+				return Optional.of("0.9.0");
+			}
+
+			@Override
+			Optional<Path> folder() {
+				return Optional.of(app);
+			}
+		};
+		var build = new Properties();
+		build.setProperty("version", "0.10.0");
+		var properties = new ReleaseProperties(false, URI.create("http://127.0.0.1:" + SERVER.port() + "/update.json"),
+				URI.create("http://127.0.0.1:" + SERVER.port() + "/releases"), TestKeys.publicPem(TestKeys.KEY),
+				List.of("127.0.0.1"), app, Duration.ofHours(24), Duration.ofMinutes(15), "scheduled",
+				Duration.ofSeconds(30));
+		var other = new SelfUpdate(properties, new Releases(properties, EDGE), launcher, EDGE, exit,
+				new StaticApplicationContext(), Optional.of(new BuildProperties(build)));
+
+		assertThat(other.view().selfUpdateNote())
+			.isEqualTo("folder " + app + "; running 0.10.0 from it, the installation (its image) has 0.9.0");
+	}
+
 	@Test
 	void downloadsAndVerifiesTheVersionBeforeAnUpdateToItAndHandsOverAtTheUpdate() throws IOException {
 		MANIFEST.set(signed("0.11.0", 25, sha256(JAR), JAR.length));

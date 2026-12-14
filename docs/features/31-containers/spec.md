@@ -1,13 +1,14 @@
 # F31: Docker and Podman
 
-- **Status:** draft
+- **Status:** built
 - **Repositories:** server, client
 - **Builds on:** F07 (operation: this feature takes over its image and Compose part, ADR 0010), F16 (Syzygy volume),
   F22 (hard limits, measured footprints), F25 (setup wizard, engine catalogue, client self-update, ADR 0041), F27/F28
   (scheduled update, server launcher and self-update, ADR 0046, 0047), the nightly releases (server PR 116, client
   PR 42).
-- **Decision record:** [ADR 0049](../../decisions/0049-container-images.md) (proposed); client ADR 1009 comes with the
-  build.
+- **Decision record:** [ADR 0049](../../decisions/0049-container-images.md) (accepted); client ADR 1009 (container
+  mode).
+- **Verification:** [verification.md](verification.md)
 
 ## Goal
 

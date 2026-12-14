@@ -19,6 +19,8 @@ class LauncherBridge {
 
 	static final String FOLDER_PROPERTY = "bestnode.launcher.folder";
 
+	static final String INSTALLED_PROPERTY = "bestnode.launcher.installed";
+
 	static final String BUNDLED = "bundled";
 
 	/** Whether the launcher started this server, so that it can switch versions. */
@@ -30,6 +32,11 @@ class LauncherBridge {
 	Optional<String> startedVersion() {
 		String version = System.getProperty(VERSION_PROPERTY);
 		return version == null || BUNDLED.equals(version) ? Optional.empty() : Optional.of(version);
+	}
+
+	/** The version of the release's own jar, the one of the image or the installation; empty without the launcher. */
+	Optional<String> installedVersion() {
+		return Optional.ofNullable(System.getProperty(INSTALLED_PROPERTY));
 	}
 
 	/** The launcher's app folder, empty without the launcher or without a folder. */

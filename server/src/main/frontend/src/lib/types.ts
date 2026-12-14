@@ -642,6 +642,10 @@ export interface Site {
   clientSetupUrl: string;
   /** Where BestNode's source is, for the landing page's GitHub link. */
   sourceUrl: string;
+  /** The client's Compose file for Docker and Podman (F31). */
+  clientComposeUrl: string;
+  /** What the client's README says about Docker and Podman (F31). */
+  clientContainerDocsUrl: string;
 }
 
 /** The signed-in user; in yolo mode the one built-in admin. */
