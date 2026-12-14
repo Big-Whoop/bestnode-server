@@ -30,7 +30,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       protocol: ${{ steps.version.outputs.protocol }}
-      client: ${{ steps.version.outputs.client }}
+      minimum: ${{ steps.version.outputs.minimum }}
     steps:
       - uses: actions/checkout@v5
       - id: version
@@ -54,10 +54,12 @@ jobs:
           fi
           protocol=$(sed -n 's/^version = "\(.*\)"$/\1/p' protocol/build.gradle.kts)
           [ -n "$protocol" ] || { echo "no version in protocol/build.gradle.kts"; exit 1; }
-          client=$(sed -n 's/^bestnode\.client-version=\(.*\)$/\1/p' gradle.properties)
+          # the oldest protocol this release accepts from clients (F27); the client it needs follows from it
+          minimum=$(sed -n 's/^ *minimum-protocol: *"\([0-9.]*\)".*$/\1/p' server/src/main/resources/application.yml)
+          [ -n "$minimum" ] || { echo "no bestnode.link.minimum-protocol in application.yml"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "protocol=${protocol%.*}" >> "$GITHUB_OUTPUT"
-          echo "client=$client" >> "$GITHUB_OUTPUT"
+          echo "minimum=$minimum" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -86,7 +88,8 @@ jobs:
     env:
       VERSION: ${{ needs.jar.outputs.version }}
       PROTOCOL: ${{ needs.jar.outputs.protocol }}
-      CLIENT: ${{ needs.jar.outputs.client }}
+      MINIMUM: ${{ needs.jar.outputs.minimum }}
+      CLIENT_REPOSITORY: Big-Whoop/bestnode-client
       PRERELEASE: ${{ inputs.prerelease }}
       REPOSITORY: ${{ github.repository }}
     steps:
@@ -94,6 +97,35 @@ jobs:
         with:
           name: jars
           path: release
+      - name: The client this release needs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # the oldest client release whose protocol this server accepts (minimum-protocol): clients older than it
+          # are refused, so at the update they install it (F27); none yet means a client must be released first
+          gh api "repos/$CLIENT_REPOSITORY/releases?per_page=100" > client-releases.json
+          python3 - <<'PY'
+          import json, os, re, urllib.request
+          def numbers(version):
+              return tuple(int(part) for part in re.match(r"(\d+)\.(\d+)(?:\.(\d+))?", version).groups(default="0"))
+          minimum = numbers(os.environ["MINIMUM"])[:2]
+          releases = [r for r in json.load(open("client-releases.json"))
+                      if not r["draft"] and not r["prerelease"] and re.fullmatch(r"v\d+\.\d+\.\d+", r["tag_name"])]
+          for release in sorted(releases, key=lambda r: numbers(r["tag_name"][1:])):
+              asset = next((a for a in release["assets"] if a["name"] == "update.json"), None)
+              if asset is None:
+                  continue
+              with urllib.request.urlopen(asset["browser_download_url"]) as answer:
+                  protocol = json.load(answer).get("protocol", "0.0")
+              if numbers(protocol)[:2] >= minimum:
+                  client = release["tag_name"][1:]
+                  print(f"clients need {client} (protocol {protocol}, this server accepts {os.environ['MINIMUM']} and newer)")
+                  with open(os.environ["GITHUB_ENV"], "a") as env:
+                      env.write(f"CLIENT={client}\n")
+                  break
+          else:
+              raise SystemExit(f"no client release speaks protocol {os.environ['MINIMUM']} or newer: release a client first")
+          PY
       - name: Signed update.json (ADR 0041, 0047)
         env:
           UPDATE_KEY: ${{ secrets.BESTNODE_UPDATE_KEY }}
@@ -118,8 +150,7 @@ jobs:
               "jar": file(f"bestnode-server-{version}.jar"),
               "notes": f"https://github.com/{os.environ['REPOSITORY']}/releases/tag/v{version}",
           }
-          if os.environ.get("CLIENT"):
-              manifest["client"] = os.environ["CLIENT"]
+          manifest["client"] = os.environ["CLIENT"]
           canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
           pathlib.Path("canonical.json").write_bytes(canonical.encode("utf-8"))
           pathlib.Path("manifest.json").write_text(json.dumps(manifest))
