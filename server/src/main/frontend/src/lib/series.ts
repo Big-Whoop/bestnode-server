@@ -141,13 +141,16 @@ export function mayCreateSeries(account: Pick<Account, 'admin'> | null | undefin
 
 /**
  * A series' template from a tournament's settings, as Clone takes them (F34): without "(copy)", without the start
- * time, the slots without their ids, and of the engine slots only those of the owner's own engines.
+ * time, the slots without their ids, and of the engine slots only those of the owner's own engines; the name of an
+ * occurrence of another series without its date.
  */
-export function templateOf(settings: TournamentSettings, owner: string | null): TournamentSettings {
+export function templateOf(settings: TournamentSettings, owner: string | null, occurrence = false): TournamentSettings {
   const slots = settings.slots
     .filter((slot) => slot.user != null || owner == null || slot.engine?.client.startsWith(`${owner}/`))
     .map(({ engine, user, challenger }) => ({ ...(engine ? { engine } : { user }), ...(challenger && { challenger }) }));
-  return { ...settings, name: settings.name.replace(/ \(copy\)$/, ''), slots, startsAt: null };
+  // an occurrence's name carries its date (and time), which each new occurrence adds again
+  const name = settings.name.replace(/ \(copy\)$/, '').replace(occurrence ? / \d{4}-\d{2}-\d{2}( \d{2}:\d{2})?( \(\d+\))?$/ : /$^/, '');
+  return { ...settings, name, slots, startsAt: null };
 }
 
 /** "a", "a and b", "a, b and c". */

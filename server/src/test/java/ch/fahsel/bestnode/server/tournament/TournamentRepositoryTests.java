@@ -114,6 +114,46 @@ class TournamentRepositoryTests {
 		assertThat(load(id).queueRefusal()).isNull();
 	}
 
+	@Test
+	void aSeriesItsDueTimesAndItsTournamentsAreStored() {
+		UUID seriesId = UUID.randomUUID();
+		UUID id = UUID.randomUUID();
+		var settings = new TournamentSettings("Daily " + id, null, null, null, null, null, null, List.of(), 2, null, null)
+			.withDefaults(new TournamentProperties(64, 10_000));
+		var rule = new SeriesRule(List.of("mon", "fri"), List.of("20:00"), "Europe/Zurich", "2026-12-14", null);
+		var series = new Series(seriesId, null, null, "Daily " + id, settings, rule, 60, 30, true, Series.State.ACTIVE, T0,
+				T0, T0);
+		Instant due = Instant.parse("2026-12-14T19:00:00Z");
+		var occurrence = new Tournament(id, settings.withStartsAt(due), TournamentStatus.REGISTERING, T0, null, null,
+				List.of(), List.of(), null, null, List.of(), List.of(), null, null, seriesId, null);
+
+		repository.write(List.of(new Effects.SaveSeries(series),
+				new Effects.SaveDue(new SeriesDue(seriesId, due, SeriesDue.State.OPENED, id)),
+				new Effects.SaveDue(new SeriesDue(seriesId, due.plusSeconds(86_400), SeriesDue.State.SKIPPED, null)),
+				new Effects.SaveTournament(occurrence)))
+			.block(Duration.ofSeconds(10));
+
+		Series loaded = repository.series().block(Duration.ofSeconds(10)).stream()
+			.filter(candidate -> candidate.id().equals(seriesId)).findFirst().orElseThrow();
+		assertThat(loaded.rule()).isEqualTo(rule);
+		assertThat(loaded.settings()).isEqualTo(settings);
+		assertThat(loaded.state()).isEqualTo(Series.State.ACTIVE);
+		assertThat(loaded.opensBeforeMinutes()).isEqualTo(60);
+		assertThat(repository.dues().block(Duration.ofSeconds(10)).stream()
+			.filter(each -> each.seriesId().equals(seriesId)))
+			.containsExactlyInAnyOrder(new SeriesDue(seriesId, due, SeriesDue.State.OPENED, id),
+					new SeriesDue(seriesId, due.plusSeconds(86_400), SeriesDue.State.SKIPPED, null));
+		assertThat(load(id).seriesId()).isEqualTo(seriesId);
+		assertThat(load(id).settings().startsAt()).isEqualTo(due);
+
+		repository.write(List.of(new Effects.SaveTournament(occurrence.cancelledUnstarted(T0.plusSeconds(60),
+				"not enough entries")), new Effects.DeleteDue(seriesId, due.plusSeconds(86_400)))).block(Duration.ofSeconds(10));
+		assertThat(load(id).status()).isEqualTo(TournamentStatus.CANCELLED);
+		assertThat(load(id).note()).isEqualTo("not enough entries");
+		assertThat(repository.dues().block(Duration.ofSeconds(10)).stream()
+			.filter(each -> each.seriesId().equals(seriesId))).hasSize(1);
+	}
+
 	private Tournament load(UUID id) {
 		return repository.load()
 			.block(Duration.ofSeconds(10))

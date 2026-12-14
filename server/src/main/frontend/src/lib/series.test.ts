@@ -87,6 +87,8 @@ describe('series', () => {
     const template = templateOf(settings, 'peter');
     expect(template.name).toBe('Blitz');
     expect(template.startsAt).toBeNull();
+    expect(templateOf({ ...settings, name: 'Daily 2026-12-15 20:00' }, 'peter', true).name).toBe('Daily');
+    expect(templateOf({ ...settings, name: 'Match 2026-12-15' }, 'peter').name).toBe('Match 2026-12-15');
     expect(template.slots).toEqual([{ engine: engine('peter/home') }, { user: 'anna', challenger: true }]);
   });
 });

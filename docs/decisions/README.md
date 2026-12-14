@@ -60,4 +60,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0049](0049-container-images.md) | Container images from a Containerfile, signed, on ghcr.io, for server and client | accepted (F31) |
 | [0050](0050-server-downloads-tablebases.md) | The server downloads Syzygy tables itself, checked against checksums it ships | accepted (F32) |
 | [0051](0051-queued-start-and-admins-run-several.md) | Queued start; admins may run several tournaments | accepted (F33) |
-| [0052](0052-recurring-tournaments-as-series.md) | Recurring tournaments are series that create and start ordinary tournaments | proposed (F34) |
+| [0052](0052-recurring-tournaments-as-series.md) | Recurring tournaments are series that create and start ordinary tournaments | accepted (F34) |

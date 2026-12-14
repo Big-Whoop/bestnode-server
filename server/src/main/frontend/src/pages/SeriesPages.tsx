@@ -338,7 +338,7 @@ export function SeriesFormPage({ id, from }: { id?: string; from?: string }) {
       tournamentsApi
         .get(from)
         .then((view) => {
-          const settings = templateOf(view.settings, account?.username ?? null);
+          const settings = templateOf(view.settings, account?.username ?? null, view.start?.seriesId != null);
           setTemplate(settings);
           setForm(formOf(settings.name, defaultRule(), 60, 30, true));
         })
