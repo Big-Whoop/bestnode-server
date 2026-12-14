@@ -141,7 +141,7 @@ The navigation becomes Status · Engines · **Play** · Servers · General, at `
 - The row **All engines** (first, muted background) sets an editable column for every engine: check boxes ticked /
   empty / indeterminate, text fields with the common value or "mixed", applied when the field is left. It saves
   nothing by itself.
-- Changed fields and cells are tinted (`bg-primary/10`); wrong values are framed red and listed under the matrix
+- Changed fields and cells are framed in the accent (`ring-primary`, an existing named colour; no tint or other new shade, Peter 2026-12-14); wrong values are framed red and listed under the matrix
   ("integral-8 · Time per side up to: At least the shortest time."), and Save is disabled.
 - **Save and measure engines** writes limits and criteria, then measures the engines one after another; the status
   text says "Measuring the engines one after another: obsidian-16 (4 of 4)…", the row being measured shows
