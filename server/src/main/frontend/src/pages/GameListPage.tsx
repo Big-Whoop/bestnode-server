@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react';
+import { LiveBoards } from '@/components/LiveBoards';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, useGames, usePolled } from '@/lib/api';
 import { formatTimeControl } from '@/lib/clock';
@@ -81,6 +82,7 @@ export function GameListPage() {
   return (
     <div className="flex flex-col gap-4">
       {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
+      <LiveBoards kind="games" />
       {runningTournaments.length > 0 && (
         <Card>
           <CardHeader>

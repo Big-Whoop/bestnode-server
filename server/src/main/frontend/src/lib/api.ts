@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useState } from 'react';
 import { initialState, reduce, type GameState } from './gameState';
 import { initialTournamentState, reduceTournament, type TournamentState } from './tournamentState';
+import { reduceBoards, type BoardStreamState, type BoardView } from './boards';
 import type {
   Account,
   AccountClient,
@@ -365,5 +366,26 @@ export function useTournamentStream(id: string): TournamentState {
     };
     return () => source.close();
   }, [id]);
+  return state;
+}
+
+/** Follows the running games as boards over SSE, of one tournament or all; `EventSource` reconnects by itself. */
+export function useBoardStream(tournament: string | null): BoardStreamState {
+  const [state, dispatch] = useReducer(reduceBoards, { boards: new Map(), loaded: false, error: null });
+  useEffect(() => {
+    const query = tournament ? `?tournament=${encodeURIComponent(tournament)}` : '';
+    const source = new EventSource(`/api/boards/events${query}`);
+    const on = <T,>(type: string, handle: (data: T) => void) =>
+      source.addEventListener(type, (event) => handle(JSON.parse((event as MessageEvent<string>).data) as T));
+    on<{ boards: BoardView[] }>('snapshot', (data) => dispatch({ type: 'snapshot', boards: data.boards, at: performance.now() }));
+    on<BoardView>('board', (board) => dispatch({ type: 'board', board, at: performance.now() }));
+    on<{ id: string }>('removed', (data) => dispatch({ type: 'removed', id: data.id }));
+    source.onerror = () => {
+      if (source.readyState === EventSource.CLOSED) {
+        dispatch({ type: 'error', message: 'The connection to the server was lost. Reload the page to try again.' });
+      }
+    };
+    return () => source.close();
+  }, [tournament]);
   return state;
 }

@@ -1,0 +1,751 @@
+import { Chessground } from '@lichess-org/chessground';
+import type { Api } from '@lichess-org/chessground/api';
+import type { Config } from '@lichess-org/chessground/config';
+import type { Key } from '@lichess-org/chessground/types';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Link } from '@/components/Link';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { useBoardStream } from '@/lib/api';
+import { ARROW_COLORS, arrows, geometry, type Arrow } from '@/lib/arrows';
+import {
+  ALL_STATUSES,
+  NO_FILTERS,
+  SETTLE_MS,
+  SORTS,
+  allowed,
+  chipsOf,
+  choicesOf,
+  kept,
+  matches,
+  nameOf,
+  nextOrder,
+  parseSettings,
+  sortBoards,
+  sortValue,
+  storageKey,
+  toMove,
+  type BoardFilters,
+  type BoardSettings,
+  type BoardView,
+  type PageKind,
+  type Received,
+  type SortKey,
+  type StatusFilter,
+} from '@/lib/boards';
+import { formatClock, remaining } from '@/lib/clock';
+import { ownerLine } from '@/lib/names';
+import { useMediaQuery } from '@/lib/useToggle';
+import { cn } from '@/lib/utils';
+import { useWidePage } from '@/lib/wide';
+import type { Analysis, Color } from '@/lib/types';
+
+/** The live boards (F26): running games as mini boards in a grid, filtered and sorted, on three pages. */
+
+/** Bars (1.75 rem and the gap), caption and padding around a board, in px. */
+const TILE_CHROME = 62;
+const GAP = 8;
+const MIN_BOARD = 120;
+
+/** At most three arrows: the side to move's lines of rank 1 to 3, no reply arrow (ADR 0017 colours). */
+function boardArrows(board: BoardView): Arrow[] {
+  if (board.state === 'ended' || board.lines.length === 0) {
+    return [];
+  }
+  const analysis: Analysis = {
+    ply: board.moves,
+    color: toMove(board),
+    lines: board.lines.filter((line) => line.rank <= 3).map((line) => ({ rank: line.rank, score: line.score, pv: [line.move], san: [] })),
+  };
+  return arrows(analysis, { arrows: true, reply: false });
+}
+
+function lastMoveOf(board: BoardView): [string, string] | undefined {
+  const move = board.lastMove;
+  return move && move.length >= 4 ? [move.slice(0, 2), move.slice(2, 4)] : undefined;
+}
+
+function MiniBoard({ board }: { board: BoardView }) {
+  const element = useRef<HTMLDivElement>(null);
+  const api = useRef<Api | null>(null);
+  const config: Config = {
+    fen: board.fen,
+    orientation: 'white',
+    turnColor: toMove(board),
+    lastMove: lastMoveOf(board) as Key[] | undefined,
+    viewOnly: true,
+    coordinates: false,
+    animation: { enabled: true, duration: 150 },
+    drawable: { enabled: false, visible: false },
+  };
+  useEffect(() => {
+    if (element.current && !api.current) {
+      api.current = Chessground(element.current, config);
+    }
+    return () => {
+      api.current?.destroy();
+      api.current = null;
+    };
+    // The board is created once; later changes go through set().
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    api.current?.set(config);
+  });
+  const shown = boardArrows(board);
+  return (
+    <div className="board-host relative aspect-square w-full">
+      <div ref={element} className={cn('h-full w-full', board.state === 'ended' && 'opacity-50')} />
+      <svg className="pointer-events-none absolute inset-0 z-[3] h-full w-full" viewBox="0 0 8 8" aria-label="analysis arrows">
+        {shown.map((arrow, index) => {
+          const g = geometry(arrow, 'white');
+          const color = ARROW_COLORS[arrow.kind];
+          return (
+            <g key={`${index}-${arrow.orig}${arrow.dest}`} opacity={g.opacity} data-kind={arrow.kind}>
+              <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} style={{ stroke: color }} strokeWidth={g.strokeWidth} />
+              <polygon points={g.head} style={{ fill: color, stroke: color }} strokeWidth={g.strokeWidth} strokeLinejoin="miter" />
+            </g>
+          );
+        })}
+      </svg>
+      {board.state === 'ended' && (
+        <div className="absolute inset-0 z-[4] flex items-center justify-center">
+          <div className="bg-card text-card-foreground max-w-[90%] rounded-md border border-border px-3 py-1.5 text-center shadow-md">
+            <div className="text-lg font-semibold tabular-nums">{board.end?.result ?? 'not counted'}</div>
+            {board.end?.reason && <div className="text-muted-foreground text-[11px]">{board.end.reason}</div>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MiniBar({ entry, color, now }: { entry: Received; color: Color; now: number }) {
+  const { board } = entry;
+  const side = color === 'white' ? board.white : board.black;
+  const running = board.state !== 'ended' && board.clocks.running === color;
+  const mirrored = color === 'black';
+  const ms = board.state === 'paused' ? (color === 'white' ? board.clocks.whiteMs : board.clocks.blackMs) : remaining(board.clocks, color, entry.receivedAt, now);
+  return (
+    <div
+      className={cn(
+        'player-bar flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md py-0.5 text-xs',
+        mirrored ? 'flex-row-reverse pr-1.5 pl-0.5' : 'pr-0.5 pl-1.5',
+        color === 'white' ? 'player-bar-white' : 'player-bar-black',
+      )}
+      data-turn={running || undefined}
+    >
+      <span className={cn('min-w-0 flex-1 truncate font-medium', mirrored && 'text-right')}>{nameOf(side)}</span>
+      <span
+        className={cn('shrink-0 rounded px-1 py-0.5 font-mono text-[12px] leading-none tabular-nums', running ? 'bg-info-strong text-info-foreground' : 'bg-muted')}
+        aria-label={`${color} clock`}
+      >
+        {formatClock(ms)}
+      </span>
+    </div>
+  );
+}
+
+function tooltip(board: BoardView): string {
+  const side = (label: string, s: BoardView['white']) => `${label}: ${nameOf(s)} (${ownerLine(s.client)})`;
+  return [
+    side('White', board.white),
+    side('Black', board.black),
+    `${board.tournament ? `${board.tournament} · ` : ''}round ${board.round}`,
+    board.opening?.name ? `${board.opening.name} (${board.opening.book})` : board.opening ? board.opening.book : null,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+function Tile({ entry, sort, now, showTournament }: { entry: Received; sort: SortKey; now: number; showTournament: boolean }) {
+  const { board } = entry;
+  const value = sortValue(entry, sort, now, formatClock);
+  return (
+    <Link
+      href={`/games/${encodeURIComponent(board.id)}`}
+      className="flex min-w-0 flex-col gap-1 rounded-lg p-1 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+      title={tooltip(board)}
+      data-board={board.id}
+    >
+      <div className="flex gap-1">
+        <MiniBar entry={entry} color="white" now={now} />
+        <MiniBar entry={entry} color="black" now={now} />
+      </div>
+      <MiniBoard board={board} />
+      <div className="text-muted-foreground flex min-w-0 justify-between gap-2 px-0.5 text-[10px] leading-tight tabular-nums">
+        <span className="truncate">
+          {board.variant === 'chess960' && <span className="bg-muted mr-1 rounded px-0.5 font-semibold">960</span>}
+          {showTournament && board.tournament ? `${board.tournament} · ` : ''}
+          {board.round}
+        </span>
+        {board.state === 'waiting' ? (
+          <span className="text-warning shrink-0">waiting for a client</span>
+        ) : board.state === 'paused' ? (
+          <span className="shrink-0">paused</span>
+        ) : (
+          value && <span className="text-foreground shrink-0 font-semibold">{value}</span>
+        )}
+      </div>
+    </Link>
+  );
+}
+
+function GridPicker({ cols, rows, onPick }: { cols: number; rows: number; onPick: (cols: number, rows: number) => void }) {
+  const [hover, setHover] = useState<[number, number] | null>(null);
+  const [hc, hr] = hover ?? [cols, rows];
+  return (
+    <div className="bg-card absolute top-full right-0 z-20 mt-1 w-56 rounded-md border border-border p-3 shadow-md" role="dialog" aria-label="Boards">
+      <div className="mb-2 flex items-baseline justify-between text-sm">
+        <span className="font-medium">Boards</span>
+        <span className="text-muted-foreground tabular-nums">
+          {hc} × {hr} = {hc * hr}
+        </span>
+      </div>
+      <div className="grid grid-cols-4 gap-1" onMouseLeave={() => setHover(null)}>
+        {[1, 2, 3, 4].flatMap((r) =>
+          [1, 2, 3, 4].map((c) => {
+            const ok = allowed(c, r);
+            const inside = c <= hc && r <= hr;
+            return (
+              <button
+                key={`${c}x${r}`}
+                type="button"
+                disabled={!ok}
+                onMouseEnter={() => ok && setHover([c, r])}
+                onClick={() => onPick(c, r)}
+                className={cn(
+                  'aspect-square rounded-sm border',
+                  !ok ? 'border-dashed border-border opacity-40' : inside ? 'border-primary bg-primary' : 'bg-muted border-border hover:border-primary',
+                )}
+                aria-label={`${c} by ${r}`}
+              />
+            );
+          }),
+        )}
+      </div>
+      <p className="text-muted-foreground mt-2 text-xs">Columns × rows, at most 12 boards. The boards are as large as the window lets them be.</p>
+    </div>
+  );
+}
+
+function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
+  return (
+    <div className={cn('flex min-w-0 flex-col gap-1 text-xs', wide && 'col-span-2')}>
+      <span className="text-muted-foreground font-medium">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+const input = 'bg-background h-7 w-full min-w-0 rounded-md border border-border px-2 text-sm';
+
+function Chip({ children, onRemove }: { children: ReactNode; onRemove: () => void }) {
+  return (
+    <span className="bg-muted inline-flex h-6 items-center gap-1 rounded-full border border-border pr-1 pl-2 text-xs whitespace-nowrap">
+      {children}
+      <button type="button" className="text-muted-foreground hover:text-foreground px-0.5" aria-label="remove" onClick={onRemove}>
+        ×
+      </button>
+    </span>
+  );
+}
+
+function numberOrNull(text: string): number | null {
+  if (text.trim() === '') {
+    return null;
+  }
+  const value = Number(text.replace(',', '.').replace('−', '-'));
+  return Number.isFinite(value) ? value : null;
+}
+
+/** A number input that keeps what is typed and reports the number, or null when empty. */
+function NumberInput({ value, onChange, placeholder, label }: { value: number | null; onChange: (value: number | null) => void; placeholder: string; label: string }) {
+  const [text, setText] = useState(value == null ? '' : String(value));
+  useEffect(() => {
+    if (numberOrNull(text) !== value) {
+      setText(value == null ? '' : String(value));
+    }
+    // only an outside change (a chip removed, Reset) replaces what is typed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return (
+    <input
+      className={input}
+      inputMode="decimal"
+      aria-label={label}
+      placeholder={placeholder}
+      value={text}
+      onChange={(event) => {
+        setText(event.target.value);
+        onChange(numberOrNull(event.target.value));
+      }}
+    />
+  );
+}
+
+function AddList({ label, options, onAdd }: { label: string; options: { value: string; label: string }[]; onAdd: (value: string) => void }) {
+  if (options.length === 0) {
+    return null;
+  }
+  return (
+    <select
+      className="bg-background h-6 rounded-md border border-border px-1 text-xs"
+      aria-label={label}
+      value=""
+      onChange={(event) => event.target.value && onAdd(event.target.value)}
+    >
+      <option value="">+ add</option>
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function FilterPanel({
+  filters,
+  boards,
+  withTournaments,
+  onChange,
+  onDone,
+}: {
+  filters: BoardFilters;
+  boards: BoardView[];
+  withTournaments: boolean;
+  onChange: (filters: BoardFilters) => void;
+  onDone: () => void;
+}) {
+  const choices = choicesOf(boards);
+  const set = (change: Partial<BoardFilters>) => onChange({ ...filters, ...change });
+  const tournamentName = (id: string) => choices.tournaments.find((t) => t.id === id)?.name ?? 'Tournament';
+  return (
+    <div className="bg-muted/40 grid grid-cols-2 gap-x-4 gap-y-3 border-b border-border px-3 py-3 lg:grid-cols-6" data-filter-panel>
+      {withTournaments && (
+        <Field label="Tournament" wide>
+          <div className="flex flex-wrap items-center gap-1">
+            {filters.tournaments.map((id) => (
+              <Chip key={id} onRemove={() => set({ tournaments: filters.tournaments.filter((other) => other !== id) })}>
+                {tournamentName(id)}
+              </Chip>
+            ))}
+            <AddList
+              label="Add a tournament"
+              options={choices.tournaments.filter((t) => !filters.tournaments.includes(t.id)).map((t) => ({ value: t.id, label: t.name }))}
+              onAdd={(id) => set({ tournaments: [...filters.tournaments, id] })}
+            />
+          </div>
+        </Field>
+      )}
+      <Field label="Engine (either side)" wide>
+        <div className="flex flex-wrap items-center gap-1">
+          {filters.engines.map((engine) => (
+            <Chip key={engine} onRemove={() => set({ engines: filters.engines.filter((other) => other !== engine) })}>
+              {engine}
+            </Chip>
+          ))}
+          <AddList
+            label="Add an engine"
+            options={choices.engines.filter((engine) => !filters.engines.includes(engine)).map((engine) => ({ value: engine, label: engine }))}
+            onAdd={(engine) => set({ engines: [...filters.engines, engine] })}
+          />
+        </div>
+      </Field>
+      <Field label="User">
+        <select className={input} aria-label="User" value={filters.user} onChange={(event) => set({ user: event.target.value })}>
+          <option value="">any</option>
+          {[...new Set([...choices.users, filters.user].filter(Boolean))].map((user) => (
+            <option key={user}>{user}</option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Machine (client)">
+        <select className={input} aria-label="Machine" value={filters.client} onChange={(event) => set({ client: event.target.value })}>
+          <option value="">any</option>
+          {[...new Set([...choices.clients, filters.client].filter(Boolean))].map((client) => (
+            <option key={client}>{client}</option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Round / cycle">
+        <input className={input} aria-label="Round" placeholder="e.g. 4 or 4.2" value={filters.round} onChange={(event) => set({ round: event.target.value })} />
+      </Field>
+      <Field label="Variant">
+        <div className="flex overflow-hidden rounded-md border border-border text-xs" role="radiogroup" aria-label="Variant">
+          {(
+            [
+              ['any', 'Any'],
+              ['standard', 'Standard'],
+              ['chess960', '960'],
+            ] as const
+          ).map(([variant, label]) => (
+            <button
+              key={variant}
+              type="button"
+              role="radio"
+              aria-checked={filters.variant === variant}
+              onClick={() => set({ variant })}
+              className={cn('flex-1 py-1 text-center', filters.variant === variant ? 'bg-primary text-primary-foreground' : 'bg-background hover:bg-muted')}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </Field>
+      <Field label="Opening / book">
+        <input className={input} aria-label="Opening" placeholder="opening or book" value={filters.opening} onChange={(event) => set({ opening: event.target.value })} />
+      </Field>
+      <Field label="Eval (White's view, pawns)">
+        <div className="flex items-center gap-1">
+          <NumberInput label="Eval from" placeholder="−∞" value={filters.evalFrom} onChange={(evalFrom) => set({ evalFrom })} />
+          <span className="text-muted-foreground">to</span>
+          <NumberInput label="Eval to" placeholder="+∞" value={filters.evalTo} onChange={(evalTo) => set({ evalTo })} />
+        </div>
+      </Field>
+      <Field label="Move">
+        <div className="flex items-center gap-1">
+          <NumberInput label="Move from" placeholder="any" value={filters.moveFrom} onChange={(moveFrom) => set({ moveFrom })} />
+          <span className="text-muted-foreground">to</span>
+          <NumberInput label="Move to" placeholder="any" value={filters.moveTo} onChange={(moveTo) => set({ moveTo })} />
+        </div>
+      </Field>
+      <Field label="Time left (side to move)">
+        <div className="flex items-center gap-1">
+          <span className="text-muted-foreground">under</span>
+          <NumberInput label="Time left under" placeholder="any" value={filters.timeLeftUnder} onChange={(timeLeftUnder) => set({ timeLeftUnder })} />
+          <span className="text-muted-foreground">s</span>
+        </div>
+      </Field>
+      <Field label="Time control">
+        <select className={input} aria-label="Time control" value={filters.timeControl} onChange={(event) => set({ timeControl: event.target.value })}>
+          <option value="">any</option>
+          {[...new Set([...choices.timeControls, filters.timeControl].filter(Boolean))].map((tc) => (
+            <option key={tc}>{tc}</option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Elo (both sides at least)">
+        <NumberInput label="Elo at least" placeholder="any" value={filters.eloAtLeast} onChange={(eloAtLeast) => set({ eloAtLeast })} />
+      </Field>
+      <Field label="Machine load at least">
+        <NumberInput label="Load at least" placeholder="any" value={filters.loadAtLeast} onChange={(loadAtLeast) => set({ loadAtLeast })} />
+      </Field>
+      <Field label="Status" wide>
+        <div className="flex flex-wrap gap-3 pt-1">
+          {(
+            [
+              ['playing', 'Playing'],
+              ['waiting', 'Waiting for a client'],
+              ['paused', 'Paused'],
+            ] as [StatusFilter, string][]
+          ).map(([status, label]) => (
+            <label key={status} className="flex items-center gap-1.5 text-xs">
+              <input
+                type="checkbox"
+                className="accent-primary"
+                checked={filters.status.includes(status)}
+                onChange={(event) =>
+                  set({ status: event.target.checked ? ALL_STATUSES.filter((s) => s === status || filters.status.includes(s)) : filters.status.filter((s) => s !== status) })
+                }
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </Field>
+      <div className={cn('col-span-2 flex items-end justify-end gap-2', withTournaments ? 'lg:col-span-6' : 'lg:col-span-2')}>
+        <Button variant="ghost" className="h-7 text-xs" onClick={() => onChange(NO_FILTERS)}>
+          Reset
+        </Button>
+        <Button variant="outline" className="h-7 text-xs" onClick={onDone}>
+          Done
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** The settings of a page kind, kept in the browser. */
+function useSettings(kind: PageKind): [BoardSettings, (change: Partial<BoardSettings>) => void] {
+  const [settings, setSettings] = useState(() => parseSettings(kind, window.localStorage.getItem(storageKey(kind))));
+  const update = (change: Partial<BoardSettings>) =>
+    setSettings((previous) => {
+      const next = { ...previous, ...change };
+      try {
+        window.localStorage.setItem(storageKey(kind), JSON.stringify(next));
+      } catch {
+        // storage full or off: the settings hold for this page
+      }
+      return next;
+    });
+  return [settings, update];
+}
+
+/** The width of the host and the height from its top to the bottom of the window. */
+function useRoom(host: RefObject<HTMLDivElement | null>, active: boolean): { width: number; height: number } {
+  const [room, setRoom] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const element = host.current;
+    if (!element || !active) {
+      return;
+    }
+    const measure = () => {
+      const top = element.getBoundingClientRect().top + window.scrollY;
+      setRoom({ width: element.clientWidth, height: Math.max(0, window.innerHeight - top - 16) });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    observer.observe(document.body);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [host, active]);
+  return room;
+}
+
+export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: PageKind; tournament?: string; title?: string }) {
+  const stream = useBoardStream(tournament ?? null);
+  const [settings, update] = useSettings(kind);
+  const phone = useMediaQuery('(max-width: 1023px)');
+  const [now, setNow] = useState(() => performance.now());
+  const [settleTick, setSettleTick] = useState(0);
+  const [page, setPage] = useState(0);
+  const [panel, setPanel] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const order = useRef<string[]>([]);
+  const settledBy = useRef('');
+
+  useEffect(() => {
+    const clock = window.setInterval(() => setNow(performance.now()), 100);
+    const settle = window.setInterval(() => setSettleTick((tick) => tick + 1), SETTLE_MS);
+    return () => {
+      window.clearInterval(clock);
+      window.clearInterval(settle);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement === card.current && card.current != null);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  const entries = [...stream.boards.values()].filter((entry) => kept(entry, now));
+  const visible = stream.loaded && entries.length > 0;
+  useWidePage(visible && kind !== 'tournament');
+
+  const filters = settings.filters;
+  const matching = entries.filter((entry) => matches(entry.board, filters, entry.receivedAt, now));
+  const sorted = sortBoards(matching, settings.sort, settings.reversed, now).map((entry) => entry.board.id);
+  const by = `${JSON.stringify([filters, settings.sort, settings.reversed])}|${settleTick}`;
+  order.current = nextOrder(order.current, sorted, new Set(entries.map((entry) => entry.board.id)), settledBy.current !== by);
+  settledBy.current = by;
+
+  const cols = phone ? 1 : settings.cols;
+  const room = useRoom(host, visible && !settings.folded);
+  const width = room.width - 16;
+  const height = fullscreen ? window.innerHeight - (host.current?.getBoundingClientRect().top ?? 0) - 16 : room.height - 16;
+  const fitRows = phone ? Math.max(1, Math.min(3, Math.floor((height + GAP) / (width + TILE_CHROME + GAP)) || 1)) : settings.rows;
+  const rows = fitRows;
+  const board = Math.max(
+    MIN_BOARD,
+    Math.floor(Math.min((width - (cols - 1) * GAP) / cols - 8, phone ? Infinity : (height - (rows - 1) * GAP) / rows - TILE_CHROME)),
+  );
+  const perPage = cols * rows;
+  const pages = Math.max(1, Math.ceil(order.current.length / perPage));
+  const current = Math.min(page, pages - 1);
+  const byId = new Map(entries.map((entry) => [entry.board.id, entry]));
+  const shown = order.current
+    .slice(current * perPage, (current + 1) * perPage)
+    .map((id) => byId.get(id))
+    .filter((entry): entry is Received => entry != null);
+
+  useEffect(() => {
+    if (!hovered) {
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'PageDown') {
+        event.preventDefault();
+        setPage(Math.min(pages - 1, current + 1));
+      } else if (event.key === 'PageUp') {
+        event.preventDefault();
+        setPage(Math.max(0, current - 1));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [hovered, pages, current]);
+
+  if (!visible) {
+    return null;
+  }
+  const tournamentNames = new Map(entries.map((entry) => [entry.board.tournamentId ?? '', entry.board.tournament ?? 'Tournament']));
+  const chips = chipsOf(filters, (id) => tournamentNames.get(id) ?? 'Tournament');
+  const setFilters = (next: BoardFilters) => {
+    update({ filters: next });
+    setPage(0);
+  };
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    } else {
+      void card.current?.requestFullscreen();
+    }
+  };
+
+  return (
+    <Card
+      ref={card}
+      className={cn(fullscreen && 'overflow-auto rounded-none border-0')}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      data-live-boards={kind}
+    >
+      <CardHeader className="flex-wrap gap-y-2">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <button
+            type="button"
+            className="text-muted-foreground hover:text-foreground w-4 text-sm"
+            onClick={() => update({ folded: !settings.folded })}
+            aria-label={settings.folded ? 'Show the boards' : 'Fold the boards'}
+            title={settings.folded ? 'Show the boards' : 'Fold the boards'}
+          >
+            {settings.folded ? '˅' : '˄'}
+          </button>
+          <h2 className="font-semibold">{title}</h2>
+          <span className="text-muted-foreground text-sm tabular-nums">
+            {shown.length} of {order.current.length}
+          </span>
+        </div>
+        {!phone && chips.length > 0 && (
+          <div className="flex min-w-0 flex-1 flex-wrap gap-1">
+            {chips.map((chip) => (
+              <Chip key={chip.label} onRemove={() => setFilters(chip.without)}>
+                {chip.label}
+              </Chip>
+            ))}
+          </div>
+        )}
+        {!settings.folded && (
+          <div className="relative flex items-center gap-1.5">
+            <label className="flex items-center gap-1 text-sm">
+              {!phone && <span className="text-muted-foreground">Sort</span>}
+              <select
+                className="bg-background h-8 rounded-md border border-border px-2 text-sm"
+                aria-label="Sort"
+                value={settings.sort}
+                onChange={(event) => update({ sort: event.target.value as SortKey })}
+              >
+                {SORTS.map((entry) => (
+                  <option key={entry.key} value={entry.key}>
+                    {entry.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button
+              variant={settings.reversed ? 'default' : 'outline'}
+              className="px-2"
+              onClick={() => update({ reversed: !settings.reversed })}
+              aria-pressed={settings.reversed}
+              title="Reverse the order"
+            >
+              ⇅
+            </Button>
+            {!phone && (
+              <>
+                <Button variant={panel ? 'default' : 'outline'} onClick={() => setPanel(!panel)} aria-expanded={panel}>
+                  Filter
+                  {chips.length > 0 && (
+                    <span className={cn('rounded-full px-1.5 text-xs tabular-nums', panel ? 'bg-primary-foreground text-primary' : 'bg-primary text-primary-foreground')}>
+                      {chips.length}
+                    </span>
+                  )}
+                </Button>
+                <Button variant={picker ? 'default' : 'outline'} className="tabular-nums" onClick={() => setPicker(!picker)} aria-expanded={picker} title="Boards per row and column">
+                  <span aria-hidden className="grid grid-cols-2 gap-px">
+                    {[0, 1, 2, 3].map((i) => (
+                      <span key={i} className={cn('h-1.5 w-1.5 rounded-[1px]', picker ? 'bg-primary-foreground' : 'bg-foreground')} />
+                    ))}
+                  </span>
+                  {settings.cols} × {settings.rows}
+                </Button>
+                {picker && (
+                  <GridPicker
+                    cols={settings.cols}
+                    rows={settings.rows}
+                    onPick={(c, r) => {
+                      update({ cols: c, rows: r });
+                      setPicker(false);
+                      setPage(0);
+                    }}
+                  />
+                )}
+              </>
+            )}
+            {pages > 1 && (
+              <div className="flex items-center text-sm tabular-nums">
+                <Button variant="ghost" className="px-2" disabled={current === 0} onClick={() => setPage(current - 1)} aria-label="previous page">
+                  ‹
+                </Button>
+                <span className="text-muted-foreground">
+                  {current + 1} / {pages}
+                </span>
+                <Button variant="ghost" className="px-2" disabled={current >= pages - 1} onClick={() => setPage(current + 1)} aria-label="next page">
+                  ›
+                </Button>
+              </div>
+            )}
+            {!phone && (
+              <Button variant="ghost" className="px-2" onClick={toggleFullscreen} title={fullscreen ? 'Leave full screen' : 'Full screen'}>
+                ⤢
+              </Button>
+            )}
+          </div>
+        )}
+      </CardHeader>
+      {!settings.folded && panel && !phone && (
+        <FilterPanel
+          filters={filters}
+          boards={entries.map((entry) => entry.board)}
+          withTournaments={kind !== 'tournament'}
+          onChange={setFilters}
+          onDone={() => setPanel(false)}
+        />
+      )}
+      {!settings.folded && (
+        <div ref={host} className="p-2">
+          {shown.length === 0 ? (
+            <CardContent className="text-muted-foreground flex items-center gap-3 text-sm">
+              No running game matches the filter.
+              <Button variant="outline" className="h-7 text-xs" onClick={() => setFilters(NO_FILTERS)}>
+                Reset filter
+              </Button>
+            </CardContent>
+          ) : (
+            width > 0 && (
+              <div
+                className="mx-auto grid gap-2"
+                style={{ gridTemplateColumns: `repeat(${cols}, ${board + 8}px)`, width: cols * (board + 8) + (cols - 1) * GAP }}
+              >
+                {shown.map((entry) => (
+                  <Tile key={entry.board.id} entry={entry} sort={settings.sort} now={now} showTournament={kind !== 'tournament'} />
+                ))}
+              </div>
+            )
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
