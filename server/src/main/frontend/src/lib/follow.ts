@@ -22,6 +22,8 @@ export interface Follow {
   from: string | null;
   seen: string[] | null;
   to?: string | null;
+  /** When the page saw `to` start, in ms since the epoch: the game waits for the page from about then (ADR 0025). */
+  toAt?: number | null;
   /** Set when the page chose the follow by itself (a tournament not started yet follows "next"); no leave guard then. */
   auto?: boolean;
 }
@@ -162,6 +164,20 @@ export const TOURNAMENT_PAGE = '';
  */
 export function countdownSeconds(view: TournamentView): number {
   return Math.max(10, (view.settings.followWaitSeconds ?? 20) - 5);
+}
+
+/** How long before the game stops waiting for its followers the page must open it: time to load it. */
+export const ARRIVAL_MARGIN_MS = 3000;
+
+/**
+ * When the dialog opens the game it follows into, in ms since the epoch, for a game the page saw start at `seenAt`:
+ * after the countdown, but at the latest `ARRIVAL_MARGIN_MS` before the game stops waiting for its followers, so
+ * that a short wait (10 s, which the countdown of at least 10 s would use up) does not start the game without the page.
+ */
+export function goAt(view: TournamentView, seenAt: number): number {
+  const wait = (view.settings.followWaitSeconds ?? 20) * 1000;
+  const countdown = seenAt + countdownSeconds(view) * 1000;
+  return wait > 0 ? Math.min(countdown, seenAt + wait - ARRIVAL_MARGIN_MS) : countdown;
 }
 
 /** An entrant as the follow dialogs name it: the name it is shown under in the tournament (F23). */
