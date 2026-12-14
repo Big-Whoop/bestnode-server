@@ -13,7 +13,7 @@ socket.
 
 - Each repository has its own runner scale set: `bestnode-server-bld` and `bestnode-client-bld`.
 - Tests need no Docker: embedded PostgreSQL instead of Testcontainers; images are built with Jib.
-- Before a repository goes public, fork pull requests must not reach these runners (F08).
+- Before a repository goes public, fork pull requests must not reach these runners (F08; done in ADR 0045).
 
 ## Consequences
 
