@@ -18,6 +18,8 @@ final class Pgn {
 
 	private static final int LINE = 79;
 
+	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneOffset.UTC);
+
 	private Pgn() {
 	}
 
@@ -73,6 +75,7 @@ final class Pgn {
 		if (game.setup().continues() != null) {
 			append(pgn, line, "{Continues the interrupted game " + game.setup().continues() + "}");
 		}
+		paused(pgn, line, game, 0);
 		for (int i = 0; i < game.moves().size(); i++) {
 			PlayedMove move = game.moves().get(i);
 			var token = new StringBuilder();
@@ -86,6 +89,7 @@ final class Pgn {
 				// a book move, as cutechess-cli marks it: no clock and no evaluation (F19)
 				token.append(move.san()).append(" {book}");
 				append(pgn, line, token.toString());
+				paused(pgn, line, game, i + 1);
 				if (!white) {
 					number++;
 				}
@@ -99,6 +103,7 @@ final class Pgn {
 			}
 			token.append("[%clk ").append(clock(move.clockAfterMs())).append("]}");
 			append(pgn, line, token.toString());
+			paused(pgn, line, game, i + 1);
 			if (!white) {
 				number++;
 			}
@@ -112,6 +117,15 @@ final class Pgn {
 		}
 		append(pgn, line, result(game));
 		pgn.append(line).append('\n');
+	}
+
+	/** The admin's pauses that held the game after {@code ply} moves (F24), as comments. */
+	private static void paused(StringBuilder pgn, StringBuilder line, FinishedGame game, int ply) {
+		for (GamePause pause : game.pauses()) {
+			if (pause.ply() == ply) {
+				append(pgn, line, "{Paused " + TIME.format(pause.from()) + "–" + TIME.format(pause.to()) + " UTC}");
+			}
+		}
 	}
 
 	private static void append(StringBuilder pgn, StringBuilder line, String token) {

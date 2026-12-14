@@ -73,6 +73,14 @@ public class GameRunner {
 	 * the spectators following into it (ADR 0025).
 	 */
 	public Mono<FinishedGame> play(GameSetup setup, Mono<Abort> abort, Duration followWait) {
+		return play(setup, abort, followWait, Pausing.NONE);
+	}
+
+	/**
+	 * Plays the game as {@link #play(GameSetup, Mono, Duration)} does, held and let go as {@code pausing} says (F24);
+	 * a game {@code pausing} restores continues where it was written, as the same game.
+	 */
+	public Mono<FinishedGame> play(GameSetup setup, Mono<Abort> abort, Duration followWait, Pausing pausing) {
 		TablebaseProbe tablebase = setup.adjudication().tablebase() == null ? TablebaseProbe.NONE
 				: new TablesProbe(tablebases);
 		return Flux.defer(() -> {
@@ -80,10 +88,10 @@ public class GameRunner {
 					Map.of(Color.WHITE, setup.white(), Color.BLACK, setup.black()));
 			Map<Color, Seat> seats = new ConcurrentHashMap<>(Map.of(Color.WHITE, setup.white().seat(setup.id(), Color.WHITE),
 					Color.BLACK, setup.black().seat(setup.id(), Color.BLACK)));
-			Instant startedAt = Instant.now();
+			Instant startedAt = pausing.restored() == null ? Instant.now() : pausing.restored().startedAt();
 			// The first go waits for the spectators following into the game as well (ADR 0025).
-			var arbiter = new Arbiter(setup, properties, color -> seats.get(color).roundTripMillis(), startedAt, true,
-					tablebase);
+			var arbiter = new Arbiter(setup, properties, color -> seats.get(color).roundTripMillis(), startedAt,
+					pausing.restored() == null, tablebase, pausing.restored());
 			Sinks.Many<Deadline> deadlines = Sinks.many().unicast().onBackpressureBuffer();
 			Sinks.Many<Away> aways = Sinks.many().unicast().onBackpressureBuffer();
 			Flux<Input> inputs = Flux.merge(seatInputs(seats.get(Color.WHITE), Color.WHITE),
@@ -96,11 +104,12 @@ public class GameRunner {
 					gate.open(setup, followWait).onErrorComplete().then(Mono.fromSupplier(Input.Released::new)),
 					abort.map(stop -> stop.interrupt() ? new Input.Interrupted(stop.reason())
 							: new Input.Aborted(stop.loser(), stop.reason())),
+					pausing.frozen().distinctUntilChanged().map(Input.Freeze::new),
 					// Last, so that the seats are listened to before anything is assigned.
 					Mono.just(new Input.Start()));
 			return inputs.timestamp()
 				.concatMap(input -> step(arbiter, input.getT2(), input.getT1(), tablebase)
-					.flatMap(step -> carryOut(setup, startedAt, step, arbiter, seats, deadlines, aways)))
+					.flatMap(step -> carryOut(setup, startedAt, step, arbiter, seats, deadlines, aways, pausing)))
 				.takeUntil(step -> step.finished() != null)
 				.mapNotNull(Step::finished);
 		}).next();
@@ -177,8 +186,16 @@ public class GameRunner {
 	}
 
 	private Mono<Step> carryOut(GameSetup setup, Instant startedAt, Step step, Arbiter arbiter, Map<Color, Seat> seats,
-			Sinks.Many<Deadline> deadlines, Sinks.Many<Away> aways) {
+			Sinks.Many<Deadline> deadlines, Sinks.Many<Away> aways, Pausing pausing) {
 		step.events().forEach(events::publish);
+		step.events().forEach(event -> {
+			switch (event) {
+				case GameEvent.GameHeld held -> pausing.heldChanged().accept(true);
+				case GameEvent.GameResumed resumed -> pausing.heldChanged().accept(false);
+				default -> {
+				}
+			}
+		});
 		if (step.deadline() != null) {
 			deadlines.tryEmitNext(step.deadline());
 		}
@@ -192,6 +209,8 @@ public class GameRunner {
 			.concatMap(event -> switch (event) {
 				case GameEvent.GameStarted started -> running.started(setup, startedAt);
 				case GameEvent.MoveMade made -> running.moved(setup, made);
+				case GameEvent.GameHeld held -> running.held(setup, held.since());
+				case GameEvent.GameResumed resumed -> running.resumed(setup, resumed.pause());
 				default -> Mono.<Void>empty();
 			})
 			.then();

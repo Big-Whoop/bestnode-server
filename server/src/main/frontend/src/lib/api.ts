@@ -16,11 +16,15 @@ import type {
   GameEnd,
   GameListEntry,
   GameView,
+  HeldView,
   LoadView,
   MoveView,
   NewToken,
   OpeningView,
   Pairing,
+  PauseMode,
+  PauseState,
+  PauseView,
   PendingAuthorization,
   PonderView,
   RankingView,
@@ -94,6 +98,8 @@ export function useGameStream(id: string): [GameState, (ply: number | null) => v
     on<AwayView>('away', (away) => dispatch({ type: 'away', away }));
     on<{ color: 'white' | 'black' }>('back', (back) => dispatch({ type: 'back', color: back.color }));
     on<LoadView>('load', (load) => dispatch({ type: 'load', load }));
+    on<HeldView>('held', (held) => dispatch({ type: 'held', since: held.since ?? null }));
+    on<HeldView>('resumed', () => dispatch({ type: 'held', since: null }));
     on<GameEnd>('gameEnded', (end) => {
       dispatch({ type: 'gameEnded', end, at: performance.now() });
       ended = true;
@@ -200,6 +206,9 @@ export const tournamentsApi = {
   remove: (id: string) => call<void>('DELETE', `/api/tournaments/${encodeURIComponent(id)}`),
   start: (id: string) => call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/start`),
   cancel: (id: string) => call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/cancel`),
+  pause: (id: string, mode: PauseMode) =>
+    call<TournamentView>('PUT', `/api/tournaments/${encodeURIComponent(id)}/pause`, { mode }),
+  resume: (id: string) => call<TournamentView>('DELETE', `/api/tournaments/${encodeURIComponent(id)}/pause`),
   /** Games per entry at once (F20), also while the tournament runs: 0 for automatic. */
   /** Fills a slot: a user slot's id, or `open`; in yolo mode the slot may be left out. */
   enter: (id: string, slot: string | null, client: string, engine: string) =>
@@ -217,6 +226,13 @@ export const tournamentsApi = {
   declineInvitation: (id: string) => call<TournamentView>('DELETE', `/api/tournaments/${encodeURIComponent(id)}/invitation`),
   clients: () => call<ClientView[]>('GET', '/api/clients'),
   users: (prefix: string) => call<string[]>('GET', `/api/users?prefix=${encodeURIComponent(prefix)}`),
+};
+
+/** The site's pause (F24): everyone reads it, admins set and lift it. */
+export const pauseApi = {
+  site: () => call<{ pause?: PauseView | null }>('GET', '/api/site/pause'),
+  pauseSite: (mode: PauseMode) => call<{ pause?: PauseView | null }>('PUT', '/api/site/pause', { mode }),
+  resumeSite: () => call<{ pause?: PauseView | null }>('DELETE', '/api/site/pause'),
 };
 
 /** Opening books (F19). */
@@ -354,6 +370,7 @@ export function useTournamentStream(id: string): TournamentState {
     on<Standings>('standings', (standings, version) => dispatch({ type: 'standings', standings, version }));
     on<SlotRequest[]>('requests', (requests, version) => dispatch({ type: 'requests', requests, version }));
     on<Candidate[]>('candidates', (candidates, version) => dispatch({ type: 'candidates', candidates, version }));
+    on<PauseState>('pause', (state, version) => dispatch({ type: 'pause', state, version }));
     on<string>('deleted', () => {
       dispatch({ type: 'deleted' });
       source.close();

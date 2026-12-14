@@ -5,6 +5,7 @@ import ch.fahsel.bestnode.server.game.GameEvent;
 import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.game.MachineLoad;
+import ch.fahsel.bestnode.server.game.RunningGame;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +26,8 @@ final class Effects {
 	final List<Launch> launches = new ArrayList<>();
 
 	final List<AbortGame> aborts = new ArrayList<>();
+
+	final List<Freeze> freezes = new ArrayList<>();
 
 	final List<TournamentEvent> events = new ArrayList<>();
 
@@ -101,8 +104,23 @@ final class Effects {
 	record DeleteTournament(UUID tournamentId) implements Write {
 	}
 
-	/** A game to play, whose first move waits for its followers at most {@code followWait} (ADR 0025). */
-	record Launch(GameSetup setup, Duration followWait) {
+	/** Stores a pause of the site ({@code tournamentId} {@code null}) or a tournament, or removes it (F24). */
+	record SavePause(UUID tournamentId, Pause pause) implements Write {
+	}
+
+	/**
+	 * A game to play, whose first move waits for its followers at most {@code followWait} (ADR 0025); held after the
+	 * move under way when {@code frozen} (F24); {@code restored} when it continues a game a restart found held.
+	 */
+	record Launch(GameSetup setup, Duration followWait, boolean frozen, RunningGame restored) {
+
+		Launch(GameSetup setup, Duration followWait) {
+			this(setup, followWait, false, null);
+		}
+	}
+
+	/** A running game is to be held after the move under way, or to go on (F24). */
+	record Freeze(UUID gameId, boolean frozen) {
 	}
 
 	/** A running game to stop. */

@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.End;
+import ch.fahsel.bestnode.protocol.Hold;
 import ch.fahsel.bestnode.protocol.Message;
 import ch.fahsel.bestnode.protocol.Result;
+import ch.fahsel.bestnode.protocol.Stop;
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.protocol.Version;
 import ch.fahsel.bestnode.server.account.ClientRevocations;
@@ -32,6 +34,14 @@ class ConnectionTests {
 				new End(GAME, Color.WHITE, Result.DRAW, Termination.NORMAL, "move limit: 200 moves"));
 		var other = new End(GAME, Color.BLACK, Result.DRAW, Termination.TIME_FORFEIT, "x");
 		assertThat(connection(new Version(0, 8)).readable(other)).isEqualTo(other);
+	}
+
+	@Test
+	void aClientBeforeProtocol014IsToldToStopInsteadOfToHold() {
+		var hold = new Hold(GAME, Color.WHITE);
+		assertThat(connection(Version.current()).readable(hold)).isEqualTo(hold);
+		assertThat(connection(new Version(0, 14)).readable(hold)).isEqualTo(hold);
+		assertThat(connection(new Version(0, 13)).readable(hold)).isEqualTo(new Stop(GAME, Color.WHITE));
 	}
 
 	private static Connection connection(Version protocol) {

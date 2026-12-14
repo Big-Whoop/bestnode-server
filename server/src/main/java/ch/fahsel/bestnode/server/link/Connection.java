@@ -6,12 +6,14 @@ import ch.fahsel.bestnode.protocol.End;
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.protocol.Engines;
 import ch.fahsel.bestnode.protocol.Footprint;
+import ch.fahsel.bestnode.protocol.Hold;
 import ch.fahsel.bestnode.protocol.Info;
 import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.Message;
 import ch.fahsel.bestnode.protocol.Pong;
 import ch.fahsel.bestnode.protocol.Ready;
 import ch.fahsel.bestnode.protocol.SeatMessage;
+import ch.fahsel.bestnode.protocol.Stop;
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.protocol.Version;
@@ -254,9 +256,13 @@ final class Connection {
 
 	/**
 	 * The message as this client can read it: a client older than protocol 0.9 does not know the termination
-	 * {@code adjudication} (F15) and gets {@code normal} with the same reason.
+	 * {@code adjudication} (F15) and gets {@code normal} with the same reason; one older than 0.14 does not know
+	 * {@code hold} (F24) and gets {@code stop}, which ends its pondering.
 	 */
 	SeatMessage readable(SeatMessage message) {
+		if (message instanceof Hold hold && protocol.major() == 0 && protocol.minor() < Hold.SINCE_MINOR) {
+			return new Stop(hold.gameId(), hold.color());
+		}
 		if (message instanceof End end && end.termination() == Termination.ADJUDICATION && protocol.major() == 0
 				&& protocol.minor() < Termination.ADJUDICATION_SINCE_MINOR) {
 			return new End(end.gameId(), end.color(), end.result(), Termination.NORMAL, end.reason());

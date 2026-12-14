@@ -1,6 +1,6 @@
 # 0037: Admins pause tournaments after running games or after current moves; held seats keep their engines
 
-- **Status:** proposed (F24 spec)
+- **Status:** accepted
 - **Date:** 2026-12-14
 - **Decided by:** Peter (F24 spec)
 

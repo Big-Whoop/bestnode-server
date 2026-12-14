@@ -27,13 +27,29 @@ const TWO_COLUMNS =
  * `current` marks the game on screen, `name` shortens the entrants (the whole names are in the tooltips). A row
  * is a subgrid of its round, which lines up the columns of all its rows.
  */
+/** What an admin's pause does to a running game, for its row (F24): it waits for a client, or it is held. */
+function holdOf(view: TournamentView, game: Pairing): string | undefined {
+  if (game.status !== 'playing') {
+    return undefined;
+  }
+  const label = labelOf(game);
+  const waiting = (view.waiting ?? []).find((other) => other.label === label);
+  if (waiting && waiting.clients.length > 0) {
+    return `waits for ${waiting.clients.join(', ')}`;
+  }
+  return view.pause?.heldGames.includes(label) ? 'held' : undefined;
+}
+
 export function GameRow({
   game,
   current,
   name = (entrant) => entrant,
   position,
+  hold,
 }: {
   game: Pairing;
+  /** What an admin's pause does to the running game (F24): held, or waits for a client to come back. */
+  hold?: string;
   current?: string;
   name?: (entrant: string) => string;
   /** The pairing's own start position, when each pairing has one (F19). */
@@ -60,12 +76,14 @@ export function GameRow({
       <span
         className={cn(
           'ml-3 justify-self-start',
-          game.status === 'playing' ? 'rounded bg-info-strong px-1.5 text-xs font-semibold text-info-foreground' : 'tabular-nums',
+          game.status === 'playing' && !hold && 'rounded bg-info-strong px-1.5 text-xs font-semibold text-info-foreground',
+          game.status === 'playing' && hold && 'text-xs font-semibold text-warning',
+          game.status !== 'playing' && 'tabular-nums',
           (game.status === 'interrupted' || failed) && 'text-danger',
         )}
         title={game.status === 'interrupted' ? (game.resume?.reason ?? undefined) : failure}
       >
-        {game.status === 'playing' ? 'live' : gameResult(game)}
+        {game.status === 'playing' ? (hold ?? 'live') : gameResult(game)}
       </span>
     </>
   );
@@ -140,6 +158,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
                     current={current}
                     name={name}
                     position={perPairing(view.settings) ? <PairingStart settings={view.settings} game={game} /> : undefined}
+                    hold={holdOf(view, game)}
                   />
                 ))}
                 {sittingOut.map((entrant) => (

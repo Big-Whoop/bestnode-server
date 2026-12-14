@@ -17,7 +17,8 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 		@JsonSubTypes.Type(value = Ready.class, name = "ready"), @JsonSubTypes.Type(value = Go.class, name = "go"),
 		@JsonSubTypes.Type(value = Info.class, name = "info"),
 		@JsonSubTypes.Type(value = BestMove.class, name = "bestmove"),
-		@JsonSubTypes.Type(value = Stop.class, name = "stop"), @JsonSubTypes.Type(value = End.class, name = "end"),
+		@JsonSubTypes.Type(value = Stop.class, name = "stop"),
+		@JsonSubTypes.Type(value = Hold.class, name = "hold"), @JsonSubTypes.Type(value = End.class, name = "end"),
 		@JsonSubTypes.Type(value = Ping.class, name = "ping"), @JsonSubTypes.Type(value = Pong.class, name = "pong") })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)

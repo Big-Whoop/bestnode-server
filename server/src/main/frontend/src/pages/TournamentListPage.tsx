@@ -1,9 +1,11 @@
 import { Link } from '@/components/Link';
+import { PauseBadge } from '@/components/Pause';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { tournamentsApi, usePolled } from '@/lib/api';
+import { pauseApi, tournamentsApi, usePolled } from '@/lib/api';
 import { formatTimeControl } from '@/lib/clock';
 import { openingsText } from '@/lib/openings';
+import { pauseLine } from '@/lib/pause';
 import { scheduleText } from '@/lib/schedule';
 import { partsOf } from '@/lib/names';
 import { navigate } from '@/lib/router';
@@ -18,7 +20,10 @@ export function TournamentRow({ tournament }: { tournament: TournamentSummary })
       href={`/tournaments/${encodeURIComponent(tournament.id)}`}
       className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 px-3 py-2 hover:bg-muted sm:grid-cols-[1fr_auto_auto_auto]"
     >
-      <span className="min-w-0 truncate font-medium">{settings.name}</span>
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="truncate font-medium">{settings.name}</span>
+        {tournament.pause && <PauseBadge pause={tournament.pause} />}
+      </span>
       <span className="text-muted-foreground text-right tabular-nums">
         {formatTimeControl(settings.initialMs, settings.incrementMs)}
       </span>
@@ -74,12 +79,18 @@ export function TournamentListPage() {
   const { data, error } = usePolled(tournamentsApi.list, 10_000, [account?.username]);
   const tournaments = data ?? [];
   const invitations = tournaments.filter((t) => t.invited && t.status === 'registering');
+  const { data: site } = usePolled(pauseApi.site, 10_000, []);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold">Tournaments</h1>
         {account && <Button onClick={() => navigate('/tournaments/new')}>New tournament</Button>}
       </div>
+      {site?.pause && (
+        <p className="rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-sm text-warning" data-site-pause>
+          {pauseLine(site.pause)}
+        </p>
+      )}
       {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
       {data && tournaments.length === 0 && (
         <Card>
