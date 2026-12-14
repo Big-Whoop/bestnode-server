@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Follow, TOURNAMENT_PAGE, countdownSeconds, endSentence, pulse, goingText, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
+import { type Follow, TOURNAMENT_PAGE, countdownSeconds, endSentence, pulse, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
 import { initialTournamentState, reduceTournament } from './tournamentState';
 import type { Adjudication, GameEnd, GameView, Pairing, PairingStatus, TournamentView } from './types';
 
@@ -202,8 +202,6 @@ describe('follow', () => {
     };
     const sf = { kind: 'engine', entrant: 'c/sf' } as const;
     expect(waitingText(view, sf)).toBe('You are following Stockfish 16 into the next game as soon as it starts…');
-    expect(goingText(view, sf, view.games[1])).toBe('You are now following Stockfish 16 playing black against Coda 0.9.4 in game 3.2.1.');
-    expect(goingText(view, { kind: 'next' }, view.games[1])).toBe('You are now following game 3.2.1, Coda 0.9.4 against Stockfish 16.');
     expect(stoppedText(view, { kind: 'engine', entrant: 'c/pc' })).toBe('Plentychess 7 has no more games in this tournament, so your follow has ended.');
     expect(stoppedText({ ...view, status: 'finished' }, sf)).toBe('The tournament has ended, and with it your follow.');
     const twins = { ...view, entries: view.entries.map((entry) => ({ ...entry, engineIdName: 'Stockfish 16' })) };

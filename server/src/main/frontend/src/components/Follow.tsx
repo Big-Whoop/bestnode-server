@@ -8,7 +8,6 @@ import {
   endSentence,
   ended,
   entrantName,
-  goingText,
   hasGames,
   keyOf,
   playingIds,
@@ -420,7 +419,6 @@ function Going({ control, view, to }: { control: FollowControl; view: Tournament
       ) : (
         <p>You are now following the next game.</p>
       )}
-      {game && target && <p className="text-muted-foreground">{goingText(view, target, game)}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={control.unfollow} title="Stay on this game and follow no more">
           Unfollow ({left})
