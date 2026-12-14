@@ -106,9 +106,11 @@ bestnode:
 
 ### Footprint measurement
 
-When the Play tab is saved, the client measures **every enabled engine whose footprint is missing, failed or stale, one
-after another**; an engine unchanged since its measurement keeps its footprint (amended 2026-12-14, Peter: engines whose
-configuration did not change need not be measured each time). **Measure all again** on the Play tab measures every
+The client measures an engine **when it is added or enabled and when its command or options change**, if its
+footprint is missing, failed or stale; several one after another. Saving the Play tab measures nothing (amended
+2026-12-14, Peter: first, engines whose configuration did not change need not be measured each time; then, measuring
+when an engine is added or its options change is enough). An engine written into the settings file by hand stays
+"not measured" until **Measure all again**; the client starts no engine by itself at start. **Measure all again** on the Play tab measures every
 enabled engine anew, for changes the client cannot see (a network file the engine loads):
 
 1. Start it with its configured options (as for a game), `uci`, `isready`, `ucinewgame`, `position startpos`.
@@ -183,10 +185,11 @@ The matrix:
   nothing by itself.
 - Changed fields and cells are framed in the accent (`ring-primary`, an existing named colour; no tint or other new shade, Peter 2026-12-14); wrong values are framed red and listed under the matrix
   ("integral-8 · Time per side up to: At least the shortest time."), and Save is disabled.
-- **Save and measure changed engines** writes limits and criteria, then measures the engines whose footprint is
-  missing, failed or stale, one after another (unchanged engines keep theirs); the status text says "Measuring the engines one after another: obsidian-16 (4 of 4)…", the row being measured shows
+- **Save** (enabled with unsaved changes) writes limits and criteria and confirms with "✓ Saved at 21:47:45" in the
+  success colour; it measures nothing (amended 2026-12-14, Peter; before, the button was "Save and measure changed
+  engines"). Without engines the matrix says "No engine yet" and links to the Engines tab.
+  **Measure all again** (enabled without unsaved changes) measures every enabled engine anew, one after another; the status text says "Measuring the engines one after another: obsidian-16 (4 of 4)…", the row being measured shows
   "measuring…". The tab stays readable; Save and Discard are disabled until the measurement ends.
-  **Measure all again** (enabled without unsaved changes) measures every enabled engine anew, the same way.
   **Discard changes** returns everything to the saved values. Leaving with unsaved changes asks first.
 
 ![The tab, offline, light](screenshots/01-play-light.png)
@@ -240,7 +243,7 @@ scrolls sideways inside its card with the engine column fixed; there is no separ
 
 | Method and path | Body | Answer |
 |---|---|---|
-| `PUT /api/play` | `{"limits": {"threads", "memoryGb", "autoJoinPercent"}, "autoJoinPick": "first"\|"round-robin"\|"random", "order": ["<engine>", …], "autoJoin": {"<engine>": <criteria>, …}}` | 202; the measurement of stale or missing footprints follows, its progress and result come as `settings` events (each engine's `footprint` with `state`: `measured`, `measuring`, `stale`, `failed`) |
+| `PUT /api/play` | `{"limits": {"threads", "memoryGb", "autoJoinPercent"}, "autoJoinPick": "first"\|"round-robin"\|"random", "order": ["<engine>", …], "autoJoin": {"<engine>": <criteria>, …}}` | 200 with the settings; nothing is measured (amended 2026-12-14). A measurement's progress and result come as `settings` events (each engine's `footprint` with `state`: `measured`, `measuring`, `stale`, `failed`) |
 | `POST /api/play/measure` | `{}` | 202; every enabled engine is measured again, also those with a current footprint; 409 while connected or while a measurement runs |
 
 - All or nothing: every value is checked first (ranges above, F21's ranges, `UCI_Chess960`); one problem refuses
