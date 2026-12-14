@@ -101,8 +101,7 @@ Screenshots 01, 02, 06, 07. Everything in it reuses the game page's tokens and c
   to `/games/{id}`: a click opens the game page, Ctrl/Cmd-click or a middle click opens a new tab. While the tab follows
   (ADR 0025), a click asks first, with the follow's existing confirm dialog (bestnode-follow).
 
-An alternative with Black's bar above and White's below the board, each the board's width, is in screenshot 03 (open
-question 1).
+An alternative with Black's bar above and White's below the board (screenshot 03) was considered and not taken.
 
 ### Filters
 
@@ -269,23 +268,17 @@ viewer of the games page; a tournament's page only its own games.
 
 ## Open questions
 
-Each with a recommendation; Peter answers before he merges.
+None. Peter took every recommendation (2026-12-14):
 
-1. **Bars side by side above the board, or Black above and White below?** Side by side (screenshots 01, 02) keeps the
-   game page's layout but cuts long names at 4 × 3 ("Stockfis…"); stacked (screenshot 03) shows the full names but
-   makes the boards about 10 % smaller. *Recommendation: side by side, as on the game page.*
-2. **A caption line with the sort value under each board?** Peter named clocks, names and arrows; the caption adds the
-   round, the tournament and the value the boards are sorted by, so that a sort by eval or Elo can be seen.
-   *Recommendation: yes, one tiny muted line.*
-3. **Fewer games than cells: keep the board size, or grow the boards to fill the widget?** *Recommendation: keep the
-   size, collapse empty rows.*
-4. **How long does a finished game stay, and how often does the order settle?** *Recommendation: 10 s each.*
-5. **Default grids:** 4 × 3 on the games and tournaments pages, 3 × 2 on a tournament's page? *Recommendation: yes.*
-6. **Settings in the browser, or on the account now?** *Recommendation: in the browser, per page kind; the user
-   preferences feature can take them over.*
-7. **Rotate pages by themselves (TV mode), every 30 s?** *Recommendation: not now; a later option.*
-8. **Widen the games and tournaments pages to the game page's width while the widget is there?** *Recommendation:
-   yes.*
+1. Bars side by side above the board, as on the game page (screenshots 01, 02); the stacked alternative (03) is not
+   built.
+2. One tiny muted caption line under each board with round, tournament and the sort value.
+3. With fewer games than cells the board size stays; empty rows collapse.
+4. A finished game stays 10 s; the order settles every 10 s.
+5. Default grids 4 × 3 on the games and tournaments pages, 3 × 2 on a tournament's page.
+6. Settings in the browser, per page kind.
+7. No TV mode now.
+8. The games and tournaments pages widen to the game page's width while the widget is there.
 
 ## Screenshots
 
@@ -295,7 +288,7 @@ From a prototype with mock data (`/mnt/project-files/bestnode/f26/prototype-live
 |---|---|---|
 | 01 | [games-4x3-dark](screenshots/01-games-4x3-dark.png) | games page, 4 × 3, sorted by time left, two tournament chips, a finished game |
 | 02 | [games-4x3-light](screenshots/02-games-4x3-light.png) | the same, light theme |
-| 03 | [alternative-stacked-bars-light](screenshots/03-alternative-stacked-bars-light.png) | open question 1: bars above and below |
+| 03 | [alternative-stacked-bars-light](screenshots/03-alternative-stacked-bars-light.png) | the alternative not taken: bars above and below |
 | 04 | [filter-panel-dark](screenshots/04-filter-panel-dark.png) | filter panel open, sorted by most decided, 4 × 2 at 1440 × 960 |
 | 05 | [grid-picker-light](screenshots/05-grid-picker-light.png) | grid picker on the tournaments page, 1280 × 960 |
 | 06 | [tournament-3x2-dark](screenshots/06-tournament-3x2-dark.png) | a tournament's page, 3 × 2, 1280 × 960 |
