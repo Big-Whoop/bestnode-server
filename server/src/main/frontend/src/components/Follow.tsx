@@ -13,6 +13,7 @@ import {
   step,
   stoppedText,
   TOURNAMENT_PAGE,
+  SETTLE_MS,
   countdownSeconds,
   playerOf,
   pulse,
@@ -107,6 +108,15 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
       save({ target: { kind: 'next' }, from: current, seen: [], to: null, auto: true });
     }
   }, [view?.status, current, follow]);
+  // Steps once more when a follow that settles may go to a game that was already being played.
+  const [settled, setSettled] = useState(0);
+  useEffect(() => {
+    if (follow?.endedAt == null) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setSettled((count) => count + 1), Math.max(0, follow.endedAt + SETTLE_MS - Date.now()) + 50);
+    return () => window.clearTimeout(timer);
+  }, [follow?.endedAt]);
   useEffect(() => {
     if (!view || !follow) {
       return;
@@ -128,7 +138,7 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
     } else if (JSON.stringify(next.follow) !== JSON.stringify(follow)) {
       save(next.follow);
     }
-  }, [view, current, follow]);
+  }, [view, current, follow, settled]);
   const active = follow != null && (view?.status === 'running' || view?.status === 'registering');
   // A follow the page chose by itself does not hold anyone on the tournament's page.
   const guarded = active && !(follow.auto && current === TOURNAMENT_PAGE);

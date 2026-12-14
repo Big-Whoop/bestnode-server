@@ -32,6 +32,10 @@ countdown, and that a game starts only once everyone following into it is there,
   `next`, every game for `any`, a game of the entrant for an engine). A game outside a tournament never waits.
 - **The browser decides where it goes.** The server does not repeat the page's choice among several games; a tab
   names its choice in `to` at once, and from then on only that game waits for it.
+  For "any" and an engine it takes a game that started after the game on screen ended, which waits for it, before
+  one that was already being played, which does not; it takes such an older game only 2 s after the end, since the
+  result and the start of the next game reach it one after the other (2026-12-14: with parallel games an engine
+  follow went into an older game while its fresh one started without the page).
 - **The page counts down the wait less 5 s**, at least 10 s, so that it is there before the game gives up; with a
   short wait or none it follows into a game that has already begun, which Peter accepts for a wait below 15 s
   (2026-12-14). The countdown counts from when the page saw the game start, also after a reload. A hidden tab goes
