@@ -1,6 +1,6 @@
 # F28: Server self-update
 
-- **Status:** draft
+- **Status:** built (Peter's instance: nixos-infra plan follows)
 - **Repositories:** server
 - **Builds on:** F25 §7 and ADR 0041 (the client's self-update, which this one mirrors), F27 (scheduled update, which
   decides *when* the server updates), F06 (restart, replacement games), F24 (held games across a restart).

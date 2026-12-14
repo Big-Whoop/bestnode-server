@@ -47,6 +47,8 @@ public class TournamentController {
 
 	private final TournamentRepository repository;
 
+	private final UpdateInstaller installer;
+
 	private final UserDirectory users;
 
 	private final AccessProperties access;
@@ -56,8 +58,9 @@ public class TournamentController {
 	private final Tablebases tablebases;
 
 	TournamentController(TournamentDirector director, TournamentRepository repository, UserDirectory users,
-			AccessProperties access, Books books, Tablebases tablebases) {
+			AccessProperties access, Books books, Tablebases tablebases, UpdateInstaller installer) {
 		this.director = director;
+		this.installer = installer;
 		this.repository = repository;
 		this.users = users;
 		this.access = access;
@@ -184,14 +187,55 @@ public class TournamentController {
 		if (request == null) {
 			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("at", "missing")));
 		}
-		return answer(tournaments -> tournaments.scheduleUpdate(request.at(), request.serverVersion(),
-				request.clientVersion(), account, Instant.now()), HttpStatus.OK);
+		if (account == null || !account.admin() || request.serverVersion() == null || request.serverVersion().isBlank()) {
+			return answer(tournaments -> tournaments.scheduleUpdate(request.at(), request.serverVersion(),
+					request.clientVersion(), account, Instant.now()), HttpStatus.OK);
+		}
+		// with self-update the version's jar is downloaded and verified first (F28 §4.1); its manifest names the
+		// client version, unless the admin gave one
+		String serverVersion = request.serverVersion().strip();
+		return installer.prepare(serverVersion)
+			.flatMap(client -> answer(tournaments -> tournaments.scheduleUpdate(request.at(), serverVersion,
+					request.clientVersion() != null && !request.clientVersion().isBlank() ? request.clientVersion()
+							: client.orElse(null),
+					account, Instant.now()), HttpStatus.OK))
+			.onErrorResume(UpdateInstaller.UpdateRefusedException.class, refused -> Mono
+				.just(ResponseEntity.badRequest().body(Failure.invalid("serverVersion", refused.getMessage()))));
 	}
 
-	/** An admin cancels the scheduled update (F27). */
+	/**
+	 * An admin leaves the version early access is installing out (F28 §7): the pending update is cancelled and the
+	 * version is skipped until a newer one comes.
+	 */
+	@PostMapping("/site/update/skip")
+	public Mono<ResponseEntity<Object>> skipUpdate(@AuthenticationPrincipal Account account) {
+		if (account == null || !account.admin()) {
+			return answer(tournaments -> tournaments.cancelUpdate(account, Instant.now()), HttpStatus.OK);
+		}
+		return pendingEarlyAccess().flatMap(version -> version.isEmpty()
+				? Mono.just(ResponseEntity.status(HttpStatus.CONFLICT)
+					.<Object>body(Failure.conflict("early access installs no version now")))
+				: installer.skip(version.get())
+					.then(answer(tournaments -> tournaments.cancelUpdate(account, Instant.now()), HttpStatus.OK)));
+	}
+
+	/** The version early access waits to install, if it does. */
+	private Mono<Optional<String>> pendingEarlyAccess() {
+		return director.siteUpdate()
+			.map(view -> Optional.ofNullable(((UpdateView) view).update())
+				.filter(update -> update.earlyAccess() && update.state() == SiteUpdate.State.SCHEDULED)
+				.map(UpdateView.Update::serverVersion));
+	}
+
+	/** An admin cancels the scheduled update (F27); one early access started is skipped (F28). */
 	@DeleteMapping("/site/update")
 	public Mono<ResponseEntity<Object>> cancelUpdate(@AuthenticationPrincipal Account account) {
-		return answer(tournaments -> tournaments.cancelUpdate(account, Instant.now()), HttpStatus.OK);
+		if (account == null || !account.admin()) {
+			return answer(tournaments -> tournaments.cancelUpdate(account, Instant.now()), HttpStatus.OK);
+		}
+		// cancelling what early access waits for leaves that version out, else it would come back at the next look
+		return pendingEarlyAccess().flatMap(version -> version.map(installer::skip).orElse(Mono.empty())
+			.then(answer(tournaments -> tournaments.cancelUpdate(account, Instant.now()), HttpStatus.OK)));
 	}
 
 	/** For an admin, the cutoffs an update at {@code at} would give (F27). */
@@ -302,6 +346,26 @@ public class TournamentController {
 	public Mono<ResponseEntity<Object>> withdrawRequest(@AuthenticationPrincipal Account account,
 			@PathVariable UUID id, @PathVariable UUID requestId) {
 		return answer(tournaments -> tournaments.decline(id, requestId, account), HttpStatus.OK);
+	}
+
+	/** A user who has an entry offers one more engine for a free open slot at the start (F30). */
+	@PostMapping("/tournaments/{id}/fillers")
+	public Mono<ResponseEntity<Object>> addFiller(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@RequestBody EntryRequest request) {
+		Optional<ResponseEntity<Object>> invalid = invalid(request == null ? null : request.client(),
+				request == null ? null : request.engine());
+		if (invalid.isPresent()) {
+			return Mono.just(invalid.get());
+		}
+		return answer(tournaments -> tournaments.addFiller(id, account, request.client(), request.engine(), Instant.now()),
+				HttpStatus.OK);
+	}
+
+	/** The user who offered a filler takes it back, or the owner or an admin removes it (F30). */
+	@DeleteMapping("/tournaments/{id}/fillers/{fillerId}")
+	public Mono<ResponseEntity<Object>> removeFiller(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@PathVariable UUID fillerId) {
+		return answer(tournaments -> tournaments.removeFiller(id, fillerId, account), HttpStatus.OK);
 	}
 
 	/** An invited user declines their empty user slots. */

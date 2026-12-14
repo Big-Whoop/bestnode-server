@@ -201,6 +201,84 @@ class ScheduledUpdateTournamentsTests {
 					write -> assertThat(write.update().state()).isEqualTo(SiteUpdate.State.DONE));
 	}
 
+	@Test
+	void earlyAccessDrainsEveryTournamentAndUpdatesOnceNoGameRuns() {
+		UUID id = started("early");
+		GameSetup first = lastStart.launches.getFirst().setup();
+		Instant found = T0.plusSeconds(60);
+
+		Effects drained = tournaments.earlyAccess("0.11.0", "0.10.0", found);
+
+		// T is the estimate of the longest running game: 5 min + 3 s gives 16 minutes, plus a minute
+		Instant estimate = found.plus(Duration.ofMinutes(17));
+		assertThat(drained.updateTimerChanged).isTrue();
+		assertThat(drained.updateAt).as("early access has no T of its own").isNull();
+		assertThat(drained.writes).singleElement()
+			.isInstanceOfSatisfying(Effects.SaveUpdate.class, write -> {
+				assertThat(write.update().earlyAccess()).isTrue();
+				assertThat(write.update().at()).isEqualTo(estimate);
+				assertThat(write.update().serverVersion()).isEqualTo("0.11.0");
+			});
+		UpdateView.Update pending = ((UpdateView) drained.reply()).update();
+		assertThat(pending.earlyAccess()).isTrue();
+		assertThat(pending.runningGames()).isEqualTo(1);
+		assertThat(view(tournaments.view(id)).cutoff()).as("drained at once").isEqualTo(T0.plusSeconds(60));
+		assertThat(tournaments.earlyAccess("0.11.0", "0.10.0", found.plusSeconds(60)).writes)
+			.as("the same release again changes nothing")
+			.isEmpty();
+		assertThat(tournaments.tick(found.plusSeconds(5)).updateNow).as("a game still runs").isFalse();
+
+		Instant end = found.plus(Duration.ofMinutes(3));
+		Effects ended = tournaments.gameEnded(played(first), end);
+		assertThat(ended.launches).as("no new game").isEmpty();
+
+		Effects now = tournaments.tick(end.plusSeconds(1));
+		assertThat(now.updateNow).isTrue();
+		assertThat(now.updateVersion).isEqualTo("0.11.0");
+		assertThat(now.notices).containsExactly(new Effects.Notice(null, new Maintenance(Maintenance.Phase.UPDATE,
+				end.plusSeconds(1), "0.10.0", end.plusSeconds(1).plus(Duration.ofMinutes(2)))));
+	}
+
+	@Test
+	void anUpdateAnAdminScheduledGoesBeforeEarlyAccessAndANewerReleaseReplacesThePendingOne() {
+		tournaments.scheduleUpdate(T, "0.11.0", null, YOLO, T0);
+		assertThat(tournaments.earlyAccess("0.12.0", null, T0).writes).isEmpty();
+		assertThat(((UpdateView) tournaments.siteUpdate(T0).reply()).update().earlyAccess()).isFalse();
+		tournaments.cancelUpdate(YOLO, T0);
+
+		tournaments.earlyAccess("0.12.0", null, T0);
+		Effects newer = tournaments.earlyAccess("0.12.1", null, T0.plusSeconds(30));
+		assertThat(newer.writes).singleElement()
+			.isInstanceOfSatisfying(Effects.SaveUpdate.class,
+					write -> assertThat(write.update().serverVersion()).isEqualTo("0.12.1"));
+
+		// with no game running it updates at the next tick
+		assertThat(tournaments.tick(T0.plusSeconds(31)).updateVersion).isEqualTo("0.12.1");
+		assertThat(tournaments.earlyAccess("0.12.2", null, T0.plusSeconds(40)).writes).as("under way").isEmpty();
+	}
+
+	@Test
+	void anUndoneVersionFailsTheUpdateAndAPendingEarlyAccessUpdateGoesOnAfterAStart() {
+		var update = new SiteUpdate(UUID.randomUUID(), SiteUpdate.State.UPDATING, T, "0.11.0", null, "early access",
+				T0, null, null, true);
+		var restart = new Effects();
+
+		tournaments.restoreUpdate(update, T.plusSeconds(200), restart, "it did not start within 180 s");
+
+		assertThat(restart.writes).singleElement()
+			.isInstanceOfSatisfying(Effects.SaveUpdate.class, write -> {
+				assertThat(write.update().state()).isEqualTo(SiteUpdate.State.FAILED);
+				assertThat(write.update().outcome()).contains("180 s");
+			});
+
+		var other = new Tournaments(List.of(), PROPERTIES, UUID::randomUUID, new Effects());
+		var pending = new Effects();
+		other.restoreUpdate(new SiteUpdate(UUID.randomUUID(), SiteUpdate.State.SCHEDULED, T0, "0.12.0", null,
+				"early access", T0, null, null, true), T, pending);
+		assertThat(pending.writes).as("not done although its estimate has passed").isEmpty();
+		assertThat(other.tick(T).updateVersion).isEqualTo("0.12.0");
+	}
+
 	private UUID started(String name) {
 		tournaments.lobby(clients.connect("a", "b").lobby(), T0);
 		UUID id = view(tournaments.create(new TournamentSettings(name, Format.DOUBLE_ROUND_ROBIN, 300_000L, 3_000L, null,

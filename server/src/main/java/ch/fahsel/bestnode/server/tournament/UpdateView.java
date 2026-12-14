@@ -24,9 +24,13 @@ public record UpdateView(Update update) {
 	 * @param outcome what happened, once it ended
 	 * @param finishedAt when it ended
 	 * @param cutoffs the tournaments that register or run, with their cutoffs, while it is scheduled
+	 * @param earlyAccess whether early access started it (F28 §7): it installs once no game runs, {@code at} is an
+	 *        estimate
+	 * @param runningGames while early access waits, the games it waits for
 	 */
 	public record Update(UUID id, SiteUpdate.State state, Instant at, Instant reconnectAt, String serverVersion,
-			String clientVersion, String by, long marginMs, String outcome, Instant finishedAt, List<Cutoff> cutoffs) {
+			String clientVersion, String by, long marginMs, String outcome, Instant finishedAt, List<Cutoff> cutoffs,
+			boolean earlyAccess, long runningGames) {
 	}
 
 	/**

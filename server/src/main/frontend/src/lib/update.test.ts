@@ -37,6 +37,9 @@ describe('scheduled update texts', () => {
     expect(updateNotice(update({ state: 'failed', outcome: 'the new version did not start' }), NOW, time)).toBe(
       'The update failed and was undone: the new version did not start.',
     );
+    expect(updateNotice(update({ earlyAccess: true, serverVersion: '0.11.0' }), NOW, time)).toBe(
+      'The server updates to 0.11.0 once the running games have ended. No new games start until then.',
+    );
   });
 
   it('names the day of T', () => {
@@ -61,6 +64,9 @@ describe('scheduled update texts', () => {
       'No new games until the update at 03:00 (cutoff 00:39).',
     );
     expect(cutoffLine('2026-12-20T02:39:00Z', update({ state: 'updating' }), NOW, time)).toBeNull();
+    expect(cutoffLine('2026-12-20T00:39:00Z', update({ earlyAccess: true }), NOW, time)).toBe(
+      'No new games until the server has updated.',
+    );
   });
 
   it('turns the form field into an instant and back', () => {
