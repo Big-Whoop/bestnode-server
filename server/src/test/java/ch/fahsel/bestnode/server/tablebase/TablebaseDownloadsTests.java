@@ -335,12 +335,14 @@ class TablebaseDownloadsTests {
 		assertThat(kept.available()).isEqualTo(3);
 
 		downloads.target(0).block(WAIT);
-		TablebaseDownloadView none = await(downloads, view -> view.levels().get(0).present() == 0);
+		// the stream sets the tables aside and deletes them after the view counts them gone: wait for the end state
+		TablebaseDownloadView none = await(downloads, view -> view.levels().get(0).present() == 0
+				&& view.state().equals("idle") && view.available() == 0 && tables(folder).isEmpty()
+				&& Files.notExists(folder.resolve(TablebaseFolder.REMOVED)));
 
 		assertThat(none.state()).isEqualTo("idle");
 		assertThat(tables(folder)).isEmpty();
 		assertThat(folder.resolve(TablebaseFolder.REMOVED)).doesNotExist();
-		await(downloads, view -> view.available() == 0);
 		assertThat(tablebases.current().probe("8/8/8/8/8/2k5/2q5/K7 b - - 0 1")).isEmpty();
 	}
 
