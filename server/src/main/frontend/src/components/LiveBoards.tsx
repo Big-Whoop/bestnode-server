@@ -45,7 +45,8 @@ import type { Analysis, Color } from '@/lib/types';
 /** Bars (1.75 rem and the gap), caption and padding around a board, in px. */
 const TILE_CHROME = 62;
 const GAP = 8;
-const MIN_BOARD = 120;
+/** Below this the names in the bars no longer fit beside the clocks. */
+const MIN_BOARD = 160;
 
 /** At most three arrows: the side to move's lines of rank 1 to 3, no reply arrow (ADR 0017 colours). */
 function boardArrows(board: BoardView): Arrow[] {
@@ -483,8 +484,11 @@ function useSettings(kind: PageKind): [BoardSettings, (change: Partial<BoardSett
   return [settings, update];
 }
 
-/** The width of the host and the height from its top to the bottom of the window. */
-function useRoom(host: RefObject<HTMLDivElement | null>, active: boolean): { width: number; height: number } {
+/**
+ * The width of the host and the height from its top to the bottom of the window, not counting the open filter panel
+ * above it, so that opening the panel keeps the boards' size and pushes them down instead of shrinking them.
+ */
+function useRoom(host: RefObject<HTMLDivElement | null>, above: RefObject<HTMLDivElement | null>, active: boolean): { width: number; height: number } {
   const [room, setRoom] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     const element = host.current;
@@ -492,7 +496,7 @@ function useRoom(host: RefObject<HTMLDivElement | null>, active: boolean): { wid
       return;
     }
     const measure = () => {
-      const top = element.getBoundingClientRect().top + window.scrollY;
+      const top = element.getBoundingClientRect().top + window.scrollY - (above.current?.offsetHeight ?? 0);
       setRoom({ width: element.clientWidth, height: Math.max(0, window.innerHeight - top - 16) });
     };
     measure();
@@ -504,7 +508,7 @@ function useRoom(host: RefObject<HTMLDivElement | null>, active: boolean): { wid
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [host, active]);
+  }, [host, above, active]);
   return room;
 }
 
@@ -521,6 +525,7 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
   const [hovered, setHovered] = useState(false);
   const card = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
+  const panelHost = useRef<HTMLDivElement>(null);
   const order = useRef<string[]>([]);
   const settledBy = useRef('');
 
@@ -551,7 +556,7 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
   settledBy.current = by;
 
   const cols = phone ? 1 : settings.cols;
-  const room = useRoom(host, visible && !settings.folded);
+  const room = useRoom(host, panelHost, visible && !settings.folded);
   const width = room.width - 16;
   const height = fullscreen ? window.innerHeight - (host.current?.getBoundingClientRect().top ?? 0) - 16 : room.height - 16;
   const fitRows = phone ? Math.max(1, Math.min(3, Math.floor((height + GAP) / (width + TILE_CHROME + GAP)) || 1)) : settings.rows;
@@ -715,13 +720,15 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
         )}
       </CardHeader>
       {!settings.folded && panel && !phone && (
-        <FilterPanel
-          filters={filters}
-          boards={entries.map((entry) => entry.board)}
-          withTournaments={kind !== 'tournament'}
-          onChange={setFilters}
-          onDone={() => setPanel(false)}
-        />
+        <div ref={panelHost}>
+          <FilterPanel
+            filters={filters}
+            boards={entries.map((entry) => entry.board)}
+            withTournaments={kind !== 'tournament'}
+            onChange={setFilters}
+            onDone={() => setPanel(false)}
+          />
+        </div>
       )}
       {!settings.folded && (
         <div ref={host} className="p-2">

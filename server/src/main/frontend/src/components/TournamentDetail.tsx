@@ -1,6 +1,6 @@
-import { LiveBoards } from '@/components/LiveBoards';
 import { type ReactNode, useState } from 'react';
 import { HeadToHeadDialog, MatchBox, summaryText } from '@/components/HeadToHead';
+import { LiveBoards } from '@/components/LiveBoards';
 import { Link } from '@/components/Link';
 import { RoundProgress } from '@/components/RoundProgress';
 import { SharedList, SharedLists, useStoredFlag } from '@/components/SharedList';

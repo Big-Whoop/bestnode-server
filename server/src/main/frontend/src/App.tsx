@@ -1,4 +1,3 @@
-import { useWide } from '@/lib/wide';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@/components/Link';
 import { AccountPage } from '@/pages/AccountPage';
@@ -16,6 +15,7 @@ import { TournamentPage } from '@/pages/TournamentPage';
 import { accountApi } from '@/lib/api';
 import { navigate, route, usePath, type Route } from '@/lib/router';
 import { SessionProvider, useSession } from '@/lib/session';
+import { useWide } from '@/lib/wide';
 
 /** The pages a guest may open on a site without guest spectating. */
 const GUEST_PAGES: Route['page'][] = ['signIn', 'register', 'confirm', 'passwordForgotten', 'reset', 'connect'];
