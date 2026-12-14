@@ -62,7 +62,7 @@ Not in:
 | entry point | `java -XX:MaxRAMPercentage=75 -jar bestnode-server-launcher.jar` | `java -Xmx512m -Djava.awt.headless=true -jar bestnode-client-launcher.jar` |
 | user | `bestnode`, UID/GID 10001, no shell login, no sudo | the same |
 | port | 8080 | 8357 |
-| volumes | `/var/lib/bestnode` (`app/`: self-update folder) | `/home/bestnode/.bestnode` (settings, start key, `engines/`, `app/`) |
+| volumes | `/var/lib/bestnode` (`app/`: self-update folder; `syzygy/`: F32 downloads) | `/home/bestnode/.bestnode` (settings, start key, `engines/`, `app/`) |
 | set by the image | `BESTNODE_UPDATE_FOLDER=/var/lib/bestnode/app` | `BESTNODE_CONTAINER=true`, `BESTNODE_UI_ADDRESS=0.0.0.0` |
 | health | `HEALTHCHECK` on `/actuator/health` (liveness) | `HEALTHCHECK` on the UI's port (a plain TCP check, no key needed) |
 
@@ -124,7 +124,8 @@ docker compose logs server | grep "initial password"   # F13: sign in as admin
   `security_opt: [no-new-privileges:true]`, a `pids_limit`; for `db` only the capabilities its entry point needs. The
   networks: `db` only on an internal network without a route out; the server needs one out for mail and self-update.
 - **Syzygy** (F16): a commented read-only volume `./syzygy:/syzygy:ro` and `BESTNODE_SYZYGY_PATHS=/syzygy`, with the
-  sizes from F16.
+  sizes from F16. If F32 (tablebase download) is built, the image sets `BESTNODE_TABLEBASE_FOLDER=/var/lib/bestnode/syzygy`
+  on the server's volume, next to `app/` and separate from it, so that downloaded tables survive a new image.
 - **Version:** `image: ghcr.io/big-whoop/bestnode-server:${BESTNODE_VERSION:-latest}`; the README shows pinning to a
   version or a digest.
 - **Backup:** a comment with `docker compose exec db pg_dump -U bestnode bestnode > backup.sql`.

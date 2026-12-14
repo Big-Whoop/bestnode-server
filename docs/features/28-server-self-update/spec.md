@@ -59,8 +59,9 @@ Not in:
 ```
 
 - `client` is the client version this server release needs (F27 takes it as the update's client version); the
-  release workflow takes it from a property in `gradle.properties` that a pull request raising the protocol in a way
-  clients must follow also raises.
+  release workflow derives it: the oldest client release whose protocol the server accepts
+  (`bestnode.link.minimum-protocol`); without one the release fails until a client speaking it is released (Peter,
+  2026-12-14: "Sie müssen die gleiche Protokollversion sprechen. Also kann ein Build Prozess das auch automatisch").
 - `product: "server"` keeps a client manifest from ever being taken for a server one and the other way round.
 - Signed with BestNode's update key (ADR 0041), the same key as the client's: the private half becomes a secret of
   this repository's release workflow too (Peter sets it), the public half is compiled into the server.
