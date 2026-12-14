@@ -63,6 +63,27 @@ Not in:
   every `assign` and answers one that does not fit with `end` ("over the client's limits"), as F09's guard does today.
 - What is idle costs nothing: an engine process is started for a game and quits after it (F09, F10).
 
+### Reservations: no starvation, no waiting forever
+
+Counting only running games would starve expensive engines (cheap games fill every gap) and could leave a round of
+a round-by-round tournament waiting for one game indefinitely; blocking each entry's full parallel games would leave
+the machine idle. So the rule is mixed (Peter's question, 2026-12-14):
+
+- **Each entry in a running tournament reserves the footprint of one game** on its client, whether a game of it runs
+  or not (a running game of the entry uses its reservation). Reservations of auto-joined entries count against the
+  auto-join share too. A reservation is bookkeeping only: idle engines are still not loaded.
+- **Further games** of an entry (parallel games) come only from what is free after all reservations.
+- **Admission:** an entry is accepted (by hand, by Ask, by auto-join at the start) and a tournament starts only if the
+  client's reservations with it still fit its limits (and its share for auto-join). This replaces F21's
+  `maxTournaments`: the machine itself says how many tournaments it can carry. An engine one game of which does not
+  fit at all can never be entered.
+- No deadlock: the server starts a game only when it fits on every client with a seat in it at once; it never holds
+  one side while waiting for the other. With reservations and admission every entry can always start its next game,
+  so every wait is bounded by the length of games already running.
+- The price: an entry waiting for its next round holds its reservation unused.
+- A reservation ends when the entry's last game ends or it is withdrawn. A client that is away keeps its entries'
+  reservations (F12: their games run on its clock).
+
 Example: limits 16 threads, 64 GB, 25 %. Stockfish (1 thread, 290 MB) fits 16 games at once, 4 of them auto-joined;
 Obsidian (4 threads, 4.1 GB) fits 4, 1 auto-joined. With 2 Obsidian games running (8 threads, 8.2 GB), 8 Stockfish
 games still fit.
@@ -244,7 +265,9 @@ not scroll sideways.
 3. The cost rule: unit tests for one seat, two seats with and without pondering, and the auto-join share, at the
    boundaries (exactly fitting starts, one MB or one thread more does not).
 4. Scheduling on the server follows the cost rule with two clients and mixed footprints; an auto-joined entry never
-   exceeds its client's share; a manual entry may use what the share leaves.
+   exceeds its client's share; a manual entry may use what the share leaves. Reservations: an expensive entry
+   starts its next game although cheap games wait (test with one 4-thread and many 1-thread entries); entering or
+   starting beyond the reservations is refused with a message naming the client and the limit.
 5. The client's guard answers an assignment beyond its limits with `end`.
 6. The Play tab shows limits, summary, heat notice and the matrix with footprint and "at once" following the typed
    limits; the All row works for every editable column; Save measures with visible progress.
@@ -292,3 +315,6 @@ Each with a recommendation; the prototype in the screenshots follows the recomme
    or keep F09's rule for them?
 7. **Lock scope:** lock Engines and Play while connected, keep Servers editable (recommended), or lock everything?
 8. **Tab name:** "Play" (recommended), "Limits" or "Load"?
+9. **Reservations:** one game's footprint per entry in a running tournament, admission against the limits, parallel
+   games from the rest (recommended); or no reservations (best use of the machine, but expensive engines can starve and
+   rounds can wait long); or a full reservation of all parallel games per entry (no waiting, mostly idle machine)?
