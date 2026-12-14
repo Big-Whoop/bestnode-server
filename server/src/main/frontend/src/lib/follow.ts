@@ -272,17 +272,6 @@ export function waitingText(view: TournamentView, target: FollowTarget): string 
   }
 }
 
-/** The game the page is about to go to, below the line of the dialog. */
-export function goingText(view: TournamentView, target: FollowTarget, game: Pairing): string {
-  const label = `${game.round}.${game.board}.${game.game}`;
-  if (target.kind === 'engine' && (game.white === target.entrant || game.black === target.entrant)) {
-    const color: Color = game.white === target.entrant ? 'white' : 'black';
-    const opponent = color === 'white' ? game.black : game.white;
-    return `You are now following ${entrantName(view, target.entrant)} playing ${color} against ${entrantName(view, opponent ?? '')} in game ${label}.`;
-  }
-  return `You are now following game ${label}, ${entrantName(view, game.white ?? '')} against ${entrantName(view, game.black ?? '')}.`;
-}
-
 /** Why following has ended, below the line of the dialog. */
 export function stoppedText(view: TournamentView, target: FollowTarget): string {
   if (view.status !== 'running') {
