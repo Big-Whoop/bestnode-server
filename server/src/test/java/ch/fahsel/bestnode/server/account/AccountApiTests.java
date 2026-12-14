@@ -204,6 +204,20 @@ class AccountApiTests {
 	}
 
 	@Test
+	void theAccountsOwnPagesAnswerAGuestWith401() {
+		guest().get().uri("/api/account/clients").exchange().expectStatus().isUnauthorized();
+		guest().post().uri("/api/account/clients").bodyValue(Map.of("name", "laptop")).exchange()
+			.expectStatus().isUnauthorized();
+		guest().post().uri("/api/account/clients/laptop/token").exchange().expectStatus().isUnauthorized();
+		guest().put().uri("/api/account/clients/laptop").bodyValue(Map.of("name", "desktop")).exchange()
+			.expectStatus().isUnauthorized();
+		guest().put().uri("/api/account/clients/laptop/machine").bodyValue(Map.of("machine", "Ryzen")).exchange()
+			.expectStatus().isUnauthorized();
+		guest().delete().uri("/api/account/clients/laptop").exchange().expectStatus().isUnauthorized();
+		guest().delete().uri("/api/account/sessions").exchange().expectStatus().isUnauthorized();
+	}
+
+	@Test
 	void aStateChangingRequestWithoutTheCsrfHeaderIsRefused() {
 		WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build()
 			.post().uri("/api/session").bodyValue(Map.of("login", "x", "password", "y")).exchange()
