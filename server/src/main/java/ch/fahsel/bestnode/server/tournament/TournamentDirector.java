@@ -10,7 +10,9 @@ import ch.fahsel.bestnode.server.game.GameEvents;
 import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.game.Lobby;
+import ch.fahsel.bestnode.server.game.Pausing;
 import ch.fahsel.bestnode.server.game.PlayerDirectory;
+import ch.fahsel.bestnode.server.game.RunningGame;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -124,6 +126,11 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 		return running != null && !running.isDisposed();
 	}
 
+	/** The site's pause as everyone may see it (F24). */
+	public Mono<Object> sitePause() {
+		return ask(Tournaments::sitePause).map(Effects::reply);
+	}
+
 	/** A tournament as it is now, or empty for an unknown one. */
 	public Mono<TournamentView> view(UUID id) {
 		return ask(tournaments -> tournaments.view(id))
@@ -183,9 +190,13 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 		return Flux.defer(() -> {
 			Sinks.Many<Running> launches = Sinks.many().unicast().onBackpressureBuffer();
 			Map<UUID, Sinks.One<GameRunner.Abort>> aborts = new HashMap<>();
+			Map<UUID, Sinks.Many<Boolean>> freezes = new HashMap<>();
 			var stopping = new Stopping();
 			Flux<Input> ended = launches.asFlux()
-				.flatMap(game -> runner.play(game.setup(), game.abort().asMono(), game.followWait())
+				.flatMap(game -> runner
+					.play(game.setup(), game.abort().asMono(), game.followWait(),
+							new Pausing(game.frozen().asFlux(),
+									held -> submit(new Input.Held(game.setup().id(), held)), game.restored()))
 					.onErrorResume(error -> {
 						LOG.error("Game {} failed: {}", game.setup().id(), error.getMessage(), error);
 						return Mono.just(notPlayed(game.setup(), error.getMessage()));
@@ -199,18 +210,19 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 					report.run();
 				}))
 				.then();
-			return Mono.zip(repository.load(), repository.leftBehind()).flatMapMany(loaded -> {
+			return Mono.zip(repository.load(), repository.leftBehind(), repository.pauses()).flatMapMany(loaded -> {
 				var restart = new Effects();
-				var tournaments = new Tournaments(loaded.getT1(), loaded.getT2(), properties,
+				var tournaments = new Tournaments(loaded.getT1(), loaded.getT2(), loaded.getT3(), properties,
 						UUID::randomUUID, restart, Instant.now());
 				LOG.info("{} tournaments loaded, {} games left behind by the last run", loaded.getT1().size(),
 						loaded.getT2().size());
 				Flux<Input> inputs = Flux.merge(requests.asFlux(), directory.lobby().map(Input.LobbyChanged::new),
 						ended);
 				// One input at a time, each carried out before the next is handled.
-				return carryOut(new Handled(restart, null), launches, aborts).thenMany(inputs
+				tournaments.refreshPauses(restart);
+				return carryOut(new Handled(restart, null), launches, aborts, freezes).thenMany(inputs
 					.concatMap(input -> Mono.defer(() -> carryOut(handle(tournaments, input, aborts, stopping), launches,
-							aborts))
+							aborts, freezes))
 						.then(Mono.fromRunnable(() -> stopping.finishIfDone(aborts)))));
 			}).then().mergeWith(stopTimeout);
 		});
@@ -220,7 +232,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 			Stopping stopping) {
 		Instant now = Instant.now();
 		try {
-			return switch (input) {
+			Handled handled = switch (input) {
 				case Input.Stop(Runnable stopped) -> {
 					stopping.begin(stopped);
 					yield new Handled(tournaments.shutdown(), null);
@@ -231,7 +243,10 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 					aborts.remove(game.setup().id());
 					yield new Handled(tournaments.gameEnded(game, now), null);
 				}
+				case Input.Held(UUID gameId, boolean held) -> new Handled(tournaments.held(gameId, held), null);
 			};
+			tournaments.refreshPauses(handled.effects());
+			return handled;
 		}
 		catch (RuntimeException e) {
 			LOG.error("Handling {} failed: {}", input, e.getMessage(), e);
@@ -242,7 +257,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 	}
 
 	private Mono<Void> carryOut(Handled handled, Sinks.Many<Running> launches,
-			Map<UUID, Sinks.One<GameRunner.Abort>> aborts) {
+			Map<UUID, Sinks.One<GameRunner.Abort>> aborts, Map<UUID, Sinks.Many<Boolean>> freezes) {
 		Effects effects = handled.effects();
 		// The state in memory has changed already and is what the games follow, so a failed write must not stop
 		// the launches, aborts and events: the tournament goes on, and the next write of the same rows repairs it.
@@ -257,8 +272,16 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 			for (Effects.Launch launch : effects.launches) {
 				Sinks.One<GameRunner.Abort> abort = Sinks.one();
 				aborts.put(launch.setup().id(), abort);
-				launches.tryEmitNext(new Running(launch.setup(), abort, launch.followWait()));
+				Sinks.Many<Boolean> frozen = Sinks.many().replay().latest();
+				frozen.tryEmitNext(launch.frozen());
+				freezes.put(launch.setup().id(), frozen);
+				launches.tryEmitNext(new Running(launch.setup(), abort, launch.followWait(), frozen, launch.restored()));
 			}
+			for (Effects.Freeze freeze : effects.freezes) {
+				Optional.ofNullable(freezes.get(freeze.gameId())).ifPresent(frozen -> frozen.tryEmitNext(freeze.frozen()));
+			}
+			// a game that has ended needs no more
+			freezes.keySet().retainAll(aborts.keySet());
 			for (Effects.AbortGame stop : effects.aborts) {
 				Optional.ofNullable(aborts.get(stop.gameId())).ifPresent(abort -> abort.tryEmitValue(stop.abort()));
 			}
@@ -274,7 +297,8 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 	}
 
 	/** A game being played and the way to stop it. */
-	private record Running(GameSetup setup, Sinks.One<GameRunner.Abort> abort, Duration followWait) {
+	private record Running(GameSetup setup, Sinks.One<GameRunner.Abort> abort, Duration followWait,
+			Sinks.Many<Boolean> frozen, RunningGame restored) {
 	}
 
 	/**
@@ -326,6 +350,10 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 
 		/** A game ended or could not be played. */
 		record GameEnded(FinishedGame game) implements Input {
+		}
+
+		/** An admin's pause holds a running game, or it goes on (F24). */
+		record Held(UUID gameId, boolean held) implements Input {
 		}
 
 		/** The server stops: interrupt and store the running games, then run {@code stopped} (F06). */

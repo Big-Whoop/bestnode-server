@@ -23,6 +23,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class TournamentRepository {
 
+	/** The scope of the site's pause in the table {@code pause}. */
+	private static final String SITE = "site";
+
 	private final DatabaseClient database;
 
 	private final TransactionalOperator transaction;
@@ -45,6 +48,41 @@ class TournamentRepository {
 	/** The games an earlier run was playing when it stopped without ending them (F06). */
 	Mono<List<RunningGame>> leftBehind() {
 		return running.load().collectList();
+	}
+
+	/** The pauses admins set (F24). */
+	Mono<Pauses> pauses() {
+		return database.sql("select scope, mode, since, set_by from pause")
+			.map(row -> Map.entry(row.get("scope", String.class),
+					new Pause(PauseMode.of(row.get("mode", String.class)), row.get("since", Instant.class),
+							row.get("set_by", String.class))))
+			.all()
+			.collectList()
+			.map(rows -> {
+				Pause site = null;
+				Map<UUID, Pause> own = new HashMap<>();
+				for (var row : rows) {
+					if (SITE.equals(row.getKey())) {
+						site = row.getValue();
+					}
+					else {
+						own.put(UUID.fromString(row.getKey()), row.getValue());
+					}
+				}
+				return new Pauses(site, own);
+			});
+	}
+
+	private Mono<Void> savePause(UUID id, Pause pause) {
+		String scope = id == null ? SITE : id.toString();
+		if (pause == null) {
+			return database.sql("delete from pause where scope = :scope").bind("scope", scope).then();
+		}
+		var spec = database.sql("""
+				insert into pause (scope, mode, since, set_by) values (:scope, :mode, :since, :by)
+				on conflict (scope) do update set mode = excluded.mode, since = excluded.since, set_by = excluded.set_by
+				""").bind("scope", scope).bind("mode", pause.mode().value()).bind("since", pause.since());
+		return (pause.by() == null ? spec.bindNull("by", String.class) : spec.bind("by", pause.by())).then();
 	}
 
 	/** Every tournament with its entries and schedule. */
@@ -133,6 +171,7 @@ class TournamentRepository {
 				.then();
 			case Effects.DeleteRequest(UUID requestId) ->
 				database.sql("delete from tournament_request where id = :id").bind("id", requestId).then();
+			case Effects.SavePause(UUID id, Pause pause) -> savePause(id, pause);
 			case Effects.DeleteTournament(UUID id) ->
 				database.sql("delete from tournament where id = :id").bind("id", id).then();
 		};

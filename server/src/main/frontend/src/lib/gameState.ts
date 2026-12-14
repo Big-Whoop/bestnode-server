@@ -22,6 +22,7 @@ export type GameAction =
   | { type: 'away'; away: AwayView }
   | { type: 'back'; color: Color }
   | { type: 'load'; load: LoadView }
+  | { type: 'held'; since: string | null }
   | { type: 'select'; ply: number | null }
   | { type: 'error'; message: string };
 
@@ -75,6 +76,8 @@ export function reduce(state: GameState, action: GameAction): GameState {
       return { ...state, view: { ...view, away: (view.away ?? []).filter((away) => away.color !== action.color) } };
     case 'load':
       return { ...state, view: { ...view, load: action.load } };
+    case 'held':
+      return { ...state, view: { ...view, held: action.since ? { since: action.since } : null } };
     case 'gameEnded':
       return {
         ...state,
@@ -86,6 +89,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
           analysis: null,
           ponder: null,
           away: [],
+          held: null,
           clocks: {
             whiteMs: action.end.whiteMs ?? view.clocks.whiteMs,
             blackMs: action.end.blackMs ?? view.clocks.blackMs,
@@ -284,9 +288,9 @@ export function isStandardStart(startFen: string): boolean {
 }
 
 /** A game's status in a word: Running, the result (½ for a draw), Interrupted or Not counted. */
-export function statusText(view: Pick<GameView, 'status' | 'end'>): string {
+export function statusText(view: Pick<GameView, 'status' | 'end'> & { held?: GameView['held'] }): string {
   if (view.status === 'running') {
-    return 'Running';
+    return view.held ? 'Paused' : 'Running';
   }
   const end = view.end;
   if (end?.result) {

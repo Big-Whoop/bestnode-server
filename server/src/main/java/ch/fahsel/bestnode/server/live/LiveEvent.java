@@ -30,4 +30,10 @@ record LiveEvent(String type, long id, Object data) {
 
 	/** The machine load of the sides changed (F20): {@link LoadView}. */
 	static final String LOAD = "load";
+
+	/** An admin's pause holds the game (F24). */
+	static final String HELD = "held";
+
+	/** The held game goes on (F24). */
+	static final String RESUMED = "resumed";
 }
