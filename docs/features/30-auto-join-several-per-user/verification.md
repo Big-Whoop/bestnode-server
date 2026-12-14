@@ -3,7 +3,12 @@
 - **Pull requests:** server only (the client and the protocol do not change), from branch
   `claude/project-thread-08h97d`; the link is in the PR description.
 - **Built by:** Claude (the F30 spec thread). Migration `V20__fillers.sql` (F27 took V19).
-- **Reviewed by:** a second Claude agent (see the PR).
+- **Reviewed by:** a second Claude agent: no blockers. Fixed after the review: a start with an openings book draws
+  with the seed of its book plan, since how many engines join can now depend on the draw (several engines of one
+  client sharing its limits); the start's log line groups the engines taken by user; an engine that enters by
+  another way is no longer listed as filler, and fillers go when the owner sets the open slots to 0; the candidates
+  line counts an engine that is both filler and candidate once; in yolo mode Join as filler shows once every open
+  slot is taken.
 
 ## Acceptance criteria
 
@@ -15,7 +20,7 @@
 | 4 | Join as filler with an entry and open slots, Ask without open slots, Enter without an entry | `FillersTests#onlyAUserWithAnEntryJoinsAsFillerAndOnlyWhereThereAreOpenSlots` (server refuses a filler without entry, in a tournament without open slots, twice, for an entered engine, for another user's client); UI `tournamentState.test.ts` "finds the way in for a user" (`wayIn`: `filler` with an entry and open slots, `ask` without open slots) | pass, see deviations |
 | 5 | A filler takes no open slot before the start | `FillersTests#aFillerTakesNoSlotBeforeTheStart` (carol enters the last open slot after bob's filler; the filler is dropped at the start) | pass |
 | 6 | Fillers before auto-join | `AutoJoinsTests#fillersTakeTheOpenSlotsBeforeEnginesThatJoinByThemselves`; `FillersTests#atTheStartFillersComeBeforeEnginesThatJoinByThemselves` (entry order: by hand, fillers in the order offered, then auto) | pass |
-| 7 | Fillers left over, away or no longer fitting are dropped and logged; rows gone | `FillersTests#aFillerTakesNoSlotBeforeTheStart`, `#aFillerWhoseClientIsAwayOrNoLongerFitsIsLeftOut`, `#atTheStartFillersComeBeforeEnginesThatJoinByThemselves` (`DeleteFiller` writes for every filler at the start); `AutoJoinsTests#fillersAreSharedEvenlyAndThoseLeftOverAreNotTaken`; the start's INFO line names the fillers and candidates left out | pass |
+| 7 | Fillers left over, away or no longer fitting are dropped and logged; rows gone | `FillersTests#aFillerTakesNoSlotBeforeTheStart`, `#aFillerWhoseClientIsAwayOrNoLongerFitsIsLeftOut`, `#aFillerGoesWhenItsEngineEntersOrTheOpenSlotsGo`, `#atTheStartFillersComeBeforeEnginesThatJoinByThemselves` (`DeleteFiller` writes for every filler at the start); `AutoJoinsTests#fillersAreSharedEvenlyAndThoseLeftOverAreNotTaken`; the start's INFO line names the fillers and candidates left out | pass |
 | 8 | Hard limits, share and reservations across all engines of one start | `AutoJoinsTests#aClientGetsOnlyAsManyEnginesAsItCanCarry`; `AutoJoinTournamentsTests#freeOpenSlotsAreSharedAmongTheUsersAtTheStart` (bob's client carries two auto-joined games and gets two, carol's one); `Tournaments.fitsNext` counts the seats drawn before, auto-joined ones against the share, fillers only against the limits; `startAdmission` checks the same | pass |
 | 9 | No engine twice; pick mode as in F22 | `AutoJoinsTests` (no duplicates in every draw, an engine taken as filler is not taken again by auto-join; the F22 pick tests unchanged), `AutoJoinTournamentsTests#thePickOfAClientDecidesWhichOfItsMatchingEnginesJoins` | pass |
 | 10 | Reproducible from the seed | `AutoJoinsTests#tenOpenSlotsAreSharedFourThreeThreeAmongThreeUsers`, `#theDrawGivesTheOpenSlotsToUsersWithoutEntriesFirstAndIsReproducibleFromItsSeed` | pass |
@@ -47,6 +52,8 @@ buttons); no colour was added.
 
 ## Notes for later features
 
+- Fillers have no unique constraint in the database, like requests: the state machine refuses a second filler for
+  the same engine.
 - A filler stays when its user withdraws their entry before the start; it still needs its client connected and
   within its limits at the start. A rule "fillers go with the last entry" can follow if wanted.
 - Fillers are kept in their own table `tournament_filler` and deleted at the start, like requests.

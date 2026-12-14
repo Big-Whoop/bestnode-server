@@ -188,7 +188,11 @@ export function wayIn(view: TournamentView, account: Account | null): Way {
     if (empty?.id) {
       return { kind: 'enter', slot: empty.id };
     }
-    return freeOpenSlots(view) > 0 ? { kind: 'enter', slot: 'open' } : { kind: 'none', reason: 'no slot is free' };
+    if (freeOpenSlots(view) > 0) {
+      return { kind: 'enter', slot: 'open' };
+    }
+    // every open slot is taken: one more engine waits as filler (F30)
+    return view.settings.openSlots > 0 ? { kind: 'filler' } : { kind: 'none', reason: 'no slot is free' };
   }
   const mine = emptySlotsOf(view, account.username);
   if (mine.length > 0 && mine[0].id) {
@@ -244,7 +248,12 @@ export function autoJoinPreview(view: TournamentView): AutoJoinPreview | null {
   const openSlots = freeOpenSlots(view);
   let joining = 0;
   const filledInvited = new Set<string>();
-  const left = new Map(perUser);
+  // an engine offered as filler is counted with the fillers, not again here (F30)
+  const offered = new Set((view.fillers ?? []).map((filler) => `${filler.client}/${filler.engine}`));
+  const left = new Map<string, number>();
+  candidates
+    .filter((candidate) => !offered.has(`${candidate.client}/${candidate.engine}`))
+    .forEach((candidate) => left.set(candidate.user, (left.get(candidate.user) ?? 0) + 1));
   for (const slot of invited) {
     const engines = left.get(slot.user!) ?? 0;
     if (engines > 0) {

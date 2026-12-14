@@ -172,6 +172,26 @@ class FillersTests {
 		assertRefused(tournaments.removeFiller(id, fillers.get(1).id(), ALICE), 404);
 	}
 
+	@Test
+	void aFillerGoesWhenItsEngineEntersOrTheOpenSlotsGo() {
+		clients.connect("bob/pc", ROOMY, plain("sf"), plain("lc0"), plain("berserk"));
+		lobby();
+		UUID id = create(ALICE, new TournamentSettings("Mixed", null, null, null, null, null, null,
+				List.of(new Slot(null, null, "bob"), new Slot(null, null, "bob")), 2, null, null));
+		assertOk(tournaments.enter(id, BOB, "0", "bob/pc", "sf", T0));
+		assertOk(tournaments.addFiller(id, BOB, "bob/pc", "lc0", T0));
+		assertOk(tournaments.addFiller(id, BOB, "bob/pc", "berserk", T0));
+
+		// lc0 enters bob's second invited slot by hand: it is no longer a filler
+		Effects entered = tournaments.enter(id, BOB, "1", "bob/pc", "lc0", T0);
+		assertThat(view(entered).fillers()).extracting(Filler::entrant).containsExactly("bob/pc/berserk");
+		// the owner takes the open slots away: the fillers go with them
+		Effects closed = tournaments.update(id, new TournamentSettings("Mixed", null, null, null, null, null, null,
+				view(entered).settings().slots(), 0, null, null), ALICE, T0, null);
+		assertThat(view(closed).fillers()).isEmpty();
+		assertThat(closed.writes).filteredOn(Effects.DeleteFiller.class::isInstance).hasSize(1);
+	}
+
 	private static EngineDescription plain(String name) {
 		return Fakes.engine(name, name + " 1", 8, true);
 	}

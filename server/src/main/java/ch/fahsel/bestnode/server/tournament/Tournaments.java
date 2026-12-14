@@ -309,6 +309,10 @@ final class Tournaments {
 			}
 		}
 		fillEngineSlots(effects, id, now);
+		// without open slots, fillers can no longer enter (F30)
+		if (settings.openSlots() == 0) {
+			tournaments.get(id).fillers().forEach(filler -> removeFiller(effects, id, filler.id()));
+		}
 		// An entry whose engine is connected must still be able to play; the others are checked when they connect.
 		for (Entry entry : tournaments.get(id).entries()) {
 			Optional<String> lack = player(entry).flatMap(player -> Capabilities.lack(player, settings));
@@ -623,13 +627,15 @@ final class Tournaments {
 				|| tournament.settings().openings() == null) {
 			return effects.reply(null);
 		}
-		// the engines that join by themselves count too (F21); how many join does not depend on the draw's seed
-		int entries = tournament.entries().size() + joining(tournament, 0).size();
+		// fillers (F30) and the engines that join by themselves (F21) count too; how many join can depend on the draw
+		// when several engines of one client share its limits, so the start draws with the same seed
+		long seed = new SecureRandom().nextLong();
+		int entries = tournament.entries().size() + joining(tournament, seed).size();
 		if (entries < 2) {
 			return effects.reply(null);
 		}
 		TournamentSettings settings = tournament.settings();
-		return effects.reply(new BookPlan(settings.openings(), positionCount(tournament, entries)));
+		return effects.reply(new BookPlan(settings.openings(), positionCount(tournament, entries), seed));
 	}
 
 	/** The books of tournaments that have not started yet, with their names (F19). */
@@ -658,7 +664,7 @@ final class Tournaments {
 			return effects.fail(Failure.conflict("the tournament has already started"));
 		}
 		// The engines that join by themselves (F21) are drawn first and entered only once nothing stops the start.
-		long seed = new SecureRandom().nextLong();
+		long seed = plan != null ? plan.seed() : new SecureRandom().nextLong();
 		List<AutoJoins.Taken> joining = joining(tournament, seed);
 		int entryCount = tournament.entries().size() + joining.size();
 		if (entryCount < 2) {
@@ -669,7 +675,7 @@ final class Tournaments {
 			return effects.fail(unplayable.get());
 		}
 		if (tournament.settings().openings() != null && (plan == null
-				|| !plan.equals(new BookPlan(tournament.settings().openings(), positionCount(tournament, entryCount))))) {
+				|| !plan.equals(new BookPlan(tournament.settings().openings(), positionCount(tournament, entryCount), seed)))) {
 			// the settings or the entries changed while the openings were read
 			return effects.fail(Failure.conflict("the tournament changed while it was starting; start it again"));
 		}
@@ -697,7 +703,7 @@ final class Tournaments {
 		changeSlots(effects, id, joined.settings().slots().stream()
 			.filter(slot -> joined.filling(slot.id()).isPresent()).toList(), joined.openEntries().size());
 		tournament.requests().forEach(request -> removeRequest(effects, id, request.id()));
-		tournament.fillers().forEach(filler -> removeFiller(effects, id, filler.id()));
+		tournaments.get(id).fillers().forEach(filler -> removeFiller(effects, id, filler.id()));
 		Tournament current = tournaments.get(id);
 		List<String> entrants = current.entries().stream().map(Entry::id).toList();
 		List<Pairing> pairings = Schedule.pairings(entrants, current.challengers(), current.settings(),
@@ -1621,6 +1627,12 @@ final class Tournaments {
 		event(effects, id, TournamentEvent.ENTRY, entryView(tournaments.get(id), entry));
 		LOG.info("Tournament {}: {} {} with {}", tournament.settings().name(), entry.id(),
 				auto ? "joined by itself" : "entered", entry.shownName());
+		// an engine that entered is no longer a filler (F30)
+		tournament.fillers()
+			.stream()
+			.filter(filler -> filler.entrant().equals(entry.id()))
+			.toList()
+			.forEach(filler -> removeFiller(effects, id, filler.id()));
 	}
 
 	// Auto-join (F21, ADR 0033)
@@ -1793,10 +1805,12 @@ final class Tournaments {
 			.toList();
 		List<String> left = candidates(tournament).stream().map(Candidate::entrant).filter(each -> !taken.contains(each))
 			.toList();
+		// per user, the engines taken in the order of the turns (F30)
+		Map<String, List<String>> perUser = new LinkedHashMap<>();
+		joining.forEach(each -> perUser.computeIfAbsent(each.candidate().user(), user -> new ArrayList<>())
+			.add(each.candidate().entrant() + " (" + each.slot() + (each.auto() ? ", auto" : ", filler") + ")"));
 		LOG.info("Tournament {}: draw with seed {} took {}; left out fillers {} and candidates {}",
-				tournament.settings().name(), seed,
-				joining.stream().map(each -> each.candidate().entrant() + " (" + each.slot()
-						+ (each.auto() ? ", auto" : ", filler") + ")").toList(), fillersLeft, left);
+				tournament.settings().name(), seed, perUser, fillersLeft, left);
 	}
 
 	/** Sends the candidates of every tournament whose candidates changed since they were last sent. */
@@ -2667,8 +2681,9 @@ final class Tournaments {
 	 *
 	 * @param openings the tournament's openings
 	 * @param positions how many position numbers the entries make
+	 * @param seed the seed of the draw at the start (F21, F30), drawn here so that the start draws the same engines
 	 */
-	record BookPlan(Openings openings, int positions) {
+	record BookPlan(Openings openings, int positions, long seed) {
 	}
 
 	private static <T> List<T> append(List<T> list, T element) {

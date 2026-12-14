@@ -84,6 +84,9 @@ describe('auto-join preview (F21)', () => {
     // two open slots are free: dave's filler takes one, auto-join the other
     expect(autoJoinPreview(filled)).toEqual({ engines: 3, users: 2, openSlots: 2, invitedSlots: 0, joining: 1, fillers: 1 });
     expect(fillersJoining(filled)).toBe(1);
+    // an engine offered as filler that also matches is counted once
+    const twice = { ...filled, autoJoinCandidates: [...filled.autoJoinCandidates!, candidate('dave', 'lc0')] };
+    expect(autoJoinPreview(twice)!.joining).toBe(1);
     expect(autoJoinText(autoJoinPreview(filled)!)).toBe(
       'Auto-join: 3 engines of 2 users match now. Up to 2 free open slots are filled from fillers first, then from them, when the tournament starts.',
     );
