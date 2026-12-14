@@ -1,6 +1,6 @@
 # 0040: Live boards come over one throttled board stream, filtered and sorted in the browser
 
-- **Status:** proposed (F26 spec)
+- **Status:** accepted (F26)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (F26 spec)
 

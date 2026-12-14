@@ -38,18 +38,18 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0027](0027-adjudication-from-engine-scores.md) | Adjudication from the engines' own scores | accepted |
 | [0028](0028-syzygy-tablebase-adjudication.md) | Syzygy tablebase adjudication with a Java port of Fathom | accepted |
 | [0029](0029-format-encounters-cycles.md) | A schedule is format, games per encounter and cycles | accepted (F17) |
-| [0030](0030-elo-estimates.md) | Elo estimates: Ordo's model, a small prior, game pairs as units, rankings over a window | proposed (F18) |
-| [0031](0031-opening-books.md) | Opening books as suites, positions per round or encounter, book moves in the game | proposed (F19) |
+| [0030](0030-elo-estimates.md) | Elo estimates: Ordo's model, a small prior, game pairs as units, rankings over a window | accepted (F18) |
+| [0031](0031-opening-books.md) | Opening books as suites, positions per round or encounter, book moves in the game | accepted (F19) |
 | [0032](0032-parallel-games-per-engine.md) | Parallel games per engine, allowed by both owners and recorded per game | accepted, the caps superseded by 0035 |
 | [0033](0033-auto-join-from-client-criteria.md) | Engines join matching tournaments by themselves, from criteria in the client | accepted (F21), tournaments at once superseded by 0035 |
-| [0034](0034-engine-display-names.md) | Engines are shown by a display name; their configuration name is a hidden key | proposed (F23) |
+| [0034](0034-engine-display-names.md) | Engines are shown by a display name; their configuration name is a hidden key | accepted (F23) |
 | [0035](0035-hard-limits-and-measured-footprints.md) | Hard limits in threads and memory, measured footprints, configuration locked while connected | accepted (F22) |
 | [0036](0036-palette-changes-only-with-peters-consent.md) | Palette changes only with Peter's explicit consent | accepted |
 | [0037](0037-admin-pause.md) | Admins pause tournaments after running games or after current moves; held seats keep their engines | accepted |
-| [0038](0038-client-installers-with-their-own-runtime.md) | The client ships as installers with their own Java runtime | proposed (F25) |
-| [0039](0039-engine-catalogue-in-the-client.md) | A curated engine catalogue ships with the client, which downloads engines from their projects | proposed (F25) |
-| [0040](0040-live-boards-over-one-board-stream.md) | Live boards come over one throttled board stream, filtered and sorted in the browser | proposed (F26) |
-| [0041](0041-client-updates-itself.md) | The client updates itself, signed, between games, in its own JVM | proposed (F25) |
+| [0038](0038-client-installers-with-their-own-runtime.md) | The client ships as installers with their own Java runtime | accepted (F25) |
+| [0039](0039-engine-catalogue-in-the-client.md) | A curated engine catalogue ships with the client, which downloads engines from their projects | accepted (F25) |
+| [0040](0040-live-boards-over-one-board-stream.md) | Live boards come over one throttled board stream, filtered and sorted in the browser | accepted (F26) |
+| [0041](0041-client-updates-itself.md) | The client updates itself, signed, between games, in its own JVM | accepted (F25) |
 | [0042](0042-earliest-waiting-game-holds-room.md) | The earliest game that waits for room on its machines holds that room | superseded by 0044 |
 | [0043](0043-every-waiting-game-holds-room.md) | Every game that waits for room holds it within its tournament | superseded by 0044 |
 | [0044](0044-look-ahead-instead-of-holding-room.md) | Available opponents looks two rounds ahead instead of holding room | accepted |

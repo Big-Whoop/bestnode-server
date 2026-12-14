@@ -1,6 +1,6 @@
 # 0030: Elo estimates: Ordo's model, a small prior, game pairs as units, rankings over a window
 
-- **Status:** accepted when the F18 spec is merged
+- **Status:** accepted (F18)
 - **Date:** 2026-12-13
 - **Decided by:** Peter (merging the F18 spec)
 

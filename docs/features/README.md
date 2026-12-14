@@ -25,6 +25,9 @@ A feature that touches the client gets a pull request in each repository; the sp
 
 ## Backlog
 
+Built: F01 to F06 and F09 to F26. Open: F07 (operation) and F08 (going public). A spec's `Status` line says where it
+stands.
+
 Tournaments (F04) come before accounts (F05), decided by Peter on 2026-12-12: tournaments are usable
 with the static client tokens of F02, and accounts then add owners and permissions to them. F09 (engines
 per client) is built before F05, also decided by Peter on 2026-12-12; it keeps its number so that the

@@ -1,6 +1,6 @@
 # F24: Admin pause
 
-- **Status:** built (server, protocol 0.14 and client), see `verification.md`
+- **Status:** built
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F05/F13 (admins), F06 (server restart, replacement games), F11 (round modes), F12 (disconnects on
   the clock, keeping engines across a lost connection), F20/F22 (games per client within its limits), ADR 0025

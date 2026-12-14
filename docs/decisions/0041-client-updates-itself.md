@@ -1,6 +1,6 @@
 # 0041: The client updates itself, signed, between games, in its own JVM
 
-- **Status:** proposed (F25)
+- **Status:** accepted (F25)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (F25 spec; "Self Updates sind noch wichtig", 2026-12-14)
 - **Amends:** [0039](0039-engine-catalogue-in-the-client.md) (the HTTP client rule of the client)

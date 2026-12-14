@@ -1,6 +1,6 @@
 # 0031: Opening books as suites, positions per round or encounter, book moves in the game
 
-- **Status:** accepted when the F19 spec is merged
+- **Status:** accepted (F19)
 - **Date:** 2026-12-13
 - **Decided by:** Peter (merging the F19 spec)
 

@@ -1,6 +1,6 @@
 # 0039: A curated engine catalogue ships with the client, which downloads engines from their projects
 
-- **Status:** proposed (F25)
+- **Status:** accepted (F25)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (F25 spec)
 - **Amends:** the client's ArchUnit rule `ONLY_LINK_TALKS_TO_THE_SERVER`

@@ -21,7 +21,9 @@ behind it are in `docs/decisions/`.
 ```
 
 - **Client** (other repository): runs the user's UCI engines as local processes and connects out to the
-  server over one WebSocket. It listens on no port and builds every UCI line itself from typed fields.
+  server over one WebSocket. It listens only for its own web UI, on the loopback interface by default (client ADR
+  1003), and builds every UCI line itself from typed fields. It ships as installers with their own Java runtime
+  and updates itself from signed releases (ADR 0038, 0041).
 - **Server**: one Spring Boot WebFlux application on Netty. It owns clocks, legality and results.
 - **Browser**: a React app (`server/src/main/frontend`) built by Gradle and bundled into the server jar.
   Spectators receive live events over SSE.
@@ -29,7 +31,7 @@ behind it are in `docs/decisions/`.
 
 ## Packages of the server
 
-Planned; each appears with the feature that needs it. They are plain packages under
+Each appeared with the feature that needed it. They are plain packages under
 `ch.fahsel.bestnode.server`, guarded by ArchUnit, without Spring Modulith (ADR 0002).
 
 | Package | Responsibility | From |
@@ -38,7 +40,9 @@ Planned; each appears with the feature that needs it. They are plain packages un
 | `game` | One game: position, clocks with lag compensation, adjudication, result | F02 |
 | `live` | SSE streams for games (F03) and tournaments (F04), the games' read API, the UI's routes | F03 |
 | `tournament` | Tournaments, entries, capability checks, pairings, standings | F04 |
-| `account` | Users, registration, sessions and Spring Security, clients and their tokens, device authorization (ADR 0023) | F05 |
+| `account` | Users, registration, sessions and Spring Security, clients and their tokens, device authorization (ADR 0023), the `/play` page's links | F05 |
+| `book` | Opening books: uploaded EPD and PGN suites and the positions a tournament plays from them (ADR 0031) | F19 |
+| `tablebase` | Syzygy WDL probing for adjudication (ADR 0028) | F16 |
 | `reactive` | `@SchedulerWrapper` and the few hand-offs: virtual threads, the bounded hashing scheduler (`BlockingEdge`) | F00 |
 
 ## Protocol
@@ -65,7 +69,8 @@ is a tournament game: `tournament` decides who plays.
 ## A tournament
 
 `Tournaments` is a plain state machine of all tournaments: entries (an engine of a client) and the capability
-check, Berger pairings, the greedy schedule across tournaments within each client's limits (`Usage`, ADR 0019),
+check, pairings by format and cycle (ADR 0029), the schedule across tournaments within each client's hard limits
+(`Usage`, ADR 0035; with available opponents it looks two rounds ahead, ADR 0044),
 held to the lowest round with games left in round by round mode (F11), due games started without an engine that
 is away (F12, `AwayPlayer`), withdrawals, standings. It returns `Effects` (writes, games to launch or abort,
 events). `TournamentDirector`, a `Lifecycle`, loads the state at start, serializes requests, lobby changes and

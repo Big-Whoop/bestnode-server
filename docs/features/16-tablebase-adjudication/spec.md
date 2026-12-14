@@ -1,6 +1,6 @@
 # F16: Tablebase adjudication
 
-- **Status:** approved
+- **Status:** built
 - **Repositories:** server only (the spec lives here). The protocol already has `Termination.ADJUDICATION` from
   F15; the client does not change.
 - **Builds on:** F15 (adjudication settings, the arbiter's checks, `adjudication` termination, end sentences, the

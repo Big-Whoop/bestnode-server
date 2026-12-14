@@ -1,6 +1,6 @@
 # 0038: The client ships as installers with their own Java runtime
 
-- **Status:** proposed (F25)
+- **Status:** accepted (F25)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (F25 spec)
 

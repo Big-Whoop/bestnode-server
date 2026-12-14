@@ -1,6 +1,6 @@
 # F25: Easy start: installers, setup wizard and engine downloads
 
-- **Status:** draft, all open questions answered (Peter took every recommendation, 2026-12-14)
+- **Status:** built
 - **Repositories:** client (most of it), server (one page, one link)
 - **Doc:** https://claude.ai/artifact/FjbgYDi8tNJdLvoVCoVnKf
 - **Builds on:** F05 (device authorization), F10 (client web UI), F20 (hardware), F21 (auto-join), F22 (hard limits,

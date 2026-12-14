@@ -1,6 +1,6 @@
 # F21: Auto-join
 
-- **Status:** built (server, protocol 0.11 and client), see `verification.md`
+- **Status:** built
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F05 (slots, open slots, invited users, one open slot per user), F09 (engines per client, limits),
   F10 (client web UI), F12 (away engines), F14 (variants). Interacts with F17 (gauntlet: auto-joined engines form
