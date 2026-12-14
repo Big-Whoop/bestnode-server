@@ -42,3 +42,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0031](0031-opening-books.md) | Opening books as suites, positions per round or encounter, book moves in the game | proposed (F19) |
 | [0032](0032-parallel-games-per-engine.md) | Parallel games per engine, allowed by both owners and recorded per game | accepted |
 | [0033](0033-auto-join-from-client-criteria.md) | Engines join matching tournaments by themselves, from criteria in the client | accepted (F21) |
+| [0034](0034-games-at-once-set-in-the-client.md) | Games at once are set in the client; a tournament only lowers them | proposed (F22) |
