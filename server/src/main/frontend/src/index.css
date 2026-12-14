@@ -41,6 +41,7 @@
   --blue-74: #88abea;
   --blue-78: #9fb8e5;
   --bright-blue-62: #4680f1;
+  --bright-blue-75: #7fb0ff;
   --indigo-39: #2727af;
   --indigo-50: #4b4bd7;
   --indigo-68: #7f8cf9;
@@ -140,7 +141,7 @@
     --graph-grid: var(--glare-14);
     --graph-marker: var(--amber-80);
     --arrow-best: var(--green-75);
-    --arrow-good: var(--blue-74);
+    --arrow-good: var(--bright-blue-75); /* Peter's approved arrow blue, apart from the grey reply arrow (ADR 0036) */
     --arrow-bad: var(--red-72);
     --arrow-reply: var(--slate-72);
     --bar-white-background: var(--slate-94);
