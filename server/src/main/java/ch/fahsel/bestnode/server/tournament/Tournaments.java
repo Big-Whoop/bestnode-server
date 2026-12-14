@@ -1955,7 +1955,7 @@ final class Tournaments {
 				continue;
 			}
 			if (!usage.fits(seats, settings.ponder())) {
-				// the earliest game that waits only for room keeps it from later games (ADR 0042)
+				// a game that waits only for room keeps it from later games (ADR 0042)
 				usage.hold(id, seats, settings.ponder());
 				continue;
 			}

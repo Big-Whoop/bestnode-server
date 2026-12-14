@@ -258,8 +258,8 @@ class RoundModesTests {
 
 	/**
 	 * Asserts that every pending game before a game just started, in playing order, waits for an engine that plays a
-	 * game that ran before or started ahead of it, or for an engine whose machine keeps room for the earliest game
-	 * that waits (ADR 0042): no later game took an engine the earlier one could have had. Holds for one tournament
+	 * game that ran before or started ahead of it, or for an engine whose machine keeps room for an earlier game that
+	 * waits (ADR 0042): no later game took an engine the earlier one could have had. Holds for one tournament
 	 * without replacement games or away engines, on machines with room for one game each.
 	 */
 	private void assertEarliestFirst(UUID id, Effects effects) {
@@ -270,18 +270,16 @@ class RoundModesTests {
 			.anyMatch(other -> other.status() == Pairing.Status.PLAYING
 					&& (other.involves(pairing.white()) || other.involves(pairing.black()))
 					&& (!launched.contains(other.gameId()) || Tournament.PLAYING_ORDER.compare(other, pairing) < 0));
-		Pairing holding = games.stream()
-			.filter(pairing -> pairing.status() == Pairing.Status.PENDING && busy.test(pairing))
-			.findFirst()
-			.orElse(null);
 		for (Effects.Launch launch : effects.launches) {
 			Pairing started = games.stream().filter(pairing -> launch.setup().id().equals(pairing.gameId())).findFirst()
 				.orElseThrow();
 			games.stream()
 				.filter(pairing -> pairing.status() == Pairing.Status.PENDING
 						&& Tournament.PLAYING_ORDER.compare(pairing, started) < 0)
-				.forEach(earlier -> assertThat(busy.test(earlier) || holding != null
-						&& (holding.involves(earlier.white()) || holding.involves(earlier.black())))
+				.forEach(earlier -> assertThat(busy.test(earlier) || games.stream()
+					.anyMatch(held -> held.status() == Pairing.Status.PENDING
+							&& Tournament.PLAYING_ORDER.compare(held, earlier) < 0
+							&& (held.involves(earlier.white()) || held.involves(earlier.black()))))
 					.as("%s waits for an engine, yet %s started", earlier.label(), started.label())
 					.isTrue());
 		}
@@ -291,24 +289,49 @@ class RoundModesTests {
 	void availableOpponentsKeepsRoomForAGameBetweenTwoClientsThatIsDue() {
 		// Two machines with a thread to spare each: without holding room, every freed thread would go to a later
 		// game within the machine, and the games between the machines would fall behind round after round.
-		tournaments.lobby(clients.connect("x", Fakes.limits(4, 4), engines("x", 3))
-			.connect("y", Fakes.limits(4, 4), engines("y", 3))
+		// Before ADR 0042 the games within a machine ran 27 rounds ahead here.
+		assertThat(roundsAhead(3, 4, 3, 4, 1, 6)).as("rounds a started game was ahead of the lowest pending one")
+			.isLessThanOrEqualTo(2);
+	}
+
+	@Test
+	void availableOpponentsGivesAFreedThreadToTheEarliestGameAlsoWhenItsEngineIsIdle() {
+		// As on the dev server: 9 engines on 12 threads and 8 on 8, two games per encounter. An idle engine's kept
+		// room must not pay for a game far ahead while earlier games wait for room. With only the earliest waiting
+		// game holding room, games within a machine ran 33 rounds ahead here.
+		assertThat(roundsAhead(9, 12, 8, 8, 2, 2)).as("rounds a started game was ahead of the lowest pending one")
+			.isLessThanOrEqualTo(2);
+	}
+
+	/**
+	 * Plays a round robin of the engines of two machines x and y to the end, games ending in a scrambled order, and
+	 * returns how many rounds a started game was ever ahead of the lowest round with a pending game.
+	 */
+	private int roundsAhead(int xEngines, int xThreads, int yEngines, int yThreads, int games, int cycles) {
+		tournaments.lobby(clients.connect("x", Fakes.limits(xThreads, xThreads), engines("x", xEngines))
+			.connect("y", Fakes.limits(yThreads, yThreads), engines("y", yEngines))
 			.lobby(), T0);
-		var cycles = new TournamentSettings("t", Format.ROUND_ROBIN, null, null, null, null, null, null, 64, null,
-				RoundMode.AVAILABLE_OPPONENTS, null, null, null, null, null, null, 1, 6);
-		UUID id = view(tournaments.create(cycles, YOLO, T0)).id();
-		for (String entrant : List.of("x/e1", "y/e1", "x/e2", "y/e2", "x/e3", "y/e3")) {
-			String[] parts = entrant.split("/");
-			assertThat(tournaments.enter(id, YOLO, null, parts[0], parts[1], T0).failure()).isNull();
+		var settings = new TournamentSettings("t", Format.ROUND_ROBIN, null, null, null, null, null, null, 64, null,
+				RoundMode.AVAILABLE_OPPONENTS, null, null, null, null, null, null, games, cycles);
+		UUID id = view(tournaments.create(settings, YOLO, T0)).id();
+		for (int i = 1; i <= Math.max(xEngines, yEngines); i++) {
+			if (i <= xEngines) {
+				assertThat(tournaments.enter(id, YOLO, null, "x", "e" + i, T0).failure()).isNull();
+			}
+			if (i <= yEngines) {
+				assertThat(tournaments.enter(id, YOLO, null, "y", "e" + i, T0).failure()).isNull();
+			}
 		}
 		List<GameSetup> running = new ArrayList<>();
 		Effects effects = tournaments.start(id, YOLO, T0);
 		int ahead = 0;
-		// Games end in a scrambled order. Before ADR 0042 the games within a machine ran 27 rounds ahead here.
-		for (int step = 0; step < 200; step++) {
-			List<Pairing> games = view(tournaments.view(id)).games();
-			int lowest = games.stream()
-				.filter(pairing -> pairing.status() == Pairing.Status.PENDING)
+		for (int step = 0; step < 10_000; step++) {
+			List<Pairing> pairings = view(tournaments.view(id)).games();
+			Set<UUID> launched = new HashSet<>();
+			effects.launches.forEach(launch -> launched.add(launch.setup().id()));
+			int lowest = pairings.stream()
+				.filter(pairing -> pairing.status() == Pairing.Status.PENDING
+						|| pairing.status() == Pairing.Status.PLAYING && launched.contains(pairing.gameId()))
 				.mapToInt(Pairing::round)
 				.min()
 				.orElse(Integer.MAX_VALUE);
@@ -322,9 +345,8 @@ class RoundModesTests {
 			GameSetup done = running.remove((step * 7 + 3) % running.size());
 			effects = tournaments.gameEnded(played(done), T0.plusSeconds(step));
 		}
-
-		assertThat(ahead).as("rounds a started game was ahead of the lowest pending one").isLessThanOrEqualTo(2);
 		assertThat(view(tournaments.view(id)).status()).isEqualTo(TournamentStatus.FINISHED);
+		return ahead;
 	}
 
 	@Test
