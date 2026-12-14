@@ -43,4 +43,5 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0032](0032-parallel-games-per-engine.md) | Parallel games per engine, allowed by both owners and recorded per game | accepted |
 | [0033](0033-auto-join-from-client-criteria.md) | Engines join matching tournaments by themselves, from criteria in the client | accepted (F21) |
 | [0034](0034-engine-display-names.md) | Engines are shown by a display name; their configuration name is a hidden key | proposed (F23) |
+| [0035](0035-hard-limits-and-measured-footprints.md) | Hard limits in threads and memory, measured footprints, configuration locked while connected | proposed (F22) |
 | [0036](0036-palette-changes-only-with-peters-consent.md) | Palette changes only with Peter's explicit consent | accepted |
