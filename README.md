@@ -10,7 +10,7 @@ runs next to the engines is [bestnode-client](https://github.com/Big-Whoop/bestn
 ## Playing with your engines
 
 1. Create an account on a BestNode server.
-2. Open its **Play with your engines** page (`/play`). It offers the client's installer for your system
+2. Open its **Play with your engines** page (`/play`). It links the client's downloads for your system
    (Windows, macOS, Linux; from the [client's releases](https://github.com/Big-Whoop/bestnode-client/releases/latest))
    and a link that opens the client's setup with this server filled in.
 3. The client's setup wizard signs it in to your account (you approve it on the server's site), lets you choose how
@@ -44,16 +44,18 @@ The server is one Spring Boot application with PostgreSQL. Until F07 brings a co
 `docker-compose.yaml` proposal (ADR 0010), run the jar:
 
 ```sh
-./gradlew :bestnode-server:bootJar   # server/build/libs/bestnode-server-*.jar; needs Java 25
-createdb bestnode                    # PostgreSQL (the tests run 18); Flyway creates the schema at start
-BESTNODE_DATABASE_PASSWORD=... BESTNODE_SITE_URL=https://bestnode.example.org \
-  java -jar server/build/libs/bestnode-server-*.jar
+./gradlew :bestnode-server:bootJar   # needs Java 25
+cp server/build/libs/bestnode-server-*-SNAPSHOT.jar bestnode-server.jar   # not the *-plain.jar
+createuser -P bestnode               # PostgreSQL (the tests run 18); asks for the password
+createdb -O bestnode bestnode        # Flyway creates the schema at start
+BESTNODE_DATABASE_PASSWORD=... BESTNODE_SITE_URL=https://bestnode.example.org java -jar bestnode-server.jar
 ```
 
 On an empty database the server creates the user `admin` and logs its initial password once; the first sign-in
 asks for a new password and an e-mail address (F13). Further admins: `BESTNODE_ADMINS`.
 
-Configuration comes from environment variables or an `application-local.yml` next to the jar (ignored by git);
+Configuration comes from environment variables, or from a file of your own passed with
+`--spring.config.additional-location=file:application-local.yml` (that name is ignored by git);
 `server/src/main/resources/application.yml` lists every setting with its default. Never commit a secret.
 
 | Setting | Environment variable | Default | |
@@ -69,6 +71,7 @@ Configuration comes from environment variables or an `application-local.yml` nex
 | `bestnode.access.guest-spectating` | | `true` | `false`: guests see only the account pages and `/play` |
 | `bestnode.tablebases.syzygy-paths` | `BESTNODE_SYZYGY_PATHS` | none | directories with Syzygy WDL files (`*.rtbw`), comma-separated |
 | `bestnode.client-download.url` | | the client's latest GitHub release | where `/play` links the installers |
+| `bestnode.client-download.setup-url` | | `http://localhost:8357/#/setup` | the client's setup on the visitor's computer, opened from `/play` |
 | `bestnode.account.yolo` | | `false` | `true`: no sign-in, everyone is one admin; only for local tests, refused with users |
 
 The server listens on port 8080 (`server.port`). Behind a reverse proxy that terminates TLS:
