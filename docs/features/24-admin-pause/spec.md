@@ -1,6 +1,6 @@
 # F24: Admin pause
 
-- **Status:** draft
+- **Status:** approved when this pull request is merged
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F05/F13 (admins), F06 (server restart, replacement games), F11 (round modes), F12 (disconnects on
   the clock, keeping engines across a lost connection), F20/F22 (games per client within its limits), ADR 0025
@@ -35,8 +35,8 @@ In:
 
 Not in:
 
-- Pausing by tournament owners (open question 1).
-- Freezing at once, that is, stopping a search that is under way (open question 2).
+- Pausing by tournament owners.
+- Freezing at once, that is, stopping a search that is under way.
 - Pausing a single game or a single engine.
 - Scheduled pauses ("pause at 02:00").
 
@@ -91,7 +91,7 @@ Everything of `drain`, and:
 - A held game whose client is away waits, with its clocks standing, until the client is back (Peter: "wenn das
   spielende Paar wieder da ist"). The tournament page names the client it waits for. It waits as long as the
   tournament runs; the owner or an admin can withdraw the entry (F04), which loses its remaining games, or cancel
-  the tournament (open question 4).
+  the tournament.
 - Changing the mode is allowed at any time: `drain` → `freeze` holds the running games; `freeze` → `drain` lets the
   held games continue (as on resume) but still assigns no new ones.
 
@@ -104,7 +104,7 @@ A seat gets `hold` → it is **held** until the server sends `go`, `end`, or `as
   client's limits as before (F22: its threads and memory), so that nothing is started on top of a game that will go
   on.
 - A held seat outlasts a lost connection **without** the 30 s reassign timeout of F12: it waits for its `assign`
-  as long as it takes, across reconnects, also when the server restarts (open question 3).
+  as long as it takes, across reconnects, also when the server restarts.
 - It ends, and its engine quits, only when: the server sends `end` (game aborted, tournament cancelled, entry
   withdrawn); the owner releases it on the Status tab; the owner disconnects from the server in the web UI (the
   dialog says that held engines will be unloaded and start fresh later); the client stops; the engine exits.
@@ -241,18 +241,12 @@ The client's Status tab and disconnect dialog have no mockup; their texts are ab
 - A new seat message `hold` instead of a flag on `stop`, so that an older client is not misled.
 - ADR 0037 records the pause and the held seat.
 
+- Answered by Peter on 2026-12-14, all as recommended: only admins pause; freezing waits for the move under way or
+  its flag, with no "pause now"; a client holds a seat without a time limit, shown on the Status tab with Release; a
+  held game whose client does not come back waits as long as the tournament runs, and its owner or an admin withdraws
+  the entry if needed; once F24 is built and verified, "every tournament Paused (reached)", in either mode, counts as
+  "no tournament running" for dev server updates, and only an admin pauses, never a thread by itself.
+
 ## Open questions
 
-1. **Who may pause?** Recommended: admins only, as asked. Alternative: also a tournament's owner for their own
-   tournament.
-2. **An engine that thinks long or is away when freezing:** recommended: wait for its move (or its flag), as asked.
-   Alternative: an extra "Pause now" that stops the search and repeats the half-move after resume with the clocks of
-   its `go`, as F06 does for a server restart.
-3. **How long does a client hold a seat?** Recommended: without a limit, visible on the Status tab with Release.
-   Alternative: a client setting, for example 24 h.
-4. **A held game whose client does not come back after resume:** recommended: it waits as long as the tournament
-   runs; the owner or an admin withdraws the entry if needed. Alternative: after resume F12 applies at once (its
-   clock runs).
-5. **Dev server updates:** today no thread updates the dev server while a tournament runs. Recommended: once F24 is
-   built and verified, "every tournament Paused (reached)" counts as "no tournament running", in either mode; the
-   thread does not pause by itself, only an admin does.
+None.
