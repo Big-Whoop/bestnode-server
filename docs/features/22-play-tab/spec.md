@@ -142,10 +142,26 @@ The navigation becomes Status · Engines · **Play** · Servers · General, at `
   to **4 threads** and **16 GB**."
 - F20's heat notice, always shown.
 
-**Card "Engines"**, header right "3 of 5 engines join tournaments by themselves", a short intro, then the matrix:
+**Card "Engines"**, header right "3 of 5 engines join tournaments by themselves", a short intro, the pick mode, then
+the matrix.
+
+**Pick mode**, one select above the matrix: "When several engines match one slot:"
+
+| Choice | What the server does | Hint under the select |
+|---|---|---|
+| First matching, in this order (default) | takes the topmost matching engine | "Each slot goes to the topmost matching engine." |
+| Round robin, in this order | takes the next matching engine below the one of this client that auto-joined last, wrapping to the top | "Each slot goes to the next matching engine after the one that joined last." |
+| Random | draws one of the matching engines (F21's rule today) | "Each slot goes to a matching engine drawn at random." |
+
+**Order:** the rows are sortable: a drag handle and ▲▼ buttons in the first column, with the position number. The order
+is the order of the engines in the settings file and is used everywhere engines are listed (Engines page, Status). It
+is saved with the page like every other change; a moved row is framed like a changed cell.
+
+The matrix:
 
 | Column | Cell | Empty means |
 |---|---|---|
+| Order | ⠿ handle, position, ▲▼ | |
 | Engine | name, `id name` below; disabled engines greyed, "disabled: never joins" | |
 | Footprint per game | "1 thread · 290 MB", tooltip with the time of the measurement; "not measured", "measuring…" (running blue) or "measuring failed" (red) | |
 | At once: all · auto | how many games of this engine alone fit the limits and the auto-join share, as typed above, e.g. "16 · 4"; "–" for auto when auto-join is off | |
@@ -171,7 +187,8 @@ The navigation becomes Status · Engines · **Play** · Servers · General, at `
 
 ![The tab, offline, light](screenshots/01-play-light.png)
 ![The tab, offline, dark](screenshots/02-play-dark.png)
-![Editing: memory, berserk switched on, a wrong value](screenshots/03-editing-light.png)
+![Editing: memory, berserk switched on, obsidian moved up, round robin, a wrong value](screenshots/03-editing-light.png)
+![Editing, dark](screenshots/04b-editing-dark.png)
 ![Measuring after Save](screenshots/04-measuring-dark.png)
 
 ### Locked while connected
@@ -209,22 +226,21 @@ The card "Engines in use" becomes **Load**, with a link "Limits" to Play:
   games at once · Auto-join: …" with the link "Set on the Play tab".
 - General tab: the limits card goes; "This client" stays (settings file, web UI address, announced engines).
 
-### Narrow screens
+### Screen size
 
-The limit fields stack; the matrix scrolls sideways with the engine column fixed (`position: sticky`); the page does
-not scroll sideways.
-
-![Phone](screenshots/08-phone-dark.png)
-![Phone, scrolled sideways](screenshots/09-phone-scrolled-dark.png)
+The client runs on a real computer, so the tab is laid out for desktop browsers (Peter, 2026-12-14): the Play tab is
+wider than the other tabs (up to 96 rem) so the matrix fits at 1600 px without scrolling. Below that the matrix
+scrolls sideways inside its card with the engine column fixed; there is no separate phone layout.
 
 ### Client UI API
 
 | Method and path | Body | Answer |
 |---|---|---|
-| `PUT /api/play` | `{"limits": {"threads", "memoryGb", "autoJoinPercent"}, "autoJoin": {"<engine>": <criteria>, …}}` | 202; the measurement follows, its progress and result come as `settings` events (each engine's `footprint` with `state`: `measured`, `measuring`, `stale`, `failed`) |
+| `PUT /api/play` | `{"limits": {"threads", "memoryGb", "autoJoinPercent"}, "autoJoinPick": "first"\|"round-robin"\|"random", "order": ["<engine>", …], "autoJoin": {"<engine>": <criteria>, …}}` | 202; the measurement follows, its progress and result come as `settings` events (each engine's `footprint` with `state`: `measured`, `measuring`, `stale`, `failed`) |
 
 - All or nothing: every value is checked first (ranges above, F21's ranges, `UCI_Chess960`); one problem refuses
   everything with 400 naming the property. 409 while connected or while a measurement runs.
+- `order` must name every configured engine exactly once.
 - Removed: `PUT /api/limits`, `PUT /api/engines/{name}/auto-join`, `parallel` in the engine body.
 
 ### Protocol 0.13
@@ -232,6 +248,8 @@ not scroll sideways.
 - `Limits` becomes `{threads, memoryMb, autoJoinPercent}`; `loaded`, `busy` and `cores` are no longer sent.
 - `EngineDescription` gains `footprint: {threads, memoryMb}` (required from 0.13); `parallel` goes; `threads` and
   `hashMb` stay as information. `AutoJoin` loses `maxTournaments`.
+- `Limits` gains `autoJoinPick`: `FIRST` (default when missing), `ROUND_ROBIN` or `RANDOM`. The order of the engines
+  is the order of the list in `engines`, which the client sends in its configured order.
 - The server closes a client with 4004 when a limit or footprint is out of range (threads 1 to 1024, memory 1 MB to
   16 TB, share 0 to 100).
 - 0.13 is the next free minor on `main` today; if another feature takes it first, this one takes the next.
@@ -253,6 +271,11 @@ not scroll sideways.
   engine's games fit its client's limits (share for auto-joined entries).
 - **Auto-join:** `maxTournaments` goes; an engine matches only if at least one game of it fits its client's auto-join
   share when the tournament starts (otherwise it is left out, logged with the draw).
+- **Picking among one user's engines** (replaces F21's draw among a user's matching engines; F21's draw among
+  *users* and one entry per user stay): if the user has several connected clients with a matching engine, one client
+  is drawn at random and its seed logged; among that client's matching engines its `autoJoinPick` decides. For round
+  robin the server keeps, per user and client name, the engine that auto-joined last, in memory; after a server
+  restart it starts from the top (open question 10). The draw log names the mode and the pick.
 - **Machine load** (F20, "×n" on the game page): the peak number of games its client ran at once during the game.
 
 ## Acceptance criteria
@@ -279,10 +302,12 @@ not scroll sideways.
    numbers stay; entries show their cap.
 10. Protocol 0.13: limits and footprints in `engines`; out-of-range values close with 4004; an older client is refused
     with 4000 and the message.
-11. At 390 px the matrix scrolls sideways with the engine column fixed.
+11. Order and pick mode: rows move by drag and by ▲▼, the order is saved to the settings file and sent in `engines`;
+    with three matching engines the server picks the topmost (first), the next ones in turn across three tournaments
+    and back to the top (round robin), and any by seed (random); tests for each, including a user with two clients.
 12. Only named palette colours in both web UIs (`palette.test.ts`), no new colour.
 13. `verification.md` has screenshots: the tab offline (light, dark), editing, measuring, locked, the Status tab with
-    load, the phone, the tournament form's limit.
+    load, the tournament form's limit.
 
 ## Decisions
 
@@ -294,6 +319,8 @@ not scroll sideways.
   of the machine for tournaments they enter by hand.
 - **Locked while connected** (Peter, 2026-12-14): the server always works with what was measured and announced.
 - **The tournament only lowers** (Peter, 2026-12-14).
+- **Engines sortable, pick mode first / round robin / random** (Peter, 2026-12-14); no phone layout (Peter,
+  2026-12-14: the client always runs on a real computer).
 - ADR 0035.
 
 ## Open questions
@@ -318,3 +345,7 @@ Each with a recommendation; the prototype in the screenshots follows the recomme
 9. **Reservations:** one game's footprint per entry in a running tournament, admission against the limits, parallel
    games from the rest (recommended); or no reservations (best use of the machine, but expensive engines can starve and
    rounds can wait long); or a full reservation of all parallel games per entry (no waiting, mostly idle machine)?
+10. **Round robin memory:** keep the last pick in the server's memory and start from the top after a restart
+    (recommended: simple, a restart is rare and only shifts whose turn it is), or store it per client in the database?
+11. **Default pick mode:** "First matching, in this order" (recommended: predictable, you decide by sorting), or
+    "Random" as F21 behaves today?
