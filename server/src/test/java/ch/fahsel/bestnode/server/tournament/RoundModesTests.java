@@ -18,6 +18,7 @@ import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.tournament.Fakes.Clients;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -238,7 +239,7 @@ class RoundModesTests {
 		List<GameSetup> running = new ArrayList<>();
 		Effects effects = tournaments.start(id, YOLO, T0);
 		int launches = 0;
-		// Games end in a scrambled order, so that fast pairings run ahead of slow ones.
+		// Games end in a scrambled order, as with engines of different speeds.
 		for (int step = 0; step < 100; step++) {
 			assertEarliestFirst(id, effects);
 			effects.launches.forEach(launch -> running.add(launch.setup()));
@@ -256,11 +257,12 @@ class RoundModesTests {
 
 	/**
 	 * Asserts that every pending game before a game just started, in playing order, waits for an engine that plays a
-	 * game that ran before or started ahead of it: no later game took an engine the earlier one could have had.
+	 * game that ran before or started ahead of it: no later game took an engine the earlier one could have had. Holds
+	 * for one tournament without replacement games or away engines, whose engines play one game at a time.
 	 */
 	private void assertEarliestFirst(UUID id, Effects effects) {
 		List<Pairing> games = view(tournaments.view(id)).games();
-		Set<UUID> launched = new java.util.HashSet<>();
+		Set<UUID> launched = new HashSet<>();
 		effects.launches.forEach(launch -> launched.add(launch.setup().id()));
 		for (Effects.Launch launch : effects.launches) {
 			Pairing started = games.stream().filter(pairing -> launch.setup().id().equals(pairing.gameId())).findFirst()
