@@ -76,6 +76,22 @@ final class Effects {
 	sealed interface Write {
 	}
 
+	/** A series' row (F34). */
+	record SaveSeries(Series series) implements Write {
+	}
+
+	/** A series and its due times go (F34). */
+	record DeleteSeries(UUID id) implements Write {
+	}
+
+	/** What became of a due time of a series (F34). */
+	record SaveDue(SeriesDue due) implements Write {
+	}
+
+	/** A skip is taken back (F34). */
+	record DeleteDue(UUID seriesId, Instant due) implements Write {
+	}
+
 	/** The tournament's row: settings, status and times. */
 	record SaveTournament(Tournament tournament) implements Write {
 	}

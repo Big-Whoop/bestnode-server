@@ -9,6 +9,7 @@ import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.game.Position;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -59,6 +60,8 @@ import java.util.stream.IntStream;
  *        says otherwise, {@code null} in settings stored before F18, which are not rated
  * @param autoJoin whether free open slots and invited users' empty slots are filled with engines that join by
  *        themselves at the start (F21); {@code null} in settings stored before F21, which do not
+ * @param startsAt when the server starts the tournament by itself, as its owner (F34); {@code null} for a start by
+ *        hand only
  *        <p>
  *        Settings stored before F12 also carry {@code absentTimeoutMs} and {@code overtimeMs}; they are read and
  *        ignored, since being away costs an entry nothing but its clock. Settings stored before F05 carry
@@ -69,7 +72,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
 		RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
 		Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Integer gamesPerEncounter,
-		Integer cycles, Integer maxParallel, Boolean rated, Boolean autoJoin) {
+		Integer cycles, Integer maxParallel, Boolean rated, Boolean autoJoin, Instant startsAt) {
 
 	/** The most cycles a tournament may play (F17). */
 	static final int MAX_CYCLES = 100;
@@ -149,7 +152,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				: new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 						openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds,
 						openings, positionsPer, gamesPerEncounter, cycles, maxParallel, before.countsForRankings(),
-						autoJoin);
+						autoJoin, startsAt);
 	}
 
 	/** Settings without auto-join, as before F21. */
@@ -161,6 +164,31 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
 				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, gamesPerEncounter,
 				cycles, maxParallel, rated, null);
+	}
+
+	/** Settings without a start time, as before F34. */
+	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
+			Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
+			RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
+			Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Integer gamesPerEncounter,
+			Integer cycles, Integer maxParallel, Boolean rated, Boolean autoJoin) {
+		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
+				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, gamesPerEncounter,
+				cycles, maxParallel, rated, autoJoin, null);
+	}
+
+	/** The same settings with another start time (F34), {@code null} for none. */
+	TournamentSettings withStartsAt(Instant newStartsAt) {
+		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
+				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, newStartsAt);
+	}
+
+	/** The same settings under another name (F34: an occurrence of a series). */
+	TournamentSettings withName(String newName) {
+		return new TournamentSettings(newName, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
+				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt);
 	}
 
 	/** Whether engines join by themselves at the start (F21). */
@@ -200,14 +228,14 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	TournamentSettings withMaxParallel(int newMaxParallel) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, newMaxParallel, rated, autoJoin);
+				positionsPer, gamesPerEncounter, cycles, newMaxParallel, rated, autoJoin, startsAt);
 	}
 
 	/** The same settings with auto-join on or off (F21). */
 	TournamentSettings withAutoJoin(boolean newAutoJoin) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, newAutoJoin);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, newAutoJoin, startsAt);
 	}
 
 	/** How long a game waits for the spectators following into it (ADR 0025). */
@@ -286,20 +314,20 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				followWaitSeconds == null ? DEFAULT_FOLLOW_WAIT_SECONDS : followWaitSeconds,
 				openings == null ? null : openings.withDefaults(), PositionsPer.orRound(positionsPer),
 				gamesPerEncounter == null ? 1 : gamesPerEncounter, cycles == null ? 1 : cycles,
-				maxParallel == null ? NO_LIMIT : maxParallel, rated == null || rated, autoJoin == null || autoJoin);
+				maxParallel == null ? NO_LIMIT : maxParallel, rated == null || rated, autoJoin == null || autoJoin, startsAt);
 	}
 
 	TournamentSettings withSlots(List<Slot> newSlots, int newOpenSlots) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, newSlots,
 				newOpenSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt);
 	}
 
 	/** The same settings with the book's name as it is now (F19). */
 	TournamentSettings withBookName(String bookName) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds,
-				openings == null ? null : openings.named(bookName), positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin);
+				openings == null ? null : openings.named(bookName), positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt);
 	}
 
 	/** The slot with this id. */
