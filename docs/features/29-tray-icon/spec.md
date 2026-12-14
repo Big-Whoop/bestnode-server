@@ -1,6 +1,6 @@
 # F29: Tray icon for the desktop client
 
-- **Status:** draft
+- **Status:** built ([verification](verification.md))
 - **Repositories:** client (all of it), server (this spec only)
 - **Doc:** https://claude.ai/artifact/F8Hn59qLq3fnFndAT5kQUp
 - **Builds on:** F10 (client web UI), F25 (installers, start at login, quit, self-update), client PR 39 / client
