@@ -68,8 +68,10 @@ two cards and one Save for both.
 **Card "How many games at once"**, header right "This machine: 16 cores / 32 threads":
 
 - The rule above, in one paragraph, ending with "Every change on this page reaches the connected server at once."
-- Busy engines and Loaded engines with their hints and "auto: 4" placeholders (moved from the General tab, same
-  checks: loaded ≥ busy ≥ 1).
+- Busy engines and Loaded engines with their hints and "auto: …" placeholders (moved from the General tab, same
+  checks: loaded ≥ busy ≥ 1). The placeholders follow what is typed: with busy 6 typed and loaded empty, loaded shows
+  "auto: 7" (busy + 1). A loaded value typed below busy is shown in the danger colour under the field ("At least as
+  many as busy engines (6).") and disables Save.
 - F20's budget line, computed from the values as typed, its warnings (threads over the logical CPUs refuse the save;
   hash over 75 % of memory, `parallel` above busy as notes), and F20's heat notice, always shown.
 
