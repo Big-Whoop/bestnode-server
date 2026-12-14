@@ -46,4 +46,7 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0035](0035-hard-limits-and-measured-footprints.md) | Hard limits in threads and memory, measured footprints, configuration locked while connected | accepted (F22) |
 | [0036](0036-palette-changes-only-with-peters-consent.md) | Palette changes only with Peter's explicit consent | accepted |
 | [0037](0037-admin-pause.md) | Admins pause tournaments after running games or after current moves; held seats keep their engines | accepted |
+| [0038](0038-client-installers-with-their-own-runtime.md) | The client ships as installers with their own Java runtime | proposed (F25) |
+| [0039](0039-engine-catalogue-in-the-client.md) | A curated engine catalogue ships with the client, which downloads engines from their projects | proposed (F25) |
 | [0040](0040-live-boards-over-one-board-stream.md) | Live boards come over one throttled board stream, filtered and sorted in the browser | proposed (F26) |
+| [0041](0041-client-updates-itself.md) | The client updates itself, signed, between games, in its own JVM | proposed (F25) |
