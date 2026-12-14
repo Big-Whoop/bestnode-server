@@ -1,4 +1,5 @@
 import { Link } from '@/components/Link';
+import { LiveBoards } from '@/components/LiveBoards';
 import { PauseBadge } from '@/components/Pause';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -92,6 +93,7 @@ export function TournamentListPage() {
         </p>
       )}
       {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
+      <LiveBoards kind="tournaments" />
       {data && tournaments.length === 0 && (
         <Card>
           <CardContent className="text-muted-foreground text-sm">No tournament yet.</CardContent>

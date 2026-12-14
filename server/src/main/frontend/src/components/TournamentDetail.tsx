@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { HeadToHeadDialog, MatchBox, summaryText } from '@/components/HeadToHead';
+import { LiveBoards } from '@/components/LiveBoards';
 import { Link } from '@/components/Link';
 import { PauseBadge, PauseButtons } from '@/components/Pause';
 import { RoundProgress } from '@/components/RoundProgress';
@@ -653,6 +654,7 @@ export function TournamentDetail({
           </CardContent>
         )}
       </Card>
+      {!single && view.status === 'running' && <LiveBoards kind="tournament" tournament={view.id} title="Running games" />}
       <MatchBox view={view} name={displayNames(view.entries)} />
       {single && (
         // beside the board: standings on top, the rounds below, sharing the column's height (Peter, 2026-12-14)

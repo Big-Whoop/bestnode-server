@@ -15,6 +15,7 @@ import { TournamentPage } from '@/pages/TournamentPage';
 import { accountApi } from '@/lib/api';
 import { navigate, route, usePath, type Route } from '@/lib/router';
 import { SessionProvider, useSession } from '@/lib/session';
+import { useWide } from '@/lib/wide';
 
 /** The pages a guest may open on a site without guest spectating. */
 const GUEST_PAGES: Route['page'][] = ['signIn', 'register', 'confirm', 'passwordForgotten', 'reset', 'connect'];
@@ -165,13 +166,15 @@ function UserMenu() {
 
 function Shell() {
   const path = usePath();
+  // the live boards widen the games and tournaments pages to the game page's width (F26)
+  const wide = useWide() && (path === '/' || path === '/tournaments');
   const link = (href: string, active: boolean, label: string) => (
     <Link href={href} className={active ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'}>
       {label}
     </Link>
   );
   return (
-    <div className={path.startsWith('/games/') ? 'mx-auto max-w-[2400px] p-2 sm:p-3' : 'mx-auto max-w-7xl p-3 sm:p-4'}>
+    <div className={path.startsWith('/games/') ? 'mx-auto max-w-[2400px] p-2 sm:p-3' : wide ? 'mx-auto max-w-[2400px] p-3 sm:p-4' : 'mx-auto max-w-7xl p-3 sm:p-4'}>
       <header className="mb-3 flex items-center gap-4">
         <Link href="/" className="text-lg font-bold tracking-tight">
           BestNode
