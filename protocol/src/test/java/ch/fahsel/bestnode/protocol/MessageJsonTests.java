@@ -32,6 +32,8 @@ class MessageJsonTests {
 								List.of("round-robin"), 200, 2, List.of("peter"))),
 						new EngineDescription("lc0", "Lc0 v0.32.1", null, List.of(), null, null, null,
 								new AutoJoin(null, null, null, null, null, null, null, null, null))), new Limits(2, 1)),
+				new Engines(List.of(new EngineDescription("k7m2q9xd", "Stockfish 17", null, List.of(), null, null, null,
+						null, "Stockfish 17 (2)")), new Limits(2, 1)),
 				new Assign(GAME, Color.WHITE, "stockfish", Notation.START_FEN, new TimeControl(60_000, 1_000),
 						"stockfish (other-box)"),
 				new Assign(GAME, Color.BLACK, "stockfish", Notation.START_FEN, new TimeControl(60_000, 1_000),
@@ -118,6 +120,22 @@ class MessageJsonTests {
 		});
 		assertThat(json.writeValueAsString(new Engines(List.of(), new Limits(2, 1))))
 			.contains("\"limits\":{\"loaded\":2,\"busy\":1}");
+	}
+
+	@Test
+	void carriesTheDisplayNameAndFallsBackToIdNameThenKey() {
+		var named = new EngineDescription("k7m2q9xd", "Integral v8", null, List.of(), null, null, null, null,
+				"Integral (MultiPV 2)");
+
+		String written = json.writeValueAsString(new Engines(List.of(named)));
+
+		assertThat(written).contains("\"displayName\":\"Integral (MultiPV 2)\"").doesNotContain("shownName");
+		assertThat(named.shownName()).isEqualTo("Integral (MultiPV 2)");
+		assertThat(new EngineDescription("sf", "Stockfish 17", null, List.of()).shownName()).isEqualTo("Stockfish 17");
+		assertThat(new EngineDescription("sf", " ", null, List.of()).shownName()).isEqualTo("sf");
+		assertThat(json.readValue("{\"type\":\"engines\",\"engines\":[{\"name\":\"sf\",\"idName\":\"SF\","
+				+ "\"options\":[]}]}", Message.class))
+			.isInstanceOfSatisfying(Engines.class, read -> assertThat(read.engines().getFirst().displayName()).isNull());
 	}
 
 	@Test

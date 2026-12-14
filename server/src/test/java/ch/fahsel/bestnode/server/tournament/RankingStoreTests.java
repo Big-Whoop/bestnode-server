@@ -131,15 +131,15 @@ class RankingStoreTests {
 	void writesRankingsAndSetupPagesAsTheWebUiReadsThem() {
 		Rankings.SetupRow row = row("u9/pc/sf", 12.5, 70.0, 22);
 		var ranking = new RankingController.RankingView("standard", T0, T0, T0, List.of(row),
-				List.of(new Rankings.UserRow(1, "u9", "u9/pc/sf", 12.5, 70.0, false)));
+				List.of(new Rankings.UserRow(1, "u9", "u9/pc/sf", 12.5, 70.0, false, "SF 18")));
 		var page = new RankingController.SetupView("standard", row,
 				List.of(new RankingStore.HistoryPoint(LocalDate.parse("2001-03-02"), 12.5, 70.0, 22)),
-				List.of(new RankingController.IdName("SF 18", T0, T0, 22)), List.of(), 1);
+				List.of(new RankingController.IdName("SF 18", "SF 18", T0, T0, 22)), List.of(), 1);
 
 		assertThat(json.writeValueAsString(ranking)).contains("\"setup\":\"u9/pc/sf\"", "\"eloError\":70.0",
 				"\"provisional\":false", "\"users\":[{\"place\":1,\"user\":\"u9\"");
 		assertThat(json.writeValueAsString(page)).contains("\"history\":[{\"day\":\"2001-03-02\",\"elo\":12.5",
-				"\"idNames\":[{\"idName\":\"SF 18\"", "\"otherTournaments\":1");
+				"\"idNames\":[{\"displayName\":\"SF 18\",\"idName\":\"SF 18\"", "\"otherTournaments\":1");
 	}
 
 	private UUID tournament(String name, boolean rated, Variant variant) {
@@ -175,6 +175,6 @@ class RankingStoreTests {
 	}
 
 	private static Rankings.SetupRow row(String setup, double elo, double error, int games) {
-		return new Rankings.SetupRow(1, setup, "u9", "pc", "e", null, null, elo, error, games, 0.5, false, true, null);
+		return new Rankings.SetupRow(1, setup, "u9", "pc", "e", null, null, elo, error, games, 0.5, false, true, null, "e");
 	}
 }

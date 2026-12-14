@@ -218,7 +218,7 @@ class AutoJoinTournamentsTests {
 		assertThat(connected.events).filteredOn(event -> event.type().equals(TournamentEvent.CANDIDATES))
 			.singleElement()
 			.satisfies(event -> assertThat(event.data()).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
-				.containsExactly(new Candidate("bob", "bob/pc", "sf", "sf 1")));
+				.containsExactly(new Candidate("bob", "bob/pc", "sf", "sf 1", "sf 1")));
 		// nothing changed, nothing sent
 		Effects again = tournaments.lobby(clients.lobby(), T0);
 		assertThat(again.events).noneMatch(event -> event.type().equals(TournamentEvent.CANDIDATES));

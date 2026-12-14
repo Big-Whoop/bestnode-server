@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { fetchGames, usePolled, useTournamentStream } from '@/lib/api';
 import { formatDuration, formatTimeControl } from '@/lib/clock';
-import { detailOf, partsOf, shortNames } from '@/lib/names';
+import { displayNames, ownerLine, partsOf } from '@/lib/names';
 import { gauntletText } from '@/lib/schedule';
 import { formatPoints, liveGameOf } from '@/lib/tournamentState';
 import type { GameListEntry, Pairing, TournamentView } from '@/lib/types';
@@ -51,7 +51,7 @@ function ActiveGame({
   const started = entry ? Date.parse(entry.header.startedAt) : null;
   const side = (color: 'white' | 'black') => {
     const entrant = game[color] ?? '';
-    const engine = entry?.header[color].idName ?? engines[entrant] ?? null;
+    const uci = entry?.header[color].idName ?? engines[entrant] ?? null;
     return (
       <div className="flex items-start gap-2">
         <span
@@ -60,9 +60,9 @@ function ActiveGame({
             color === 'white' ? 'bg-[var(--bar-white-background)]' : 'bg-[var(--bar-black-background)]',
           )}
         />
-        <div className="min-w-0" title={entrant}>
+        <div className="min-w-0" title={uci ? `UCI: ${uci}` : undefined}>
           <div className="truncate font-medium">{name(entrant)}</div>
-          <div className="text-muted-foreground truncate text-xs">{detailOf(engine, partsOf(entrant).client)}</div>
+          <div className="text-muted-foreground truncate text-xs">{ownerLine(partsOf(entrant).client)}</div>
         </div>
       </div>
     );
@@ -94,7 +94,7 @@ function ActiveGame({
 /** Place, name and points; the players of the game on screen are marked. Switching games is the rounds' job. */
 function CompactStandings({ view, current }: { view: TournamentView; current: string }) {
   const { standings } = view.standings;
-  const name = shortNames(standings.map((standing) => standing.entrant));
+  const name = displayNames(view.entries);
   if (standings.length === 0) {
     return <p className="text-muted-foreground px-3 py-2 text-sm">No standings yet.</p>;
   }
@@ -131,14 +131,20 @@ export function LiveTournament({
   current,
   wide,
   onDetails,
+  onView,
 }: {
   id: string;
   current: string;
   wide: boolean;
   onDetails: () => void;
+  /** Told the tournament whenever it changes, for the game page's player bars (F23). */
+  onView?: (view: TournamentView | null) => void;
 }) {
   const state = useTournamentStream(id);
   const view = state.view;
+  useEffect(() => {
+    onView?.(view ?? null);
+  }, [view, onView]);
   const follow = useFollow(id, view, current);
   const { data: games } = usePolled(() => fetchGames('running'), wide ? null : 5_000, [wide]);
   const running = games ?? [];
@@ -168,7 +174,7 @@ export function LiveTournament({
   }
   const active = view.games.filter((game) => game.status === 'playing' && game.gameId);
   const engines = Object.fromEntries(view.entries.map((entry) => [entry.id, entry.engineIdName]));
-  const name = shortNames(view.entries.map((entry) => entry.id));
+  const name = displayNames(view.entries);
   return (
     <div className="flex flex-col gap-3">
       <Card>

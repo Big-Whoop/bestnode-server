@@ -13,10 +13,10 @@ import { useGameStream } from '@/lib/api';
 import { type ArrowMode, arrowOptions, arrows, storedArrowMode } from '@/lib/arrows';
 import { following, lineRows, lineSlots, panelAnalysis, scoreChart, shownAnalysis, shownPly, shownPonder } from '@/lib/gameState';
 import { positions } from '@/lib/positions';
-import { entrantOf, shortNames } from '@/lib/names';
+import { displayNames, entrantOf, namedOf } from '@/lib/names';
 import { loadBadge } from '@/lib/parallel';
 import { navigate } from '@/lib/router';
-import type { Color } from '@/lib/types';
+import type { Color, TournamentView } from '@/lib/types';
 import { useKeptScroll } from '@/lib/useKeptScroll';
 import { useMediaQuery } from '@/lib/useToggle';
 
@@ -50,6 +50,7 @@ export function GamePage({ id }: { id: string }) {
   const large = useMediaQuery('(min-width: 1024px)');
   const folded = useMediaQuery(FOLDED);
   const [fold, setFold] = useState<Fold>('middle');
+  const [tournament, setTournament] = useState<TournamentView | null>(null);
   const boardColumn = useRef<HTMLDivElement>(null);
   const [stackHeight, setStackHeight] = useState<number | null>(null);
 
@@ -111,8 +112,13 @@ export function GamePage({ id }: { id: string }) {
   const position = all[Math.min(ply, all.length - 1)];
   const shown = arrows(shownAnalysis(state), arrowOptions(arrowMode));
   const { header } = view;
-  const shortName = shortNames([entrantOf(header.white), entrantOf(header.black)]);
+  const shortName = displayNames([namedOf(header.white), namedOf(header.black)]);
   const nameOf = (color: Color) => shortName(entrantOf(header[color]));
+  // the side's line in its tournament's standings now, while the tournament column shows that tournament (F23)
+  const standingOf = (color: Color) =>
+    tournament && tournament.id === header.tournamentId
+      ? tournament.standings.standings.find((standing) => standing.entrant === entrantOf(header[color])) ?? null
+      : null;
   const tournamentId = header.tournamentId;
   const shownWide = tournamentId ? wide : 'moves';
   const foldedHere = folded && tournamentId != null;
@@ -141,6 +147,7 @@ export function GamePage({ id }: { id: string }) {
       ponder={shownPonder(state, color)}
       load={loadBadge(view, color)}
       loadRunning={view.status === 'running'}
+      standing={standingOf(color)}
     />
   );
   const engine = (color: Color) => (
@@ -254,6 +261,7 @@ export function GamePage({ id }: { id: string }) {
               current={id}
               wide={tournamentWide}
               onDetails={() => (foldedHere ? setFold('left') : setWide('tournament'))}
+              onView={setTournament}
             />
           </div>
         </>

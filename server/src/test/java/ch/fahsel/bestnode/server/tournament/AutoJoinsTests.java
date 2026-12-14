@@ -156,7 +156,7 @@ class AutoJoinsTests {
 	}
 
 	private static Candidate candidate(String user, String machine, String engine) {
-		return new Candidate(user, user + "/" + machine, engine, engine + " 1");
+		return new Candidate(user, user + "/" + machine, engine, engine + " 1", engine + " 1");
 	}
 
 	private static AutoJoin criteria(List<Variant> variants, Integer min, Integer max, Integer multiPv, List<String> formats,

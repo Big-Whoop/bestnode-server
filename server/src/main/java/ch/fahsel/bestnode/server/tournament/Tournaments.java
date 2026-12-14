@@ -414,7 +414,8 @@ final class Tournaments {
 		if (refusal.isPresent()) {
 			return effects.fail(Failure.refused(refusal.get()));
 		}
-		var request = new SlotRequest(ids.get(), actor.username(), client, engine, now);
+		var request = new SlotRequest(ids.get(), actor.username(), client, engine, now,
+				lobby.player(client, engine).map(Player::shownName).orElse(engine));
 		tournaments.put(id, tournament.withRequests(append(tournament.requests(), request)));
 		effects.writes.add(new Effects.SaveRequest(id, request));
 		event(effects, id, TournamentEvent.REQUESTS, tournaments.get(id).requests());
@@ -741,7 +742,7 @@ final class Tournaments {
 						.map(player -> new EngineView(player.engine().name(), player.engine().idName(),
 								Capabilities.multiPvMax(player.engine()), Capabilities.ponders(player.engine()),
 								Capabilities.chess960(player.engine()) && player.knowsVariants(), player.engine().parallel(),
-								player.engine().threads(), player.engine().hashMb()))
+								player.engine().threads(), player.engine().hashMb(), player.shownName()))
 						.toList()))
 			.toList();
 		return new Effects().reply(clients);
@@ -782,6 +783,7 @@ final class Tournaments {
 						drop(effects, id, entry, lack.get(), now);
 						continue;
 					}
+					entry = rename(effects, id, entry, next);
 					reported.add(entry.client());
 				}
 				Tournament current = tournaments.get(id);
@@ -972,12 +974,12 @@ final class Tournaments {
 		Player player = lobby.player(client, engine).orElseThrow();
 		int number = tournament.entries().stream().mapToInt(Entry::number).max().orElse(0) + 1;
 		var entry = new Entry(client, engine, player.engine().idName(), number, Entry.Status.ACTIVE, null, null, now, slot,
-				auto);
+				auto, player.shownName());
 		tournaments.put(id, tournament.withEntries(append(tournament.entries(), entry)));
 		effects.writes.add(new Effects.SaveEntry(id, entry));
 		event(effects, id, TournamentEvent.ENTRY, entryView(tournaments.get(id), entry));
 		LOG.info("Tournament {}: {} {} with {}", tournament.settings().name(), entry.id(),
-				auto ? "joined by itself" : "entered", entry.engineIdName());
+				auto ? "joined by itself" : "entered", entry.shownName());
 	}
 
 	// Auto-join (F21, ADR 0033)
@@ -1015,7 +1017,8 @@ final class Tournaments {
 						|| whyNot(tournament, client, player.engine().name()).isPresent()) {
 					continue;
 				}
-				found.add(new Candidate(user, client, player.engine().name(), player.engine().idName()));
+				found.add(new Candidate(user, client, player.engine().name(), player.engine().idName(),
+						player.shownName()));
 			}
 		}
 		found.sort(Comparator.comparing(Candidate::user).thenComparing(Candidate::client).thenComparing(Candidate::engine));
@@ -1154,6 +1157,24 @@ final class Tournaments {
 	}
 
 	/**
+	 * Gives an entry the name its engine is shown under now, when its client announces another one (F23): the
+	 * entry follows its engine while the tournament is open or running, its games keep the names of their start.
+	 */
+	private Entry rename(Effects effects, UUID id, Entry entry, Lobby next) {
+		Optional<String> shown = next.player(entry.client(), entry.engine()).map(Player::shownName);
+		if (shown.isEmpty() || shown.get().equals(entry.displayName())) {
+			return entry;
+		}
+		Entry renamed = entry.renamed(shown.get());
+		Tournament changed = tournaments.get(id).withEntry(entry.id(), unchanged -> renamed);
+		tournaments.put(id, changed);
+		effects.writes.add(new Effects.SaveEntry(id, renamed));
+		event(effects, id, TournamentEvent.ENTRY, entryView(changed, renamed));
+		LOG.info("Tournament {}: {} is now shown as {}", changed.settings().name(), entry.id(), renamed.shownName());
+		return renamed;
+	}
+
+	/**
 	 * Binds an entry from before F09 to its engine when its client reports: the only engine, or the one with the
 	 * entry's {@code id name}. Its entrant changes from the client's name to {@code <client>/<engine>}.
 	 */
@@ -1167,7 +1188,7 @@ final class Tournaments {
 		}
 		Tournament tournament = tournaments.get(id);
 		String former = entry.id();
-		Entry bound = entry.bound(candidates.getFirst().engine().name());
+		Entry bound = entry.bound(candidates.getFirst().engine().name(), candidates.getFirst().shownName());
 		if (tournament.entry(bound.id()).isPresent()) {
 			return Optional.empty();
 		}
@@ -1181,7 +1202,8 @@ final class Tournaments {
 		effects.writes.add(new Effects.BindEntry(id, former, bound));
 		// Spectators replace the entry under its former name and see the pairings and standings with the new one.
 		event(effects, id, TournamentEvent.ENTRY, new EntryView(former, entry.client(), null, entry.number(),
-				entry.engineIdName(), EntryView.REMOVED, "bound to " + bound.id(), null, false, null, entry.slot()));
+				entry.engineIdName(), EntryView.REMOVED, "bound to " + bound.id(), null, false, null, entry.slot(), 1,
+				false, entry.shownName()));
 		event(effects, id, TournamentEvent.ENTRY, entryView(changed, bound));
 		if (!changed.pairings().isEmpty()) {
 			event(effects, id, TournamentEvent.PAIRING, shown(changed, changed.pairings()));
@@ -1227,7 +1249,8 @@ final class Tournaments {
 	private static Optional<Player> awayPlayer(Entry entry) {
 		return entry.engine() == null ? Optional.empty()
 				: Optional.of(new AwayPlayer(entry.client(),
-						new EngineDescription(entry.engine(), entry.engineIdName(), null, List.of())));
+						new EngineDescription(entry.engine(), entry.engineIdName(), null, List.of(), null, null, null,
+								null, entry.displayName())));
 	}
 
 	private void removeEntry(Effects effects, UUID id, Entry entry, String reason) {
@@ -1237,7 +1260,7 @@ final class Tournaments {
 		effects.writes.add(new Effects.DeleteEntry(id, entry.id()));
 		event(effects, id, TournamentEvent.ENTRY, new EntryView(entry.id(), entry.client(), entry.engine(),
 				entry.number(), entry.engineIdName(), EntryView.REMOVED, reason, null, player(entry).isPresent(), null,
-				entry.slot()));
+				entry.slot(), 1, false, entry.shownName()));
 		LOG.info("Tournament {}: {} removed ({})", tournament.settings().name(), entry.id(), reason);
 	}
 
@@ -1626,7 +1649,7 @@ final class Tournaments {
 		return new EntryView(entry.id(), entry.client(), entry.engine(), entry.number(), entry.engineIdName(),
 				entry.status().value(), entry.withdrawnReason(), entry.withdrawnAt(), player(entry).isPresent(),
 				absentSince.get(new EntryKey(tournament.id(), entry.id())), entry.slot(), maxParallel(tournament, entry),
-				entry.auto());
+				entry.auto(), entry.shownName());
 	}
 
 	private static StatusView status(Tournament tournament) {
@@ -1650,6 +1673,12 @@ final class Tournaments {
 					.filter(Entry::active)
 					.map(Entry::id)
 					.filter(tournament.challengers()::contains)
+					.toList(),
+				tournament.entries()
+					.stream()
+					.filter(Entry::active)
+					.filter(entry -> tournament.challengers().contains(entry.id()))
+					.map(Entry::shownName)
 					.toList());
 	}
 

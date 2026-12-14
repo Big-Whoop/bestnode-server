@@ -5,7 +5,7 @@ import { StartPosition } from '@/components/StartPosition';
 import { Card, CardHeader } from '@/components/ui/card';
 import { chess960Label, numberOf } from '@/lib/chess960';
 import { afterBook, openingLabel, openingShort, perPairing } from '@/lib/openings';
-import { shortNames } from '@/lib/names';
+import { displayNames } from '@/lib/names';
 import { cycleCount, cycleOf } from '@/lib/schedule';
 import { failedSide, gameResult, labelOf, progressOf, rounds, type GameCounts } from '@/lib/tournamentState';
 import type { Pairing, TournamentSettings, TournamentView } from '@/lib/types';
@@ -44,7 +44,7 @@ export function GameRow({
   const player = (side: 'white' | 'black', entrant: string | null | undefined) => (
     <span
       className={cn('truncate', failed === side && 'text-danger')}
-      title={failed === side ? `${entrant} failed: ${game.termination}` : (entrant ?? undefined)}
+      title={failed === side ? `${name(entrant ?? '')} failed: ${game.termination}` : undefined}
     >
       {name(entrant ?? '')}
     </span>
@@ -92,7 +92,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
   if (view.games.length === 0) {
     return null;
   }
-  const name = shortNames(view.entries.map((entry) => entry.id));
+  const name = displayNames(view.entries);
   const progress = progressOf(view);
   // once an engine failed, every count shows the failed games, so the counts line up
   const failures = progress.total.failed > 0;
@@ -136,7 +136,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
                     <span />
                     <span
                       className="col-span-4 truncate pr-3"
-                      title={`${entrant} sits this round out (${gauntlet ? 'no opponent in this round' : 'odd number of entries'})`}
+                      title={`${name(entrant)} sits this round out (${gauntlet ? 'no opponent in this round' : 'odd number of entries'})`}
                     >
                       {name(entrant)} sits out
                     </span>

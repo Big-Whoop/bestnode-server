@@ -47,7 +47,8 @@ class RankingStore {
 	Flux<Rankings.RatedGame> games(Variant variant, Instant from, Instant to) {
 		return database.sql("""
 				select t.id, t.name, t.settings ->> 'visibility' as visibility, tg.round, tg.board, tg.game, tg.white,
-				       tg.black, tg.outcome, g.ended_at, g.white_engine_id_name, g.black_engine_id_name
+				       tg.black, tg.outcome, g.ended_at, g.white_engine_id_name, g.black_engine_id_name,
+				       g.white_display_name, g.black_display_name
 				""" + RATED_GAMES + """
 				  and coalesce(t.settings ->> 'variant', 'standard') = :variant
 				  and g.ended_at >= :from and g.ended_at <= :to
@@ -61,7 +62,8 @@ class RankingStore {
 					row.get("board", Integer.class), row.get("game", Integer.class), row.get("white", String.class),
 					row.get("black", String.class), Outcome.of(row.get("outcome", String.class)).whiteHalves(),
 					row.get("ended_at", Instant.class), row.get("white_engine_id_name", String.class),
-					row.get("black_engine_id_name", String.class)))
+					row.get("black_engine_id_name", String.class), row.get("white_display_name", String.class),
+					row.get("black_display_name", String.class)))
 			.all();
 	}
 

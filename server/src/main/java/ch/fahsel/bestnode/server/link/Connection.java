@@ -18,6 +18,7 @@ import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.Seat;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -39,6 +40,9 @@ final class Connection {
 	private static final Logger LOG = LoggerFactory.getLogger(Connection.class);
 
 	private static final int MAX_NAME = 100;
+
+	/** The longest display name of an engine (F23). */
+	static final int MAX_DISPLAY_NAME = 40;
 
 	/** A tournament format as the server names it, such as {@code round-robin}; the tournaments know which exist. */
 	private static final Pattern FORMAT = Pattern.compile("[a-z][a-z-]{0,39}");
@@ -169,6 +173,7 @@ final class Connection {
 					"a client reports 1 to " + maxEngines + " engines, not " + engines.size());
 		}
 		Set<String> names = new HashSet<>();
+		Set<String> shown = new HashSet<>();
 		for (EngineDescription engine : engines) {
 			if (engine == null || !printable(engine.name()) || engine.name().isBlank()) {
 				throw new LinkRefusal(LinkRefusal.MALFORMED, "engine names must be printable and not blank");
@@ -182,6 +187,15 @@ final class Connection {
 			if (engine.idName() != null && !printable(engine.idName())
 					|| engine.idAuthor() != null && !printable(engine.idAuthor())) {
 				throw new LinkRefusal(LinkRefusal.MALFORMED, "engine ids must be printable");
+			}
+			if (engine.displayName() != null && (!printable(engine.displayName()) || engine.displayName().isBlank()
+					|| engine.displayName().length() > MAX_DISPLAY_NAME)) {
+				throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "the display name of " + engine.name()
+						+ " must be printable, not blank and at most " + MAX_DISPLAY_NAME + " characters");
+			}
+			if (engine.displayName() != null && !shown.add(engine.displayName().strip().toLowerCase(Locale.ROOT))) {
+				throw new LinkRefusal(LinkRefusal.INVALID_ENGINES,
+						"the display name " + engine.displayName() + " is reported twice");
 			}
 			if (engine.parallel() != null && (engine.parallel() < 1 || engine.parallel() > maxParallel)) {
 				throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "the engine " + engine.name() + " plays 1 to "

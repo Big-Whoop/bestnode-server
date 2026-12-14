@@ -33,8 +33,8 @@ final class Pgn {
 		tag(pgn, "Site", site);
 		tag(pgn, "Date", DATE.format(game.startedAt()));
 		tag(pgn, "Round", setup.round());
-		tag(pgn, "White", setup.white().displayName());
-		tag(pgn, "Black", setup.black().displayName());
+		tag(pgn, "White", setup.white().label());
+		tag(pgn, "Black", setup.black().label());
 		tag(pgn, "Result", result(game));
 		if (setup.variant() == Variant.CHESS960) {
 			tag(pgn, "Variant", "Chess960");

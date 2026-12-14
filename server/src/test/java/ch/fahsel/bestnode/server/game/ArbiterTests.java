@@ -49,7 +49,7 @@ class ArbiterTests {
 		assertThat(start.messages()).extracting(Arbiter.Outgoing::to).containsExactly(Color.WHITE, Color.BLACK);
 		assertThat((Assign) start.messages().get(0).message()).satisfies(assign -> {
 			assertThat(assign.engine()).isEqualTo("white-engine");
-			assertThat(assign.opponent()).isEqualTo("black-client/black-engine (black-engine 1.0)");
+			assertThat(assign.opponent()).isEqualTo("black-engine 1.0 (black-client)");
 			assertThat(assign.timeControl()).isEqualTo(new TimeControl(60_000, 1_000));
 		});
 		assertThat(seat(Color.WHITE, new Ready(GAME, Color.WHITE)).messages()).isEmpty();

@@ -19,14 +19,17 @@ public interface Player {
 	 */
 	Seat seat(UUID gameId, Color color);
 
+	/** The name the engine is shown under (F23): its display name, else its {@code id name}, else its key. */
+	default String shownName() {
+		return engine().shownName();
+	}
+
 	/**
-	 * How the entrant appears in PGN and in messages to the opponent: {@code <client>/<engine> (<id name>)}, without
-	 * the parentheses when the engine reported no {@code id name} (ADR 0019).
+	 * How the entrant appears in PGN and in messages to the opponent: {@code <shown name> (<user>/<client>)}, unique
+	 * since shown names are unique per client (F23, ADR 0034).
 	 */
-	default String displayName() {
-		String idName = engine().idName();
-		String entrant = client() + "/" + engine().name();
-		return idName == null || idName.isBlank() ? entrant : entrant + " (" + idName + ")";
+	default String label() {
+		return shownName() + " (" + client() + ")";
 	}
 
 	/**

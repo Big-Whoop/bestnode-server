@@ -17,14 +17,36 @@ import java.time.Instant;
  * @param enteredAt when it entered
  * @param slot the slot it fills: a slot's id, {@link #OPEN}, or {@code null} for an entry from before F05
  * @param auto whether the engine joined by itself at the start (F21)
+ * @param displayName the name its engine is shown under, as its client announced it last while the tournament was
+ *        open or running (F23); {@code null} only for an entry from before F09 that is not bound yet
  */
 public record Entry(String client, String engine, String engineIdName, int number, Status status, String withdrawnReason,
-		Instant withdrawnAt, Instant enteredAt, String slot, boolean auto) {
+		Instant withdrawnAt, Instant enteredAt, String slot, boolean auto, String displayName) {
+
+	/** An entry shown by its engine's {@code id name}, as before F23. */
+	public Entry(String client, String engine, String engineIdName, int number, Status status, String withdrawnReason,
+			Instant withdrawnAt, Instant enteredAt, String slot, boolean auto) {
+		this(client, engine, engineIdName, number, status, withdrawnReason, withdrawnAt, enteredAt, slot, auto, null);
+	}
 
 	/** An entry made by hand. */
 	public Entry(String client, String engine, String engineIdName, int number, Status status, String withdrawnReason,
 			Instant withdrawnAt, Instant enteredAt, String slot) {
 		this(client, engine, engineIdName, number, status, withdrawnReason, withdrawnAt, enteredAt, slot, false);
+	}
+
+	/**
+	 * The name to show (F23): its display name, else its engine's {@code id name}, else the engine's key, else the
+	 * client for an entry not bound to an engine.
+	 */
+	public String shownName() {
+		if (displayName != null && !displayName.isBlank()) {
+			return displayName;
+		}
+		if (engineIdName != null && !engineIdName.isBlank()) {
+			return engineIdName;
+		}
+		return engine == null ? client : engine;
 	}
 
 	/** The slot of an entry in one of the open slots. */
@@ -56,12 +78,19 @@ public record Entry(String client, String engine, String engineIdName, int numbe
 	}
 
 	Entry withdrawn(String reason, Instant at) {
-		return new Entry(client, engine, engineIdName, number, Status.WITHDRAWN, reason, at, enteredAt, slot, auto);
+		return new Entry(client, engine, engineIdName, number, Status.WITHDRAWN, reason, at, enteredAt, slot, auto,
+				displayName);
 	}
 
-	Entry bound(String boundEngine) {
+	Entry bound(String boundEngine, String boundDisplayName) {
 		return new Entry(client, boundEngine, engineIdName, number, status, withdrawnReason, withdrawnAt, enteredAt, slot,
-				auto);
+				auto, boundDisplayName);
+	}
+
+	/** The entry under the name its engine is now shown under (F23). */
+	Entry renamed(String newDisplayName) {
+		return new Entry(client, engine, engineIdName, number, status, withdrawnReason, withdrawnAt, enteredAt, slot,
+				auto, newDisplayName);
 	}
 
 	/** Whether the entry still plays. */

@@ -33,7 +33,7 @@ class PgnTests {
 		String pgn = Pgn.write(game, "BestNode test");
 
 		assertThat(pgn).contains("[Event \"BestNode match\"]", "[Site \"BestNode test\"]", "[Round \"3\"]",
-				"[White \"w/one (one 1.0)\"]", "[Black \"b/two (two 1.0)\"]", "[Result \"0-1\"]", "[TimeControl \"60+1\"]",
+				"[White \"one 1.0 (w)\"]", "[Black \"two 1.0 (b)\"]", "[Result \"0-1\"]", "[TimeControl \"60+1\"]",
 				"[Termination \"normal\"]", "[WhiteEngine \"one 1.0\"]", "[BlackEngine \"two 1.0\"]",
 				"1. f3 {[%clk 0:00:59.0]} e5 {[%clk 0:00:58.0]} 2. g4 {[%clk 0:00:57.0]}\nQh4# {[%clk 0:00:56.0]} 0-1\n")
 			.doesNotContain("[FEN");
@@ -64,7 +64,23 @@ class PgnTests {
 
 		String pgn = Pgn.write(game, "BestNode");
 
-		assertThat(pgn).doesNotContain("WhiteEngine").contains("[White \"w x/one\"]", "[BlackEngine \"two 1.0\"]");
+		assertThat(pgn).doesNotContain("WhiteEngine").contains("[White \"one (w x)\"]", "[BlackEngine \"two 1.0\"]");
+	}
+
+	@Test
+	void namesEachSideByItsDisplayNameWithItsClient() {
+		var named = new TestPlayer("peter/ryzen", new ch.fahsel.bestnode.protocol.EngineDescription("k7m2q9xd",
+				"Integral v8", null, List.of(), null, null, null, null, "Integral (MultiPV 2)"), (game, color) -> null);
+		var setup = new GameSetup(UUID.randomUUID(), 1, named, new TestPlayer("anna/laptop", "sf"),
+				ch.fahsel.bestnode.protocol.Notation.START_FEN, new TimeControl(60_000, 0));
+		var game = new FinishedGame(setup, Result.DRAW, Termination.ABANDONED, "x", List.of(), Instant.now(),
+				Instant.now(), true);
+
+		String pgn = Pgn.write(game, "BestNode");
+
+		assertThat(pgn).contains("[White \"Integral (MultiPV 2) (peter/ryzen)\"]", "[WhiteEngine \"Integral v8\"]",
+				"[Black \"sf 1.0 (anna/laptop)\"]")
+			.doesNotContain("k7m2q9xd");
 	}
 
 	@Test

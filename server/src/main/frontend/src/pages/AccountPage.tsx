@@ -107,7 +107,11 @@ function Machine({ client, reload }: { client: AccountClient; reload: () => void
 function ClientRow({ client, reload, show }: { client: AccountClient; reload: () => void; show: (token: NewToken) => void }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const submit = useSubmit();
-  const engines = (client.engines ?? []).map((engine) => engine.idName ? `${engine.name} (${engine.idName})` : engine.name);
+  // each engine by the name it is shown under, with its UCI name where its owner gave it another (F23)
+  const engines = (client.engines ?? []).map((engine) => {
+    const shown = engine.displayName ?? engine.idName ?? engine.name;
+    return engine.idName && engine.idName !== shown ? `${shown} (UCI ${engine.idName})` : shown;
+  });
   return (
     <div className="flex flex-col gap-1 px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
