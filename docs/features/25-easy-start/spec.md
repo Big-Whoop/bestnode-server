@@ -2,6 +2,7 @@
 
 - **Status:** draft
 - **Repositories:** client (most of it), server (one page, one link)
+- **Doc:** https://claude.ai/artifact/FjbgYDi8tNJdLvoVCoVnKf
 - **Builds on:** F05 (device authorization), F10 (client web UI), F20 (hardware), F21 (auto-join), F22 (hard limits,
   footprint measurement, Play tab), F23 (display names).
 - **Decision records:** [ADR 0038](../../decisions/0038-client-installers-with-their-own-runtime.md) (installers with
