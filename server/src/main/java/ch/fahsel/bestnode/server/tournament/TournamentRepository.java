@@ -161,7 +161,7 @@ class TournamentRepository {
 					(map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
 		Flux<Row> rows = database.sql("""
 				select t.id, t.settings::text as settings, t.status, t.created_at, t.started_at, t.ended_at, t.owner_id,
-				    u.username as owner, t.queued_at, t.queue_refused_at, t.queue_refusal
+				    u.username as owner, t.queued_at, t.queue_refused_at, t.queue_refusal, t.series_id, t.note
 				from tournament t left join app_user u on u.id = t.owner_id
 				""")
 			.map(row -> new Row(row.get("id", UUID.class),
@@ -171,7 +171,8 @@ class TournamentRepository {
 					row.get("owner_id", UUID.class), row.get("owner", String.class), row.get("queued_at", Instant.class),
 					row.get("queue_refused_at", Instant.class) == null ? null
 							: new Tournament.QueueRefusal(row.get("queue_refused_at", Instant.class),
-									row.get("queue_refusal", String.class))))
+									row.get("queue_refusal", String.class)),
+					row.get("series_id", UUID.class), row.get("note", String.class)))
 			.all();
 		return Mono.zip(rows.collectList(), entries, pairings, requests, fillers)
 			.map(all -> all.getT1()
@@ -180,7 +181,7 @@ class TournamentRepository {
 						row.endedAt(), all.getT2().getOrDefault(row.id(), List.of()),
 						all.getT3().getOrDefault(row.id(), List.of()), row.ownerId(), row.owner(),
 						all.getT4().getOrDefault(row.id(), List.of()), all.getT5().getOrDefault(row.id(), List.of()),
-						row.queuedAt(), row.queueRefusal()))
+						row.queuedAt(), row.queueRefusal(), row.seriesId(), row.note()))
 				.toList());
 	}
 
@@ -235,6 +236,14 @@ class TournamentRepository {
 				database.sql("delete from tournament_filler where id = :id").bind("id", fillerId).then();
 			case Effects.SavePause(UUID id, Pause pause) -> savePause(id, pause);
 			case Effects.SaveUpdate(SiteUpdate update) -> saveUpdate(update);
+			case Effects.SaveSeries(Series series) -> saveSeries(series);
+			case Effects.DeleteSeries(UUID id) -> database.sql("delete from series where id = :id").bind("id", id).then();
+			case Effects.SaveDue(SeriesDue due) -> saveDue(due);
+			case Effects.DeleteDue(UUID seriesId, Instant due) ->
+				database.sql("delete from series_due where series_id = :series and due = :due")
+					.bind("series", seriesId)
+					.bind("due", due)
+					.then();
 			case Effects.DeleteTournament(UUID id) ->
 				database.sql("delete from tournament where id = :id").bind("id", id).then();
 		};
@@ -243,12 +252,13 @@ class TournamentRepository {
 	private Mono<Void> saveTournament(Tournament tournament) {
 		var spec = database.sql("""
 				insert into tournament (id, name, settings, status, created_at, started_at, ended_at, owner_id, queued_at,
-				    queue_refused_at, queue_refusal)
+				    queue_refused_at, queue_refusal, series_id, note)
 				values (:id, :name, cast(:settings as jsonb), :status, :createdAt, :startedAt, :endedAt, :ownerId, :queuedAt,
-				    :queueRefusedAt, :queueRefusal)
+				    :queueRefusedAt, :queueRefusal, :seriesId, :note)
 				on conflict (id) do update set name = excluded.name, settings = excluded.settings, status = excluded.status,
 				    started_at = excluded.started_at, ended_at = excluded.ended_at, queued_at = excluded.queued_at,
-				    queue_refused_at = excluded.queue_refused_at, queue_refusal = excluded.queue_refusal
+				    queue_refused_at = excluded.queue_refused_at, queue_refusal = excluded.queue_refusal,
+				    series_id = excluded.series_id, note = excluded.note
 				""")
 			.bind("id", tournament.id())
 			.bind("name", tournament.settings().name())
@@ -262,7 +272,73 @@ class TournamentRepository {
 		spec = instant(spec, "queueRefusedAt", refusal == null ? null : refusal.at());
 		spec = refusal == null ? spec.bindNull("queueRefusal", String.class) : spec.bind("queueRefusal", refusal.reason());
 		spec = tournament.ownerId() == null ? spec.bindNull("ownerId", UUID.class) : spec.bind("ownerId", tournament.ownerId());
+		spec = tournament.seriesId() == null ? spec.bindNull("seriesId", UUID.class)
+				: spec.bind("seriesId", tournament.seriesId());
+		spec = text(spec, "note", tournament.note());
 		return spec.then();
+	}
+
+	/** Every series (F34). */
+	Mono<List<Series>> series() {
+		return database.sql("""
+				select s.id, s.owner_id, u.username as owner, s.name, s.settings::text as settings, s.rule::text as rule,
+				    s.opens_before, s.late_start, s.wait_for_previous, s.state, s.after, s.created_at, s.changed_at
+				from series s left join app_user u on u.id = s.owner_id
+				order by s.created_at
+				""")
+			.map(row -> new Series(row.get("id", UUID.class), row.get("owner_id", UUID.class),
+					row.get("owner", String.class), row.get("name", String.class),
+					json.readValue(row.get("settings", String.class), TournamentSettings.class),
+					json.readValue(row.get("rule", String.class), SeriesRule.class), row.get("opens_before", Integer.class),
+					row.get("late_start", Integer.class), Boolean.TRUE.equals(row.get("wait_for_previous", Boolean.class)),
+					Series.State.of(row.get("state", String.class)), row.get("after", Instant.class),
+					row.get("created_at", Instant.class), row.get("changed_at", Instant.class)))
+			.all()
+			.collectList();
+	}
+
+	/** What became of the series' due times (F34). */
+	Mono<List<SeriesDue>> dues() {
+		return database.sql("select series_id, due, state, tournament_id from series_due")
+			.map(row -> new SeriesDue(row.get("series_id", UUID.class), row.get("due", Instant.class),
+					SeriesDue.State.of(row.get("state", String.class)), row.get("tournament_id", UUID.class)))
+			.all()
+			.collectList();
+	}
+
+	private Mono<Void> saveSeries(Series series) {
+		var spec = database.sql("""
+				insert into series (id, owner_id, name, settings, rule, opens_before, late_start, wait_for_previous, state,
+				    after, created_at, changed_at)
+				values (:id, :ownerId, :name, cast(:settings as jsonb), cast(:rule as jsonb), :opensBefore, :lateStart,
+				    :waitForPrevious, :state, :after, :createdAt, :changedAt)
+				on conflict (id) do update set name = excluded.name, settings = excluded.settings, rule = excluded.rule,
+				    opens_before = excluded.opens_before, late_start = excluded.late_start,
+				    wait_for_previous = excluded.wait_for_previous, state = excluded.state, after = excluded.after,
+				    changed_at = excluded.changed_at
+				""")
+			.bind("id", series.id())
+			.bind("name", series.name())
+			.bind("settings", json.writeValueAsString(series.settings()))
+			.bind("rule", json.writeValueAsString(series.rule()))
+			.bind("opensBefore", series.opensBeforeMinutes())
+			.bind("lateStart", series.lateStartMinutes())
+			.bind("waitForPrevious", series.waitForPrevious())
+			.bind("state", series.state().value())
+			.bind("after", series.after())
+			.bind("createdAt", series.createdAt())
+			.bind("changedAt", series.changedAt());
+		return (series.ownerId() == null ? spec.bindNull("ownerId", UUID.class) : spec.bind("ownerId", series.ownerId()))
+			.then();
+	}
+
+	private Mono<Void> saveDue(SeriesDue due) {
+		var spec = database.sql("""
+				insert into series_due (series_id, due, state, tournament_id) values (:series, :due, :state, :tournament)
+				on conflict (series_id, due) do update set state = excluded.state, tournament_id = excluded.tournament_id
+				""").bind("series", due.seriesId()).bind("due", due.due()).bind("state", due.state().value());
+		return (due.tournamentId() == null ? spec.bindNull("tournament", UUID.class)
+				: spec.bind("tournament", due.tournamentId())).then();
 	}
 
 	private Mono<Void> saveEntry(UUID id, Entry entry) {
@@ -398,6 +474,6 @@ class TournamentRepository {
 
 	private record Row(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
 			Instant startedAt, Instant endedAt, UUID ownerId, String owner, Instant queuedAt,
-			Tournament.QueueRefusal queueRefusal) {
+			Tournament.QueueRefusal queueRefusal, UUID seriesId, String note) {
 	}
 }

@@ -79,6 +79,7 @@ export function reduceTournament(state: TournamentState, action: TournamentActio
           startedAt: action.status.startedAt,
           endedAt: action.status.endedAt,
           queue: action.status.queue ?? null,
+          start: action.status.start ?? null,
         },
       };
     case 'pairing':

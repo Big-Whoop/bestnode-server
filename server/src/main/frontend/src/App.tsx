@@ -10,6 +10,7 @@ import { GameListPage } from '@/pages/GameListPage';
 import { LandingPage } from '@/pages/LandingPage';
 import { GamePage } from '@/pages/GamePage';
 import { SiteSettingsPage } from '@/pages/SiteSettingsPage';
+import { SeriesFormPage, SeriesListPage, SeriesPage } from '@/pages/SeriesPages';
 import { BooksPage } from '@/pages/BooksPage';
 import { RankingsPage } from '@/pages/RankingsPage';
 import { RankedSetupPage } from '@/pages/RankedSetupPage';
@@ -48,6 +49,14 @@ function Page({ path }: { path: string }) {
       return <TournamentFormPage key={`clone-${current.id}`} from={current.id} />;
     case 'tournament':
       return <TournamentPage key={current.id} id={current.id} />;
+    case 'makeRecurring':
+      return <SeriesFormPage key={`from-${current.id}`} from={current.id} />;
+    case 'seriesList':
+      return <SeriesListPage />;
+    case 'series':
+      return <SeriesPage key={current.id} id={current.id} />;
+    case 'editSeries':
+      return <SeriesFormPage key={`edit-${current.id}`} id={current.id} />;
     case 'signIn':
       return <SignInPage />;
     case 'register':
@@ -191,6 +200,7 @@ function Shell() {
         {/* on a phone the links take a line of their own below the logo, so nothing runs off the screen */}
         <nav className="order-last flex w-full flex-wrap gap-x-3 gap-y-1 text-sm sm:order-none sm:w-auto sm:flex-1">
           {link('/tournaments', path.startsWith('/tournaments'), 'Tournaments')}
+          {link('/series', path.startsWith('/series'), 'Series')}
           {link('/rankings', path.startsWith('/rankings'), 'Rankings')}
           <span className="ml-auto">{link('/play', path === '/play', 'Play with your engines')}</span>
         </nav>

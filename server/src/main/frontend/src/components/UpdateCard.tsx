@@ -3,9 +3,9 @@ import { SiteUpdateChanged } from '@/components/UpdateNotice';
 import { Field, Problem, input, useSubmit } from '@/components/Form';
 import { ReleaseSection } from '@/components/ReleaseSection';
 import { Button } from '@/components/ui/button';
-import { updateApi } from '@/lib/api';
+import { seriesApi, updateApi } from '@/lib/api';
 import { clockTime } from '@/lib/pause';
-import type { SiteUpdate, UpdateCutoff } from '@/lib/types';
+import type { SeriesUpcoming, SiteUpdate, UpdateCutoff } from '@/lib/types';
 import { isoToLocal, localToIso, updateNotice, when } from '@/lib/update';
 
 /**
@@ -18,6 +18,7 @@ export function UpdateCard() {
   const [serverVersion, setServerVersion] = useState('');
   const [clientVersion, setClientVersion] = useState('');
   const [preview, setPreview] = useState<UpdateCutoff[] | null>(null);
+  const [occurrences, setOccurrences] = useState<SeriesUpcoming[]>([]);
   const submit = useSubmit();
   const changed = useContext(SiteUpdateChanged);
   const show = (next: SiteUpdate | null | undefined, tell = false) => {
@@ -48,6 +49,11 @@ export function UpdateCard() {
       .preview(iso)
       .then((cutoffs) => active && setPreview(cutoffs))
       .catch(() => active && setPreview(null));
+    // F34: tournaments of series that open and start before T + 30 min; the open ones are among the cutoffs already
+    seriesApi
+      .occurrences(iso)
+      .then((found) => active && setOccurrences(found.filter((each) => !each.tournamentId)))
+      .catch(() => active && setOccurrences([]));
     return () => {
       active = false;
     };
@@ -97,6 +103,16 @@ export function UpdateCard() {
             </ul>
           )}
           {preview && preview.length === 0 && <span className="text-muted-foreground text-xs">No tournament registers or runs.</span>}
+          {iso && occurrences.length > 0 && (
+            <ul className="flex flex-col gap-0.5 text-sm" data-update-series>
+              {occurrences.map((occurrence) => (
+                <li key={`${occurrence.name}-${occurrence.due}`}>
+                  {occurrence.name} (series): opens {when(occurrence.opensAt)}, starts {clockTime(occurrence.due)}
+                  {new Date(occurrence.due) >= new Date(iso) ? ', after the update' : ''}
+                </li>
+              ))}
+            </ul>
+          )}
           <span className="text-muted-foreground text-xs">
             Each tournament gets no new game after T − (2 × clock + 120 × increment) − the margin
             {update ? ` (${Math.round(update.marginMs / 60_000)} min)` : ''}. At T the clients are told to update and to

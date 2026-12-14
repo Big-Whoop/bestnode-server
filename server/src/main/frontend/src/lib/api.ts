@@ -30,6 +30,10 @@ import type {
   PendingAuthorization,
   PonderView,
   RankingView,
+  SeriesRequest,
+  SeriesRule,
+  SeriesUpcoming,
+  SeriesView,
   SetupView,
   Site,
   ReleaseView,
@@ -360,9 +364,38 @@ export const accountApi = {
   approve: (code: string, name: string) =>
     call<unknown>('POST', `/api/client-authorizations/${encodeURIComponent(code)}/approve`, { name }),
   deny: (code: string) => call<void>('POST', `/api/client-authorizations/${encodeURIComponent(code)}/deny`),
-  siteSettings: () => call<{ registrationOpen: boolean }>('GET', '/api/site-settings'),
-  saveSiteSettings: (registrationOpen: boolean) =>
-    call<{ registrationOpen: boolean }>('PUT', '/api/site-settings', { registrationOpen }),
+  siteSettings: () => call<SiteSettings>('GET', '/api/site-settings'),
+  saveSiteSettings: (registrationOpen: boolean) => call<SiteSettings>('PUT', '/api/site-settings', { registrationOpen }),
+  /** Lets users who are no admins create series, or not (F34). */
+  saveUsersMayCreateSeries: (usersMayCreateSeries: boolean) =>
+    call<SiteSettings>('PUT', '/api/site-settings', { usersMayCreateSeries }),
+};
+
+/** The admins' switches. */
+export interface SiteSettings {
+  registrationOpen: boolean;
+  /** Whether users who are no admins may create series (F34). */
+  usersMayCreateSeries: boolean;
+}
+
+/** Recurring tournaments (F34). */
+export const seriesApi = {
+  list: () => call<SeriesView[]>('GET', '/api/series'),
+  get: (id: string) => call<SeriesView>('GET', `/api/series/${encodeURIComponent(id)}`),
+  create: (request: SeriesRequest) => call<SeriesView>('POST', '/api/series', request),
+  update: (id: string, request: SeriesRequest) => call<SeriesView>('PUT', `/api/series/${encodeURIComponent(id)}`, request),
+  remove: (id: string) => call<void>('DELETE', `/api/series/${encodeURIComponent(id)}`),
+  pause: (id: string) => call<SeriesView>('PUT', `/api/series/${encodeURIComponent(id)}/pause`),
+  resume: (id: string) => call<SeriesView>('DELETE', `/api/series/${encodeURIComponent(id)}/pause`),
+  end: (id: string) => call<SeriesView>('POST', `/api/series/${encodeURIComponent(id)}/end`),
+  skip: (id: string, due: string) =>
+    call<SeriesView>('PUT', `/api/series/${encodeURIComponent(id)}/skips/${encodeURIComponent(due)}`),
+  unskip: (id: string, due: string) =>
+    call<SeriesView>('DELETE', `/api/series/${encodeURIComponent(id)}/skips/${encodeURIComponent(due)}`),
+  preview: (rule: SeriesRule, opensBeforeMinutes: number) =>
+    call<SeriesUpcoming[]>('POST', '/api/series/preview', { rule, opensBeforeMinutes }),
+  /** The occurrences that start before `until` plus 30 minutes, for the update card (F27). */
+  occurrences: (until: string) => call<SeriesUpcoming[]>('GET', `/api/series/occurrences?until=${encodeURIComponent(until)}`),
 };
 
 /** Something loaded and loaded again every `intervalMs`, or once without one. */

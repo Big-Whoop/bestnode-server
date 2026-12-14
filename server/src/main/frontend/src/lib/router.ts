@@ -75,6 +75,10 @@ export type Route =
   | { page: 'tournament'; id: string }
   | { page: 'editTournament'; id: string }
   | { page: 'cloneTournament'; id: string }
+  | { page: 'makeRecurring'; id: string }
+  | { page: 'seriesList' }
+  | { page: 'series'; id: string }
+  | { page: 'editSeries'; id: string }
   | { page: 'rankings'; variant: 'standard' | 'chess960'; tab: 'setups' | 'users' }
   | { page: 'setup'; variant: 'standard' | 'chess960'; setup: string }
   | { page: AccountPage };
@@ -121,6 +125,21 @@ export function route(path: string): Route {
   const clone = /^\/tournaments\/([^/]+)\/clone\/?$/.exec(path);
   if (clone) {
     return { page: 'cloneTournament', id: decodeURIComponent(clone[1]) };
+  }
+  const recurring = /^\/tournaments\/([^/]+)\/recurring\/?$/.exec(path);
+  if (recurring) {
+    return { page: 'makeRecurring', id: decodeURIComponent(recurring[1]) };
+  }
+  if (/^\/series\/?$/.test(path)) {
+    return { page: 'seriesList' };
+  }
+  const editSeries = /^\/series\/([^/]+)\/edit\/?$/.exec(path);
+  if (editSeries) {
+    return { page: 'editSeries', id: decodeURIComponent(editSeries[1]) };
+  }
+  const series = /^\/series\/([^/]+)\/?$/.exec(path);
+  if (series) {
+    return { page: 'series', id: decodeURIComponent(series[1]) };
   }
   const tournament = /^\/tournaments\/([^/]+)\/?$/.exec(path);
   if (tournament) {

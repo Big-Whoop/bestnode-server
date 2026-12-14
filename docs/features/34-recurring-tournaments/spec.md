@@ -1,12 +1,12 @@
 # F34: Recurring tournaments
 
-- **Status:** draft
+- **Status:** built (see [verification](verification.md))
 - **Repositories:** server (the client and the protocol do not change)
 - **Builds on:** F04 (tournaments, Start), F05 (owners, slots, invitations, admins, one running tournament per owner),
   F21 (auto-join at the start), F30 (fillers), the Clone button. Interacts with F24 (admin pause), F27 (scheduled
   update) and F33 (queued tournament start, [spec PR 123](https://github.com/Big-Whoop/bestnode-server/pull/123):
   per-owner start queue for users, admins run several at once).
-- **Decision record:** [ADR 0052](../../decisions/0052-recurring-tournaments-as-series.md) (proposed): the server
+- **Decision record:** [ADR 0052](../../decisions/0052-recurring-tournaments-as-series.md) (accepted): the server
   creates and starts tournaments by itself, from a series.
 
 ## Goal

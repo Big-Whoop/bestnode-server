@@ -1,6 +1,6 @@
 # 0052: Recurring tournaments are series that create and start ordinary tournaments
 
-- **Status:** proposed (F34 spec)
+- **Status:** accepted (F34 built)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (by merging the F34 spec)
 - **Replaces:** in F04/F05, "a tournament starts when its owner (or an admin) presses Start"

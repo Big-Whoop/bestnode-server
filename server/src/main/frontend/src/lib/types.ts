@@ -343,6 +343,8 @@ export interface TournamentSettings {
   rated?: boolean | null;
   /** Whether free open slots and invited users' empty slots are filled with auto-join engines at the start (F21); absent: no. */
   autoJoin?: boolean | null;
+  /** When the server starts it by itself, as its owner (F34); null for a start by hand only. */
+  startsAt?: string | null;
 }
 
 export type PositionsPer = 'round' | 'encounter';
@@ -532,6 +534,84 @@ export interface TournamentView {
   fillers?: Filler[];
   /** Where it stands in its owner's queue (F33), or null. */
   queue?: QueueView | null;
+  /** Its start time, series and why its start waits (F34), or null. */
+  start?: StartView | null;
+}
+
+/** How a tournament's start stands (F34). */
+export interface StartView {
+  /** When the server starts it by itself, while registering; else null. */
+  startsAt?: string | null;
+  /** The series it is an occurrence of, or null. */
+  seriesId?: string | null;
+  seriesName?: string | null;
+  /** Why it has not started although its start time has come, or null. */
+  waitingReason?: string | null;
+  /** When it is cancelled if it still cannot start, while it waits. */
+  until?: string | null;
+  /** Why it was cancelled before its start, or null. */
+  note?: string | null;
+}
+
+/** When a series has its occurrences (F34): weekdays and local times in an IANA zone. */
+export interface SeriesRule {
+  days: string[];
+  times: string[];
+  zone: string;
+  first: string;
+  last?: string | null;
+}
+
+export type SeriesState = 'active' | 'paused' | 'ended';
+
+/** A start of a series ahead (F34). */
+export interface SeriesUpcoming {
+  due: string;
+  opensAt: string;
+  skipped: boolean;
+  tournamentId?: string | null;
+  name?: string | null;
+}
+
+/** A due time of a series that has come (F34). */
+export interface SeriesOccurrence {
+  due: string;
+  state: 'opened' | 'missed' | 'skipped';
+  tournamentId?: string | null;
+  name?: string | null;
+  status?: TournamentStatus | null;
+  entries: number;
+  winner?: string | null;
+  note?: string | null;
+}
+
+/** A recurring tournament (F34). */
+export interface SeriesView {
+  id: string;
+  name: string;
+  owner?: string | null;
+  state: SeriesState;
+  settings: TournamentSettings;
+  rule: SeriesRule;
+  opensBeforeMinutes: number;
+  lateStartMinutes: number;
+  waitForPrevious: boolean;
+  createdAt: string;
+  changedAt: string;
+  nextStart?: string | null;
+  upcoming: SeriesUpcoming[];
+  occurrences: SeriesOccurrence[];
+  warning?: string | null;
+}
+
+/** What creating or changing a series sends (F34). */
+export interface SeriesRequest {
+  name: string;
+  settings: Partial<TournamentSettings>;
+  rule: SeriesRule;
+  opensBeforeMinutes?: number;
+  lateStartMinutes?: number;
+  waitForPrevious?: boolean;
 }
 
 /** Where a registering tournament stands in its owner's queue (F33). */
@@ -567,6 +647,8 @@ export interface TournamentSummary {
   pause?: PauseView | null;
   /** Its place in its owner's queue (F33), 1 first; 0 when it is not queued. */
   queuePosition?: number;
+  /** Its start time and series (F34), or null. */
+  start?: StartView | null;
 }
 
 export interface StatusView {
@@ -575,6 +657,8 @@ export interface StatusView {
   endedAt?: string | null;
   /** Where it stands in its owner's queue (F33), or null. */
   queue?: QueueView | null;
+  /** Its start time, series and why its start waits (F34), or null. */
+  start?: StartView | null;
 }
 
 /** Threads and memory of one game of an engine, as its client measured them (F22). */
@@ -646,6 +730,8 @@ export interface Site {
   clientComposeUrl: string;
   /** What the client's README says about Docker and Podman (F31). */
   clientContainerDocsUrl: string;
+  /** Whether users who are no admins may create series (F34). */
+  usersMayCreateSeries?: boolean;
 }
 
 /** The signed-in user; in yolo mode the one built-in admin. */

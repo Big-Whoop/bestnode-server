@@ -40,6 +40,9 @@ class AccountService {
 
 	static final String REGISTRATION = "registration";
 
+	/** The site setting that lets users who are no admins create series (F34). */
+	static final String USERS_CREATE_SERIES = "users-create-series";
+
 	private static final Pattern USER_CODE = Pattern.compile("[A-Z]{4}-[A-Z]{4}");
 
 	private final AccountStore store;
@@ -77,6 +80,16 @@ class AccountService {
 			return Mono.just(false);
 		}
 		return store.setting(REGISTRATION).map("open"::equals).defaultIfEmpty(false);
+	}
+
+	/** Whether users who are no admins may create series (F34); off unless an admin allowed it. */
+	Mono<Boolean> usersMayCreateSeries() {
+		return store.setting(USERS_CREATE_SERIES).map("on"::equals).defaultIfEmpty(false);
+	}
+
+	Mono<Void> setUsersMayCreateSeries(Account admin, boolean may) {
+		LOG.info("{} {} users to create series", admin.username(), may ? "allowed" : "no longer allowed");
+		return store.putSetting(USERS_CREATE_SERIES, may ? "on" : "off", admin.id(), Instant.now());
 	}
 
 	Mono<Void> setRegistrationOpen(Account admin, boolean open) {

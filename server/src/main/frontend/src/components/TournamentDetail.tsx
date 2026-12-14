@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { HeadToHeadDialog, MatchBox, summaryText } from '@/components/HeadToHead';
 import { LiveBoards } from '@/components/LiveBoards';
 import { Link } from '@/components/Link';
@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, usePolled } from '@/lib/api';
 import { pauseLine, waitingLines } from '@/lib/pause';
 import { queueBadge, queueLine, refusalLine, startAction } from '@/lib/queue';
+import { mayCreateSeries, startLine } from '@/lib/series';
 import { cutoffLine } from '@/lib/update';
 import { rulesText, tablebaseWarning } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
@@ -605,6 +606,49 @@ function Requests({ view, act }: { view: TournamentView; act: (run: () => Promis
  * tournament column (`single`: one column, the standings and the running rounds sharing its height, the rounds the
  * only way to another game, `current` marks the game on screen, `follow` the follow dropdown).
  */
+/**
+ * The series a tournament belongs to, when it starts by itself with a countdown, why its start waits, and why it was
+ * cancelled before its start (F34).
+ */
+function StartLines({ view }: { view: TournamentView }) {
+  const [now, setNow] = useState(Date.now());
+  const counting = view.status === 'registering' && view.start?.startsAt != null;
+  useEffect(() => {
+    if (!counting) {
+      return;
+    }
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [counting]);
+  const start = view.start;
+  if (!start) {
+    return null;
+  }
+  const line = view.status === 'registering' ? startLine(start, now) : '';
+  return (
+    <>
+      {start.seriesId && (
+        <CardContent className="text-sm" data-series-line>
+          Part of the series{' '}
+          <Link href={`/series/${encodeURIComponent(start.seriesId)}`} className="underline">
+            {start.seriesName ?? 'that ended'}
+          </Link>
+        </CardContent>
+      )}
+      {line && (
+        <CardContent className={cn('text-sm', start.waitingReason ? 'text-warning' : 'text-muted-foreground')} data-start-line>
+          {line}
+        </CardContent>
+      )}
+      {start.note && (
+        <CardContent className="text-sm text-danger" data-start-note>
+          Cancelled before its start: {start.note}.
+        </CardContent>
+      )}
+    </>
+  );
+}
+
 export function TournamentDetail({
   view,
   error,
@@ -628,7 +672,7 @@ export function TournamentDetail({
     setFailure(null);
     run().catch((problem: Error) => setFailure(problem.message));
   };
-  const { account } = useSession();
+  const { account, site } = useSession();
   const siteUpdate = useCurrentSiteUpdate();
   // the polled update has every tournament's cutoff, also after the admin changed T; the view's is the snapshot's
   const updateLine = cutoffLine(siteUpdate?.cutoffs.find((cutoff) => cutoff.tournamentId === view.id)?.cutoff ?? view.cutoff, siteUpdate);
@@ -691,6 +735,16 @@ export function TournamentDetail({
                 Clone
               </Button>
             )}
+            {mayCreateSeries(account, site) && (
+              <Button
+                variant="outline"
+                title="A series that opens a tournament with these settings on the days and at the times you choose"
+                onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/recurring`)}
+                data-make-recurring
+              >
+                Make recurring
+              </Button>
+            )}
             {actions.includes('delete') && (
               <Button
                 variant="outline"
@@ -738,6 +792,7 @@ export function TournamentDetail({
             {updateLine}
           </CardContent>
         )}
+        <StartLines view={view} />
         {waitLine && (
           <CardContent className="text-muted-foreground text-sm" data-queue-line>
             {waitLine}
