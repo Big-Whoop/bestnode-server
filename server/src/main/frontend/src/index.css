@@ -8,8 +8,9 @@
  * percent. Slate (neutrals tinted towards the board's blue), mist and graphite (near white and neutral greys:
  * black's bar and pending games), blue (board, graph, running), indigo (the accent), and green, amber and red
  * for completed, warnings and errors at matching lightness and chroma; no pure black or white except the graph's series lines (ADR 0017).
- * The theme tokens below take only these names. A colour outside the palette needs a reason in its pull
- * request and an entry here; palette.test.ts fails on a colour literal anywhere else.
+ * The theme tokens below take only these names; palette.test.ts fails on a colour literal anywhere else. The
+ * palette is Peter's (ADR 0036): no colour here is changed, added or removed without his consent to that one
+ * change, asked as a single explicit question; palette.test.ts holds the approved list.
  */
 :root {
   --slate-20: #0a152c;
