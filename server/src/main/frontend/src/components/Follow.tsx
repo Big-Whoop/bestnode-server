@@ -335,7 +335,8 @@ function Side({
       data-followed={followed || undefined}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className={cn('truncate text-base leading-tight font-semibold', score === '0' && 'line-through opacity-70')}>{player.name}</span>
+        <span className="sr-only">{followed ? `${color}, the engine you follow:` : `${color}:`}</span>
+        <span className={cn('truncate text-base leading-tight font-semibold', score === '0' && 'text-muted-foreground line-through')}>{player.name}</span>
         <span className="text-muted-foreground truncate text-xs" title={partsOf(entrant).client ?? undefined}>
           {player.owner || '\u00a0'}
         </span>

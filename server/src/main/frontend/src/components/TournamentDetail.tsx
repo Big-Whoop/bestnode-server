@@ -561,7 +561,7 @@ export function TournamentDetail({
   error?: string | null;
   current?: string;
   single?: boolean;
-  /** The game page's follow dropdown, shown in the row of the status and the actions. */
+  /** The game page's follow dropdown, shown in the row of the actions. */
   follow?: ReactNode;
 }) {
   const [failure, setFailure] = useState<string | null>(null);
@@ -584,7 +584,7 @@ export function TournamentDetail({
       <Card>
         <CardHeader className="flex-col items-stretch gap-3">
           <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h1 className="min-w-0 truncate text-lg font-semibold" title={view.settings.name}>
                 {view.settings.name}
               </h1>
