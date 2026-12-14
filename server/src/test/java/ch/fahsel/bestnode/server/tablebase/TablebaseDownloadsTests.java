@@ -497,11 +497,12 @@ class TablebaseDownloadsTests {
 		TablebaseDownloads nested = downloads(operators.resolve("downloads"), List.of(mirror("good")), DataSize.ofBytes(0),
 				null, Duration.ZERO);
 		assertThat(nested.view().block(WAIT).off()).contains("is or shares a directory");
+		assertThat(operators.resolve("downloads")).doesNotExist();
 	}
 
 	@Test
 	void aFolderThatCannotBeWrittenToTurnsDownloadsOff() throws IOException {
-		Path file = Files.writeString(operators.resolve("a-file"), "not a folder");
+		Path file = Files.writeString(folder.resolve("a-file"), "not a folder");
 		TablebaseDownloads downloads = downloads(file.resolve("syzygy"), List.of(mirror("good")), DataSize.ofBytes(0), null,
 				Duration.ZERO);
 

@@ -35,8 +35,10 @@
 - **One choice instead of a Remove button:** the card has the three targets as one choice; choosing a lower one shows
   **Remove** and the confirmation with the files, their size and the tournaments that asked for more pieces (read from
   `/api/tournaments` in the browser, since the tablebase package does not know tournaments).
-- **Tables are set aside before they are deleted:** removed files go to `<folder>/.removed/` (a rename), the tables are
-  listed again, then the files are deleted. A crash in between leaves nothing in use that should be gone.
+- **Tables are set aside before they are deleted:** lowering the target marks the removal (`<folder>/.removed/`); the
+  stream, once the signal has stopped its download, moves the files there (a rename), lists the tables again, then
+  deletes them. A crash in between leaves nothing in use that should be gone, and nothing gone that the stored target
+  still wants.
 - **Tables are removed only when an admin lowers the target**, at that moment. Tables put into the folder by hand are
   listed like any F16 directory and stay, at a start and when the target is raised.
 - **A download folder that is, holds or lies in a `syzygy-paths` directory turns downloads off** with the reason on the
@@ -63,6 +65,4 @@
 - A mirror with another layout needs `{level}` in its URL (`3-4-5` or `6`) and the file name appended; a mirror that
   keeps all files in one folder simply has no `{level}`.
 - A pause, another target or a stop interrupts the file work under way; the partial file stays and nothing is reported.
-- When an admin lowers the target while a file of the higher level is just being moved in, that one file can stay in
-  the folder; it is not used (its level is incomplete) and goes at the next lowering.
 - Two admins changing the target at the same moment are not serialised: the later write wins.

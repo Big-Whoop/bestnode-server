@@ -74,6 +74,15 @@ final class TablebaseFolder {
 	 */
 	Optional<String> off() {
 		try {
+			// before anything is created: never a folder inside a directory of the operator
+			Path planned = folder.toAbsolutePath().normalize();
+			for (Path other : others) {
+				Path operators = other.toAbsolutePath().normalize();
+				if (planned.startsWith(operators) || operators.startsWith(planned)) {
+					return Optional.of("the folder " + folder + " is or shares a directory of bestnode.tablebases.syzygy-paths ("
+							+ other + "); give the downloads a folder of their own");
+				}
+			}
 			Files.createDirectories(folder);
 			if (!Files.isDirectory(folder) || !Files.isWritable(folder)) {
 				return Optional.of("the folder " + folder + " is not writable");
@@ -214,7 +223,12 @@ final class TablebaseFolder {
 		return moved;
 	}
 
-	/** Whether tables were set aside and wait to be deleted. */
+	/** Notes that an admin lowered the target: the tables above it are to be set aside and deleted. */
+	void markRemoval() throws IOException {
+		Files.createDirectories(folder.resolve(REMOVED));
+	}
+
+	/** Whether a removal was asked for, or tables were set aside and wait to be deleted. */
 	boolean hasRemoved() {
 		return Files.isDirectory(folder.resolve(REMOVED));
 	}

@@ -124,7 +124,7 @@ public class TablebaseDownloads implements SmartLifecycle {
 	private Mono<Void> run(boolean atStart) {
 		TablebaseFolder at = folder.orElseThrow();
 		return edge.blocking(at::off).flatMap(off -> off.isPresent() ? Mono.<Void>empty()
-				: store.load().flatMap(download -> tidy(at).then(Mono.defer(() -> {
+				: store.load().flatMap(download -> tidy(at, download.target()).then(Mono.defer(() -> {
 					if (download.state() == State.DOWNLOADING) {
 						return download(at, download.target());
 					}
@@ -140,16 +140,26 @@ public class TablebaseDownloads implements SmartLifecycle {
 				}))));
 	}
 
-	/** Takes the tables that were set aside out of use, then deletes them. */
-	private Mono<Void> tidy(TablebaseFolder at) {
-		return edge.blocking(at::hasRemoved)
-			.filter(removed -> removed)
-			.flatMap(removed -> tablebases.relist())
+	/**
+	 * Finishes a removal an admin asked for by lowering the target: here, after the signal has cancelled whatever the
+	 * stream was downloading, the tables above the stored target are set aside, go out of use and are deleted.
+	 */
+	private Mono<Void> tidy(TablebaseFolder at, int target) {
+		return edge.blocking(() -> TablebaseMirrors.unlessCancelled(() -> {
+			if (!at.hasRemoved()) {
+				return false;
+			}
+			at.setAside(target);
+			return true;
+		}, false))
+			.filter(removing -> removing)
+			.flatMap(removing -> tablebases.relist())
 			.flatMap(listed -> edge.blocking(() -> TablebaseMirrors.unlessCancelled(() -> {
 				at.deleteRemoved();
 				return true;
 			}, false)))
-			.doOnNext(deleted -> LOG.info("Removed the downloaded Syzygy tables above the target"))
+			.filter(deleted -> deleted)
+			.doOnNext(deleted -> LOG.info("Removed the downloaded Syzygy tables above {} pieces", target))
 			.then();
 	}
 
@@ -349,8 +359,8 @@ public class TablebaseDownloads implements SmartLifecycle {
 				});
 			}
 			if (target < before.target()) {
-				// only a lowered target removes tables, and only here: the stream then takes them out of use
-				at.setAside(target);
+				// only a lowered target removes tables: marked here, done by the stream once it has stopped downloading
+				at.markRemoval();
 			}
 			return true;
 		}, download -> new Download(target, target == 0 ? State.IDLE : State.DOWNLOADING, null, Instant.now()));
