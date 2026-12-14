@@ -179,20 +179,23 @@ function Shell() {
   );
   return (
     <div className={path.startsWith('/games/') ? 'mx-auto max-w-[2400px] p-2 sm:p-3' : wide ? 'mx-auto max-w-[2400px] p-3 sm:p-4' : 'mx-auto max-w-7xl p-3 sm:p-4'}>
-      <header className="mb-3 flex items-center gap-4">
+      <header className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
         <Link href="/" className="flex items-center gap-1.5 text-lg font-bold tracking-tight">
           <Logo className="-my-2 h-15 w-15" />
           <span>
             Best<span className="text-brand">Node</span>
           </span>
         </Link>
-        <nav className="flex flex-1 gap-3 text-sm">
+        {/* on a phone the links take a line of their own below the logo, so nothing runs off the screen */}
+        <nav className="order-last flex w-full flex-wrap gap-x-3 gap-y-1 text-sm sm:order-none sm:w-auto sm:flex-1">
           {link('/', path === '/' || path.startsWith('/games'), 'Games')}
           {link('/tournaments', path.startsWith('/tournaments'), 'Tournaments')}
           {link('/rankings', path.startsWith('/rankings'), 'Rankings')}
           <span className="ml-auto">{link('/play', path === '/play', 'Play with your engines')}</span>
         </nav>
-        <UserMenu />
+        <div className="ml-auto sm:ml-0">
+          <UserMenu />
+        </div>
       </header>
       <main>
         <Page path={path} />

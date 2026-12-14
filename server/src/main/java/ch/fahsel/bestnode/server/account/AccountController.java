@@ -144,7 +144,7 @@ public class AccountController {
 	@DeleteMapping("/account/sessions")
 	public Mono<ResponseEntity<Void>> signOutEverywhere(@AuthenticationPrincipal Account account,
 			ServerWebExchange exchange) {
-		return signedIn(account).then(accounts.signOutEverywhere(account, exchange))
+		return signedIn(account).then(Mono.defer(() -> accounts.signOutEverywhere(account, exchange)))
 			.thenReturn(ResponseEntity.noContent().build());
 	}
 
@@ -175,38 +175,38 @@ public class AccountController {
 
 	@GetMapping("/account/clients")
 	public Mono<List<ClientAccounts.ClientView>> clients(@AuthenticationPrincipal Account account) {
-		return signedIn(account).then(clients.list(account));
+		return signedIn(account).then(Mono.defer(() -> clients.list(account)));
 	}
 
 	@PostMapping("/account/clients")
 	public Mono<ResponseEntity<ClientAccounts.NewToken>> createClient(@AuthenticationPrincipal Account account,
 			@RequestBody NameBody body) {
-		return signedIn(account).then(clients.create(account, body.name()))
+		return signedIn(account).then(Mono.defer(() -> clients.create(account, body.name())))
 			.map(token -> ResponseEntity.status(HttpStatus.CREATED).body(token));
 	}
 
 	@PostMapping("/account/clients/{name}/token")
 	public Mono<ClientAccounts.NewToken> newToken(@AuthenticationPrincipal Account account, @PathVariable String name) {
-		return signedIn(account).then(clients.newToken(account, name));
+		return signedIn(account).then(Mono.defer(() -> clients.newToken(account, name)));
 	}
 
 	@PutMapping("/account/clients/{name}")
 	public Mono<ResponseEntity<Void>> renameClient(@AuthenticationPrincipal Account account, @PathVariable String name,
 			@RequestBody NameBody body) {
-		return signedIn(account).then(clients.rename(account, name, body.name()))
+		return signedIn(account).then(Mono.defer(() -> clients.rename(account, name, body.name())))
 			.thenReturn(ResponseEntity.noContent().build());
 	}
 
 	@PutMapping("/account/clients/{name}/machine")
 	public Mono<ResponseEntity<Void>> clientMachine(@AuthenticationPrincipal Account account, @PathVariable String name,
 			@RequestBody MachineBody body) {
-		return signedIn(account).then(clients.machine(account, name, body.machine()))
+		return signedIn(account).then(Mono.defer(() -> clients.machine(account, name, body.machine())))
 			.thenReturn(ResponseEntity.noContent().build());
 	}
 
 	@DeleteMapping("/account/clients/{name}")
 	public Mono<ResponseEntity<Void>> deleteClient(@AuthenticationPrincipal Account account, @PathVariable String name) {
-		return signedIn(account).then(clients.delete(account, name)).thenReturn(ResponseEntity.noContent().build());
+		return signedIn(account).then(Mono.defer(() -> clients.delete(account, name))).thenReturn(ResponseEntity.noContent().build());
 	}
 
 	// Device authorization of clients (RFC 8628)
@@ -271,6 +271,10 @@ public class AccountController {
 		return properties.yolo() ? Mono.error(Refusal.notFound("there are no accounts in yolo mode")) : Mono.empty();
 	}
 
+	/**
+	 * Refuses a request without an account. What follows it reads the account, so it is built inside
+	 * {@link Mono#defer}: built right away it would fail with a null account before this refusal is seen.
+	 */
 	private static Mono<Void> signedIn(Account account) {
 		if (account == null) {
 			return Mono.error(Refusal.unauthorized("sign in first"));
