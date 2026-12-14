@@ -81,6 +81,7 @@
   --color-track: var(--slate-88);
   --color-pending: var(--graphite-40);
   --color-pending-track: var(--graphite-88);
+  --color-brand: var(--indigo-50);
 }
 
 :root {
@@ -108,6 +109,15 @@
   --bar-black-muted-foreground: var(--graphite-74);
   --bar-black-border: var(--graphite-40);
   --board-last-move: color-mix(in oklab, var(--bright-blue-62) 40%, transparent);
+  --logo-limb: var(--slate-24);
+  --logo-body: var(--indigo-50);
+  --logo-body-accent: var(--indigo-39);
+  --logo-screen: var(--slate-20);
+  --logo-face: var(--bright-blue-75);
+  --logo-white-piece: var(--mist-99);
+  --logo-white-outline: var(--slate-24);
+  --logo-black-piece: var(--graphite-24);
+  --logo-black-outline: var(--slate-24);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -155,6 +165,10 @@
     --bar-black-muted-foreground: var(--graphite-74);
     --bar-black-border: var(--graphite-32);
     --board-last-move: color-mix(in oklab, var(--blue-74) 35%, transparent);
+    --color-brand: var(--indigo-68);
+    --logo-limb: var(--slate-94);
+    --logo-white-outline: var(--slate-94);
+    --logo-black-outline: var(--slate-80);
   }
 }
 

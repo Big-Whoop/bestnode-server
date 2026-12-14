@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@/components/Link';
+import { Logo } from '@/components/Logo';
 import { AccountPage } from '@/pages/AccountPage';
 import { ConfirmPage, PasswordForgottenPage, RegisterPage, ResetPage, SetupPage, SignInPage } from '@/pages/AuthPages';
 import { ConnectPage } from '@/pages/ConnectPage';
@@ -173,8 +174,11 @@ function Shell() {
   return (
     <div className={path.startsWith('/games/') ? 'mx-auto max-w-[2400px] p-2 sm:p-3' : 'mx-auto max-w-7xl p-3 sm:p-4'}>
       <header className="mb-3 flex items-center gap-4">
-        <Link href="/" className="text-lg font-bold tracking-tight">
-          BestNode
+        <Link href="/" className="flex items-center gap-1.5 text-lg font-bold tracking-tight">
+          <Logo className="-my-1 h-10 w-10" />
+          <span>
+            Best<span className="text-brand">Node</span>
+          </span>
         </Link>
         <nav className="flex flex-1 gap-3 text-sm">
           {link('/', path === '/' || path.startsWith('/games'), 'Games')}
