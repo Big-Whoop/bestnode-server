@@ -162,7 +162,9 @@ describe('tournament state', () => {
       entries: [...filled.entries, { id: 'bob/pc/lc0', client: 'bob/pc', engine: 'lc0', number: 3, status: 'active' as const, connected: true, slot: 'open' }],
     };
     expect(freeOpenSlots(open)).toBe(0);
-    expect(wayIn(open, me)).toEqual({ kind: 'ask' });
+    // bob has an entry and the tournament has open slots: he joins as filler (F30), without open slots he asks
+    expect(wayIn(open, me)).toEqual({ kind: 'filler' });
+    expect(wayIn({ ...open, settings: { ...open.settings, openSlots: 0 } }, me)).toEqual({ kind: 'ask' });
     expect(wayIn(open, { ...me, username: 'carol' })).toEqual({ kind: 'none', reason: 'no open slot is free' });
     expect(wayIn({ ...slotted, settings: { ...slotted.settings, openSlots: 0 } }, { ...me, username: 'carol' })).toEqual({
       kind: 'none',

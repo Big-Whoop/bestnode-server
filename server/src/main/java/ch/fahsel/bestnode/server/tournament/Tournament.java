@@ -25,10 +25,18 @@ import java.util.stream.Collectors;
  *        admins change
  * @param owner the owner's username, or {@code null}
  * @param requests the users' requests for one more slot, while registering (F05)
+ * @param fillers the engines their users offer for free open slots at the start, while registering (F30)
  */
 public record Tournament(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
 		Instant startedAt, Instant endedAt, List<Entry> entries, List<Pairing> pairings, UUID ownerId, String owner,
-		List<SlotRequest> requests) {
+		List<SlotRequest> requests, List<Filler> fillers) {
+
+	/** A tournament without fillers, as before F30. */
+	Tournament(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt, Instant startedAt,
+			Instant endedAt, List<Entry> entries, List<Pairing> pairings, UUID ownerId, String owner,
+			List<SlotRequest> requests) {
+		this(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner, requests, List.of());
+	}
 
 	/** A tournament without owner and requests, as before F05. */
 	Tournament(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt, Instant startedAt,
@@ -44,6 +52,7 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 		entries = entries.stream().sorted(Comparator.comparingInt(Entry::number)).toList();
 		pairings = pairings.stream().sorted(PLAYING_ORDER).toList();
 		requests = requests == null ? List.of() : List.copyOf(requests);
+		fillers = fillers == null ? List.of() : List.copyOf(fillers);
 	}
 
 	/** Whether the account owns it; tournaments without an owner belong to the admins alone. */
@@ -99,7 +108,12 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 
 	Tournament withRequests(List<SlotRequest> newRequests) {
 		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner,
-				newRequests);
+				newRequests, fillers);
+	}
+
+	Tournament withFillers(List<Filler> newFillers) {
+		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner,
+				requests, newFillers);
 	}
 
 	/** The entry of an entrant ({@link Entry#id()}). */
@@ -117,19 +131,23 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 	}
 
 	Tournament withSettings(TournamentSettings newSettings) {
-		return new Tournament(id, newSettings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner, requests);
+		return new Tournament(id, newSettings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner, requests,
+				fillers);
 	}
 
 	Tournament withStatus(TournamentStatus newStatus, Instant started, Instant ended) {
-		return new Tournament(id, settings, newStatus, createdAt, started, ended, entries, pairings, ownerId, owner, requests);
+		return new Tournament(id, settings, newStatus, createdAt, started, ended, entries, pairings, ownerId, owner, requests,
+				fillers);
 	}
 
 	Tournament withEntries(List<Entry> newEntries) {
-		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, newEntries, pairings, ownerId, owner, requests);
+		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, newEntries, pairings, ownerId, owner, requests,
+				fillers);
 	}
 
 	Tournament withPairings(List<Pairing> newPairings) {
-		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, newPairings, ownerId, owner, requests);
+		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, newPairings, ownerId, owner, requests,
+				fillers);
 	}
 
 	Tournament withEntry(String entrant, UnaryOperator<Entry> change) {

@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from 'react';
 import { SiteUpdateChanged } from '@/components/UpdateNotice';
 import { Field, Problem, input, useSubmit } from '@/components/Form';
+import { ReleaseSection } from '@/components/ReleaseSection';
 import { Button } from '@/components/ui/button';
 import { updateApi } from '@/lib/api';
 import { clockTime } from '@/lib/pause';
@@ -9,7 +10,7 @@ import { isoToLocal, localToIso, updateNotice, when } from '@/lib/update';
 
 /**
  * The site settings' card "Update" (F27): an admin schedules an update of server and clients at T, sees what the
- * cutoffs mean for the tournaments, changes or cancels it until T.
+ * cutoffs mean for the tournaments, changes or cancels it until T; above it the server's own version and releases (F28).
  */
 export function UpdateCard() {
   const [update, setUpdate] = useState<SiteUpdate | null | undefined>(undefined);
@@ -60,7 +61,8 @@ export function UpdateCard() {
   return (
     <div className="flex flex-col gap-2" data-site-update>
       <span className="text-sm font-semibold">Update server and clients</span>
-      {scheduled && update && (
+      <ReleaseSection update={update} onSkip={async () => show((await updateApi.skip()).update, true)} />
+      {scheduled && update && !update.earlyAccess && (
         <span className="text-sm text-warning">
           Scheduled {when(update.at)} by {update.by ?? 'an admin'}
           {update.clientVersion ? `; clients need ${update.clientVersion}` : ''}. Clients reconnect from{' '}

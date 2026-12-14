@@ -1,7 +1,6 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Termination;
-import ch.fahsel.bestnode.server.ApplicationExit;
 import ch.fahsel.bestnode.server.account.AccessProperties;
 import ch.fahsel.bestnode.server.book.BookUse;
 import ch.fahsel.bestnode.server.account.Account;
@@ -75,7 +74,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 
 	private final UpdateProperties update;
 
-	private final ApplicationExit exit;
+	private final UpdateInstaller installer;
 
 	private final BlockingEdge edge;
 
@@ -83,12 +82,12 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 
 	TournamentDirector(TournamentRepository repository, PlayerDirectory directory, GameRunner runner,
 			TournamentEvents events, TournamentProperties properties, ShutdownProperties shutdown, AccessProperties access,
-			GameEvents gameEvents, ClientNotices notices, UpdateProperties update, ApplicationExit exit,
+			GameEvents gameEvents, ClientNotices notices, UpdateProperties update, UpdateInstaller installer,
 			BlockingEdge edge) {
 		this.gameEvents = gameEvents;
 		this.notices = notices;
 		this.update = update;
-		this.exit = exit;
+		this.installer = installer;
 		this.edge = edge;
 		this.repository = repository;
 		this.directory = directory;
@@ -150,6 +149,15 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 	/** The scheduled update as everyone may see it (F27). */
 	public Mono<Object> siteUpdate() {
 		return ask(tournaments -> tournaments.siteUpdate(Instant.now())).map(Effects::reply);
+	}
+
+	/**
+	 * Early access found a new release, downloaded and verified (F28 §7): the server updates to it once no game runs.
+	 * Emits the update as everyone may see it.
+	 */
+	public Mono<Object> earlyAccess(String serverVersion, String clientVersion) {
+		return ask(tournaments -> tournaments.earlyAccess(serverVersion, clientVersion, Instant.now()))
+			.map(Effects::reply);
 	}
 
 	/** A tournament as it is now, or empty for an unknown one. */
@@ -215,17 +223,17 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 			var stopping = new Stopping();
 			// T of the scheduled update (F27): the latest one counts, an empty one clears the timer.
 			Sinks.Many<Optional<Instant>> updateTimer = Sinks.many().replay().latest();
-			// The server stops for its update once the clients were told (F27).
-			Sinks.One<Boolean> updating = Sinks.one();
+			// The server stops for its update once the clients were told (F27), installing its version (F28).
+			Sinks.One<Optional<String>> updating = Sinks.one();
 			Flux<Input> updateInputs = Flux.merge(
 					updateTimer.asFlux()
 						.switchMap(at -> at.map(time -> Mono.delay(until(time)).<Input>map(tick -> new Input.UpdateNow()))
 							.orElse(Mono.empty())),
 					Flux.interval(update.tick(), update.tick()).onBackpressureLatest().map(tick -> new Input.Tick()));
 			Mono<Void> stopForUpdate = updating.asMono()
-				.flatMap(now -> edge.blocking(() -> {
-					LOG.info("The server stops for its update");
-					exit.exit(0);
+				.flatMap(version -> edge.blocking(() -> {
+					LOG.info("The server stops for its update{}", version.map(each -> " to " + each).orElse(""));
+					installer.stopFor(version.orElse(null));
 					return true;
 				}))
 				.then();
@@ -247,13 +255,25 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 					report.run();
 				}))
 				.then();
-			return Mono.zip(repository.load(), repository.leftBehind(), repository.pauses(),
-					repository.latestUpdate().map(Optional::of).defaultIfEmpty(Optional.empty())).flatMapMany(loaded -> {
+			Mono<Optional<SiteUpdate>> latest = repository.latestUpdate()
+				.map(Optional::of)
+				.defaultIfEmpty(Optional.empty());
+			// an update under way: whether the launcher undid its version (F28)
+			Mono<Optional<String>> undone = latest.flatMap(stored -> stored
+				.filter(found -> found.state() == SiteUpdate.State.UPDATING && found.serverVersion() != null)
+				.map(found -> installer.undone(found.serverVersion()).onErrorResume(error -> {
+					LOG.warn("Whether the update to {} was undone cannot be read: {}", found.serverVersion(),
+							error.getMessage());
+					return Mono.just(Optional.empty());
+				}))
+				.orElse(Mono.just(Optional.empty())));
+			return Mono.zip(repository.load(), repository.leftBehind(), repository.pauses(), latest, undone)
+				.flatMapMany(loaded -> {
 				var restart = new Effects();
 				var tournaments = new Tournaments(loaded.getT1(), loaded.getT2(), loaded.getT3(), properties,
 						UUID::randomUUID, restart, Instant.now());
 				tournaments.updateProperties(update);
-				tournaments.restoreUpdate(loaded.getT4().orElse(null), Instant.now(), restart);
+				tournaments.restoreUpdate(loaded.getT4().orElse(null), Instant.now(), restart, loaded.getT5().orElse(null));
 				LOG.info("{} tournaments loaded, {} games left behind by the last run", loaded.getT1().size(),
 						loaded.getT2().size());
 				Flux<Input> inputs = Flux.merge(requests.asFlux(), directory.lobby().map(Input.LobbyChanged::new),
@@ -301,7 +321,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 
 	private Mono<Void> carryOut(Handled handled, Sinks.Many<Running> launches,
 			Map<UUID, Sinks.One<GameRunner.Abort>> aborts, Map<UUID, Sinks.Many<Boolean>> freezes,
-			Sinks.Many<Optional<Instant>> updateTimer, Sinks.One<Boolean> updating) {
+			Sinks.Many<Optional<Instant>> updateTimer, Sinks.One<Optional<String>> updating) {
 		Effects effects = handled.effects();
 		// The state in memory has changed already and is what the games follow, so a failed write must not stop
 		// the launches, aborts and events: the tournament goes on, and the next write of the same rows repairs it.
@@ -342,7 +362,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 			}
 			if (effects.updateNow) {
 				notices.goingAway();
-				updating.tryEmitValue(true);
+				updating.tryEmitValue(Optional.ofNullable(effects.updateVersion));
 			}
 			if (handled.reply() != null) {
 				handled.reply().tryEmitValue(effects);

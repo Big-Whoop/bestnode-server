@@ -76,27 +76,31 @@ class TournamentRepository {
 	/** The latest scheduled update (F27), or empty when there never was one. */
 	Mono<SiteUpdate> latestUpdate() {
 		return database.sql("""
-				select id, state, at, server_version, client_version, set_by, created_at, outcome, finished_at
+				select id, state, at, server_version, client_version, set_by, created_at, outcome, finished_at,
+				    started_by
 				from site_update order by created_at desc limit 1
 				""")
 			.map(row -> new SiteUpdate(row.get("id", UUID.class), SiteUpdate.State.of(row.get("state", String.class)),
 					row.get("at", Instant.class), row.get("server_version", String.class),
 					row.get("client_version", String.class), row.get("set_by", String.class),
 					row.get("created_at", Instant.class), row.get("outcome", String.class),
-					row.get("finished_at", Instant.class)))
+					row.get("finished_at", Instant.class), "early-access".equals(row.get("started_by", String.class))))
 			.one();
 	}
 
 	private Mono<Void> saveUpdate(SiteUpdate update) {
 		var spec = database.sql("""
 				insert into site_update (id, state, at, server_version, client_version, set_by, created_at, outcome,
-				    finished_at)
-				values (:id, :state, :at, :serverVersion, :clientVersion, :by, :createdAt, :outcome, :finishedAt)
+				    finished_at, started_by)
+				values (:id, :state, :at, :serverVersion, :clientVersion, :by, :createdAt, :outcome, :finishedAt,
+				    :startedBy)
 				on conflict (id) do update set state = excluded.state, at = excluded.at,
 				    server_version = excluded.server_version, client_version = excluded.client_version,
-				    set_by = excluded.set_by, outcome = excluded.outcome, finished_at = excluded.finished_at
+				    set_by = excluded.set_by, outcome = excluded.outcome, finished_at = excluded.finished_at,
+				    started_by = excluded.started_by
 				""")
 			.bind("id", update.id())
+			.bind("startedBy", update.earlyAccess() ? "early-access" : "admin")
 			.bind("state", update.state().value())
 			.bind("at", update.at())
 			.bind("createdAt", update.createdAt());
@@ -145,6 +149,16 @@ class TournamentRepository {
 			.all()
 			.collect(HashMap::new,
 					(map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
+		Mono<Map<UUID, List<Filler>>> fillers = database.sql("""
+				select id, tournament_id, username, client, engine, added_at, display_name from tournament_filler
+				order by added_at
+				""").map(row -> Map.entry(row.get("tournament_id", UUID.class),
+				new Filler(row.get("id", UUID.class), row.get("username", String.class), row.get("client", String.class),
+						row.get("engine", String.class), row.get("added_at", Instant.class),
+						row.get("display_name", String.class))))
+			.all()
+			.collect(HashMap::new,
+					(map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
 		Flux<Row> rows = database.sql("""
 				select t.id, t.settings::text as settings, t.status, t.created_at, t.started_at, t.ended_at, t.owner_id,
 				    u.username as owner
@@ -156,13 +170,13 @@ class TournamentRepository {
 					row.get("started_at", Instant.class), row.get("ended_at", Instant.class),
 					row.get("owner_id", UUID.class), row.get("owner", String.class)))
 			.all();
-		return Mono.zip(rows.collectList(), entries, pairings, requests)
+		return Mono.zip(rows.collectList(), entries, pairings, requests, fillers)
 			.map(all -> all.getT1()
 				.stream()
 				.map(row -> new Tournament(row.id(), row.settings(), row.status(), row.createdAt(), row.startedAt(),
 						row.endedAt(), all.getT2().getOrDefault(row.id(), List.of()),
 						all.getT3().getOrDefault(row.id(), List.of()), row.ownerId(), row.owner(),
-						all.getT4().getOrDefault(row.id(), List.of())))
+						all.getT4().getOrDefault(row.id(), List.of()), all.getT5().getOrDefault(row.id(), List.of())))
 				.toList());
 	}
 
@@ -206,6 +220,15 @@ class TournamentRepository {
 				.then();
 			case Effects.DeleteRequest(UUID requestId) ->
 				database.sql("delete from tournament_request where id = :id").bind("id", requestId).then();
+			case Effects.SaveFiller(UUID id, Filler filler) -> database.sql("""
+					insert into tournament_filler (id, tournament_id, username, client, engine, added_at, display_name)
+					values (:id, :tournament, :username, :client, :engine, :at, :displayName)
+					""").bind("id", filler.id()).bind("tournament", id).bind("username", filler.user())
+				.bind("client", filler.client()).bind("engine", filler.engine()).bind("at", filler.addedAt())
+				.bind("displayName", filler.displayName() == null ? filler.engine() : filler.displayName())
+				.then();
+			case Effects.DeleteFiller(UUID fillerId) ->
+				database.sql("delete from tournament_filler where id = :id").bind("id", fillerId).then();
 			case Effects.SavePause(UUID id, Pause pause) -> savePause(id, pause);
 			case Effects.SaveUpdate(SiteUpdate update) -> saveUpdate(update);
 			case Effects.DeleteTournament(UUID id) ->

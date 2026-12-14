@@ -48,6 +48,9 @@ final class Effects {
 	/** Whether the server is to stop now for its scheduled update (F27). */
 	boolean updateNow;
 
+	/** The server version that update installs (F28), or {@code null} when the operator replaces the server. */
+	String updateVersion;
+
 	Effects reply(Object value) {
 		this.reply = value;
 		return this;
@@ -113,6 +116,13 @@ final class Effects {
 	}
 
 	record DeleteRequest(UUID requestId) implements Write {
+	}
+
+	/** An engine offered for a free open slot at the start (F30). */
+	record SaveFiller(UUID tournamentId, Filler filler) implements Write {
+	}
+
+	record DeleteFiller(UUID fillerId) implements Write {
 	}
 
 	record DeleteTournament(UUID tournamentId) implements Write {
