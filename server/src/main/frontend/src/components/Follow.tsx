@@ -7,7 +7,6 @@ import {
   type FollowTarget,
   endSentence,
   ended,
-  entrantName,
   hasGames,
   keyOf,
   playingIds,
@@ -15,11 +14,12 @@ import {
   stoppedText,
   TOURNAMENT_PAGE,
   countdownSeconds,
+  playerOf,
   pulse,
   targetOf,
   waitingText,
 } from '@/lib/follow';
-import { displayNames, entrantOf } from '@/lib/names';
+import { displayNames, entrantOf, partsOf } from '@/lib/names';
 import { guardLeaving, navigate } from '@/lib/router';
 import type { Color, GameResult, GameView, Pairing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -303,68 +303,91 @@ function scoreOf(result: GameResult, color: Color): string | null {
 }
 
 /**
- * One game as a small table: its label, then each side with the colour it plays, the engine's name large, and for
- * a game that has ended its score with won, lost or draw; the followed engine is marked.
+ * One side of a game as a small player bar in the colour of its pieces: the name it is shown under, `user · client`
+ * and its place in the standings now; for a game that has ended its score, large, on the side facing the other
+ * player, so that the two scores meet in the middle as the clocks do on the game page. The followed engine is ringed.
  */
+function Side({
+  view,
+  entrant,
+  color,
+  score,
+  followed,
+}: {
+  view: TournamentView;
+  entrant: string;
+  color: Color;
+  score: string | null;
+  followed: boolean;
+}) {
+  const player = playerOf(view, entrant);
+  const mirrored = color === 'black';
+  return (
+    <div
+      className={cn(
+        'player-bar flex min-w-0 items-stretch gap-2 rounded-lg p-2',
+        mirrored && 'flex-row-reverse text-right',
+        color === 'white' ? 'player-bar-white' : 'player-bar-black',
+        followed && 'ring-primary ring-2',
+      )}
+      title={followed ? `${color}, the engine you follow` : color}
+      data-side={color}
+      data-followed={followed || undefined}
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className={cn('truncate text-base leading-tight font-semibold', score === '0' && 'line-through opacity-70')}>{player.name}</span>
+        <span className="text-muted-foreground truncate text-xs" title={partsOf(entrant).client ?? undefined}>
+          {player.owner || '\u00a0'}
+        </span>
+        <span className="text-muted-foreground truncate text-xs tabular-nums" title="Place, points and games in the standings now" data-standing>
+          {player.standing || 'not placed yet'}
+        </span>
+      </div>
+      {score && (
+        <div className="flex shrink-0 flex-col items-center justify-center gap-1">
+          <span
+            className={cn(
+              'flex h-9 min-w-9 items-center justify-center rounded-md px-1.5 text-2xl leading-none font-semibold tabular-nums',
+              score === '1' ? 'bg-success text-primary-foreground' : 'bg-muted',
+              score === '0' && 'text-muted-foreground',
+            )}
+            data-score
+          >
+            {score}
+          </span>
+          <span className="text-muted-foreground text-[10px] uppercase">{score === '1' ? 'won' : score === '0' ? 'lost' : 'draw'}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One game: a heading, then White's and Black's bars side by side, the scores of a game that has ended between them. */
 function GameCard({
   view,
   pairing,
-  label,
+  heading,
   result,
   followed,
 }: {
   view: TournamentView;
   pairing: Pairing;
-  label: string;
+  heading: string;
   result?: GameResult | null;
   followed: string | null;
 }) {
   const side = (color: Color) => {
     const entrant = pairing[color] ?? '';
-    const score = result ? scoreOf(result, color) : null;
-    const isFollowed = entrant === followed;
-    return (
-      <div
-        className={cn(
-          'flex items-center gap-2 rounded-md px-2 py-1.5',
-          isFollowed && 'bg-primary/15 ring-primary ring-1',
-          score === '0' && 'text-muted-foreground',
-        )}
-      >
-        <span
-          className={cn(
-            'inline-block h-3 w-3 shrink-0 rounded-full border border-border',
-            color === 'white' ? 'bg-[var(--bar-white-background)]' : 'bg-[var(--bar-black-background)]',
-          )}
-          title={color}
-        />
-        <span className={cn('min-w-0 flex-1 truncate text-base', score === '0' ? 'font-medium line-through' : 'font-semibold')}>
-          {entrantName(view, entrant)}
-        </span>
-        {isFollowed && <span className="text-primary shrink-0 text-xs font-semibold uppercase">following</span>}
-        {score && (
-          <span
-            className={cn(
-              'shrink-0 rounded px-1.5 text-xs font-semibold uppercase',
-              score === '1' && 'bg-success text-primary-foreground',
-              score === '0' && 'bg-muted-foreground text-card',
-              score === '½' && 'bg-muted text-foreground',
-            )}
-          >
-            {score} {score === '1' ? 'won' : score === '0' ? 'lost' : 'draw'}
-          </span>
-        )}
-      </div>
-    );
+    return <Side view={view} entrant={entrant} color={color} score={result ? scoreOf(result, color) : null} followed={entrant === followed} />;
   };
   return (
-    <div className="flex flex-col gap-1">
-      <div className="text-muted-foreground text-xs">{label}</div>
-      <div className="border-border flex flex-col gap-0.5 rounded-md border p-1">
+    <section className="flex flex-col gap-2">
+      <h2 className="text-sm font-semibold">{heading}</h2>
+      <div className="grid grid-cols-2 gap-1.5">
         {side('white')}
         {side('black')}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -400,8 +423,8 @@ function EndedGame({ view, game, followed }: { view: TournamentView; game: strin
   const result = stored?.end?.result ?? (named?.outcome && named.outcome !== '0-0' ? named.outcome : null);
   return (
     <div className="flex flex-col gap-2">
-      {pairing && <GameCard view={view} pairing={pairing} label={label} result={result} followed={followed} />}
-      {stored && <p>{endSentence(stored)}</p>}
+      {pairing && <GameCard view={view} pairing={pairing} heading={label} result={result} followed={followed} />}
+      {stored && <p className="text-muted-foreground">{endSentence(stored)}</p>}
     </div>
   );
 }
@@ -416,7 +439,7 @@ function Going({ control, view, to }: { control: FollowControl; view: Tournament
   return (
     <>
       {game ? (
-        <GameCard view={view} pairing={game} label={`Now following into game ${labelOf(game)}`} followed={followedOf(target)} />
+        <GameCard view={view} pairing={game} heading={`Now following into game ${labelOf(game)}`} followed={followedOf(target)} />
       ) : (
         <p>You are now following the next game.</p>
       )}
@@ -444,7 +467,7 @@ export function FollowDialogs({ control, view }: { control: FollowControl; view:
   return (
     <>
       {dialog && (
-        <Modal key={dialog.kind} label="Follow" onCancel={dialog.kind === 'going' ? () => undefined : control.ok}>
+        <Modal key={dialog.kind} label="Follow" wide onCancel={dialog.kind === 'going' ? () => undefined : control.ok}>
           {dialog.game !== TOURNAMENT_PAGE && (
             <>
               <EndedGame

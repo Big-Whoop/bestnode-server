@@ -1,10 +1,14 @@
+import { cn } from '@/lib/utils';
 import { type ReactNode, useEffect, useRef } from 'react';
 
 const dialogClass =
-  'bg-card text-card-foreground m-auto w-[min(28rem,calc(100vw-2rem))] rounded-lg border border-border p-0 shadow-lg backdrop:bg-background/70';
+  'bg-card text-card-foreground m-auto rounded-lg border border-border p-0 shadow-lg backdrop:bg-background/70';
 
-/** A modal dialog, open while it is rendered; Escape does what `onCancel` does instead of closing it. */
-export function Modal({ label, onCancel, children }: { label: string; onCancel: () => void; children: ReactNode }) {
+/**
+ * A modal dialog, open while it is rendered; Escape does what `onCancel` does instead of closing it. `wide` makes it
+ * 34rem instead of 28rem, for two things side by side.
+ */
+export function Modal({ label, onCancel, wide = false, children }: { label: string; onCancel: () => void; wide?: boolean; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
@@ -18,7 +22,7 @@ export function Modal({ label, onCancel, children }: { label: string; onCancel: 
   return (
     <dialog
       ref={dialog}
-      className={dialogClass}
+      className={cn(dialogClass, wide ? 'w-[min(34rem,calc(100vw-2rem))]' : 'w-[min(28rem,calc(100vw-2rem))]')}
       aria-label={label}
       onCancel={(event) => {
         event.preventDefault();

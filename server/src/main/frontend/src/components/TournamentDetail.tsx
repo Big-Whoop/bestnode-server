@@ -56,36 +56,57 @@ function slotsText(listed: number, open: number): string {
   return parts.length === 0 ? 'no slots' : parts.join(' + ');
 }
 
+/**
+ * The settings of a tournament as a small table, one row per subject (Format, Time, Engines, Openings, Entries,
+ * Watching, Owner, then one row per adjudication rule), so that they read at a glance instead of as one long line.
+ */
 export function Settings({ view }: { view: TournamentView }) {
   const { settings } = view;
-  const items = [
-    gauntletText(view),
-    settings.variant === 'chess960' ? 'Chess960' : null,
-    ROUND_MODES[settings.roundMode ?? 'available-opponents'],
-    formatTimeControl(settings.initialMs, settings.incrementMs),
-    `MultiPV ${settings.multiPv}`,
-    settings.ponder ? 'Ponder on' : 'Ponder off',
-    settings.rated ? 'Rated' : 'Not rated',
-    (settings.followWaitSeconds ?? 20) === 0 ? 'No wait for followers' : `Waits ${settings.followWaitSeconds ?? 20} s for followers`,
-    VISIBILITIES[settings.visibility ?? 'public'],
-    slotsText(settings.slots.length, settings.openSlots ?? 0),
-    settings.autoJoin ? 'Auto-join on' : 'Auto-join off',
-    view.owner ? `by ${view.owner}` : null,
-    settings.openings ? openingsText(settings.openings) : positionsText(settings),
-    positionsPerText(settings),
-    maxParallelText(settings),
-  ].filter(Boolean);
-  const rules = rulesText(settings.adjudication);
+  const row = (label: string, ...values: (string | null | undefined | false)[]) => {
+    const shown = values.filter(Boolean) as string[];
+    return shown.length > 0 ? { label, value: shown.join(' · ') } : null;
+  };
+  const rows = [
+    row(
+      'Format',
+      gauntletText(view),
+      settings.variant === 'chess960' && 'Chess960',
+      ROUND_MODES[settings.roundMode ?? 'available-opponents'],
+      settings.rated ? 'Rated' : 'Not rated',
+    ),
+    row('Time', formatTimeControl(settings.initialMs, settings.incrementMs)),
+    row('Engines', `MultiPV ${settings.multiPv}`, settings.ponder ? 'Ponder on' : 'Ponder off', maxParallelText(settings)),
+    row('Openings', settings.openings ? openingsText(settings.openings) : positionsText(settings), positionsPerText(settings)),
+    row('Entries', slotsText(settings.slots.length, settings.openSlots ?? 0), settings.autoJoin ? 'Auto-join on' : 'Auto-join off'),
+    row(
+      'Watching',
+      VISIBILITIES[settings.visibility ?? 'public'],
+      (settings.followWaitSeconds ?? 20) === 0 ? 'No wait for followers' : `Waits ${settings.followWaitSeconds ?? 20} s for followers`,
+    ),
+    row('Owner', view.owner),
+  ].filter((entry) => entry != null);
+  const rules = rulesText(settings.adjudication).map((rule) => {
+    const colon = rule.indexOf(': ');
+    return colon < 0 ? { label: 'Rule', value: rule } : { label: rule.slice(0, colon), value: rule.slice(colon + 2) };
+  });
   const { site } = useSession();
   const warning = tablebaseWarning(settings.adjudication, site?.tablebasePieces);
   return (
     <>
-      <p className="text-muted-foreground text-xs">{items.join(' · ')}</p>
-      {rules.map((rule) => (
-        <p key={rule} className="text-muted-foreground text-xs" data-rule>
-          {rule}
-        </p>
-      ))}
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs" data-settings>
+        {rows.map(({ label, value }) => (
+          <div key={label} className="contents">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+        {rules.map(({ label, value }) => (
+          <div key={label} className="contents" data-rule>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
       {warning && (
         <p className="text-warning text-xs" data-tablebase-warning>
           {warning}
@@ -94,7 +115,6 @@ export function Settings({ view }: { view: TournamentView }) {
     </>
   );
 }
-
 
 /** Entries in standings order once there are standings, in entry order before; `entrant` is `<client>/<engine>`. */
 export function entryRows(view: TournamentView): { entry: EntryView | null; standing: Standing | null; entrant: string }[] {
@@ -562,24 +582,26 @@ export function TournamentDetail({
   return (
     <div className={cn('flex flex-col', single ? 'shared-host gap-3' : 'gap-4')}>
       <Card>
-        <CardHeader className="flex-wrap">
-          <div className="min-w-0">
-            <Link href="/tournaments" className="text-muted-foreground text-xs hover:underline">
-              ← All tournaments
-            </Link>
-            <h1 className="truncate text-lg font-semibold">{view.settings.name}</h1>
+        <CardHeader className="flex-col items-stretch gap-3">
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="min-w-0 truncate text-lg font-semibold" title={view.settings.name}>
+                {view.settings.name}
+              </h1>
+              <span
+                className={cn(
+                  'inline-flex h-6 shrink-0 items-center rounded-md px-2 text-xs font-semibold',
+                  view.status === 'running' ? 'bg-info-strong text-info-foreground' : 'bg-muted text-muted-foreground',
+                )}
+                data-status
+              >
+                {view.status}
+              </span>
+              {view.pause && <PauseBadge pause={view.pause} />}
+            </div>
             <Settings view={view} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={cn(
-                'inline-flex h-8 items-center text-sm font-semibold',
-                view.status === 'running' && 'rounded-md bg-info-strong px-2 text-info-foreground',
-              )}
-            >
-              {view.status}
-            </span>
-            {view.pause && <PauseBadge pause={view.pause} />}
             {account?.admin && (view.status === 'running' || view.status === 'registering') && (
               <PauseButtons
                 mode={view.pause?.mode}

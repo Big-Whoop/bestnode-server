@@ -1,4 +1,5 @@
-import { displayNames } from './names';
+import { displayNames, ownerLine, partsOf } from './names';
+import { formatPoints } from './tournamentState';
 import { pawns } from './adjudication';
 import type { Adjudication, Color, GameView, Pairing, TournamentView } from './types';
 
@@ -280,4 +281,19 @@ export function stoppedText(view: TournamentView, target: FollowTarget): string 
     case 'any':
       return 'No more games are played in this tournament, so your follow has ended.';
   }
+}
+
+/**
+ * A side of a game in the follow dialog: the name it is shown under, `user · client`, and its place, points and
+ * games in the tournament's standings now (`#3= · 4½ of 7`), empty before it has a line there.
+ */
+export function playerOf(view: TournamentView, entrant: string): { name: string; owner: string; standing: string } {
+  const standing = view.standings.standings.find((line) => line.entrant === entrant);
+  return {
+    name: entrantName(view, entrant),
+    owner: ownerLine(partsOf(entrant).client),
+    standing: standing
+      ? `#${standing.place}${standing.shared ? '=' : ''} · ${formatPoints(standing.points)} of ${standing.played}`
+      : '',
+  };
 }

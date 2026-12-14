@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Follow, TOURNAMENT_PAGE, countdownSeconds, endSentence, pulse, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
+import { type Follow, TOURNAMENT_PAGE, countdownSeconds, endSentence, playerOf, pulse, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
 import { initialTournamentState, reduceTournament } from './tournamentState';
 import type { Adjudication, GameEnd, GameView, Pairing, PairingStatus, TournamentView } from './types';
 
@@ -261,5 +261,14 @@ describe('follow', () => {
     expect(countdownSeconds({ ...view, settings: { ...view.settings, followWaitSeconds: 30 } })).toBe(25);
     expect(countdownSeconds({ ...view, settings: { ...view.settings, followWaitSeconds: 10 } })).toBe(10);
     expect(countdownSeconds({ ...view, settings: { ...view.settings, followWaitSeconds: 0 } })).toBe(10);
+  });
+
+  it('shows a player with its user, client and place in the standings now', () => {
+    const view = tournament([]);
+    view.standings.standings = [
+      { place: 2, shared: true, entrant: 'peter/ryzen/sf', points: 4.5, sonnebornBerger: 0, wins: 3, played: 7, withdrawn: false },
+    ];
+    expect(playerOf(view, 'peter/ryzen/sf')).toEqual({ name: 'sf', owner: 'peter · ryzen', standing: '#2= · 4½ of 7' });
+    expect(playerOf(view, 'anna/llmb/gaia').standing).toBe('');
   });
 });
