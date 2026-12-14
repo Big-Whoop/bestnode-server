@@ -103,21 +103,26 @@ jobs:
         run: |
           # the oldest client release whose protocol this server accepts (minimum-protocol): clients older than it
           # are refused, so at the update they install it (F27); none yet means a client must be released first
-          gh api "repos/$CLIENT_REPOSITORY/releases?per_page=100" > client-releases.json
+          gh api --paginate --slurp "repos/$CLIENT_REPOSITORY/releases?per_page=100" > client-releases.json
           python3 - <<'PY'
           import json, os, re, urllib.request
           def numbers(version):
-              return tuple(int(part) for part in re.match(r"(\d+)\.(\d+)(?:\.(\d+))?", version).groups(default="0"))
+              found = re.match(r"(\d+)\.(\d+)(?:\.(\d+))?", version or "")
+              return tuple(int(part) for part in found.groups(default="0")) if found else None
           minimum = numbers(os.environ["MINIMUM"])[:2]
-          releases = [r for r in json.load(open("client-releases.json"))
+          releases = [r for page in json.load(open("client-releases.json")) for r in page
                       if not r["draft"] and not r["prerelease"] and re.fullmatch(r"v\d+\.\d+\.\d+", r["tag_name"])]
           for release in sorted(releases, key=lambda r: numbers(r["tag_name"][1:])):
               asset = next((a for a in release["assets"] if a["name"] == "update.json"), None)
               if asset is None:
                   continue
               with urllib.request.urlopen(asset["browser_download_url"]) as answer:
-                  protocol = json.load(answer).get("protocol", "0.0")
-              if numbers(protocol)[:2] >= minimum:
+                  protocol = json.load(answer).get("protocol")
+              if numbers(protocol) is None:
+                  print(f"{release['tag_name']}: its update.json names no protocol, left out")
+                  continue
+              # the same major (another major is refused) and at least the minimum minor
+              if numbers(protocol)[0] == minimum[0] and numbers(protocol)[1] >= minimum[1]:
                   client = release["tag_name"][1:]
                   print(f"clients need {client} (protocol {protocol}, this server accepts {os.environ['MINIMUM']} and newer)")
                   with open(os.environ["GITHUB_ENV"], "a") as env:
