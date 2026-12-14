@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.launcher;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import java.io.IOException;
@@ -102,6 +103,18 @@ class LauncherTests {
 	}
 
 	@Test
+	void keepsAVersionThatRanBeforeWhenItFailsToStartForAnotherReason() throws IOException {
+		version("0.2.0", true, 25);
+		Files.writeString(app.resolve("0.2.0").resolve(Launcher.STARTED), "");
+		System.setProperty("fakeapp.fail.0.2.0", "true");
+		choose("0.2.0");
+
+		assertThatThrownBy(() -> launcher().startNewest(new String[0])).isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("which ran before");
+		assertThat(app.resolve("0.2.0").resolve(Launcher.BROKEN)).as("the database may just be down").doesNotExist();
+	}
+
+	@Test
 	void marksAChosenVersionThatNeverStarted() throws IOException {
 		version("0.3.0", true, 25);
 		Files.writeString(app.resolve("0.3.0").resolve(Launcher.TRIED), "");
@@ -155,6 +168,9 @@ class LauncherTests {
 		assertThat(Versions.compare("1.0.0", "1.0.0")).isZero();
 		assertThat(Versions.compare("1.0.0-SNAPSHOT", "1.0.0")).isNegative();
 		assertThat(Versions.compare("1.0", "1.0.1")).isNegative();
+		assertThat(Versions.compare("0.11.0-rc.10", "0.11.0-rc.9")).isPositive();
+		assertThat(Versions.compare("0.11.0-rc.1", "0.11.0-beta.2")).isPositive();
+		assertThat(Versions.compare("0.11.0-rc.1", "0.11.0-rc.1.1")).isNegative();
 	}
 
 	private void choose(String version) throws IOException {

@@ -134,7 +134,9 @@ class SelfUpdateTests {
 		assertThatThrownBy(() -> update.prepare("0.12.1").block(WAIT)).hasMessageContaining("was undone");
 		assertThat(update.undone("0.12.1").block(WAIT)).hasValueSatisfying(
 				reason -> assertThat(reason).contains("did not start within 180 s"));
-		assertThat(update.undone("0.11.0").block(WAIT)).isEmpty();
+		assertThat(update.undone("0.10.0").block(WAIT)).as("it runs").isEmpty();
+		assertThat(update.undone("0.11.0").block(WAIT)).as("its launcher started another version")
+			.contains("the server still runs 0.10.0 instead of 0.11.0");
 	}
 
 	@Test

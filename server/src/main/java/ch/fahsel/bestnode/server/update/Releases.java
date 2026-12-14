@@ -194,7 +194,12 @@ class Releases {
 
 	private boolean allowedRedirect(HttpClientResponse response) {
 		String location = response.responseHeaders().get(HttpHeaderNames.LOCATION);
-		return location != null && allowed(URI.create(response.resourceUrl()).resolve(location));
+		try {
+			return location != null && allowed(URI.create(response.resourceUrl()).resolve(location));
+		}
+		catch (IllegalArgumentException ex) {
+			return false;
+		}
 	}
 
 	private ReleaseException notAllowed(URI url) {

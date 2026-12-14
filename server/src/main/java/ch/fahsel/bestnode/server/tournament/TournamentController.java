@@ -212,21 +212,30 @@ public class TournamentController {
 		if (account == null || !account.admin()) {
 			return answer(tournaments -> tournaments.cancelUpdate(account, Instant.now()), HttpStatus.OK);
 		}
+		return pendingEarlyAccess().flatMap(version -> version.isEmpty()
+				? Mono.just(ResponseEntity.status(HttpStatus.CONFLICT)
+					.<Object>body(Failure.conflict("early access installs no version now")))
+				: installer.skip(version.get())
+					.then(answer(tournaments -> tournaments.cancelUpdate(account, Instant.now()), HttpStatus.OK)));
+	}
+
+	/** The version early access waits to install, if it does. */
+	private Mono<Optional<String>> pendingEarlyAccess() {
 		return director.siteUpdate()
 			.map(view -> Optional.ofNullable(((UpdateView) view).update())
 				.filter(update -> update.earlyAccess() && update.state() == SiteUpdate.State.SCHEDULED)
-				.map(UpdateView.Update::serverVersion))
-			.flatMap(version -> version.isEmpty()
-					? Mono.just(ResponseEntity.status(HttpStatus.CONFLICT)
-						.<Object>body(Failure.conflict("early access installs no version now")))
-					: installer.skip(version.get())
-						.then(answer(tournaments -> tournaments.cancelUpdate(account, Instant.now()), HttpStatus.OK)));
+				.map(UpdateView.Update::serverVersion));
 	}
 
-	/** An admin cancels the scheduled update (F27). */
+	/** An admin cancels the scheduled update (F27); one early access started is skipped (F28). */
 	@DeleteMapping("/site/update")
 	public Mono<ResponseEntity<Object>> cancelUpdate(@AuthenticationPrincipal Account account) {
-		return answer(tournaments -> tournaments.cancelUpdate(account, Instant.now()), HttpStatus.OK);
+		if (account == null || !account.admin()) {
+			return answer(tournaments -> tournaments.cancelUpdate(account, Instant.now()), HttpStatus.OK);
+		}
+		// cancelling what early access waits for leaves that version out, else it would come back at the next look
+		return pendingEarlyAccess().flatMap(version -> version.map(installer::skip).orElse(Mono.empty())
+			.then(answer(tournaments -> tournaments.cancelUpdate(account, Instant.now()), HttpStatus.OK)));
 	}
 
 	/** For an admin, the cutoffs an update at {@code at} would give (F27). */

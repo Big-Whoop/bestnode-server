@@ -21,6 +21,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -91,7 +92,7 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 
 	private final AtomicReference<ReleaseView> view;
 
-	private final Sinks.Many<Boolean> checks = Sinks.many().unicast().onBackpressureBuffer();
+	private final Sinks.Many<Boolean> checks = Sinks.many().multicast().onBackpressureBuffer(16, false);
 
 	private volatile Disposable running;
 
@@ -185,7 +186,8 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 				return Mono.just(manifest);
 			}
 			change(current -> current.preparing(manifest.version()));
-			Path partial = folder.resolve(PARTIAL).resolve(manifest.version() + ".jar");
+			Path partial = folder.resolve(PARTIAL)
+				.resolve(manifest.version() + "-" + UUID.randomUUID() + ".jar");
 			return releases.download(manifest.jar(), partial)
 				.flatMap(file -> edge.blocking(() -> {
 					Files.createDirectories(at);
@@ -203,15 +205,20 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 
 	@Override
 	public Mono<Optional<String>> undone(String target) {
-		if (folder == null || !Versions.valid(target)) {
+		if (!Versions.valid(target)) {
 			return Mono.just(Optional.empty());
 		}
+		Optional<String> other = target.equals(version) || !Versions.valid(version) ? Optional.empty()
+				: Optional.of("the server still runs " + version + " instead of " + target);
+		if (folder == null) {
+			return Mono.just(other);
+		}
 		Path broken = folder.resolve(target).resolve(BROKEN);
+		// the launcher writes "it did not start: ..."; the notice says "The update failed and was undone: 0.11.0 did
+		// not start: ..."; without that, the update failed if another version than its target runs now
 		return edge.blocking(() -> Files.exists(broken)
-				// the launcher writes "it did not start: ..."; the notice says "The update failed and was undone: 0.11.0
-				// did not start: ..."
 				? Optional.of(target + " " + Files.readString(broken, StandardCharsets.UTF_8).strip().replaceFirst("^it ", ""))
-				: Optional.<String>empty());
+				: other);
 	}
 
 	@Override
@@ -222,7 +229,10 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 				String sha256 = Files.isRegularFile(at.resolve(VERIFIED))
 						? Files.readString(at.resolve(VERIFIED), StandardCharsets.UTF_8).strip() : "";
 				if (verified(at, sha256)) {
-					Files.writeString(folder.resolve(CURRENT), target);
+					// written aside and moved, so that the launcher never reads half a version
+					Path written = Files.writeString(folder.resolve(CURRENT + PARTIAL), target);
+					Files.move(written, folder.resolve(CURRENT), StandardCopyOption.REPLACE_EXISTING,
+							StandardCopyOption.ATOMIC_MOVE);
 					LOG.info("Switching from BestNode server {} to {}", version, target);
 					launcher.switchVersion(context::close);
 					return;

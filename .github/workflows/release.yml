@@ -18,6 +18,11 @@ on:
 permissions:
   contents: read
 
+# one release at a time: two dispatches of the same version would race to the tag
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   jar:
     runs-on: bestnode-server-bld
@@ -37,7 +42,8 @@ jobs:
           [ "$GITHUB_REF_NAME" = main ] || { echo "a release is dispatched from main only"; exit 1; }
           version="$INPUT_VERSION"
           if [ "$PRERELEASE" = true ]; then
-            pattern='^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-[0-9A-Za-z.]{1,30})?$'
+            # a pre-release has a suffix, so that it never takes the tag of the release it comes before
+            pattern='^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}-[0-9A-Za-z.]{1,30}$'
           else
             # a release is MAJOR.MINOR.PATCH: servers in mode scheduled take releases/latest
             pattern='^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$'

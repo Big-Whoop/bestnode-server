@@ -72,6 +72,8 @@ class ManifestTests {
 		assertThat(Versions.compare("0.10.0", "0.9.1")).isPositive();
 		assertThat(Versions.compare("0.12.0-rc1", "0.12.0")).isNegative();
 		assertThat(Versions.compare("0.12.0-rc2", "0.12.0-rc1")).isPositive();
+		assertThat(Versions.compare("0.12.0-rc.10", "0.12.0-rc.9")).isPositive();
+		assertThat(Versions.compare("0.12.0-1", "0.12.0-alpha")).isNegative();
 		assertThat(Versions.compare("0.12.0-rc1", "0.11.0")).isPositive();
 		assertThat(Versions.valid("0.10.0-SNAPSHOT")).isTrue();
 		assertThat(Versions.valid("../x")).isFalse();

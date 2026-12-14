@@ -209,6 +209,12 @@ public final class Launcher {
 			}
 			catch (ReflectiveOperationException | IOException | RuntimeException | LinkageError ex) {
 				watchdog.interrupt();
+				if (Files.exists(candidate.folder().resolve(STARTED))) {
+					// it ran before: the cause is outside it (the database is down, the port is taken), so it stays
+					// good and the platform starts the JVM again
+					throw new IllegalStateException("BestNode server " + candidate.version()
+							+ ", which ran before, does not start: " + cause(ex), ex);
+				}
 				LOG.log(Level.WARNING, "BestNode server " + candidate.version() + " did not start", ex);
 				mark(candidate, "it did not start: " + cause(ex));
 			}
@@ -293,6 +299,8 @@ public final class Launcher {
 		try (Stream<Path> children = Files.list(folder)) {
 			for (Path child : children.filter(Files::isDirectory).toList()) {
 				String version = child.getFileName().toString();
+				// not older than the bundled jar, even when chosen: a newer installation (image) wins over the folder;
+				// the server then reports the update to it as failed (F28)
 				if (Versions.compare(version, bundledVersion) <= 0 || Files.exists(child.resolve(BROKEN))
 						|| !verified(child) || needs(child) > runtime) {
 					continue;

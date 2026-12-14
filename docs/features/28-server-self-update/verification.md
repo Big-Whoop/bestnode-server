@@ -18,7 +18,7 @@
 | 6 | A version that does not start is `broken`, the previous one starts and records `failed` | by hand: early access installed 0.10.3 (its main throws); the launcher marked it broken, started 0.10.2 in the same PID, which recorded `failed` ("0.10.3 did not start: IllegalStateException …"); `LauncherTests`, `ScheduledUpdateTournamentsTests#anUndoneVersionFailsTheUpdateAndAPendingEarlyAccessUpdateGoesOnAfterAStart` | pass |
 | 7 | The migration check fails a migration that drops without a `contract` note | `MigrationRulesTests` (from V20 on) | pass |
 | 8 | A release needing a newer Java is not offered | `SelfUpdateTests#refusesAWrongChecksumANewerJavaAnotherVersionAndAnUndoneOne` | pass |
-| 9 | `./gradlew build` green; rules unchanged except the launcher's source set; no test disabled | `./gradlew build` (3007 tests); ArchUnit analyses `ch.fahsel.bestnode.server` only, the launcher is `ch.fahsel.bestnode.launcher` | pass |
+| 9 | `./gradlew build` green; rules unchanged except the launcher's source set; no test disabled | `./gradlew build` (3009 tests); ArchUnit analyses `ch.fahsel.bestnode.server` only, the launcher is `ch.fahsel.bestnode.launcher` | pass |
 | 10 | Early access: drain, update once no game runs; unverifiable release skipped; broken not taken again; Skip lifts the drain | `ScheduledUpdateTournamentsTests#earlyAccessDrainsEveryTournamentAndUpdatesOnceNoGameRuns`, `#anUpdateAnAdminScheduledGoesBeforeEarlyAccessAndANewerReleaseReplacesThePendingOne`, `SelfUpdateTests#earlyAccessLeavesOutSkippedUndoneAndOlderVersions`; by hand: pre-release 0.10.3 found, drain with 1 running game, update once none ran, not taken again after it was undone | pass |
 | 11 | play.bestnode.org runs from the launcher in early access | nixos-infra plan, after this PR (not while a tournament runs) | open |
 | 12 | By hand: two releases with a test key, a scheduled update with a running tournament, a release that throws at start | this file's rows 5, 6, 10: test key, releases served from a local HTTP server, Postgres 16, two Stockfish clients | pass |
@@ -37,3 +37,12 @@
   context, which does nothing.
 - **Pre-releases** are dispatched with `prerelease: true` and a version with a suffix (`0.11.0-rc.1`); they sort
   before their release and only early access takes them.
+- **The chosen version's file** is `current` (written aside and moved atomically), as in the client's launcher,
+  not `next`.
+- **Cancel of an early-access update** skips its version, like Skip; otherwise early access would schedule it again
+  at its next look.
+- **A version older than the installed jar** is never started from the app folder, even when chosen, so that a newer
+  image wins; an update to such a version is recorded as failed ("the server still runs …"). The same holds for any
+  update after whose start another version than its target runs.
+- **A version that ran before** and does not start (database down, port taken) is not marked broken: the launcher
+  ends with an error and the platform starts it again.

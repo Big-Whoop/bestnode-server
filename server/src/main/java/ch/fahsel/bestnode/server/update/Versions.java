@@ -31,7 +31,23 @@ final class Versions {
 		if (suffixA.isEmpty() || suffixB.isEmpty()) {
 			return Boolean.compare(suffixA.isEmpty(), suffixB.isEmpty());
 		}
-		return suffixA.compareTo(suffixB);
+		return compareSuffixes(suffixA, suffixB);
+	}
+
+	/** Pre-release suffixes as SemVer compares them: dot by dot, numbers as numbers and before words. */
+	static int compareSuffixes(String left, String right) {
+		String[] a = left.split("\\.");
+		String[] b = right.split("\\.");
+		for (int i = 0; i < Math.min(a.length, b.length); i++) {
+			boolean numberA = a[i].matches("[0-9]{1,9}");
+			boolean numberB = b[i].matches("[0-9]{1,9}");
+			int order = numberA && numberB ? Integer.compare(Integer.parseInt(a[i]), Integer.parseInt(b[i]))
+					: numberA != numberB ? (numberA ? -1 : 1) : a[i].compareTo(b[i]);
+			if (order != 0) {
+				return order;
+			}
+		}
+		return Integer.compare(a.length, b.length);
 	}
 
 	private static int[] numbers(String version) {
