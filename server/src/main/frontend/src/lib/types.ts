@@ -598,6 +598,12 @@ export interface Site {
   guestSpectating: boolean;
   /** The pieces of the largest complete set of Syzygy tables the server has, 0 when it has none (F16). */
   tablebasePieces: number;
+  /** Where browsers reach the site; the client's setup is filled in with it (F25). */
+  siteUrl: string;
+  /** Where the client's installers are (F25). */
+  clientDownloadUrl: string;
+  /** The client's setup on the visitor's computer, without the server (F25). */
+  clientSetupUrl: string;
 }
 
 /** The signed-in user; in yolo mode the one built-in admin. */

@@ -79,7 +79,12 @@ class AccountApiTests {
 			.exchange().expectStatus().isOk();
 		guest().get().uri("/api/site").exchange().expectBody()
 			.jsonPath("$.registrationOpen").isEqualTo(false)
-			.jsonPath("$.tablebasePieces").isEqualTo(0);
+			.jsonPath("$.tablebasePieces").isEqualTo(0)
+			// F25: the Play page's links
+			.jsonPath("$.siteUrl").isEqualTo("http://localhost:8080")
+			.jsonPath("$.clientDownloadUrl").isEqualTo("https://github.com/Big-Whoop/bestnode-client/releases/latest")
+			.jsonPath("$.clientSetupUrl").isEqualTo("http://localhost:8357/#/setup");
+		guest().get().uri("/play").exchange().expectStatus().isOk();
 		register("closed", "closed@example.org", PASSWORD).expectStatus().isForbidden();
 
 		TestAccounts.http(port, database, "someone").put().uri("/api/site-settings")

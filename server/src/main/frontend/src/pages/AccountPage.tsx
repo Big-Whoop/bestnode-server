@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Field, input, NewPassword, Notice, Problem, Redirect, useSubmit } from '@/components/Form';
 import { Button } from '@/components/ui/button';
+import { Link } from '@/components/Link';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { accountApi, usePolled } from '@/lib/api';
 import { passwordOk } from '@/lib/passwords';
@@ -220,7 +221,15 @@ function Clients() {
             }}
           />
         ))}
-        {clients && clients.length === 0 && <p className="text-muted-foreground px-3 py-2 text-sm">No client yet.</p>}
+        {clients && clients.length === 0 && (
+          <p className="text-muted-foreground px-3 py-2 text-sm">
+            No client yet.{' '}
+            <Link href="/play" className="text-foreground underline">
+              Play with your engines
+            </Link>{' '}
+            shows how to get one.
+          </p>
+        )}
       </div>
       <CardContent>
         <form

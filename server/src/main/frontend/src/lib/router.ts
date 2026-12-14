@@ -89,6 +89,7 @@ export const ACCOUNT_PAGES = {
   connect: 'connect',
   'site-settings': 'siteSettings',
   'opening-books': 'books',
+  play: 'play',
 } as const;
 
 export type AccountPage = (typeof ACCOUNT_PAGES)[keyof typeof ACCOUNT_PAGES];
