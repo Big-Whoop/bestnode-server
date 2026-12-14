@@ -166,20 +166,6 @@ export function countdownSeconds(view: TournamentView): number {
   return Math.max(10, (view.settings.followWaitSeconds ?? 20) - 5);
 }
 
-/** How long before the game stops waiting for its followers the page must open it: time to load it. */
-export const ARRIVAL_MARGIN_MS = 3000;
-
-/**
- * When the dialog opens the game it follows into, in ms since the epoch, for a game the page saw start at `seenAt`:
- * after the countdown, but at the latest `ARRIVAL_MARGIN_MS` before the game stops waiting for its followers, so
- * that a short wait (10 s, which the countdown of at least 10 s would use up) does not start the game without the page.
- */
-export function goAt(view: TournamentView, seenAt: number): number {
-  const wait = (view.settings.followWaitSeconds ?? 20) * 1000;
-  const countdown = seenAt + countdownSeconds(view) * 1000;
-  return wait > 0 ? Math.min(countdown, seenAt + wait - ARRIVAL_MARGIN_MS) : countdown;
-}
-
 /** An entrant as the follow dialogs name it: the name it is shown under in the tournament (F23). */
 export function entrantName(view: TournamentView, entrant: string): string {
   return displayNames(view.entries)(entrant);

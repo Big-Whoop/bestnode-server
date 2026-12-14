@@ -13,7 +13,7 @@ import {
   step,
   stoppedText,
   TOURNAMENT_PAGE,
-  goAt,
+  countdownSeconds,
   playerOf,
   pulse,
   targetOf,
@@ -444,7 +444,7 @@ function EndedGame({ view, game, followed }: { view: TournamentView; game: strin
 
 function Going({ control, view, to }: { control: FollowControl; view: TournamentView; to: string }) {
   // From when the page saw the game start, kept with the follow, so that a reload does not start the countdown again.
-  const [until] = useState(() => goAt(view, control.follow?.toAt ?? Date.now()));
+  const [until] = useState(() => (control.follow?.toAt ?? Date.now()) + countdownSeconds(view) * 1000);
   const [seconds] = useState(() => Math.max(1, Math.ceil((until - Date.now()) / 1000)));
   const left = useCountdown(until, control.ok);
   const ok = useRef<HTMLButtonElement>(null);

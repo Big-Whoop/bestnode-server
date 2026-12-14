@@ -32,11 +32,10 @@ countdown, and that a game starts only once everyone following into it is there,
   `next`, every game for `any`, a game of the entrant for an engine). A game outside a tournament never waits.
 - **The browser decides where it goes.** The server does not repeat the page's choice among several games; a tab
   names its choice in `to` at once, and from then on only that game waits for it.
-- **The page counts down the wait less 5 s**, at least 10 s, so that it is there before the game gives up, but it
-  opens the game at the latest 3 s before the wait ends, counted from when it saw the game start: with a wait of 10
-  to 12 s the countdown is shorter than 10 s (Peter, 2026-12-14: games started without the follower). A hidden tab
-  goes at once, since the browser runs its timers there as rarely as once a minute. With no wait it follows into a
-  game that has already begun.
+- **The page counts down the wait less 5 s**, at least 10 s, so that it is there before the game gives up; with a
+  short wait or none it follows into a game that has already begun, which Peter accepts for a wait below 15 s
+  (2026-12-14). The countdown counts from when the page saw the game start, also after a reload. A hidden tab goes
+  at once, since the browser may run its timers there only once a minute and the countdown would outlast the wait.
 - **Following from the tournament's page.** Before the start or while it runs, the tournament's page has the same
   dropdown; it opens the first game its choice points to as soon as that is played, and that game waits for it.
   Before the start it follows "next" unless the tab unfollowed there, so it opens game 1.1.1 (Peter, 2026-12-13);

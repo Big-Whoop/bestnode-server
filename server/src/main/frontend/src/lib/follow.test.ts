@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Follow, ARRIVAL_MARGIN_MS, TOURNAMENT_PAGE, countdownSeconds, goAt, endSentence, playerOf, pulse, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
+import { type Follow, TOURNAMENT_PAGE, countdownSeconds, endSentence, playerOf, pulse, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
 import { initialTournamentState, reduceTournament } from './tournamentState';
 import type { Adjudication, GameEnd, GameView, Pairing, PairingStatus, TournamentView } from './types';
 
@@ -261,19 +261,6 @@ describe('follow', () => {
     expect(countdownSeconds({ ...view, settings: { ...view.settings, followWaitSeconds: 30 } })).toBe(25);
     expect(countdownSeconds({ ...view, settings: { ...view.settings, followWaitSeconds: 10 } })).toBe(10);
     expect(countdownSeconds({ ...view, settings: { ...view.settings, followWaitSeconds: 0 } })).toBe(10);
-  });
-
-  it('opens the game after the countdown, but in time before a short wait for followers ends', () => {
-    const view = tournament([]);
-    const wait = (seconds: number) => ({ ...view, settings: { ...view.settings, followWaitSeconds: seconds } });
-    // 20 s: 15 s countdown, 5 s to spare
-    expect(goAt(view, 1_000)).toBe(16_000);
-    expect(goAt(wait(30), 0)).toBe(25_000);
-    // 10 s: the countdown of 10 s would use the whole wait up
-    expect(goAt(wait(10), 0)).toBe(10_000 - ARRIVAL_MARGIN_MS);
-    expect(goAt(wait(13), 0)).toBe(10_000);
-    // no wait: nothing to be in time for
-    expect(goAt(wait(0), 0)).toBe(10_000);
   });
 
   it('shows a player with its user, client and place in the standings now', () => {
