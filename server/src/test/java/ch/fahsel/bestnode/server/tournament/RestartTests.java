@@ -7,7 +7,9 @@ import ch.fahsel.bestnode.protocol.BestMove;
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.protocol.Engines;
+import ch.fahsel.bestnode.protocol.End;
 import ch.fahsel.bestnode.protocol.Go;
+import ch.fahsel.bestnode.protocol.Hold;
 import ch.fahsel.bestnode.protocol.Hello;
 import ch.fahsel.bestnode.protocol.Message;
 import ch.fahsel.bestnode.protocol.Ping;
@@ -94,6 +96,93 @@ class RestartTests {
 				assertThat(assign.startFen()).isEqualTo(resume.get("fen"));
 				assertThat(assign.whiteMs()).isNotNull();
 				awaitStatus(http, tournament, "finished");
+			}
+		}
+	}
+
+	/**
+	 * F24: a game held by a pause after current moves stays the same game across a restart. The clients are told to
+	 * hold and get no end; after the start the game is assigned again under its id, waits while the pause lasts,
+	 * and goes on from where it stood once the pause is lifted.
+	 */
+	@Test
+	void aGameHeldByAPauseStaysTheSameGameAcrossARestart() {
+		Map<String, Object> database = new HashMap<>();
+		EmbeddedDatabase.register((name, value) -> database.put(name, value.get()));
+		String name = "Held cup " + UUID.randomUUID();
+		UUID tournament;
+		UUID game;
+		try (ConfigurableApplicationContext first = start(database)) {
+			WebTestClient http = http(first);
+			try (var one = TestClient.connect(uri(first), stalling("one"));
+					var two = TestClient.connect(uri(first), stalling("two"))) {
+				one.send(hello("one"));
+				two.send(hello("two"));
+				one.next(Hello.class, WAIT);
+				two.next(Hello.class, WAIT);
+				tournament = startedTournament(http, name);
+				TestClient black = one.next(Assign.class, WAIT).color() == Color.BLACK ? one : two;
+				TestClient white = black == one ? two : one;
+				Go blackToMove = black.next(Go.class, WAIT);
+				game = blackToMove.gameId();
+				http.put().uri("/api/tournaments/{id}/pause", tournament).bodyValue(Map.of("mode", "freeze")).exchange()
+					.expectStatus().isOk();
+
+				// black's move under way is still played, then both seats are held
+				black.send(new BestMove(game, Color.BLACK, "e7e5", 5));
+				assertThat(black.next(Hold.class, WAIT).gameId()).isEqualTo(game);
+				assertThat(white.next(Hold.class, WAIT).gameId()).isEqualTo(game);
+				awaitPause(http, tournament, true);
+
+				first.close();
+
+				assertThat(one.receivesNo(End.class, Duration.ofMillis(200))).isTrue();
+				assertThat(one.closeStatus(WAIT).getCode()).isEqualTo(1012);
+			}
+		}
+		try (ConfigurableApplicationContext second = start(database)) {
+			WebTestClient http = http(second);
+			@SuppressWarnings("unchecked")
+			Map<String, Object> pairing = ((List<Map<String, Object>>) tournament(http, tournament).get("games"))
+				.getFirst();
+			assertThat(pairing.get("status")).isEqualTo("playing");
+			assertThat(pairing.get("gameId")).isEqualTo(game.toString());
+			http.get().uri("/api/games/{id}", game).exchange().expectStatus().isOk().expectBody()
+				.jsonPath("$.moves.length()").isEqualTo(2)
+				.jsonPath("$.held.since").exists();
+
+			try (var one = TestClient.connect(uri(second), new PlayingClient("one", 1));
+					var two = TestClient.connect(uri(second), new PlayingClient("two", 2))) {
+				one.send(hello("one"));
+				two.send(hello("two"));
+				assertThat(one.next(Assign.class, WAIT).gameId()).isEqualTo(game);
+				assertThat(one.next(Hold.class, WAIT).gameId()).isEqualTo(game);
+
+				http.delete().uri("/api/tournaments/{id}/pause", tournament).exchange().expectStatus().isOk();
+
+				awaitStatus(http, tournament, "finished");
+			}
+			String pgn = http.get().uri("/api/games/{id}/pgn", game).exchange().expectStatus().isOk()
+				.expectBody(String.class).returnResult().getResponseBody();
+			assertThat(pgn).containsPattern("1\\. e4 \\{[^}]*\\} e5 \\{[^}]*\\} \\{Paused \\d\\d:\\d\\d–\\d\\d:\\d\\d UTC\\}");
+		}
+	}
+
+	private static void awaitPause(WebTestClient http, UUID id, boolean reached) {
+		long until = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+		while (true) {
+			@SuppressWarnings("unchecked")
+			Map<String, Object> pause = (Map<String, Object>) tournament(http, id).get("pause");
+			if (pause != null && Boolean.valueOf(reached).equals(pause.get("reached"))) {
+				return;
+			}
+			assertThat(System.nanoTime()).as("the pause is reached in time").isLessThan(until);
+			try {
+				Thread.sleep(100);
+			}
+			catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw new AssertionError("interrupted", e);
 			}
 		}
 	}
