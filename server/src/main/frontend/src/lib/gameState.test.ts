@@ -208,12 +208,28 @@ describe('away sides and interrupted games', () => {
     expect(endReason(null)).toBe('');
   });
 
-  it('measures how long a game took, or has taken while it runs', () => {
-    const header = { ...view.header, startedAt: '2026-12-12T10:00:00Z' };
+  it('measures how long a game took, or has taken while it runs, from its first clock', () => {
+    const header = { ...view.header, startedAt: '2026-12-12T09:59:00Z', playStartedAt: '2026-12-12T10:00:00Z' };
     const now = Date.parse('2026-12-12T10:05:00Z');
     expect(gameDurationMs({ header, status: 'running' }, now)).toBe(300_000);
     expect(gameDurationMs({ header, status: 'finished', end: { termination: 'normal', endedAt: '2026-12-12T10:01:30Z' } }, now)).toBe(90_000);
     expect(gameDurationMs({ header, status: 'finished', end: null }, now)).toBeNull();
+  });
+
+  it('has no duration while the game waits for its engines or followers', () => {
+    const header = { ...view.header, startedAt: '2026-12-12T10:00:00Z', playStartedAt: null };
+    expect(gameDurationMs({ header, status: 'running' }, Date.parse('2026-12-12T10:00:20Z'))).toBeNull();
+  });
+
+  it('counts a game stored before the first clock was kept from its assignment', () => {
+    const header = { ...view.header, startedAt: '2026-12-12T10:00:00Z' };
+    const end = { termination: 'normal' as const, endedAt: '2026-12-12T10:01:30Z' };
+    expect(gameDurationMs({ header, status: 'finished', end }, 0)).toBe(90_000);
+  });
+
+  it('learns when the first clock started', () => {
+    const state = reduce({ ...initialState, view }, { type: 'playStarted', at: '2026-12-12T10:00:07Z' });
+    expect(state.view?.header.playStartedAt).toBe('2026-12-12T10:00:07Z');
   });
 
   it('keeps room for the most lines any analysis had, two a row', () => {

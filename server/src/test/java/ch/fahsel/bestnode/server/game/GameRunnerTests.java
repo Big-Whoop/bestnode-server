@@ -167,12 +167,13 @@ class GameRunnerTests {
 
 	@Test
 	void publishesTheGameAsEvents() {
-		StepVerifier.withVirtualTime(() -> events.events().take(3))
+		StepVerifier.withVirtualTime(() -> events.events().take(4))
 			.then(() -> runner.play(setup).subscribe())
 			.then(this::bothReady)
 			.then(() -> white.client(new BestMove(GAME, Color.WHITE, "f2f3", 0)))
 			.then(() -> black.client(new End(GAME, Color.BLACK, null, null, "engine exited")))
 			.assertNext(event -> assertThat(event).isInstanceOf(GameEvent.GameStarted.class))
+			.assertNext(event -> assertThat(event).isInstanceOf(GameEvent.PlayStarted.class))
 			.assertNext(event -> assertThat(event).isInstanceOf(GameEvent.MoveMade.class))
 			.assertNext(event -> assertThat(((GameEvent.GameEnded) event).termination())
 				.isEqualTo(Termination.ABANDONED))

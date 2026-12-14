@@ -208,6 +208,7 @@ public class GameRunner {
 		Mono<Void> written = Flux.fromIterable(step.events())
 			.concatMap(event -> switch (event) {
 				case GameEvent.GameStarted started -> running.started(setup, startedAt);
+				case GameEvent.PlayStarted playStarted -> running.playStarted(setup, playStarted.at());
 				case GameEvent.MoveMade made -> running.moved(setup, made);
 				case GameEvent.GameHeld held -> running.held(setup, held.since());
 				case GameEvent.GameResumed resumed -> running.resumed(setup, resumed.pause());

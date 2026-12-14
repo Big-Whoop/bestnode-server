@@ -215,6 +215,42 @@ class ArbiterPauseTests {
 			.satisfies(pause -> assertThat(pause.from()).isEqualTo(since));
 	}
 
+	@Test
+	void aRestoredGameWrittenBeforeItsClockWasKeptCountsFromItsAssignment() {
+		var e4 = new PlayedMove("e2e4", "e4", 58_000, 2_000, 0, null, 0, 0);
+		Instant assigned = Instant.parse("2026-12-14T01:50:00Z");
+		var restored = new RunningGame(SETUP, assigned, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+				58_000, 60_000, List.of(e4), Instant.parse("2026-12-14T02:00:00Z"), List.of());
+		arbiter = new Arbiter(SETUP, PROPERTIES, color -> 0, assigned, false, TablebaseProbe.NONE, restored);
+
+		Step start = on(new Input.Start());
+		on(new Input.Freeze(false));
+		seat(Color.WHITE, new Ready(GAME, Color.WHITE));
+		Step go = seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+
+		assertThat(((GameEvent.GameStarted) start.events().getFirst()).header().playStartedAt()).isEqualTo(assigned);
+		assertThat(go.events()).noneMatch(GameEvent.PlayStarted.class::isInstance);
+	}
+
+	@Test
+	void aRestoredGameHeldAfterItsBookMovesStartsItsClockWhenItGoesOn() {
+		Instant assigned = Instant.parse("2026-12-14T01:50:00Z");
+		var restored = new RunningGame(SETUP, assigned, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+				60_000, 60_000, List.of(PlayedMove.book("e2e4", "e4", 60_000)), Instant.parse("2026-12-14T02:00:00Z"),
+				List.of());
+		arbiter = new Arbiter(SETUP, PROPERTIES, color -> 0, assigned, false, TablebaseProbe.NONE, restored);
+
+		Step start = on(new Input.Start());
+		on(new Input.Freeze(false));
+		seat(Color.WHITE, new Ready(GAME, Color.WHITE));
+		Step go = seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+
+		assertThat(((GameEvent.GameStarted) start.events().getFirst()).header().playStartedAt()).isNull();
+		assertThat(go.events()).filteredOn(GameEvent.PlayStarted.class::isInstance)
+			.singleElement()
+			.satisfies(started -> assertThat(((GameEvent.PlayStarted) started).at()).isAfter(assigned));
+	}
+
 	private void heldAfterWhitesMove() {
 		started();
 		on(new Input.Freeze(true));

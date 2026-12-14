@@ -80,6 +80,42 @@ class ArbiterTests {
 	}
 
 	@Test
+	void theDurationCountsFromTheFirstClockNotFromTheAssignment() {
+		var setup = new GameSetup(GAME, 1, new TestPlayer("white-client", "white-engine"),
+				new TestPlayer("black-client", "black-engine"), Notation.START_FEN, new TimeControl(60_000, 0));
+		Instant assigned = Instant.now().minusSeconds(30);
+		arbiter = new Arbiter(setup, new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30), NO_TOLERANCE),
+				color -> roundTrip.get(), assigned, true);
+
+		Step start = arbiter.on(new Input.Start(), now);
+		assertThat(start.events()).noneMatch(GameEvent.PlayStarted.class::isInstance)
+			.first()
+			.satisfies(started -> assertThat(((GameEvent.GameStarted) started).header().playStartedAt()).isNull());
+		// the engines are ready, the followers are not there yet: no clock runs
+		seat(Color.WHITE, new Ready(GAME, Color.WHITE));
+		assertThat(seat(Color.BLACK, new Ready(GAME, Color.BLACK)).events()).isEmpty();
+		Step go = arbiter.on(new Input.Released(), now);
+
+		assertThat(go.events()).singleElement().isInstanceOfSatisfying(GameEvent.PlayStarted.class,
+				started -> assertThat(started.at()).isAfter(assigned));
+		Instant playStartedAt = ((GameEvent.PlayStarted) go.events().getFirst()).at();
+		assertThat(move(Color.WHITE, "e2e4").events()).noneMatch(GameEvent.PlayStarted.class::isInstance);
+		Step end = arbiter.on(new Input.Aborted(Color.BLACK, "gone"), now);
+		assertThat(end.finished().startedAt()).isEqualTo(assigned);
+		assertThat(end.finished().playStartedAt()).isEqualTo(playStartedAt);
+	}
+
+	@Test
+	void aGameThatEndsBeforeItsFirstClockTookNoTime() {
+		arbiter = arbiter(Notation.START_FEN, 60_000, 0);
+		arbiter.on(new Input.Start(), now);
+
+		FinishedGame finished = arbiter.on(new Input.ReadyTimedOut(), now).finished();
+
+		assertThat(finished.playStartedAt()).isEqualTo(finished.endedAt());
+	}
+
+	@Test
 	void aGameReleasedBeforeItsEnginesAreReadyStartsWhenTheyAre() {
 		var setup = new GameSetup(GAME, 1, new TestPlayer("white-client", "white-engine"),
 				new TestPlayer("black-client", "black-engine"), Notation.START_FEN, new TimeControl(60_000, 0));

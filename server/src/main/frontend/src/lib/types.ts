@@ -62,7 +62,10 @@ export interface GameHeader {
   /** The rules (F14); absent in answers of servers before F14, which mean standard. */
   variant?: Variant | null;
   timeControl: TimeControl;
+  /** When the game was assigned. */
   startedAt: string;
+  /** When its first clock started, which its duration counts from; absent before, and for games stored before. */
+  playStartedAt?: string | null;
   /** White's clock at the start when it differs from the time control: a replacement game (F06). */
   whiteStartMs?: number | null;
   blackStartMs?: number | null;
@@ -512,6 +515,8 @@ export interface TournamentView {
   pause?: PauseView | null;
   /** The held games that may go on but wait for their engines (F24). */
   waiting?: WaitingGame[];
+  /** While an update is scheduled, from when the tournament gets no new game before it (F27); else null. */
+  cutoff?: string | null;
 }
 
 export interface TournamentSummary {
@@ -715,4 +720,33 @@ export interface SetupView {
   tournaments: { id: string; name: string; games: number; points: number }[];
   /** Rated tournaments it played that the viewer may not see. */
   otherTournaments: number;
+}
+
+/** Where a scheduled update stands (F27). */
+export type UpdateState = 'scheduled' | 'updating' | 'done' | 'failed';
+
+/** When a tournament gets its last new game before an update (F27). */
+export interface UpdateCutoff {
+  tournamentId: string;
+  name: string;
+  cutoff: string;
+  passed: boolean;
+  notStarted: number;
+}
+
+/** The scheduled update as everyone may see it (F27). */
+export interface SiteUpdate {
+  id: string;
+  state: UpdateState;
+  /** T */
+  at: string;
+  /** T + 2 minutes, when the clients connect again. */
+  reconnectAt: string;
+  serverVersion?: string | null;
+  clientVersion?: string | null;
+  by?: string | null;
+  marginMs: number;
+  outcome?: string | null;
+  finishedAt?: string | null;
+  cutoffs: UpdateCutoff[];
 }

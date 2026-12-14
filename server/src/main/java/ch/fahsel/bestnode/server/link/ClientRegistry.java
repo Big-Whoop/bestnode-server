@@ -2,6 +2,8 @@ package ch.fahsel.bestnode.server.link;
 
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.protocol.Limits;
+import ch.fahsel.bestnode.protocol.Maintenance;
+import ch.fahsel.bestnode.server.game.ClientNotices;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.PlayerDirectory;
@@ -25,7 +27,7 @@ import reactor.core.publisher.Sinks;
  * client with 1012, after the tournaments have interrupted their games and before the web server stops (F06).
  */
 @Component
-class ClientRegistry implements PlayerDirectory, SmartLifecycle {
+class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 
 	private static final Logger LOG = LoggerFactory.getLogger(ClientRegistry.class);
 
@@ -34,7 +36,16 @@ class ClientRegistry implements PlayerDirectory, SmartLifecycle {
 	/** Set by {@link #stop()}: a client that signs in afterwards is closed with 1012 at once. */
 	private boolean stopped;
 
+	/** Set when the server stops for a scheduled update (F27): clients are closed with 1001 instead of 1012. */
+	private boolean goingAway;
+
 	private final Map<String, Present> clients = new HashMap<>();
+
+	/**
+	 * The last {@code maintenance} each client was sent (F27): a client that comes back before its former connection
+	 * was noticed as gone stays in the lobby, so the director does not tell it again; the registry does.
+	 */
+	private final Map<String, Maintenance> told = new HashMap<>();
 
 	private final Sinks.Many<Lobby> lobbies = Sinks.many().replay().latest();
 
@@ -60,7 +71,7 @@ class ClientRegistry implements PlayerDirectory, SmartLifecycle {
 	synchronized void register(Connection connection) {
 		if (stopped) {
 			// A client that reconnects at once while the server stops: it is closed again and comes back later.
-			connection.closeWith(LinkRefusal.SERVICE_RESTART, "the server restarts");
+			closeForStop(connection);
 			return;
 		}
 		Present former = clients.put(connection.client(), new Present(connection, List.of(), null));
@@ -68,6 +79,10 @@ class ClientRegistry implements PlayerDirectory, SmartLifecycle {
 		if (former != null) {
 			LOG.info("Client {} connected again; its former connection is closed", connection.client());
 			former.connection().closeWith(LinkRefusal.REPLACED, "replaced by a new connection of the same client");
+			Maintenance last = told.get(connection.client());
+			if (last != null && connection.knows(Maintenance.SINCE_MINOR)) {
+				connection.send(last);
+			}
 		}
 	}
 
@@ -111,8 +126,43 @@ class ClientRegistry implements PlayerDirectory, SmartLifecycle {
 		if (!clients.isEmpty()) {
 			LOG.info("Closing {} client connections: the server stops", clients.size());
 		}
+		clients.values().forEach(present -> closeForStop(present.connection()));
+	}
+
+	private void closeForStop(Connection connection) {
+		if (goingAway) {
+			connection.closeWith(LinkRefusal.GOING_AWAY, "the server updates");
+		}
+		else {
+			connection.closeWith(LinkRefusal.SERVICE_RESTART, "the server restarts");
+		}
+	}
+
+	@Override
+	public synchronized void maintenance(String client, Maintenance message) {
+		Present present = clients.get(client);
+		told.put(client, message);
+		if (present != null && present.connection().knows(Maintenance.SINCE_MINOR)) {
+			present.connection().send(message);
+		}
+	}
+
+	@Override
+	public synchronized void maintenanceToAll(Maintenance message) {
+		told.clear();
+		if (message.phase() != Maintenance.Phase.CANCELLED) {
+			clients.keySet().forEach(client -> told.put(client, message));
+		}
 		clients.values()
-			.forEach(present -> present.connection().closeWith(LinkRefusal.SERVICE_RESTART, "the server restarts"));
+			.stream()
+			.map(Present::connection)
+			.filter(connection -> connection.knows(Maintenance.SINCE_MINOR))
+			.forEach(connection -> connection.send(message));
+	}
+
+	@Override
+	public synchronized void goingAway() {
+		goingAway = true;
 	}
 
 	@Override

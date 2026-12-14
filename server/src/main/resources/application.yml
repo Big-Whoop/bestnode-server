@@ -46,6 +46,10 @@ bestnode:
     ping-interval: 5s
     rtt-samples: 5
     max-frame: 64KB
+    minimum-protocol: "0.13"       # F27: clients below are refused; a release that needs newer clients raises it
+  update:                          # F27: a scheduled update of server and clients (ADR 0046)
+    margin: 5m                     # cutoff = T - (2 x initial + 120 x increment) - margin
+    reconnect-delay: 2m            # clients connect again from T + this
   arbiter:
     max-lag-compensation: 1s
     ready-timeout: 30s

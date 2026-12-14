@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@/components/Link';
 import { Logo } from '@/components/Logo';
+import { SiteUpdateChanged, SiteUpdateContext, UpdateNotice, useSiteUpdate } from '@/components/UpdateNotice';
 import { AccountPage } from '@/pages/AccountPage';
 import { ConfirmPage, PasswordForgottenPage, RegisterPage, ResetPage, SetupPage, SignInPage } from '@/pages/AuthPages';
 import { ConnectPage } from '@/pages/ConnectPage';
@@ -17,7 +18,6 @@ import { TournamentPage } from '@/pages/TournamentPage';
 import { accountApi } from '@/lib/api';
 import { navigate, route, usePath, type Route } from '@/lib/router';
 import { SessionProvider, useSession } from '@/lib/session';
-import { useWide } from '@/lib/wide';
 
 /** The pages a guest may open on a site without guest spectating. */
 const GUEST_PAGES: Route['page'][] = ['signIn', 'register', 'confirm', 'passwordForgotten', 'reset', 'connect', 'play'];
@@ -170,15 +170,14 @@ function UserMenu() {
 
 function Shell() {
   const path = usePath();
-  // the live boards widen the games and tournaments pages to the game page's width (F26)
-  const wide = useWide() && (path === '/' || path === '/tournaments');
+  const [update, setUpdate] = useSiteUpdate();
   const link = (href: string, active: boolean, label: string) => (
     <Link href={href} className={active ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'}>
       {label}
     </Link>
   );
   return (
-    <div className={path.startsWith('/games/') ? 'mx-auto max-w-[2400px] p-2 sm:p-3' : wide ? 'mx-auto max-w-[2400px] p-3 sm:p-4' : 'mx-auto max-w-7xl p-3 sm:p-4'}>
+    <div className={`mx-auto max-w-[2400px] ${path.startsWith('/games/') ? 'p-2 sm:p-3' : 'p-3 sm:p-4'}`}>
       <header className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
         <Link href="/" className="flex items-center gap-1.5 text-lg font-bold tracking-tight">
           <Logo className="-my-2 h-15 w-15" />
@@ -197,8 +196,13 @@ function Shell() {
           <UserMenu />
         </div>
       </header>
+      <UpdateNotice update={update} />
       <main>
-        <Page path={path} />
+        <SiteUpdateContext.Provider value={update}>
+          <SiteUpdateChanged.Provider value={setUpdate}>
+            <Page path={path} />
+          </SiteUpdateChanged.Provider>
+        </SiteUpdateContext.Provider>
       </main>
     </div>
   );

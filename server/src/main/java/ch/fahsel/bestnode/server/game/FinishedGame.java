@@ -20,14 +20,23 @@ import java.util.List;
  * @param pauses the stretches in which an admin's pause held the game (F24)
  * @param held whether the game did not end but was held when the server stopped: it stays written and continues as
  *        the same game after the start (F24)
+ * @param playStartedAt when its first clock started, which its duration counts from, or {@code null} when it never
+ *        did
  */
 public record FinishedGame(GameSetup setup, Result result, Termination termination, String reason,
 		List<PlayedMove> moves, Instant startedAt, Instant endedAt, boolean assigned, Interruption interruption,
-		List<GamePause> pauses, boolean held) {
+		List<GamePause> pauses, boolean held, Instant playStartedAt) {
 
 	public FinishedGame {
 		moves = List.copyOf(moves);
 		pauses = pauses == null ? List.of() : List.copyOf(pauses);
+	}
+
+	/** A game without the start of its first clock. */
+	public FinishedGame(GameSetup setup, Result result, Termination termination, String reason,
+			List<PlayedMove> moves, Instant startedAt, Instant endedAt, boolean assigned, Interruption interruption,
+			List<GamePause> pauses, boolean held) {
+		this(setup, result, termination, reason, moves, startedAt, endedAt, assigned, interruption, pauses, held, null);
 	}
 
 	/** A game that was never paused, as before F24. */

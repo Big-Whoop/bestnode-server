@@ -98,6 +98,11 @@ final class Connection {
 		return clientId;
 	}
 
+	/** Whether the client speaks at least protocol {@code 0.minor}, or a later major version. */
+	boolean knows(int minor) {
+		return protocol.major() > 0 || protocol.minor() >= minor;
+	}
+
 	RoundTrips roundTrips() {
 		return roundTrips;
 	}

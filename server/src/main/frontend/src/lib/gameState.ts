@@ -1,6 +1,6 @@
 import { bookPlies } from './openings';
 import { graphValue } from './score';
-import type { Analysis, AwayView, Clocks, Color, GameEnd, GameView, LoadView, MoveView, PonderView } from './types';
+import type { Analysis, AwayView, Clocks, Color, GameEnd, GameHeader, GameView, LoadView, MoveView, PonderView } from './types';
 
 /** A game page's state: the game as the server sent it, when the clocks arrived, and what is shown. */
 export interface GameState {
@@ -23,6 +23,7 @@ export type GameAction =
   | { type: 'back'; color: Color }
   | { type: 'load'; load: LoadView }
   | { type: 'held'; since: string | null }
+  | { type: 'playStarted'; at: string }
   | { type: 'select'; ply: number | null }
   | { type: 'error'; message: string };
 
@@ -76,6 +77,8 @@ export function reduce(state: GameState, action: GameAction): GameState {
       return { ...state, view: { ...view, away: (view.away ?? []).filter((away) => away.color !== action.color) } };
     case 'load':
       return { ...state, view: { ...view, load: action.load } };
+    case 'playStarted':
+      return { ...state, view: { ...view, header: { ...view.header, playStartedAt: action.at } } };
     case 'held':
       return { ...state, view: { ...view, held: action.since ? { since: action.since } : null } };
     case 'gameEnded':
@@ -339,9 +342,21 @@ export function endReason(end: GameEnd | null | undefined): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/**
+ * When a game's duration counts from: its first clock, not its assignment, so that waiting for the engines and the
+ * followers does not count. A finished game stored before the first clock was kept counts from its assignment; a
+ * running game whose clock has not started has no duration yet.
+ */
+export function durationStart(header: GameHeader, status: GameView['status']): number {
+  if (header.playStartedAt) {
+    return Date.parse(header.playStartedAt);
+  }
+  return status === 'running' ? NaN : Date.parse(header.startedAt);
+}
+
 /** How long a game took or, while it runs, has taken until `now` (ms since the epoch); null when unknown. */
 export function gameDurationMs(view: Pick<GameView, 'header' | 'status' | 'end'>, now: number): number | null {
-  const started = Date.parse(view.header.startedAt);
+  const started = durationStart(view.header, view.status);
   const ended = view.status === 'running' ? now : Date.parse(view.end?.endedAt ?? '');
   return Number.isNaN(started) || Number.isNaN(ended) ? null : Math.max(0, ended - started);
 }

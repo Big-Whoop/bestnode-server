@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.protocol.Maintenance;
 import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameEvent;
 import ch.fahsel.bestnode.server.game.GameRunner;
@@ -7,6 +8,7 @@ import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.game.MachineLoad;
 import ch.fahsel.bestnode.server.game.RunningGame;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -33,6 +35,18 @@ final class Effects {
 
 	/** Changes of running games' machine load, for their spectators (F20). */
 	final List<GameEvent.LoadChanged> loads = new ArrayList<>();
+
+	/** Messages about a scheduled update, for clients (F27). */
+	final List<Notice> notices = new ArrayList<>();
+
+	/** Whether T of the scheduled update changed, or the update ended (F27); then {@link #updateAt} holds it. */
+	boolean updateTimerChanged;
+
+	/** T of the scheduled update, {@code null} when none is scheduled any more; read only when it changed. */
+	Instant updateAt;
+
+	/** Whether the server is to stop now for its scheduled update (F27). */
+	boolean updateNow;
 
 	Effects reply(Object value) {
 		this.reply = value;
@@ -117,6 +131,17 @@ final class Effects {
 		Launch(GameSetup setup, Duration followWait) {
 			this(setup, followWait, false, null);
 		}
+	}
+
+	/** Stores the scheduled update (F27). */
+	record SaveUpdate(SiteUpdate update) implements Write {
+	}
+
+	/**
+	 * A {@code maintenance} message for one client, or for every connected client when {@code client} is {@code null}
+	 * (F27).
+	 */
+	record Notice(String client, Maintenance message) {
 	}
 
 	/** A running game is to be held after the move under way, or to go on (F24). */
