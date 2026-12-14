@@ -195,6 +195,30 @@ class BoardsTests {
 		assertThat(board.round()).isEqualTo("1.2");
 	}
 
+	@Test
+	void sendsTheSnapshotFirstAndTheChangesWhileItIsTakenAfterIt() {
+		UUID id = UUID.randomUUID();
+		publish(new GameEvent.GameStarted(id, header(id, null), 0));
+
+		// a slow visibility check: the move is made while the snapshot is being taken
+		StepVerifier.create(boards.events(null, tournament -> Mono.delay(Duration.ofMillis(200)).thenReturn(true)))
+			.then(() -> publish(move(id, 1, Color.WHITE, "e2e4", "fen-1")))
+			.assertNext(event -> assertThat(event.type()).isEqualTo(LiveEvent.SNAPSHOT))
+			.assertNext(event -> assertThat(board(event).fen()).isEqualTo("fen-1"))
+			.thenCancel()
+			.verify(Duration.ofSeconds(5));
+	}
+
+	@Test
+	void keepsNoStandingsOfATournamentWithoutARunningGame() {
+		UUID cup = UUID.randomUUID();
+		boards.standings(cup, new Standings(List.of(standing("w/one", 42.0, 30.0)), List.of(), null));
+		UUID id = UUID.randomUUID();
+		publish(new GameEvent.GameStarted(id, header(id, cup), 0));
+
+		assertThat(boards.views(cup).getFirst().white().elo()).isNull();
+	}
+
 	private void publish(GameEvent event) {
 		GameFixtures.publish(events, event);
 	}

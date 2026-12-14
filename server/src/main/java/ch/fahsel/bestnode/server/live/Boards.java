@@ -145,6 +145,8 @@ public class Boards implements SmartLifecycle {
 			Map<Optional<UUID>, Mono<Boolean>> seen = new ConcurrentHashMap<>();
 			Function<UUID, Mono<Boolean>> sees = id -> seen.computeIfAbsent(Optional.ofNullable(id),
 					key -> visible.apply(id).onErrorReturn(false).cache());
+			// the changes wait until the snapshot has gone out, so that it comes first
+			Sinks.Empty<Void> sent = Sinks.empty();
 			Flux<LiveEvent> live = changes.asFlux()
 				.filter(change -> tournament == null || tournament.equals(change.tournamentId()))
 				.groupBy(Change::gameId)
@@ -152,19 +154,22 @@ public class Boards implements SmartLifecycle {
 					.publish(shared -> Flux.merge(shared.filter(change -> !change.analysis()),
 							shared.filter(Change::analysis).sample(properties.boardInterval())))
 					.filterWhen(change -> sees.apply(change.tournamentId()))
-					.concatMap(change -> Mono.justOrEmpty(event(change)))
+					.concatMap(change -> sent.asMono().then(Mono.fromSupplier(() -> event(change))).flatMap(Mono::justOrEmpty))
 					// a slow spectator gets the newest view of the game, never a queue of them
 					.onBackpressureLatest(), Integer.MAX_VALUE, 1);
-			Flux<LiveEvent> snapshot = Flux.fromIterable(List.copyOf(boards.values()))
+			// taken when subscribed, after the changes are listened to
+			Flux<LiveEvent> snapshot = Flux.defer(() -> Flux.fromIterable(List.copyOf(boards.values())))
 				.filter(board -> tournament == null || tournament.equals(board.header.tournamentId()))
 				.filterWhen(board -> sees.apply(board.header.tournamentId()))
 				.map(this::view)
 				.sort(Comparator.comparing(BoardView::startedAt))
 				.collectList()
 				.map(views -> new LiveEvent(LiveEvent.SNAPSHOT, 0, new Snapshot(views)))
-				.flux();
+				.flux()
+				.doOnComplete(sent::tryEmitEmpty);
 			// The changes are listened to before the snapshot is taken; one that the snapshot already shows is sent
-			// again, harmlessly, because each event carries the whole board.
+			// again, harmlessly, because each event carries the whole board, and one of a game that left meanwhile
+			// is its removal or nothing.
 			return Flux.merge(1, live, snapshot);
 		});
 	}
@@ -201,7 +206,8 @@ public class Boards implements SmartLifecycle {
 		}
 	}
 
-	private void remove(UUID gameId) {
+	/** Under the lock of {@link #emit}, so that no change of a game follows its removal. */
+	private synchronized void remove(UUID gameId) {
 		Board board = boards.remove(gameId);
 		if (board != null) {
 			emit(new Change(gameId, board.header.tournamentId(), false, true));
@@ -213,9 +219,9 @@ public class Boards implements SmartLifecycle {
 		}
 	}
 
-	/** Takes a tournament's standings, and tells its running games' boards. */
-	void standings(UUID tournament, Standings changed) {
-		if (changed == null) {
+	/** Takes a tournament's standings while one of its games runs, and tells their boards. */
+	synchronized void standings(UUID tournament, Standings changed) {
+		if (changed == null || boards.values().stream().noneMatch(board -> tournament.equals(board.header.tournamentId()))) {
 			return;
 		}
 		standings.put(tournament, changed.standings()
@@ -228,9 +234,14 @@ public class Boards implements SmartLifecycle {
 		});
 	}
 
-	/** Serialized: games, tournaments and timers emit from different threads. */
+	/**
+	 * Serialized: games, tournaments and timers emit from different threads. A change of a game that already left is
+	 * dropped, so that no spectator opens a group for it that its removal would never end.
+	 */
 	private synchronized void emit(Change change) {
-		changes.tryEmitNext(change);
+		if (change.removed() || boards.containsKey(change.gameId())) {
+			changes.tryEmitNext(change);
+		}
 	}
 
 	private BoardView view(Board board) {

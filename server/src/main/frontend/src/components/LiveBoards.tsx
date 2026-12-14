@@ -2,7 +2,7 @@ import { Chessground } from '@lichess-org/chessground';
 import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
 import type { Key } from '@lichess-org/chessground/types';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link } from '@/components/Link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -69,7 +69,8 @@ function lastMoveOf(board: BoardView): [string, string] | undefined {
   return move && move.length >= 4 ? [move.slice(0, 2), move.slice(2, 4)] : undefined;
 }
 
-function MiniBoard({ board }: { board: BoardView }) {
+/** Memoized: the clocks tick ten times a second, the board changes only with a new view of the game. */
+const MiniBoard = memo(function MiniBoard({ board }: { board: BoardView }) {
   const element = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const config: Config = {
@@ -95,7 +96,9 @@ function MiniBoard({ board }: { board: BoardView }) {
   }, []);
   useEffect(() => {
     api.current?.set(config);
-  });
+    // config is derived from the board alone
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [board]);
   const shown = boardArrows(board);
   return (
     <div className="board-host relative aspect-square w-full">
@@ -122,7 +125,7 @@ function MiniBoard({ board }: { board: BoardView }) {
       )}
     </div>
   );
-}
+});
 
 function MiniBar({ entry, color, now, stacked = false }: { entry: Received; color: Color; now: number; stacked?: boolean }) {
   const { board } = entry;

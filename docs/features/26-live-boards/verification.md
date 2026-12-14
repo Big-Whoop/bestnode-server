@@ -19,7 +19,7 @@
 | 9 | Order changes only on a change of sort or filter or every 10 s; a finished game stays 10 s with its result | `boards.test.ts` "the order on screen"; `BoardsTests` (removal after the retention); result card seen in `built-08` | pass |
 | 10 | Click opens `/games/{id}`, Ctrl/Cmd-click a new tab, follow confirm first | tiles are `Link`s, which leave modified clicks to the browser and go through the leave guard | pass |
 | 11 | Settings restored per page kind, invalid values fall back | `boards.test.ts` "kept settings" | pass |
-| 12 | `snapshot`, `board`, `removed`, heartbeat; 404 for a hidden tournament; no follower | `BoardsTests`, `BoardsControllerTests#answersNotFoundForATournamentTheViewerMayNotSee`; the controller uses `LiveController.withHeartbeat` and does not touch `Followers` | pass |
+| 12 | `snapshot`, `board`, `removed`, heartbeat; 404 for a hidden tournament; no follower | `BoardsTests` (`#sendsTheSnapshotFirstAndTheChangesWhileItIsTakenAfterIt` among them), `BoardsControllerTests#answersNotFoundForATournamentTheViewerMayNotSee`; the controller uses `LiveController.withHeartbeat` and does not touch `Followers` | pass |
 | 13 | ≤ 1 analysis `board` per game per interval; a non-reading subscriber keeps at most one pending `board` per game | `BoardsTests#sendsAnalysisAtMostOncePerIntervalAndTheNewest`, `#keepsOnlyTheNewestViewOfAGameForASlowSpectator` (see deviations) | pass |
 | 14 | Under 1024 px one column, sort and paging only | `built-07` (390 px) | pass |
 | 15 | Only existing named palette colours; `palette.test.ts` unchanged | no colour added or changed; `palette.test.ts` passes untouched | pass |
@@ -37,6 +37,8 @@
 - **Small boards stack the bars.** Below 200 px a board's bars no longer have room for the names beside the clocks, so
   black's bar goes above the board and white's below (the spec's alternative, screenshot 03), only at that size. This
   happens with four rows in a window under about 1100 px high (`built-08`).
+- **"Waiting for a client"** is the caption of a game whose seat is away, not "waiting for White/Black": the board
+  view does not say which seat, and the bars show whose clock stands.
 - **The open filter panel pushes the boards down** instead of shrinking them to the remaining height.
 - `ARCHITECTURE.md` lists the board stream in "Live data".
 
