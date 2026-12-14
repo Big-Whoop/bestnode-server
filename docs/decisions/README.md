@@ -53,3 +53,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0042](0042-earliest-waiting-game-holds-room.md) | The earliest game that waits for room on its machines holds that room | superseded by 0044 |
 | [0043](0043-every-waiting-game-holds-room.md) | Every game that waits for room holds it within its tournament | superseded by 0044 |
 | [0044](0044-look-ahead-instead-of-holding-room.md) | Available opponents looks two rounds ahead instead of holding room | accepted |
+| [0045](0045-repository-protection.md) | Both repositories are protected by rulesets, and fork pull requests stay off the runners | accepted |
