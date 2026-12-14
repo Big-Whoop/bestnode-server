@@ -77,8 +77,8 @@ One or two lines, updated live:
 - `BestNode – connection lost, reconnecting` (F12)
 - second line `Update 0.10.0 ready` when an update waits to be installed by hand (F25).
 
-On Linux the tooltip is the item's `ToolTip` property, and `Status` is `Active` while games run, otherwise `Passive`
-(some panels hide passive items behind an arrow; question 7). The `Title` is `BestNode`.
+On Linux the tooltip is the item's `ToolTip` property, `Status` is `Active` as long as the client runs (some panels
+hide `Passive` items behind an arrow; question 7), and the `Title` is `BestNode`.
 
 ### Click and menu
 
