@@ -22,6 +22,8 @@ import { useMediaQuery } from '@/lib/useToggle';
 
 /** Desktop windows too narrow for a wide middle or tournament column beside the bars (index.css). */
 const FOLDED = '(min-width: 1024px) and (max-width: 1439.98px)';
+/** Pixels the board column may end above the window's room and still set the columns' height. */
+const ROOM_SLACK = 8;
 
 /**
  * One game. The board as large as the window allows, with the players' bars side by side above it (White left,
@@ -54,15 +56,29 @@ export function GamePage({ id }: { id: string }) {
   const boardColumn = useRef<HTMLDivElement>(null);
   const [stackHeight, setStackHeight] = useState<number | null>(null);
 
-  // The middle and the tournament column are as high as the players' bars and the board between them.
+  // The middle and the tournament column are as high as the players' bars and the board between them, and reach
+  // down to the window's bottom edge where the window's width keeps the board smaller (Peter, 2026-12-14).
   useEffect(() => {
     const element = boardColumn.current;
     if (!element) {
       return undefined;
     }
-    const observer = new ResizeObserver(() => setStackHeight(element.getBoundingClientRect().height));
+    const measure = () => {
+      const column = element.getBoundingClientRect();
+      // the page's frame around the header and the main part (App.tsx)
+      const page = element.closest('main')?.parentElement;
+      const padding = page ? parseFloat(getComputedStyle(page).paddingBottom) || 0 : 0;
+      const room = window.innerHeight - (column.top + window.scrollY) - padding;
+      // a board as high as the window allows leaves a few pixels: then the columns end with the board column
+      setStackHeight(room - column.height > ROOM_SLACK ? room : column.height);
+    };
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
-    return () => observer.disconnect();
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, [view != null]);
 
   const all = useMemo(
