@@ -1775,9 +1775,10 @@ final class Tournaments {
 				continue;
 			}
 			int upTo = lowestDue(tournament) + LOOK_AHEAD;
-			Set<Pairing.Key> next = nextOfEachEntry(tournament);
-			startGames(effects, id, pairing -> pairing.status() == Pairing.Status.PENDING
-					&& (pairing.round() <= upTo || next.contains(pairing.key())), false, usage, counts);
+			Map<String, Integer> reach = ownReach(tournament, upTo);
+			startGames(effects, id, pairing -> pairing.status() == Pairing.Status.PENDING && (pairing.round() <= upTo
+					|| pairing.round() <= reach.getOrDefault(pairing.white(), 0)
+							&& pairing.round() <= reach.getOrDefault(pairing.black(), 0)), false, usage, counts);
 		}
 		for (UUID id : running) {
 			startWithoutAway(effects, id, usage, counts);
@@ -1787,50 +1788,57 @@ final class Tournaments {
 
 	/**
 	 * The lowest round with a pending game that both engines could play now (ADR 0044): of active entries, both
-	 * connected. A game that waits for an engine that is away holds nobody back.
+	 * connected, each with room for at least one game on its client. A game that waits for an engine that is away, or
+	 * for room that its client can never give, holds nobody back.
 	 */
 	private int lowestDue(Tournament tournament) {
 		return tournament.pairings()
 			.stream()
 			.filter(pairing -> pairing.status() == Pairing.Status.PENDING && !pairing.bye() && active(tournament, pairing)
-					&& here(tournament, pairing.white()) && here(tournament, pairing.black()))
+					&& here(tournament, pairing.white()) && here(tournament, pairing.black())
+					&& canEverFit(tournament, pairing))
 			.mapToInt(Pairing::round)
 			.min()
 			.orElse(Integer.MAX_VALUE - LOOK_AHEAD);
 	}
 
 	/**
-	 * The pending games that are among the next ones of both their entries (ADR 0044): per entry whose share of its
-	 * client is more than one game, its first pending games, as many as that share, so that an engine with room for
-	 * several games at once still plays them beyond the look-ahead, as a challenger against a field.
+	 * The last round each entry may play beyond the look-ahead (ADR 0044): for an entry whose share of its client is
+	 * more than one game, its lowest round with an open game plus that share less one, and no more than that share
+	 * less one past {@code upTo}, so that an engine with room for several games at once still plays a game of each
+	 * of several rounds, as a challenger against a field. Entries with room for one game are not listed.
 	 */
-	private Set<Pairing.Key> nextOfEachEntry(Tournament tournament) {
-		Map<String, Integer> left = new HashMap<>();
+	private Map<String, Integer> ownReach(Tournament tournament, int upTo) {
+		Map<String, Integer> shares = new HashMap<>();
 		for (Entry entry : tournament.activeEntries()) {
 			int share = share(tournament, entry);
-			// with room for one game it waits for the look-ahead like the rest
-			left.put(entry.id(), share > 1 ? share : 0);
+			if (share > 1) {
+				shares.put(entry.id(), share);
+			}
 		}
-		Map<Pairing.Key, Integer> seen = new HashMap<>();
+		Map<String, Integer> reach = new HashMap<>();
 		for (Pairing pairing : tournament.pairings()) {
-			if (pairing.status() != Pairing.Status.PENDING || pairing.bye()) {
+			if (pairing.bye() || !(pairing.status() == Pairing.Status.PENDING || pairing.status() == Pairing.Status.PLAYING
+					|| pairing.status() == Pairing.Status.INTERRUPTED)) {
 				continue;
 			}
 			for (String entrant : List.of(pairing.white(), pairing.black())) {
-				int remaining = left.getOrDefault(entrant, 0);
-				if (remaining > 0) {
-					left.put(entrant, remaining - 1);
-					seen.merge(pairing.key(), 1, Integer::sum);
+				Integer share = shares.get(entrant);
+				if (share != null) {
+					// the pairings are in playing order: the first open one is the lowest round
+					reach.putIfAbsent(entrant, Math.min(pairing.round(), upTo) + share - 1);
 				}
 			}
 		}
-		Set<Pairing.Key> next = new HashSet<>();
-		seen.forEach((key, entries) -> {
-			if (entries == 2) {
-				next.add(key);
-			}
-		});
-		return next;
+		return reach;
+	}
+
+	/** Whether each engine of the game fits its client's limits at least once (F22). */
+	private boolean canEverFit(Tournament tournament, Pairing pairing) {
+		return Stream.of(pairing.white(), pairing.black())
+			.map(tournament::entry)
+			.flatMap(Optional::stream)
+			.allMatch(entry -> maxParallel(tournament, entry) > 0);
 	}
 
 	/**

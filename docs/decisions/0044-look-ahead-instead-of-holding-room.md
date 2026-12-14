@@ -35,9 +35,10 @@ With the auto-join share raised to 24 and 18 threads: 23.9 games at once and 21 
   pending game that both engines could play now (active entries, both connected). A game that waits for an engine
   that is away holds nobody back; F12's games without the away engine are unchanged.
 - An entry whose share of its client is more than one game (the games of its engine that fit the client, divided
-  among the client's active entries in running tournaments) may also play its next games up to that share beyond
-  the look-ahead, when they are among its opponent's next games too. A challenger with a machine of its own thus
-  still plays a game of each of several rounds at once (F20).
+  among the client's active entries in running tournaments) may also play games up to that share less one rounds
+  past its own lowest open round, and never more than that past the look-ahead's last round, when its opponent may
+  too. A challenger with a machine of its own thus still plays a game of each of several rounds at once (F20).
+- A pending game whose engine can never fit its client's limits does not count as due.
 - Round by round, replacement games and the order of the passes are unchanged.
 
 ## Consequences

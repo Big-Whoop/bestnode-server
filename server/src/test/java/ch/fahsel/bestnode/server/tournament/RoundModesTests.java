@@ -313,6 +313,18 @@ class RoundModesTests {
 			.isLessThanOrEqualTo(2);
 	}
 
+	@Test
+	void availableOpponentsLetsAnEngineWithRoomOfItsOwnPlayOnlyAsFarAheadAsItsShare() {
+		// x has room for 4 games per engine, y for 1: x's engines may play games of 4 rounds at once, starting at most
+		// at the look-ahead's last round (ADR 0044)
+		assertThat(roundsAhead(3, 12, 3, 3, 1, 10)).isLessThanOrEqualTo(2 + 3);
+	}
+
+	@Test
+	void availableOpponentsLetsEnginesWithAShareOfTwoPlayOneRoundFurther() {
+		assertThat(roundsAhead(4, 8, 4, 8, 2, 4)).isLessThanOrEqualTo(2 + 1);
+	}
+
 	/**
 	 * Plays a round robin of the engines of two machines x and y to the end, games ending in a scrambled order, and
 	 * returns how many rounds a started game was ever ahead of the lowest round with a pending game.
