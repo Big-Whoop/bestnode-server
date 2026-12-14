@@ -37,7 +37,7 @@ class GameRunnerTests {
 
 	private static final BlockingEdge EDGE = new BlockingEdge();
 
-	private static final Tablebases NO_TABLES = new Tablebases(new TablebaseProperties(List.of(), 7), EDGE);
+	private static final Tablebases NO_TABLES = Tablebases.withoutDownloads(new TablebaseProperties(List.of(), 7), EDGE);
 
 	private final GameEvents events = new GameEvents();
 
@@ -198,7 +198,7 @@ class GameRunnerTests {
 
 	@Test
 	void aMoveOfAGameWithTablebasesGoesToTheArbiterOnAVirtualThread() {
-		var tables = new Tablebases(new TablebaseProperties(List.of(TestTables.directory()), 7), EDGE);
+		var tables = Tablebases.withoutDownloads(new TablebaseProperties(List.of(TestTables.directory()), 7), EDGE);
 		// listed first, so that the game subscribes to its seats at once
 		StepVerifier.create(tables.pieces()).expectNext(3).verifyComplete();
 		var withTables = new GameRunner(new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30)), events,

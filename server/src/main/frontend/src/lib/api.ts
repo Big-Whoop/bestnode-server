@@ -33,6 +33,7 @@ import type {
   SetupView,
   Site,
   ReleaseView,
+  TablebaseDownload,
   SiteUpdate,
   SlotRequest,
   UpdateCutoff,
@@ -261,6 +262,15 @@ export const updateApi = {
 export const releaseApi = {
   get: () => call<ReleaseView>('GET', '/api/site/release'),
   check: () => call<ReleaseView>('POST', '/api/site/release/check'),
+};
+
+/** The server's Syzygy tables and their download (F32), for admins. */
+export const tablebasesApi = {
+  get: () => call<TablebaseDownload>('GET', '/api/site/tablebases'),
+  target: (target: number) => call<TablebaseDownload>('PUT', '/api/site/tablebases', { target }),
+  pause: () => call<TablebaseDownload>('POST', '/api/site/tablebases/pause'),
+  resume: () => call<TablebaseDownload>('POST', '/api/site/tablebases/resume'),
+  check: () => call<TablebaseDownload>('POST', '/api/site/tablebases/check'),
 };
 
 /** Opening books (F19). */

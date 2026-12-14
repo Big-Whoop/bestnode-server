@@ -1,6 +1,6 @@
 # 0050: The server downloads Syzygy tables itself, checked against checksums it ships
 
-- **Status:** proposed (F32)
+- **Status:** accepted (F32)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (F32 spec; "Warum besorgt der Server sich das nicht selbst oder man konfiguriert es auf der
   Admin-Oberfläche?", 2026-12-14)

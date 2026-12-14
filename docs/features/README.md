@@ -25,7 +25,7 @@ A feature that touches the client gets a pull request in each repository; the sp
 
 ## Backlog
 
-Built: F01 to F06 and F09 to F30. Open: F07 (operation) and F08 (going public). A spec's `Status` line says where it
+Built: F01 to F06, F09 to F30 and F32. Open: F07 (operation) and F08 (going public). A spec's `Status` line says where it
 stands.
 
 Tournaments (F04) come before accounts (F05), decided by Peter on 2026-12-12: tournaments are usable
