@@ -32,6 +32,15 @@ jobs:
         with:
           # The whole history, so that the pull request's base commit is there to diff against.
           fetch-depth: 0
+      # Only GitHub's own actions may run in this repository (ADR 0045); any other one makes a workflow fail at its
+      # start, which nothing shows before it is run (the release, 2026-12-14).
+      - name: Only GitHub's own actions
+        run: |
+          # a uses key (step, inline map or job), not a word in a comment or a script
+          if grep -nE '^\s*(-\s*)?(\{\s*)?uses:|[{,]\s*uses:' .github/workflows/*.y*ml \
+              | grep -vE "uses:\s*[\"']?(actions/|\./)"; then
+            echo "only actions/* may be used here (ADR 0045): do it with a run step"; exit 1
+          fi
       # A pull request that changes only documentation (a spec, an ADR, a README row) needs no build.
       # Documentation is everything under docs/ and the Markdown files at the top level; any other file,
       # one line of code or build script included, runs the whole build. Pushes to main always build.
