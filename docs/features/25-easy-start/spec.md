@@ -1,6 +1,6 @@
 # F25: Easy start: installers, setup wizard and engine downloads
 
-- **Status:** draft
+- **Status:** approved by Peter's answers, waiting for the merge of the spec pull request
 - **Repositories:** client (most of it), server (one page, one link)
 - **Doc:** https://claude.ai/artifact/FjbgYDi8tNJdLvoVCoVnKf
 - **Builds on:** F05 (device authorization), F10 (client web UI), F20 (hardware), F21 (auto-join), F22 (hard limits,
@@ -457,7 +457,34 @@ client's page; a server never pushes an update.
   key, applied only between games, undone when the new version does not start.
 - **One install at a time** (`concatMap`), as F22's measurement, so the measurements do not disturb each other.
 
+## Answers
+
+Peter, 2026-12-14 06:35 Zurich: "Ich nehme die Empfehlungen": every recommendation below is taken.
+
+1. First catalogue: Stockfish 19, Reckless, Obsidian, PlentyChess, Berserk, Viridithas; Stockfish and Reckless ticked.
+2. The catalogue changes only with client releases.
+3. An engine update replaces the engine and keeps the previous version for one step back.
+4. Unsigned installers in v1 with instructions; apply to the SignPath Foundation after F08; Apple only if Mac users come.
+5. Windows and macOS packages on GitHub-hosted runners, on release tags only.
+6. Connect at start: an explicit setting per server, proposed on in the wizard (amends F10).
+7. Start at login: offered, off by default.
+8. Auto-join on in the wizard with the broadest criteria.
+9. Step 2's shares as in the table, Half preselected.
+10. Catalogue engine options `Threads 1`, `Hash 128`.
+11. Server page `/play` with the setup link; the server is only filled in, never contacted before Sign in.
+12. F25 with ADRs 0038, 0039 and 0041.
+13. Linux: AppImage and the portable `.tar.gz`, no `.deb`/`.rpm` in v1. The installer table in section 1 lists those.
+14. Install updates automatically: on by default, between games, at most once a day.
+15. Own Ed25519 update signature. Peter creates the key pair once and stores the private half as the release workflow's
+    secret; the build stops and asks for it when it gets there.
+16. The AppImage replaces itself for a new Java runtime; elsewhere the installer link.
+17. Stable releases only in v1.
+
 ## Open questions
+
+None.
+
+<details><summary>The questions as asked</summary>
 
 Each with a recommendation; answered by Peter before the spec is merged.
 
@@ -504,3 +531,5 @@ Each with a recommendation; answered by Peter before the spec is merged.
     elsewhere the installer link; new runtimes come about twice a year at most.
 17. **Update channel**: only stable releases, or also pre-releases for those who opt in? Recommendation: stable only in
     v1; a `beta` channel later if Peter wants to test releases with friends first.
+
+</details>
