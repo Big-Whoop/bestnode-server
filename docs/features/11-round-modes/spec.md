@@ -128,8 +128,15 @@ One component (`RoundProgress`) for both modes:
 - Finished and cancelled tournaments show the same, with nothing running.
 
 Counted are pairings without byes. Completed means played or forfeited, as in the tournament list; running
-means playing; pending is everything else (pending, interrupted). Each segment has a tooltip "Round 4: 0 / 2 /
-2". With more rounds than fit at 4 px each, the bar falls back to one plain bar with the same colours. The
+means playing; pending is everything else (pending, interrupted). Each segment has a tooltip "Round 4: 0
+completed, 2 running, 2 pending".
+
+Engine failures (Peter, 2026-12-14): a played game whose termination is a rules infraction or abandoned (the
+loser's engine played an illegal move, crashed, did not get ready, or its side left the game, which includes a
+withdrawal during the game) counts as failed instead of completed. Once a tournament has one, every count reads
+"(completed / failed / running / pending)", the failed number red when not 0, the bar has a red segment after
+the green one, the legend says "failed" in red, and the round list shows the failed engine and the result red.
+A fallen flag is a chess result and no failure. With more rounds than fit at 4 px each, the bar falls back to one plain bar with the same colours. The
 colours are theme tokens with light and dark values that meet WCAG AA contrast as text on the card.
 
 Where it appears:

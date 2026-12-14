@@ -7,7 +7,7 @@ import { chess960Label, numberOf } from '@/lib/chess960';
 import { afterBook, openingLabel, openingShort, perPairing } from '@/lib/openings';
 import { shortNames } from '@/lib/names';
 import { cycleCount, cycleOf } from '@/lib/schedule';
-import { gameResult, labelOf, progressOf, rounds, type GameCounts } from '@/lib/tournamentState';
+import { failedSide, gameResult, labelOf, progressOf, rounds, type GameCounts } from '@/lib/tournamentState';
 import type { Pairing, TournamentSettings, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -38,23 +38,30 @@ export function GameRow({
   position?: ReactNode;
 }) {
   const label = labelOf(game);
+  // the engine that failed and the result are red (Peter, 2026-12-14), the tooltips say how it failed
+  const failed = failedSide(game);
+  const failure = failed ? `${failed === 'white' ? 'White' : 'Black'}'s engine failed: ${game.termination}` : undefined;
+  const player = (side: 'white' | 'black', entrant: string | null | undefined) => (
+    <span
+      className={cn('truncate', failed === side && 'text-danger')}
+      title={failed === side ? `${entrant} failed: ${game.termination}` : (entrant ?? undefined)}
+    >
+      {name(entrant ?? '')}
+    </span>
+  );
   const content = (
     <>
       <span className="text-muted-foreground pr-3 tabular-nums">{label}</span>
-      <span className="truncate" title={game.white ?? undefined}>
-        {name(game.white ?? '')}
-      </span>
+      {player('white', game.white)}
       <span className="text-muted-foreground px-1.5">–</span>
-      <span className="truncate" title={game.black ?? undefined}>
-        {name(game.black ?? '')}
-      </span>
+      {player('black', game.black)}
       <span
         className={cn(
           'ml-3 justify-self-start',
           game.status === 'playing' ? 'rounded bg-info-strong px-1.5 text-xs font-semibold text-info-foreground' : 'tabular-nums',
-          game.status === 'interrupted' && 'text-danger',
+          (game.status === 'interrupted' || failed) && 'text-danger',
         )}
-        title={game.status === 'interrupted' ? (game.resume?.reason ?? undefined) : undefined}
+        title={game.status === 'interrupted' ? (game.resume?.reason ?? undefined) : failure}
       >
         {game.status === 'playing' ? 'live' : gameResult(game)}
       </span>
@@ -87,6 +94,8 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
   }
   const name = shortNames(view.entries.map((entry) => entry.id));
   const progress = progressOf(view);
+  // once an engine failed, every count shows the failed games, so the counts line up
+  const failures = progress.total.failed > 0;
   const gauntlet = view.settings.format === 'gauntlet';
   return (
     <Card>
@@ -108,7 +117,10 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
                     Round {round}
                     {!perPairing(view.settings) && <RoundStart settings={view.settings} games={games} />}
                   </span>
-                  <Counts counts={progress.rounds.find((counts) => counts.round === round) ?? { completed: 0, running: 0, pending: 0 }} />
+                  <Counts
+                    counts={progress.rounds.find((counts) => counts.round === round) ?? { completed: 0, failed: 0, running: 0, pending: 0 }}
+                    failures={failures}
+                  />
                 </h3>
                 {games.map((game) => (
                   <GameRow
@@ -145,7 +157,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
               <span>
                 Cycle {cycle} of {cycleCount(view.settings)}
               </span>
-              <Counts counts={counts} />
+              <Counts counts={counts} failures={failures} />
             </summary>
             {list}
           </details>
@@ -172,8 +184,13 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
 
 function countsOf(list: GameCounts[]): GameCounts {
   return list.reduce(
-    (sum, each) => ({ completed: sum.completed + each.completed, running: sum.running + each.running, pending: sum.pending + each.pending }),
-    { completed: 0, running: 0, pending: 0 },
+    (sum, each) => ({
+      completed: sum.completed + each.completed,
+      failed: sum.failed + each.failed,
+      running: sum.running + each.running,
+      pending: sum.pending + each.pending,
+    }),
+    { completed: 0, failed: 0, running: 0, pending: 0 },
   );
 }
 
