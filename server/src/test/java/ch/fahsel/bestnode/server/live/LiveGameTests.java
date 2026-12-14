@@ -59,6 +59,24 @@ class LiveGameTests {
 	}
 
 	@Test
+	void theHeaderLearnsWhenTheFirstClockStarted() {
+		Instant at = Instant.parse("2026-12-12T10:00:20Z");
+		game.apply(new GameEvent.GameStarted(GAME, header));
+
+		StepVerifier.create(game.events())
+			.assertNext(event -> assertThat(((GameView) event.data()).header().playStartedAt()).isNull())
+			.then(() -> game.apply(new GameEvent.PlayStarted(GAME, at)))
+			.assertNext(event -> {
+				assertThat(event.type()).isEqualTo(LiveEvent.PLAY_STARTED);
+				assertThat(event.data()).isEqualTo(new LiveGame.PlayStartedView(at));
+			})
+			.thenCancel()
+			.verify();
+		assertThat(game.view().header().playStartedAt()).isEqualTo(at);
+		assertThat(game.entry().header().playStartedAt()).isEqualTo(at);
+	}
+
+	@Test
 	void eventIdsIncreaseFromTheSnapshotOn() {
 		game.apply(move(1, Color.WHITE, "e2e4", "e4"));
 

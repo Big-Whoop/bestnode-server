@@ -125,6 +125,18 @@ public class RunningGameStore implements GameJournal {
 		return logged(insert.then().then(position).as(transaction::transactional), setup.id(), "move " + made.ply());
 	}
 
+	/** Notes when the first clock of a tournament game started, so that a restart keeps where its duration counts from. */
+	@Override
+	public Mono<Void> playStarted(GameSetup setup, Instant at) {
+		if (setup.tournamentId() == null) {
+			return Mono.empty();
+		}
+		return logged(database.sql("update running_game set play_started_at = :at where id = :id")
+			.bind("at", at)
+			.bind("id", setup.id())
+			.then(), setup.id(), "the start of its clock");
+	}
+
 	/** Marks a tournament game held by an admin's pause since {@code since} (F24), so that a restart keeps it. */
 	@Override
 	public Mono<Void> held(GameSetup setup, Instant since) {
@@ -194,7 +206,8 @@ public class RunningGameStore implements GameJournal {
 		return new RunningGame(setup, row.get("started_at", Instant.class), row.get("fen", String.class),
 				row.get("white_ms", Long.class), row.get("black_ms", Long.class), moves,
 				row.get("held_since", Instant.class),
-				pauses == null ? List.of() : List.of(json.readValue(pauses, GamePause[].class)));
+				pauses == null ? List.of() : List.of(json.readValue(pauses, GamePause[].class)),
+				row.get("play_started_at", Instant.class));
 	}
 
 	private PlayedMove move(Readable row) {

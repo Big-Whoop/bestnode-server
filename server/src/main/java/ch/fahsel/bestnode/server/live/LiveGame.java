@@ -23,7 +23,8 @@ import reactor.util.concurrent.Queues;
  */
 final class LiveGame {
 
-	private final GameHeader header;
+	/** What the game is; it learns when the first clock started. */
+	private GameHeader header;
 
 	private final int subscriberBuffer;
 
@@ -79,6 +80,10 @@ final class LiveGame {
 				whiteBudgetMs = started.budgetMs();
 				blackBudgetMs = started.budgetMs();
 				emit(LiveEvent.CLOCKS, clocks());
+			}
+			case GameEvent.PlayStarted playStarted -> {
+				header = header.withPlayStartedAt(playStarted.at());
+				emit(LiveEvent.PLAY_STARTED, new PlayStartedView(playStarted.at()));
 			}
 			case GameEvent.MoveMade made -> {
 				MoveView move = MoveView.of(made.ply(), made.color(), made.move(), made.fen());
@@ -166,7 +171,7 @@ final class LiveGame {
 				running, end, load.peak());
 	}
 
-	GameHeader header() {
+	synchronized GameHeader header() {
 		return header;
 	}
 
@@ -212,6 +217,14 @@ final class LiveGame {
 	 * @param since since when an admin's pause holds the game, or {@code null} once it goes on
 	 */
 	record HeldView(Instant since) {
+	}
+
+	/**
+	 * The {@code playStarted} event.
+	 *
+	 * @param at when the first clock started, which the game's duration counts from
+	 */
+	record PlayStartedView(Instant at) {
 	}
 
 	/** The {@code back} event: the side's client is back. */

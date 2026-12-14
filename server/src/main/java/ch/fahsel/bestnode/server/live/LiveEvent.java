@@ -36,4 +36,7 @@ record LiveEvent(String type, long id, Object data) {
 
 	/** The held game goes on (F24). */
 	static final String RESUMED = "resumed";
+
+	/** The first clock started, which the game's duration counts from: {@link LiveGame.PlayStartedView}. */
+	static final String PLAY_STARTED = "playStarted";
 }
