@@ -68,7 +68,8 @@ public class AccountController {
 		return accounts.registrationOpen()
 			.zipWith(tablebases.pieces())
 			.map(both -> new SiteView(site.siteName(), properties.yolo(), both.getT1(), access.guestSpectating(),
-					both.getT2(), site.link(""), clientDownload.url().toString()));
+					both.getT2(), site.link(""), clientDownload.url().toString(),
+					clientDownload.setupUrl().toString()));
 	}
 
 	@GetMapping("/site-settings")
@@ -302,9 +303,10 @@ public class AccountController {
 	 * @param tablebasePieces the most pieces of the server's Syzygy tables, 0 without (F16)
 	 * @param siteUrl where browsers reach the site, which the client's setup is filled in with (F25)
 	 * @param clientDownloadUrl where the client's installers are (F25)
+	 * @param clientSetupUrl the client's setup on the visitor's computer (F25)
 	 */
 	public record SiteView(String name, boolean yolo, boolean registrationOpen, boolean guestSpectating,
-			int tablebasePieces, String siteUrl, String clientDownloadUrl) {
+			int tablebasePieces, String siteUrl, String clientDownloadUrl, String clientSetupUrl) {
 	}
 
 	/** @param registrationOpen whether anyone may register */

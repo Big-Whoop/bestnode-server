@@ -400,7 +400,8 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
       )}
       {way.kind !== 'none' && candidates.length === 0 && (
         <CardContent className="text-muted-foreground text-sm">
-          No engine of yours is connected. Start a client and approve it on your <Link href="/account" className="underline">account page</Link>.
+          No engine of yours is connected. Start a client and approve it on your <Link href="/account" className="underline">account page</Link>, or see{' '}
+          <Link href="/play" className="underline">Play with your engines</Link> for how to get one.
         </CardContent>
       )}
       {way.kind !== 'none' && (

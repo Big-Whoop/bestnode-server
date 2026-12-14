@@ -82,7 +82,8 @@ class AccountApiTests {
 			.jsonPath("$.tablebasePieces").isEqualTo(0)
 			// F25: the Play page's links
 			.jsonPath("$.siteUrl").isEqualTo("http://localhost:8080")
-			.jsonPath("$.clientDownloadUrl").isEqualTo("https://github.com/Big-Whoop/bestnode-client/releases/latest");
+			.jsonPath("$.clientDownloadUrl").isEqualTo("https://github.com/Big-Whoop/bestnode-client/releases/latest")
+			.jsonPath("$.clientSetupUrl").isEqualTo("http://localhost:8357/#/setup");
 		guest().get().uri("/play").exchange().expectStatus().isOk();
 		register("closed", "closed@example.org", PASSWORD).expectStatus().isForbidden();
 

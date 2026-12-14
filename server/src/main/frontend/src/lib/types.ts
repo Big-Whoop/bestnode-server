@@ -602,6 +602,8 @@ export interface Site {
   siteUrl: string;
   /** Where the client's installers are (F25). */
   clientDownloadUrl: string;
+  /** The client's setup on the visitor's computer, without the server (F25). */
+  clientSetupUrl: string;
 }
 
 /** The signed-in user; in yolo mode the one built-in admin. */

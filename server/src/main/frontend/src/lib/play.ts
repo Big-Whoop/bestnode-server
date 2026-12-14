@@ -25,19 +25,25 @@ export const SYSTEM_DETAILS: Record<ClientSystem, { name: string; files: string;
   },
 };
 
-/** The visitor's system from the browser's user agent; Linux when it cannot be told. */
-export function systemOf(userAgent: string): ClientSystem {
+/**
+ * The visitor's system from the browser's user agent; `null` on a phone or tablet, which runs no client, and when it
+ * cannot be told, so that the page lists every system.
+ */
+export function systemOf(userAgent: string): ClientSystem | null {
   const agent = userAgent.toLowerCase();
+  if (/iphone|ipad|android|mobile/.test(agent)) {
+    return null;
+  }
   if (agent.includes('windows')) {
     return 'windows';
   }
   if (agent.includes('mac os') || agent.includes('macintosh')) {
     return 'macos';
   }
-  return 'linux';
+  return agent.includes('linux') || agent.includes('x11') ? 'linux' : null;
 }
 
 /** The client's setup on this computer, with this site filled in (F25); nothing is sent to the site before Sign in. */
-export function setupLink(siteUrl: string): string {
-  return `http://localhost:8357/#/setup?server=${encodeURIComponent(siteUrl)}`;
+export function setupLink(setupUrl: string, siteUrl: string): string {
+  return `${setupUrl}?server=${encodeURIComponent(siteUrl)}`;
 }
