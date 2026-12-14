@@ -4,6 +4,9 @@ name: release
 # built and tested on llmb (only there the protocol is reachable, ADR 0020), and the release gets both jars,
 # SHA256SUMS and update.json signed with BestNode's update key (ADR 0041), product "server". A pre-release is taken
 # only by servers in early access; releases/latest, which servers in mode scheduled read, skips it.
+# F31 (ADR 0049): the container image is built from the same jars on GitHub-hosted runners, amd64 and arm64 each on
+# its own, checked with the smoke test and pushed by digest before the release exists; the tags move, and the image
+# is signed, only after the release was created. No release without its image.
 on:
   workflow_dispatch:
     inputs:
@@ -80,8 +83,64 @@ jobs:
           name: jars
           path: dist/
 
-  release:
+  image:
     needs: jar
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.jar.outputs.version }}
+      IMAGE: ghcr.io/big-whoop/bestnode-server
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: jars
+          path: jars
+      - name: Smoke test with Docker (F31 §8)
+        env:
+          BESTNODE_LIBS: ${{ github.workspace }}/jars
+        run: container/smoke-test.sh docker
+      - name: Smoke test with rootless Podman
+        if: matrix.arch == 'amd64'
+        env:
+          BESTNODE_LIBS: ${{ github.workspace }}/jars
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq podman-compose
+          container/smoke-test.sh podman
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build and push by digest, with SBOM and provenance
+        run: |
+          docker buildx build -f container/Containerfile \
+            --build-arg "VERSION=$VERSION" --build-arg "REVISION=$GITHUB_SHA" \
+            --platform "linux/$ARCH" --sbom=true --provenance=mode=max \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file metadata.json jars
+          mkdir -p digests
+          jq -r '."containerimage.digest"' metadata.json > "digests/$ARCH"
+          grep -E '^sha256:[0-9a-f]{64}$' "digests/$ARCH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/
+
+  release:
+    needs: [jar, image]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -93,6 +152,10 @@ jobs:
       PRERELEASE: ${{ inputs.prerelease }}
       REPOSITORY: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v5
+        with:
+          path: source
+          sparse-checkout: container
       - uses: actions/download-artifact@v4
         with:
           name: jars
@@ -179,6 +242,19 @@ jobs:
           PY
           printf '%s\n' '-----BEGIN PUBLIC KEY-----' 'MCowBQYDK2VwAyEAIerYLyjUOWRrRbHD2Xt1E7pGYScfqUGqUCzLK92JNcQ=' '-----END PUBLIC KEY-----' > public.pem
           openssl pkeyutl -verify -pubin -inkey public.pem -rawin -in check.json -sigfile check.sig
+      - name: The Compose files (F31)
+        run: |
+          # with this release's version as the image's default tag (F31 §2): a download stays on what it got
+          mkdir compose
+          cp -r source/container/compose.https.yaml source/container/Caddyfile source/container/quadlet compose/
+          sed -e "s|bestnode-server:\${BESTNODE_VERSION:-latest}|bestnode-server:\${BESTNODE_VERSION:-$VERSION}|" \
+            source/container/compose.yaml > compose/compose.yaml
+          sed -e "s|^BESTNODE_VERSION=latest$|BESTNODE_VERSION=$VERSION|" source/container/.env.example > compose/.env.example
+          grep -q "bestnode-server:\${BESTNODE_VERSION:-$VERSION}" compose/compose.yaml
+          grep -qx "BESTNODE_VERSION=$VERSION" compose/.env.example
+          tar czf release/bestnode-server-compose.tar.gz -C compose \
+            compose.yaml compose.https.yaml .env.example Caddyfile quadlet
+          tar tzf release/bestnode-server-compose.tar.gz
       - name: SHA256SUMS
         run: cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS
       - name: Release
@@ -194,3 +270,52 @@ jobs:
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
           gh release create "v$VERSION" release/* --repo "$REPOSITORY" --target "$GITHUB_SHA" \
             --title "BestNode server $VERSION" --generate-notes "${flags[@]}"
+
+  # The image's tags move only now that the release exists; a pre-release never moves latest.
+  tags:
+    needs: [jar, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write   # cosign keyless: the signature names this workflow
+    env:
+      VERSION: ${{ needs.jar.outputs.version }}
+      PRERELEASE: ${{ inputs.prerelease }}
+      IMAGE: ghcr.io/big-whoop/bestnode-server
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: sigstore/cosign-installer@v3
+      - name: One index for amd64 and arm64 under the release's tags
+        run: |
+          if [ "$PRERELEASE" = true ]; then
+            tags=("$VERSION" early-access)
+          else
+            IFS=. read -r major minor _ <<< "$VERSION"
+            tags=("$VERSION" "$major.$minor" "$major" latest)
+          fi
+          arguments=()
+          for tag in "${tags[@]}"; do arguments+=(-t "$IMAGE:$tag"); done
+          docker buildx imagetools create "${arguments[@]}" \
+            "$IMAGE@$(cat digests/amd64)" "$IMAGE@$(cat digests/arm64)"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "DIGEST=$digest" >> "$GITHUB_ENV"
+      - name: Sign the index
+        # the index and each architecture's image, so that a pinned per-architecture digest verifies too
+        run: cosign sign --yes --recursive "$IMAGE@$DIGEST"
+      - name: The signature verifies as the README says
+        run: |
+          cosign verify "$IMAGE@$DIGEST" \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null

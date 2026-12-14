@@ -26,10 +26,35 @@ import java.util.stream.Collectors;
  * @param owner the owner's username, or {@code null}
  * @param requests the users' requests for one more slot, while registering (F05)
  * @param fillers the engines their users offer for free open slots at the start, while registering (F30)
+ * @param queuedAt when it was queued to start after its owner's running tournament, or {@code null} (F33)
+ * @param queueRefusal why its start from the queue was refused, or {@code null} (F33)
+ * @param seriesId the series it is an occurrence of, or {@code null} (F34)
+ * @param note why it was cancelled before its start, or {@code null} (F34)
  */
 public record Tournament(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
 		Instant startedAt, Instant endedAt, List<Entry> entries, List<Pairing> pairings, UUID ownerId, String owner,
-		List<SlotRequest> requests, List<Filler> fillers) {
+		List<SlotRequest> requests, List<Filler> fillers, Instant queuedAt, QueueRefusal queueRefusal, UUID seriesId,
+		String note) {
+
+	/** Why a start from the queue was refused, and when (F33). */
+	public record QueueRefusal(Instant at, String reason) {
+	}
+
+	/** A tournament of no series, as before F34. */
+	Tournament(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt, Instant startedAt,
+			Instant endedAt, List<Entry> entries, List<Pairing> pairings, UUID ownerId, String owner,
+			List<SlotRequest> requests, List<Filler> fillers, Instant queuedAt, QueueRefusal queueRefusal) {
+		this(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner, requests, fillers,
+				queuedAt, queueRefusal, null, null);
+	}
+
+	/** A tournament that is not queued, as before F33. */
+	Tournament(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt, Instant startedAt,
+			Instant endedAt, List<Entry> entries, List<Pairing> pairings, UUID ownerId, String owner,
+			List<SlotRequest> requests, List<Filler> fillers) {
+		this(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner, requests, fillers,
+				null, null);
+	}
 
 	/** A tournament without fillers, as before F30. */
 	Tournament(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt, Instant startedAt,
@@ -108,12 +133,41 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 
 	Tournament withRequests(List<SlotRequest> newRequests) {
 		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner,
-				newRequests, fillers);
+				newRequests, fillers, queuedAt, queueRefusal, seriesId, note);
 	}
 
 	Tournament withFillers(List<Filler> newFillers) {
 		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner,
-				requests, newFillers);
+				requests, newFillers, queuedAt, queueRefusal, seriesId, note);
+	}
+
+	/** Queued since {@code at} (F33), or out of the queue when {@code at} is {@code null}; either clears a refusal. */
+	Tournament withQueuedAt(Instant at) {
+		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner,
+				requests, fillers, at, null, seriesId, note);
+	}
+
+	/** Out of the queue because its start from it was refused (F33). */
+	Tournament withQueueRefusal(QueueRefusal refusal) {
+		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner,
+				requests, fillers, null, refusal, seriesId, note);
+	}
+
+	/** Cancelled before its start (F34), with the reason. */
+	Tournament cancelledUnstarted(Instant at, String reason) {
+		return new Tournament(id, settings, TournamentStatus.CANCELLED, createdAt, null, at, entries, pairings, ownerId,
+				owner, List.of(), List.of(), null, null, seriesId, reason);
+	}
+
+	/** An occurrence of the series (F34). */
+	Tournament inSeries(UUID series) {
+		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner,
+				requests, fillers, queuedAt, queueRefusal, series, note);
+	}
+
+	/** Whether it waits in its owner's queue (F33). */
+	boolean queued() {
+		return queuedAt != null;
 	}
 
 	/** The entry of an entrant ({@link Entry#id()}). */
@@ -132,22 +186,22 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 
 	Tournament withSettings(TournamentSettings newSettings) {
 		return new Tournament(id, newSettings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner, requests,
-				fillers);
+				fillers, queuedAt, queueRefusal, seriesId, note);
 	}
 
 	Tournament withStatus(TournamentStatus newStatus, Instant started, Instant ended) {
 		return new Tournament(id, settings, newStatus, createdAt, started, ended, entries, pairings, ownerId, owner, requests,
-				fillers);
+				fillers, queuedAt, queueRefusal, seriesId, note);
 	}
 
 	Tournament withEntries(List<Entry> newEntries) {
 		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, newEntries, pairings, ownerId, owner, requests,
-				fillers);
+				fillers, queuedAt, queueRefusal, seriesId, note);
 	}
 
 	Tournament withPairings(List<Pairing> newPairings) {
 		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, newPairings, ownerId, owner, requests,
-				fillers);
+				fillers, queuedAt, queueRefusal, seriesId, note);
 	}
 
 	Tournament withEntry(String entrant, UnaryOperator<Entry> change) {

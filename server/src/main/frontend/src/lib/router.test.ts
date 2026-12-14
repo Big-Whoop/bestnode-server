@@ -19,6 +19,10 @@ describe('router', () => {
     expect(route('/tournaments/t1')).toEqual({ page: 'tournament', id: 't1' });
     expect(route('/tournaments/t1/edit')).toEqual({ page: 'editTournament', id: 't1' });
     expect(route('/tournaments/t1/clone')).toEqual({ page: 'cloneTournament', id: 't1' });
+    expect(route('/tournaments/t1/recurring')).toEqual({ page: 'makeRecurring', id: 't1' });
+    expect(route('/series')).toEqual({ page: 'seriesList' });
+    expect(route('/series/s1')).toEqual({ page: 'series', id: 's1' });
+    expect(route('/series/s1/edit')).toEqual({ page: 'editSeries', id: 's1' });
     expect(route('/elsewhere')).toEqual({ page: 'landing' });
     expect(route('/sign-in')).toEqual({ page: 'signIn' });
     expect(route('/password-forgotten')).toEqual({ page: 'passwordForgotten' });

@@ -47,3 +47,16 @@ export function systemOf(userAgent: string): ClientSystem | null {
 export function setupLink(setupUrl: string, siteUrl: string): string {
   return `${setupUrl}?server=${encodeURIComponent(siteUrl)}`;
 }
+
+/**
+ * What starts the client in a container (F31): its Compose file, the start, and the line of the log with the link to
+ * its page, which carries the key of this start.
+ */
+export function containerCommands(composeUrl: string, engine: 'docker' | 'podman'): string {
+  return [
+    'mkdir bestnode-client && cd bestnode-client',
+    `curl -LO ${composeUrl}`,
+    `${engine} compose up -d`,
+    `${engine} compose logs client | grep "web UI"`,
+  ].join('\n');
+}

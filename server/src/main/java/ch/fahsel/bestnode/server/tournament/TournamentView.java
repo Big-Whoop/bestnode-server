@@ -27,10 +27,12 @@ import java.util.UUID;
  * @param cutoff while an update is scheduled, from when the tournament gets no new game before it (F27); else
  *        {@code null}
  * @param fillers the engines offered for free open slots at the start, in the order they were offered (F30)
+ * @param queue where it stands in its owner's queue (F33), or {@code null}
+ * @param start its start time, series and why its start waits (F34), or {@code null}
  */
 public record TournamentView(UUID id, long version, TournamentSettings settings, TournamentStatus status,
 		Instant createdAt, Instant startedAt, Instant endedAt, List<EntryView> entries, List<Pairing> games,
 		Standings standings, String owner, List<SlotRequest> requests, int roundsPerCycle,
 		List<Candidate> autoJoinCandidates, PauseView pause, List<WaitingGame> waiting, Instant cutoff,
-		List<Filler> fillers) {
+		List<Filler> fillers, QueueView queue, StartView start) {
 }

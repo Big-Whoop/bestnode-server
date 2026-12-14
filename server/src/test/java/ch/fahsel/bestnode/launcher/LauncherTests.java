@@ -154,6 +154,21 @@ class LauncherTests {
 		}
 	}
 
+	/** F31: a pulled image that is newer than what the self-update left on the volume runs its own server. */
+	@Test
+	void aNewerImageWinsOverTheVersionOfTheFolder() throws IOException {
+		version("0.2.0", true, 25);
+		choose("0.2.0");
+		launcher().startNewest(new String[0]).close();
+		assertThat(System.getProperty("fakeapp.started")).isEqualTo("0.2.0");
+
+		new Launcher(app, bundled, "0.3.0", 25, Duration.ofHours(1)).startNewest(new String[0]).close();
+		assertThat(System.getProperty("fakeapp.started")).isEqualTo("0.2.0,bundled");
+		// and an image of the same version as the folder's
+		new Launcher(app, bundled, "0.2.0", 25, Duration.ofHours(1)).startNewest(new String[0]).close();
+		assertThat(System.getProperty("fakeapp.started")).isEqualTo("0.2.0,bundled,bundled");
+	}
+
 	@Test
 	void startsOnlyItsOwnJarWithoutAnAppFolder() throws IOException {
 		version("0.2.0", true, 25);

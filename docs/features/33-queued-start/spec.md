@@ -1,6 +1,6 @@
 # F33: Queued start
 
-- **Status:** draft
+- **Status:** built
 - **Repositories:** server (the client and the protocol do not change)
 - **Builds on:** F05 (owners, admins, "one running at a time"), F13 (admin flag), F21/F30 (auto-join and fillers at
   the start), F22 (start admission), F24 (admin pause), F27 (scheduled update).
@@ -104,6 +104,8 @@ Not in:
 - The rule's exception is by role (admin), as Peter asked; ADR 0051 records the change to F05.
 
 ## Open questions
+
+Peter merged the spec with these open on 2026-12-14; the build takes each proposed answer.
 
 1. A refused queued start: leave the queue (proposed), or stay first and try again at the next end of a tournament
    or every few minutes? The likeliest refusal is F22's limits, when the clients are still busy elsewhere.

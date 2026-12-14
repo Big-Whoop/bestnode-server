@@ -7,7 +7,7 @@ import ch.fahsel.bestnode.server.book.Book;
 import ch.fahsel.bestnode.server.book.Books;
 import ch.fahsel.bestnode.server.game.Adjudication;
 import ch.fahsel.bestnode.server.tablebase.Tablebases;
-import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -57,9 +57,16 @@ public class TournamentController {
 
 	private final Tablebases tablebases;
 
+	private final TournamentStarts starts;
+
+	private final SeriesProperties seriesProperties;
+
 	TournamentController(TournamentDirector director, TournamentRepository repository, UserDirectory users,
-			AccessProperties access, Books books, Tablebases tablebases, UpdateInstaller installer) {
+			AccessProperties access, Books books, Tablebases tablebases, UpdateInstaller installer,
+			TournamentStarts starts, SeriesProperties seriesProperties) {
 		this.director = director;
+		this.seriesProperties = seriesProperties;
+		this.starts = starts;
 		this.installer = installer;
 		this.repository = repository;
 		this.users = users;
@@ -123,22 +130,25 @@ public class TournamentController {
 	 */
 	@PostMapping("/tournaments/{id}/start")
 	public Mono<ResponseEntity<Object>> start(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
-		return director.ask(tournaments -> tournaments.bookPlan(id, account))
-			.flatMap(effects -> effects.reply() instanceof Tournaments.BookPlan plan
-					? openings(plan).flatMap(book -> answer(
-							tournaments -> tournaments.start(id, account, Instant.now(), plan, book), HttpStatus.OK))
-					: answer(tournaments -> tournaments.start(id, account, Instant.now()), HttpStatus.OK));
+		return starts.start(id, account).map(effects -> response(effects, HttpStatus.OK));
 	}
 
-	/** The start positions a tournament's book gives its position numbers; empty when the book cannot be read. */
-	private Mono<List<StartPosition>> openings(Tournaments.BookPlan plan) {
-		Openings openings = plan.openings();
-		return books.book(openings.book())
-			.filter(book -> book.openings() > 0)
-			.flatMap(book -> books
-				.openings(book.id(), BookDraw.numbers(openings, book.openings(), plan.positions(), new SecureRandom()))
-				.map(chosen -> chosen.stream().map(opening -> BookDraw.start(opening, openings, book.name())).toList()))
-			.defaultIfEmpty(List.of());
+	/** Queues a tournament to start by itself once its owner's running tournament ends (F33). */
+	@PostMapping("/tournaments/{id}/queue")
+	public Mono<ResponseEntity<Object>> queue(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.queue(id, account, Instant.now()), HttpStatus.OK);
+	}
+
+	/** Takes away a tournament's start time (F34); an edit that leaves it out keeps it. */
+	@DeleteMapping("/tournaments/{id}/starts-at")
+	public Mono<ResponseEntity<Object>> clearStartsAt(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.clearStartsAt(id, account), HttpStatus.OK);
+	}
+
+	/** Takes a tournament out of its owner's queue (F33). */
+	@DeleteMapping("/tournaments/{id}/queue")
+	public Mono<ResponseEntity<Object>> unqueue(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.unqueue(id, account), HttpStatus.OK);
 	}
 
 	/** The book the settings name (F19), if they name one and it exists. */
@@ -152,6 +162,116 @@ public class TournamentController {
 	@PostMapping("/tournaments/{id}/cancel")
 	public Mono<ResponseEntity<Object>> cancel(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
 		return answer(tournaments -> tournaments.cancel(id, account, Instant.now()), HttpStatus.OK);
+	}
+
+	// Series (F34)
+
+	@GetMapping("/series")
+	public Mono<ResponseEntity<Object>> series(@AuthenticationPrincipal Account account) {
+		return answer(tournaments -> tournaments.seriesList(account, access.guestSpectating(), Instant.now()),
+				HttpStatus.OK);
+	}
+
+	@GetMapping("/series/{id}")
+	public Mono<ResponseEntity<Object>> seriesOne(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.seriesOne(id, account, access.guestSpectating(), Instant.now()),
+				HttpStatus.OK);
+	}
+
+	@PostMapping("/series")
+	public Mono<ResponseEntity<Object>> createSeries(@AuthenticationPrincipal Account account,
+			@RequestBody SeriesRequest request) {
+		if (request == null || request.settings() == null) {
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("settings", "the settings are missing")));
+		}
+		Mono<Integer> limit = account == null || account.admin() ? Mono.just(0)
+				: users.usersMayCreateSeries().map(may -> may ? seriesProperties.maxPerUser() : 0);
+		return knownUsers(request.settings()).switchIfEmpty(Mono.defer(() -> tablebaseRefusal(request.settings())))
+			.switchIfEmpty(Mono.defer(() -> limit.zipWith(book(request.settings()))
+				.flatMap(both -> answer(tournaments -> tournaments.createSeries(request, account, both.getT1(),
+						Instant.now(), both.getT2().orElse(null)), HttpStatus.CREATED))));
+	}
+
+	@PutMapping("/series/{id}")
+	public Mono<ResponseEntity<Object>> updateSeries(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@RequestBody SeriesRequest request) {
+		if (request == null || request.settings() == null) {
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("settings", "the settings are missing")));
+		}
+		return knownUsers(request.settings()).switchIfEmpty(Mono.defer(() -> tablebaseRefusal(request.settings())))
+			.switchIfEmpty(Mono.defer(() -> book(request.settings()).flatMap(book -> answer(
+					tournaments -> tournaments.updateSeries(id, request, account, Instant.now(), book.orElse(null)),
+					HttpStatus.OK))));
+	}
+
+	@DeleteMapping("/series/{id}")
+	public Mono<ResponseEntity<Object>> deleteSeries(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.deleteSeries(id, account), HttpStatus.NO_CONTENT);
+	}
+
+	@PutMapping("/series/{id}/pause")
+	public Mono<ResponseEntity<Object>> pauseSeries(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.pauseSeries(id, true, account, Instant.now()), HttpStatus.OK);
+	}
+
+	@DeleteMapping("/series/{id}/pause")
+	public Mono<ResponseEntity<Object>> resumeSeries(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.pauseSeries(id, false, account, Instant.now()), HttpStatus.OK);
+	}
+
+	@PostMapping("/series/{id}/end")
+	public Mono<ResponseEntity<Object>> endSeries(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.endSeries(id, account, Instant.now()), HttpStatus.OK);
+	}
+
+	@PutMapping("/series/{id}/skips/{due}")
+	public Mono<ResponseEntity<Object>> skip(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@PathVariable Instant due) {
+		return answer(tournaments -> tournaments.skip(id, due, true, account, Instant.now()), HttpStatus.OK);
+	}
+
+	@DeleteMapping("/series/{id}/skips/{due}")
+	public Mono<ResponseEntity<Object>> unskip(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@PathVariable Instant due) {
+		return answer(tournaments -> tournaments.skip(id, due, false, account, Instant.now()), HttpStatus.OK);
+	}
+
+	/** The next start times of a rule, with when each opens; nothing is stored. */
+	@PostMapping("/series/preview")
+	public Mono<ResponseEntity<Object>> previewSeries(@AuthenticationPrincipal Account account,
+			@RequestBody SeriesRequest request) {
+		if (account == null) {
+			return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Failure.unauthorized("sign in first")));
+		}
+		if (request == null || request.rule() == null) {
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("rule", "days, times, zone and first date")));
+		}
+		Optional<Failure> problem = request.rule().problem();
+		if (problem.isPresent()) {
+			return Mono.just(ResponseEntity.badRequest().body(problem.get()));
+		}
+		int opensBefore = request.opensBeforeMinutes() == null ? 60 : request.opensBeforeMinutes();
+		Instant now = Instant.now();
+		Instant from = request.rule().firstDay().minusSeconds(1);
+		List<SeriesView.Upcoming> upcoming = request.rule()
+			.upcoming(from.isAfter(now) ? from : now, 5)
+			.stream()
+			.map(due -> new SeriesView.Upcoming(due, due.minus(Duration.ofMinutes(opensBefore)), false, null,
+					null))
+			.toList();
+		return Mono.just(ResponseEntity.ok(upcoming));
+	}
+
+	/** The occurrences that start before {@code until} plus 30 minutes, for the update card (F27, F34). */
+	@GetMapping("/series/occurrences")
+	public Mono<ResponseEntity<Object>> occurrences(@AuthenticationPrincipal Account account,
+			@RequestParam Instant until) {
+		if (account == null || !account.admin()) {
+			return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN).body(Failure.forbidden("admins only")));
+		}
+		return director.ask(tournaments -> new Effects()
+			.reply(tournaments.occurrencesBefore(Instant.now(), until.plus(Duration.ofMinutes(30)))))
+			.map(effects -> ResponseEntity.ok(effects.reply()));
 	}
 
 	/** The site's pause (F24), for everyone: {@code {"pause": null}} when there is none. */
@@ -452,16 +572,18 @@ public class TournamentController {
 	}
 
 	private Mono<ResponseEntity<Object>> answer(Function<Tournaments, Effects> request, HttpStatus success) {
-		return director.ask(request).map(effects -> {
-			Failure failure = effects.failure();
-			if (failure != null) {
-				return ResponseEntity.status(failure.status()).body(failure);
-			}
-			if (success == HttpStatus.NO_CONTENT) {
-				return ResponseEntity.noContent().build();
-			}
-			return ResponseEntity.status(success).body(effects.reply());
-		});
+		return director.ask(request).map(effects -> response(effects, success));
+	}
+
+	private static ResponseEntity<Object> response(Effects effects, HttpStatus success) {
+		Failure failure = effects.failure();
+		if (failure != null) {
+			return ResponseEntity.status(failure.status()).body(failure);
+		}
+		if (success == HttpStatus.NO_CONTENT) {
+			return ResponseEntity.noContent().build();
+		}
+		return ResponseEntity.status(success).body(effects.reply());
 	}
 
 	/**

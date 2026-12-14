@@ -109,7 +109,11 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 		this.key = properties.publicKey() == null || properties.publicKey().isBlank() ? null
 				: Manifest.key(properties.publicKey());
 		boolean on = launcher.present() && folder != null;
-		String note = on ? "folder " + folder
+		// F31: a self-update on the volume runs instead of the image's own, older server; say so
+		String installed = launcher.installedVersion().filter(other -> !other.equals(version)).orElse(null);
+		String note = on && launcher.startedVersion().isPresent() && installed != null
+				? "folder " + folder + "; running " + version + " from it, the installation (its image) has " + installed
+				: on ? "folder " + folder
 				: folder == null ? "no bestnode.update.folder: the operator replaces the server"
 						: "not started by its launcher: the operator replaces the server";
 		String checking = !properties.check() ? "checking for releases is switched off"

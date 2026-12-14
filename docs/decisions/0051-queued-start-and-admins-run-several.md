@@ -1,6 +1,6 @@
 # 0051: Queued start; admins may run several tournaments
 
-- **Status:** proposed (F33 spec)
+- **Status:** accepted (F33 spec merged 2026-12-14)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (2026-12-14, merging the F33 spec)
 - **Changes:** F05 open question 3, "one running at a time"

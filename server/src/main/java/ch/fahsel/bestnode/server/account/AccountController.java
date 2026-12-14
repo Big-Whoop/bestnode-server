@@ -65,17 +65,19 @@ public class AccountController {
 	/** What the UI needs before anything else: the site's name and switches. */
 	@GetMapping("/site")
 	public Mono<SiteView> site() {
-		return accounts.registrationOpen()
-			.zipWith(tablebases.pieces())
-			.map(both -> new SiteView(site.siteName(), properties.yolo(), both.getT1(), access.guestSpectating(),
-					both.getT2(), site.link(""), clientDownload.url().toString(),
-					clientDownload.setupUrl().toString(), clientDownload.sourceUrl().toString()));
+		return Mono.zip(accounts.registrationOpen(), tablebases.pieces(), accounts.usersMayCreateSeries())
+			.map(all -> new SiteView(site.siteName(), properties.yolo(), all.getT1(), access.guestSpectating(),
+					all.getT2(), site.link(""), clientDownload.url().toString(),
+					clientDownload.setupUrl().toString(), clientDownload.sourceUrl().toString(),
+					clientDownload.composeUrl().toString(), clientDownload.containerDocsUrl().toString(), all.getT3()));
 	}
 
 	@GetMapping("/site-settings")
 	@PreAuthorize("hasRole('ADMIN')")
 	public Mono<SiteSettings> siteSettings() {
-		return accounts.registrationOpen().map(SiteSettings::new);
+		return accounts.registrationOpen()
+			.zipWith(accounts.usersMayCreateSeries())
+			.map(both -> new SiteSettings(both.getT1(), both.getT2()));
 	}
 
 	@PutMapping("/site-settings")
@@ -85,7 +87,11 @@ public class AccountController {
 		if (properties.yolo()) {
 			return Mono.error(Refusal.notFound("there is no registration in yolo mode"));
 		}
-		return accounts.setRegistrationOpen(account, settings.registrationOpen()).then(siteSettings());
+		Mono<Void> registration = settings.registrationOpen() == null ? Mono.empty()
+				: accounts.setRegistrationOpen(account, settings.registrationOpen());
+		Mono<Void> series = settings.usersMayCreateSeries() == null ? Mono.empty()
+				: accounts.setUsersMayCreateSeries(account, settings.usersMayCreateSeries());
+		return registration.then(series).then(siteSettings());
 	}
 
 	// Registration
@@ -309,13 +315,22 @@ public class AccountController {
 	 * @param clientDownloadUrl where the client's installers are (F25)
 	 * @param clientSetupUrl the client's setup on the visitor's computer (F25)
 	 * @param sourceUrl where BestNode's source is, for the landing page
+	 * @param clientComposeUrl the client's Compose file for Docker and Podman (F31)
+	 * @param clientContainerDocsUrl what the client's README says about Docker and Podman (F31)
+	 * @param usersMayCreateSeries whether users who are no admins may create series (F34)
 	 */
 	public record SiteView(String name, boolean yolo, boolean registrationOpen, boolean guestSpectating,
-			int tablebasePieces, String siteUrl, String clientDownloadUrl, String clientSetupUrl, String sourceUrl) {
+			int tablebasePieces, String siteUrl, String clientDownloadUrl, String clientSetupUrl, String sourceUrl,
+			String clientComposeUrl, String clientContainerDocsUrl, boolean usersMayCreateSeries) {
 	}
 
-	/** @param registrationOpen whether anyone may register */
-	public record SiteSettings(boolean registrationOpen) {
+	/**
+	 * The admins' switches; a change may leave one out to keep it.
+	 *
+	 * @param registrationOpen whether anyone may register
+	 * @param usersMayCreateSeries whether users who are no admins may create series (F34)
+	 */
+	public record SiteSettings(Boolean registrationOpen, Boolean usersMayCreateSeries) {
 	}
 
 	/**

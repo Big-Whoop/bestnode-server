@@ -33,6 +33,7 @@ import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
+import reactor.util.concurrent.Queues;
 
 /**
  * Runs the tournaments: loads them, then feeds {@link Tournaments} one input at a time (requests, lobbies,
@@ -53,6 +54,18 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 
 	/** The server's stop report, for the shutdown timeout, which runs beside the inputs so that none can hold it up. */
 	private final Sinks.One<Runnable> stops = Sinks.one();
+
+	/**
+	 * Queued tournaments to start (F33), kept until {@link TournamentStarts} subscribes; it stays open when that one
+	 * stops, so that it can subscribe again.
+	 */
+	private final Sinks.Many<UUID> queuedStarts = Sinks.many().multicast().onBackpressureBuffer(Queues.SMALL_BUFFER_SIZE, false);
+
+	/**
+	 * How long after the server's start the queued tournaments it found wait (F33), so that the clients are back and
+	 * auto-join and fillers draw from them.
+	 */
+	private static final Duration RESTART_GRACE = Duration.ofMinutes(1);
 
 	private final TournamentRepository repository;
 
@@ -139,6 +152,11 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 	@Override
 	public synchronized boolean isRunning() {
 		return running != null && !running.isDisposed();
+	}
+
+	/** The queued tournaments whose owner's running tournament has ended, to start in this order (F33). */
+	Flux<UUID> queuedStarts() {
+		return queuedStarts.asFlux();
 	}
 
 	/** The site's pause as everyone may see it (F24). */
@@ -267,17 +285,24 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 					return Mono.just(Optional.empty());
 				}))
 				.orElse(Mono.just(Optional.empty())));
-			return Mono.zip(repository.load(), repository.leftBehind(), repository.pauses(), latest, undone)
+			return Mono.zip(repository.load(), repository.leftBehind(), repository.pauses(), latest, undone,
+					repository.series(), repository.dues())
 				.flatMapMany(loaded -> {
 				var restart = new Effects();
 				var tournaments = new Tournaments(loaded.getT1(), loaded.getT2(), loaded.getT3(), properties,
 						UUID::randomUUID, restart, Instant.now());
 				tournaments.updateProperties(update);
+				tournaments.restoreSeries(loaded.getT6(), loaded.getT7());
 				tournaments.restoreUpdate(loaded.getT4().orElse(null), Instant.now(), restart, loaded.getT5().orElse(null));
 				LOG.info("{} tournaments loaded, {} games left behind by the last run", loaded.getT1().size(),
 						loaded.getT2().size());
+				// the queued tournaments found at the start wait for the clients to come back (F33)
+				List<UUID> queued = List.copyOf(restart.queuedStarts);
+				restart.queuedStarts.clear();
+				Mono<Input> queuedLater = queued.isEmpty() ? Mono.empty()
+						: Mono.delay(RESTART_GRACE).map(tick -> new Input.QueuedLater(queued));
 				Flux<Input> inputs = Flux.merge(requests.asFlux(), directory.lobby().map(Input.LobbyChanged::new),
-						ended, updateInputs);
+						ended, updateInputs, queuedLater);
 				// One input at a time, each carried out before the next is handled.
 				tournaments.refreshPauses(restart);
 				return carryOut(new Handled(restart, null), launches, aborts, freezes, updateTimer, updating)
@@ -307,6 +332,11 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 				case Input.Held(UUID gameId, boolean held) -> new Handled(tournaments.held(gameId, held), null);
 				case Input.Tick() -> new Handled(tournaments.tick(now), null);
 				case Input.UpdateNow() -> new Handled(tournaments.updateNow(now), null);
+				case Input.QueuedLater(List<UUID> ids) -> {
+					var later = new Effects();
+					later.queuedStarts.addAll(ids);
+					yield new Handled(later, null);
+				}
 			};
 			tournaments.refreshPauses(handled.effects());
 			return handled;
@@ -357,6 +387,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 					notices.maintenance(notice.client(), notice.message());
 				}
 			}
+			effects.queuedStarts.forEach(this::startQueued);
 			if (effects.updateTimerChanged) {
 				updateTimer.tryEmitNext(Optional.ofNullable(effects.updateAt));
 			}
@@ -368,6 +399,13 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 				handled.reply().tryEmitValue(effects);
 			}
 		})).then();
+	}
+
+	private void startQueued(UUID id) {
+		Sinks.EmitResult result = queuedStarts.tryEmitNext(id);
+		if (result.isFailure()) {
+			LOG.warn("The queued tournament {} could not be handed on to start: {}", id, result);
+		}
 	}
 
 	/** How long until {@code time}; nothing when it has passed. */
@@ -447,6 +485,10 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 
 		/** T of the scheduled update has come (F27). */
 		record UpdateNow() implements Input {
+		}
+
+		/** The queued tournaments the server found at its start, once the clients had time to come back (F33). */
+		record QueuedLater(List<UUID> ids) implements Input {
 		}
 
 		/** The server stops: interrupt and store the running games, then run {@code stopped} (F06). */

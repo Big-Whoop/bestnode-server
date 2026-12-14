@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { setupLink, systemOf } from './play';
+import { containerCommands, setupLink, systemOf } from './play';
 
 describe('the Play page', () => {
   it('offers the visitor system first', () => {
@@ -15,5 +15,16 @@ describe('the Play page', () => {
     expect(setupLink('http://localhost:8357/#/setup', 'https://bestnode.example.org')).toBe(
       'http://localhost:8357/#/setup?server=https%3A%2F%2Fbestnode.example.org',
     );
+  });
+
+  it('starts the client in a container from its Compose file', () => {
+    const commands = containerCommands('https://example.org/compose.yaml', 'podman').split('\n');
+    expect(commands).toEqual([
+      'mkdir bestnode-client && cd bestnode-client',
+      'curl -LO https://example.org/compose.yaml',
+      'podman compose up -d',
+      'podman compose logs client | grep "web UI"',
+    ]);
+    expect(containerCommands('https://example.org/compose.yaml', 'docker')).toContain('docker compose up -d');
   });
 });
