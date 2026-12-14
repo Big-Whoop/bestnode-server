@@ -283,7 +283,7 @@ function EntryStandings({
                         const owner = ownerLine(entry?.client ?? partsOf(entrant).client);
                         const parallel = entryParallelText(entry, running);
                         const away = entry?.absentSince ? `away since ${since(entry.absentSince)}` : null;
-                        const withdrawn = entry?.status === 'withdrawn' ? `withdrawn: ${entry.withdrawnReason}` : null;
+                        const withdrawn = entry?.status === 'withdrawn' ? `withdrawn${entry.withdrawnReason ? `: ${entry.withdrawnReason}` : ''}` : null;
                         // beside the board the line stays one line: shorter words, cut with an ellipsis, all of it on hover
                         const shown = single ? entryParallelShort(entry, running) : parallel;
                         return (
