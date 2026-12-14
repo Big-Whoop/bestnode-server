@@ -30,8 +30,9 @@ In:
   registration opens, first and last date). Creating, changing, pausing, skipping single occurrences, ending.
 - The server creates occurrences ahead and starts them; what happens when a start fails (too few entries, the owner
   still runs one, a pause, an update, a server that was down).
-- API, stream events and web UI: the series form, a series page, "Make recurring" beside Clone, start times on the
-  tournament list and page.
+- API, stream events and web UI: a series page, "Make recurring" beside Clone, start times on the tournament list and
+  page. Not the tournament form or a series form: the form is redesigned as a whole once the option specs stand
+  (Peter, 2026-12-14).
 
 Not in:
 
@@ -59,9 +60,9 @@ Not in:
 
 ### Start time for any tournament
 
-- The tournament form gets an optional **Start automatically at** (date and time in the browser's time zone, at least
-  1 minute ahead, at most 90 days ahead). Settings gain `startsAt` (an ISO instant, or missing). A clone does not copy
-  it.
+- Settings gain an optional `startsAt` (an ISO instant, at least 1 minute ahead, at most 90 days ahead, or missing).
+  A clone does not copy it. Where the form shows it is left to the form's redesign (Peter, 2026-12-14: specs that
+  touch tournament options do not design the tournament form).
 - At `startsAt` the server starts the tournament **as the owner**: the same checks and the same start as
   `POST /api/tournaments/{id}/start` (auto-join, fillers, book openings, admission, at least 2 entries).
 - The owner may still press Start before; then `startsAt` is cleared. Changing the settings may change or clear it.
@@ -80,13 +81,13 @@ Not in:
 
 ### Creating a series
 
-- On a tournament's page, **Make recurring** (beside Clone, shown to whoever may create series) opens the series form
-  with the tournament's settings, as Clone does: the name without "(copy)", the slots of the owner's own engines,
-  user slots (invitations), open slots, auto-join and all game settings. `startsAt` is not copied.
-- `/series/new` opens the same form with empty settings.
-- The form has the tournament settings and a section **Recurrence**:
+- On a tournament's page, **Make recurring** (beside Clone, shown to whoever may create series) starts a series with
+  the tournament's settings as its template, as Clone does: the name without "(copy)", the slots of the owner's own
+  engines, user slots (invitations), open slots, auto-join and all game settings. `startsAt` is not copied.
+- A series has the template (tournament settings) and these **recurrence settings**. How the form shows them, and the
+  template's settings, is left to the redesign of the tournament form (Peter, 2026-12-14):
 
-  | Field | Values | Default |
+  | Setting | Values | Default |
   |---|---|---|
   | Days | Mon to Sun, any non-empty set | all seven |
   | Times | 1 to 24 local times `HH:MM` per day | the next full hour |
@@ -96,11 +97,10 @@ Not in:
   | Last start | a date, or none | none |
   | Name of each tournament | the series name with the local date, and the time when there is more than one per day | "Daily Blitz 2026-12-15", "Daily Blitz 2026-12-15 20:00" |
   | Late start allowed | 0 to 240 min | 30 min |
-  | Wait for the previous one | on, off (only shown to admins, see below) | on |
+  | Wait for the previous one | on, off (matters only for admins, see below) | on |
 
-- Under the form a **preview** lists the next 5 start times in the series' zone and in the browser's zone when they
-  differ, with when each opens ("Tue 15 Dec 20:00, opens 19:00").
-- Saving creates the series `active`. If the first occurrence would already be open, it is created at once.
+- A **preview** (`POST /api/series/preview`) gives the next 5 start times with when each opens.
+- Creating the series `active`. If the first occurrence would already be open, it is created at once.
 
 ### Time zones and daylight saving
 
@@ -175,7 +175,7 @@ who are not admins (admins are not bound by it), and the series' own setting **W
 - **End** a series: no more occurrences; an open one stays (its owner may cancel it). The series and its past
   tournaments stay visible. **Delete** is allowed only for a series without any occurrence.
 - **Change** a series (template, rule): applies to occurrences that have not opened yet. The open one keeps its
-  settings; the form says so.
+  settings.
 - A **last start** date ends the series by itself after its last occurrence opened.
 
 ### Admin pause (F24)
@@ -202,8 +202,9 @@ who are not admins (admins are not bound by it), and the series' own setting **W
 ### Auto-join and fillers (F21, F30)
 
 - Occurrences are filled like any tournament at its start: invited users' slots, then fillers, then auto-join, shared
-  evenly among users (ADR 0048). The template's `autoJoin` defaults to on. The series form warns when the template has
-  neither open slots nor auto-join ("Nobody can join this series by themselves").
+  evenly among users (ADR 0048). The template's `autoJoin` defaults to on. Creating or changing a series
+  whose template has neither open slots nor auto-join answers with a warning ("Nobody can join this series by
+  themselves").
 - An engine's `maxTournaments` (F21) counts occurrences like any auto-joined tournament, so an engine in yesterday's
   Daily Blitz that still runs does not join today's if its limit is 1.
 - The F21 candidates preview works on an open occurrence: "4 engines would join now".
@@ -261,8 +262,8 @@ No change. Occurrences reach the client's engines through auto-join and assignme
 
 1. A tournament with `startsAt` starts at that time without anyone pressing Start, with auto-join and fillers, and its
    `startsAt` is cleared when its owner starts it earlier.
-2. An admin creates a series from a tournament with "Make recurring"; the form has the tournament's settings and the
-   preview shows the next 5 start times.
+2. An admin creates a series from a tournament with "Make recurring"; its template has the tournament's settings and
+   the preview gives the next 5 start times.
 3. A user cannot create a series (403) while "Users may create series" is off; with it on, a user can create at most
    `max-per-user` active or paused series.
 4. An occurrence opens `opensBefore` before its due time with the generated name, is `registering`, and invited users
