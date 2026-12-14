@@ -72,7 +72,7 @@ Not in:
 
 ### Who may create series
 
-- **Admins** create series (Peter decides, see the open questions). A site setting **Users may create series**
+- **Admins** create series (Peter, 2026-12-14). A site setting **Users may create series**
   (default off, on the site settings page of F05) lets every confirmed user create up to
   `bestnode.series.max-per-user` (default 1) active or paused series. Admins have no limit.
 - The owner of a series is the user who created it. Its occurrences have the same owner: they appear as the owner's
@@ -308,23 +308,17 @@ No change. Occurrences reach the client's engines through auto-join and assignme
   of the operator.
 - **No client or protocol change.**
 
+## Answers
+
+Peter, 2026-12-14, took every recommendation: (1) admins create series, users only when the site setting "Users may
+create series" is on (default off), at most 1 series per user; (2) too few entries: retried within the late start
+allowance (default 30 min), then cancelled; (3) previous occurrence still running: wait within the allowance, then
+cancel (users' series through F33's queue, admins' with "Wait for the previous one", default on); (4) registration
+opens 60 min before each start by default, at most one open occurrence; (5) names "Daily Blitz 2026-12-15", with the
+time when there are several per day; (6) during a site pause (F24) occurrences start on time and their games wait;
+(7) occurrences cancelled for too few entries stay as cancelled tournaments, visible on the series page and hidden
+from the tournament list's default filter; (8) an offline engine of the template is entered and away (F12).
+
 ## Open questions
 
-1. **Who may create series?** Recommendation: admins, and users only when the site setting "Users may create series"
-   is on (default off), at most 1 series per user. Alternative: every confirmed user from the start, or admins only
-   without a setting.
-2. **Too few entries at the start time:** retry within the late start allowance (default 30 min), then cancel.
-   Alternative: cancel at once, or start anyway as soon as 2 engines are there without a time limit.
-3. **Previous occurrence still running:** wait within the late start allowance, then cancel (recommended; users' series
-   through F33's queue, admins' with the setting "Wait for the previous one", default on). Alternative: always skip at
-   once, or wait without a limit (risks a series running hours late).
-4. **When does registration open?** Default 60 min before each start, at most one open occurrence. Alternative: open
-   right after the previous occurrence started (as long as possible), or 24 h before.
-5. **Names:** "Daily Blitz 2026-12-15" (with the time when several per day). Alternative: a running number
-   "Daily Blitz #12".
-6. **Site pause (F24):** occurrences start on time and their games wait, as F24 decided for every tournament
-   (recommended). Alternative: occurrences due while the site is paused are skipped.
-7. **Cancelled occurrences in the list:** occurrences cancelled for too few entries stay as cancelled tournaments
-   (visible on the series page, hidden from the tournament list's default filter). Alternative: delete them.
-8. **Engine slots of the template:** an owner's engine that is offline at the start is entered and away (F12).
-   Alternative: leave offline engines of the template out at the start.
+None.
