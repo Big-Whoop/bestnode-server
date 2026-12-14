@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -92,6 +93,15 @@ final class Tournaments {
 	 * it starts from the top after a restart.
 	 */
 	private final Map<String, AutoJoins.Turn> turns = new HashMap<>();
+
+	/** The series (F34). */
+	private final Map<UUID, Series> series = new LinkedHashMap<>();
+
+	/** What became of the series' due times, by series and due time (F34). */
+	private final Map<UUID, TreeMap<Instant, SeriesDue>> dues = new HashMap<>();
+
+	/** Why a tournament due at its start time has not started yet, by tournament; in memory only (F34). */
+	private final Map<UUID, StartAttempt> startAttempts = new HashMap<>();
 
 	/** Whether the server is stopping: no game starts any more, and no entry is withdrawn (F06). */
 	private boolean stopping;
@@ -245,6 +255,7 @@ final class Tournaments {
 		}
 		TournamentSettings settings = named(withSlotIds(requested.withDefaults(properties), List.of()), book);
 		Optional<Failure> problem = settings.problem(properties)
+			.or(() -> startsAtProblem(settings.startsAt(), now))
 			.or(() -> bookProblem(settings, book, actor.id()))
 			.or(() -> nameTaken(settings.name(), null, actor.id()))
 			.or(() -> engineSlotProblem(null, settings, actor));
@@ -288,6 +299,8 @@ final class Tournaments {
 				tournament.settings().slots()),
 				book);
 		Optional<Failure> problem = settings.problem(properties)
+			.or(() -> Objects.equals(settings.startsAt(), tournament.settings().startsAt()) ? Optional.empty()
+					: startsAtProblem(settings.startsAt(), now))
 			.or(() -> bookProblem(settings, book, tournament.ownerId()))
 			.or(() -> nameTaken(settings.name(), id, tournament.ownerId()))
 			.or(() -> engineSlotProblem(tournament, settings, actor));
@@ -361,6 +374,7 @@ final class Tournaments {
 		queueNext(effects, tournament.ownerId());
 		versions.remove(id);
 		shownCandidates.remove(id);
+		startAttempts.remove(id);
 		LOG.info("Tournament {} deleted", tournament.settings().name());
 		return effects.reply(id);
 	}
@@ -837,7 +851,12 @@ final class Tournaments {
 		List<String> entrants = current.entries().stream().map(Entry::id).toList();
 		List<Pairing> pairings = Schedule.pairings(entrants, current.challengers(), current.settings(),
 				new SecureRandom(), book);
-		Tournament started = current.withPairings(pairings)
+		Instant startsAt = current.settings().startsAt();
+		// started before its start time, it no longer has one (F34)
+		Tournament timed = startsAt != null && now.isBefore(startsAt)
+				? current.withSettings(current.settings().withStartsAt(null)) : current;
+		startAttempts.remove(id);
+		Tournament started = timed.withPairings(pairings)
 			.withStatus(TournamentStatus.RUNNING, now, null)
 			.withQueuedAt(null);
 		tournaments.put(id, started);
@@ -1808,6 +1827,651 @@ final class Tournaments {
 
 	private static String blankToNull(String value) {
 		return value == null || value.isBlank() ? null : value.strip();
+	}
+
+	// Start times and series (F34, ADR 0052)
+
+	/** How long after its start time a single tournament may still start (F34). */
+	static final Duration LATE_START = Duration.ofMinutes(30);
+
+	/** How often a start that was refused is tried again (F34). */
+	static final Duration START_RETRY = Duration.ofMinutes(1);
+
+	/** The latest start time a tournament may get (F34). */
+	static final Duration MAX_START_AHEAD = Duration.ofDays(90);
+
+	/** The longest registration before an occurrence starts, in minutes: 7 days. */
+	static final int MAX_OPENS_BEFORE = 7 * 1440;
+
+	/** The longest late start an occurrence is allowed, in minutes. */
+	static final int MAX_LATE_START = 240;
+
+	/** How many due times a series page shows ahead (F34). */
+	static final int UPCOMING = 10;
+
+	/** The longest series name, so that the occurrences' names with date and time fit. */
+	static final int MAX_SERIES_NAME = TournamentSettings.MAX_NAME - 20;
+
+	/** The series stored when the server started (F34). */
+	void restoreSeries(List<Series> stored, List<SeriesDue> storedDues) {
+		stored.forEach(each -> series.put(each.id(), each));
+		storedDues.forEach(due -> dues.computeIfAbsent(due.seriesId(), id -> new TreeMap<>()).put(due.due(), due));
+	}
+
+	/**
+	 * What is due now (F34): tournaments to start at their start time and occurrences to open. A start time that has
+	 * passed beyond its allowance cancels its tournament with the reason; a due time that can no longer open in time is
+	 * recorded as missed. Replies a {@link SeriesWork}.
+	 */
+	Effects seriesWork(Instant now) {
+		var effects = new Effects();
+		List<SeriesWork.Start> starts = new ArrayList<>();
+		for (Tournament tournament : List.copyOf(tournaments.values())) {
+			Instant startsAt = tournament.settings().startsAt();
+			if (tournament.status() != TournamentStatus.REGISTERING || startsAt == null || now.isBefore(startsAt)) {
+				continue;
+			}
+			StartAttempt attempt = startAttempts.get(tournament.id());
+			if (now.isAfter(startsAt.plus(lateStart(tournament)))) {
+				cancelUnstarted(effects, tournament, lateReason(tournament, attempt), now);
+				continue;
+			}
+			if (tournament.queued()) {
+				// F33 starts it when the owner's running tournament ends
+				continue;
+			}
+			Optional<Tournament> previous = previousRunning(tournament);
+			if (previous.isPresent()) {
+				noteAttempt(effects, tournament, new StartAttempt(now, "the previous tournament "
+						+ previous.get().settings().name() + " is still running"));
+				continue;
+			}
+			if (attempt == null || !now.isBefore(attempt.at().plus(START_RETRY))) {
+				startAttempts.put(tournament.id(), new StartAttempt(now, attempt == null ? null : attempt.reason()));
+				starts.add(new SeriesWork.Start(tournament.id(), tournament.ownerId()));
+			}
+		}
+		List<SeriesWork.Open> opens = new ArrayList<>();
+		for (Series each : List.copyOf(series.values())) {
+			if (each.state() != Series.State.ACTIVE || openOccurrence(each.id()).isPresent()) {
+				continue;
+			}
+			nextToOpen(effects, each, now).ifPresent(due -> opens.add(new SeriesWork.Open(each.id(), due, each.ownerId(),
+					each.settings().openings() == null ? null : each.settings().openings().book())));
+		}
+		return effects.reply(new SeriesWork(opens, starts));
+	}
+
+	/**
+	 * The series' next due time to open now, if any; due times that can no longer start in time are recorded as
+	 * missed on the way, and a series past its last date ends.
+	 */
+	private Optional<Instant> nextToOpen(Effects effects, Series each, Instant now) {
+		Duration opensBefore = Duration.ofMinutes(each.opensBeforeMinutes());
+		Instant cursor = cursor(each, now);
+		for (int i = 0; i < 1000; i++) {
+			Optional<Instant> next = each.rule().next(cursor);
+			if (next.isEmpty()) {
+				if (each.rule().last() != null) {
+					Series ended = each.withState(Series.State.ENDED, each.after(), now);
+					series.put(ended.id(), ended);
+					effects.writes.add(new Effects.SaveSeries(ended));
+					LOG.info("Series {} ended after its last date", each.name());
+				}
+				return Optional.empty();
+			}
+			Instant due = next.get();
+			if (now.isBefore(due.minus(opensBefore))) {
+				return Optional.empty();
+			}
+			SeriesDue known = duesOf(each.id()).get(due);
+			if (known != null) {
+				cursor = due;
+				continue;
+			}
+			if (now.isAfter(due.plus(Duration.ofMinutes(each.lateStartMinutes())))) {
+				recordDue(effects, new SeriesDue(each.id(), due, SeriesDue.State.MISSED, null));
+				LOG.info("Series {} missed its start at {}", each.name(), due);
+				cursor = due;
+				continue;
+			}
+			return Optional.of(due);
+		}
+		return Optional.empty();
+	}
+
+	/**
+	 * Due times at or before the cursor are done: those before the series' creation or last resume, and those
+	 * opened, missed or skipped whose opening time has come.
+	 */
+	private Instant cursor(Series each, Instant now) {
+		Duration opensBefore = Duration.ofMinutes(each.opensBeforeMinutes());
+		Instant cursor = each.after();
+		for (SeriesDue due : duesOf(each.id()).values()) {
+			boolean done = due.state() != SeriesDue.State.SKIPPED || !now.isBefore(due.due().minus(opensBefore));
+			if (done && due.due().isAfter(cursor)) {
+				cursor = due.due();
+			}
+		}
+		return cursor;
+	}
+
+	/**
+	 * Opens the occurrence of a series for a due time as a tournament of its owner (F34), unless that is no longer
+	 * due. {@code owner} is the owner's account as it is now; {@code book} the template's book, or {@code null}.
+	 */
+	Effects openOccurrence(UUID seriesId, Instant due, Account owner, Book book, Instant now) {
+		var effects = new Effects();
+		Series each = series.get(seriesId);
+		if (each == null || each.state() != Series.State.ACTIVE || openOccurrence(seriesId).isPresent()
+				|| duesOf(seriesId).containsKey(due) || nextToOpen(effects, each, now).filter(due::equals).isEmpty()) {
+			return effects.reply(null);
+		}
+		if (owner == null) {
+			recordDue(effects, new SeriesDue(seriesId, due, SeriesDue.State.MISSED, null));
+			LOG.warn("Series {} cannot open its start at {}: its owner is gone", each.name(), due);
+			return effects.reply(null);
+		}
+		String name = occurrenceName(each, due);
+		for (int n = 2; nameTaken(name, null, each.ownerId()).isPresent(); n++) {
+			name = occurrenceName(each, due) + " (" + n + ")";
+		}
+		// engine slots name the owner's engines; one of another user's (a changed owner) is left out
+		List<Slot> slots = each.settings().slots().stream()
+			.filter(slot -> !slot.forEngine() || owner.yolo() || owner.username().equals(Account.userOf(slot.engine().client())))
+			.map(slot -> slot.withId(null))
+			.toList();
+		TournamentSettings template = each.settings().withSlots(slots, each.settings().openSlots());
+		TournamentSettings settings = named(withSlotIds(template.withName(name).withStartsAt(due).withDefaults(properties),
+				List.of()), book);
+		Optional<Failure> problem = settings.problem(properties).or(() -> bookProblem(settings, book, each.ownerId()));
+		if (problem.isPresent()) {
+			recordDue(effects, new SeriesDue(seriesId, due, SeriesDue.State.MISSED, null));
+			LOG.warn("Series {} cannot open its start at {}: {}", each.name(), due, problem.get().reason());
+			return effects.reply(null);
+		}
+		var tournament = new Tournament(ids.get(), settings, TournamentStatus.REGISTERING, now, null, null, List.of(),
+				List.of(), each.ownerId(), owner.yolo() ? null : owner.username(), List.of())
+			.inSeries(seriesId);
+		tournaments.put(tournament.id(), tournament);
+		versions.put(tournament.id(), 0L);
+		effects.writes.add(new Effects.SaveTournament(tournament));
+		recordDue(effects, new SeriesDue(seriesId, due, SeriesDue.State.OPENED, tournament.id()));
+		LOG.info("Series {} opened {} ({}), starting at {}", each.name(), name, tournament.id(), due);
+		fillEngineSlots(effects, tournament.id(), now);
+		refreshCandidates(effects);
+		event(effects, tournament.id(), TournamentEvent.STATUS, status(tournament));
+		return effects.reply(view(tournaments.get(tournament.id())));
+	}
+
+	/**
+	 * A start at a start time was refused (F34): it is tried again within the allowance. An owner who is not an admin
+	 * and runs another tournament gets it queued behind that one instead (F33).
+	 */
+	Effects startRefused(UUID id, String reason, boolean ownerAdmin, Instant now) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		if (tournament == null || tournament.status() != TournamentStatus.REGISTERING) {
+			startAttempts.remove(id);
+			return effects.reply(null);
+		}
+		noteAttempt(effects, tournament, new StartAttempt(now, reason));
+		if (!ownerAdmin && !tournament.queued() && runningOf(tournament.ownerId()).isPresent()) {
+			Tournament queued = tournament.withQueuedAt(now);
+			tournaments.put(id, queued);
+			effects.writes.add(new Effects.SaveTournament(queued));
+			queueChanged(effects, queued.ownerId());
+			LOG.info("Tournament {} is due but its owner runs {}; it is queued", tournament.settings().name(),
+					runningOf(tournament.ownerId()).map(running -> running.settings().name()).orElse(""));
+		}
+		else {
+			LOG.info("Tournament {} could not start at its start time: {}", tournament.settings().name(), reason);
+		}
+		return effects.reply(null);
+	}
+
+	/** Remembers why a start waits, and tells the tournament's stream when the reason changed. */
+	private void noteAttempt(Effects effects, Tournament tournament, StartAttempt attempt) {
+		StartAttempt before = startAttempts.put(tournament.id(), attempt);
+		if (before == null || !Objects.equals(before.reason(), attempt.reason())) {
+			event(effects, tournament.id(), TournamentEvent.STATUS, status(tournament));
+		}
+	}
+
+	/** The running occurrence of the same series that an occurrence waits for, if its series waits (F34). */
+	private Optional<Tournament> previousRunning(Tournament tournament) {
+		Series each = tournament.seriesId() == null ? null : series.get(tournament.seriesId());
+		if (each == null || !each.waitForPrevious()) {
+			return Optional.empty();
+		}
+		return tournaments.values()
+			.stream()
+			.filter(other -> each.id().equals(other.seriesId()) && other.status() == TournamentStatus.RUNNING)
+			.findFirst();
+	}
+
+	/** How long after its start time a tournament may still start. */
+	private Duration lateStart(Tournament tournament) {
+		Series each = tournament.seriesId() == null ? null : series.get(tournament.seriesId());
+		return each == null ? LATE_START : Duration.ofMinutes(each.lateStartMinutes());
+	}
+
+	/** Why a tournament did not start in time, for its note. */
+	private static String lateReason(Tournament tournament, StartAttempt attempt) {
+		if (attempt != null && attempt.reason() != null) {
+			return attempt.reason().startsWith("a tournament needs at least 2 entries") ? "not enough entries"
+					: attempt.reason();
+		}
+		if (tournament.queued()) {
+			return "the previous tournament was still running";
+		}
+		if (tournament.queueRefusal() != null) {
+			return tournament.queueRefusal().reason();
+		}
+		return "the server was down at the start time";
+	}
+
+	/** Cancels a tournament that has not started (F34): its note says why; requests and fillers go. */
+	private void cancelUnstarted(Effects effects, Tournament tournament, String note, Instant now) {
+		UUID id = tournament.id();
+		tournament.requests().forEach(request -> removeRequest(effects, id, request.id()));
+		tournaments.get(id).fillers().forEach(filler -> removeFiller(effects, id, filler.id()));
+		Tournament cancelled = tournaments.get(id).cancelledUnstarted(now, note);
+		tournaments.put(id, cancelled);
+		effects.writes.add(new Effects.SaveTournament(cancelled));
+		startAttempts.remove(id);
+		shownCandidates.remove(id);
+		event(effects, id, TournamentEvent.STATUS, status(cancelled));
+		queueChanged(effects, cancelled.ownerId());
+		queueNext(effects, cancelled.ownerId());
+		LOG.info("Tournament {} cancelled before its start: {}", cancelled.settings().name(), note);
+	}
+
+	/** The registering occurrence of a series, if one is open. */
+	private Optional<Tournament> openOccurrence(UUID seriesId) {
+		return tournaments.values()
+			.stream()
+			.filter(each -> seriesId.equals(each.seriesId()) && each.status() == TournamentStatus.REGISTERING)
+			.findFirst();
+	}
+
+	private TreeMap<Instant, SeriesDue> duesOf(UUID seriesId) {
+		return dues.getOrDefault(seriesId, new TreeMap<>());
+	}
+
+	private void recordDue(Effects effects, SeriesDue due) {
+		dues.computeIfAbsent(due.seriesId(), id -> new TreeMap<>()).put(due.due(), due);
+		effects.writes.add(new Effects.SaveDue(due));
+	}
+
+	/** "Daily Blitz 2026-12-15", with the time when the series starts more than once a day. */
+	private static String occurrenceName(Series each, Instant due) {
+		String name = each.name() + " " + each.rule().localDate(due);
+		return each.rule().times().size() > 1 ? name + " " + each.rule().localTime(due) : name;
+	}
+
+	/** Why a start time cannot be set now, if it cannot. */
+	private static Optional<Failure> startsAtProblem(Instant startsAt, Instant now) {
+		if (startsAt != null && (startsAt.isBefore(now.plus(Duration.ofMinutes(1))) || startsAt.isAfter(now.plus(MAX_START_AHEAD)))) {
+			return Optional.of(Failure.invalid("startsAt", "at least 1 minute and at most 90 days ahead"));
+		}
+		return Optional.empty();
+	}
+
+	/**
+	 * Creates a series (F34); {@code userLimit} is how many series a user who is no admin may have, 0 when users may
+	 * create none.
+	 */
+	Effects createSeries(SeriesRequest request, Account actor, int userLimit, Instant now, Book book) {
+		var effects = new Effects();
+		if (actor == null) {
+			return effects.fail(Failure.unauthorized("sign in first"));
+		}
+		if (!actor.admin()) {
+			if (userLimit <= 0) {
+				return effects.fail(Failure.forbidden("only admins create series"));
+			}
+			long own = series.values().stream()
+				.filter(each -> actor.id().equals(each.ownerId()) && each.state() != Series.State.ENDED)
+				.count();
+			if (own >= userLimit) {
+				return effects.fail(Failure.conflict("you have " + own + " series; end one first"));
+			}
+		}
+		Optional<Failure> problem = seriesProblem(request, null, actor.yolo() ? null : actor.id(), actor, book);
+		if (problem.isPresent()) {
+			return effects.fail(problem.get());
+		}
+		Instant first = request.rule().firstDay().minusSeconds(1);
+		var created = new Series(ids.get(), actor.yolo() ? null : actor.id(), actor.yolo() ? null : actor.username(),
+				request.name().strip(), template(request, book), request.rule(), opensBefore(request),
+				lateStart(request), request.waitForPrevious() == null || request.waitForPrevious(), Series.State.ACTIVE,
+				first.isAfter(now) ? first : now, now, now);
+		series.put(created.id(), created);
+		effects.writes.add(new Effects.SaveSeries(created));
+		LOG.info("Series {} created by {} ({})", created.name(), actor.username(), created.id());
+		return effects.reply(seriesView(created, now));
+	}
+
+	/** Changes a series (F34); occurrences already open keep their settings. */
+	Effects updateSeries(UUID id, SeriesRequest request, Account actor, Instant now, Book book) {
+		var effects = new Effects();
+		Series each = series.get(id);
+		Optional<Failure> denied = seriesManageable(each, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		Optional<Failure> problem = seriesProblem(request, id, each.ownerId(), actor, book);
+		if (problem.isPresent()) {
+			return effects.fail(problem.get());
+		}
+		Series changed = each.changed(request.name().strip(), template(request, book), request.rule(),
+				opensBefore(request), lateStart(request),
+				request.waitForPrevious() == null ? each.waitForPrevious() : request.waitForPrevious(), now);
+		// a changed rule takes effect from now on: what lay before is not made up as missed starts
+		changed = changed.withState(changed.state(), now.isAfter(each.after()) ? now : each.after(), now);
+		series.put(id, changed);
+		effects.writes.add(new Effects.SaveSeries(changed));
+		LOG.info("Series {} changed", changed.name());
+		return effects.reply(seriesView(changed, now));
+	}
+
+	/** Deletes a series without occurrences (F34). */
+	Effects deleteSeries(UUID id, Account actor) {
+		var effects = new Effects();
+		Series each = series.get(id);
+		Optional<Failure> denied = seriesManageable(each, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		boolean occurred = duesOf(id).values().stream().anyMatch(due -> due.state() != SeriesDue.State.SKIPPED)
+				|| tournaments.values().stream().anyMatch(tournament -> id.equals(tournament.seriesId()));
+		if (occurred) {
+			return effects.fail(Failure.conflict("a series with occurrences can only be ended"));
+		}
+		series.remove(id);
+		dues.remove(id);
+		effects.writes.add(new Effects.DeleteSeries(id));
+		LOG.info("Series {} deleted", each.name());
+		return effects.reply(id);
+	}
+
+	/** Pauses a series, or resumes it from now on: due times passed meanwhile are not made up (F34). */
+	Effects pauseSeries(UUID id, boolean paused, Account actor, Instant now) {
+		var effects = new Effects();
+		Series each = series.get(id);
+		Optional<Failure> denied = seriesManageable(each, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		if (each.state() == Series.State.ENDED) {
+			return effects.fail(Failure.conflict("the series has ended"));
+		}
+		Series changed = paused ? each.withState(Series.State.PAUSED, each.after(), now)
+				: each.state() == Series.State.ACTIVE ? each
+						: each.withState(Series.State.ACTIVE, now.isAfter(each.after()) ? now : each.after(), now);
+		series.put(id, changed);
+		effects.writes.add(new Effects.SaveSeries(changed));
+		LOG.info("Series {} {}", each.name(), paused ? "paused" : "resumed");
+		return effects.reply(seriesView(changed, now));
+	}
+
+	/** Ends a series: no more occurrences; one already open stays (F34). */
+	Effects endSeries(UUID id, Account actor, Instant now) {
+		var effects = new Effects();
+		Series each = series.get(id);
+		Optional<Failure> denied = seriesManageable(each, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		Series ended = each.withState(Series.State.ENDED, each.after(), now);
+		series.put(id, ended);
+		effects.writes.add(new Effects.SaveSeries(ended));
+		LOG.info("Series {} ended", each.name());
+		return effects.reply(seriesView(ended, now));
+	}
+
+	/**
+	 * Skips one due time (F34), or takes the skip back while it has not opened. Skipping a due time whose occurrence
+	 * is open cancels that occurrence.
+	 */
+	Effects skip(UUID id, Instant due, boolean skipped, Account actor, Instant now) {
+		var effects = new Effects();
+		Series each = series.get(id);
+		Optional<Failure> denied = seriesManageable(each, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		if (due == null || each.rule().next(due.minusNanos(1)).filter(due::equals).isEmpty()) {
+			return effects.fail(Failure.invalid("dueTime", "not a start time of the series"));
+		}
+		SeriesDue known = duesOf(id).get(due);
+		if (skipped) {
+			Optional<Tournament> open = openOccurrence(id).filter(tournament -> due.equals(tournament.settings().startsAt()));
+			if (open.isPresent()) {
+				cancelUnstarted(effects, open.get(), "skipped by " + actor.username(), now);
+			}
+			else if (known != null) {
+				return effects.fail(Failure.conflict("this start is already " + known.state().value()));
+			}
+			else if (!due.isAfter(now)) {
+				return effects.fail(Failure.conflict("this start has passed"));
+			}
+			else {
+				recordDue(effects, new SeriesDue(id, due, SeriesDue.State.SKIPPED, null));
+			}
+			LOG.info("Series {} skips its start at {}", each.name(), due);
+		}
+		else {
+			if (known == null || known.state() != SeriesDue.State.SKIPPED) {
+				return effects.fail(Failure.conflict("this start is not skipped"));
+			}
+			if (!now.isBefore(due.minus(Duration.ofMinutes(each.opensBeforeMinutes())))) {
+				return effects.fail(Failure.conflict("this start would already have opened"));
+			}
+			duesOf(id).remove(due);
+			effects.writes.add(new Effects.DeleteDue(id, due));
+			LOG.info("Series {} no longer skips its start at {}", each.name(), due);
+		}
+		return effects.reply(seriesView(series.get(id), now));
+	}
+
+	/** The series the viewer may see, newest first (F34). */
+	Effects seriesList(Account viewer, boolean guestSpectating, Instant now) {
+		return new Effects().reply(series.values()
+			.stream()
+			.filter(each -> seriesVisible(each, viewer, guestSpectating))
+			.sorted(Comparator.comparing(Series::createdAt).reversed())
+			.map(each -> seriesView(each, now))
+			.toList());
+	}
+
+	/** One series as the viewer may see it (F34). */
+	Effects seriesOne(UUID id, Account viewer, boolean guestSpectating, Instant now) {
+		Series each = series.get(id);
+		if (each == null || !seriesVisible(each, viewer, guestSpectating)) {
+			return new Effects().fail(Failure.unknown("the series"));
+		}
+		return new Effects().reply(seriesView(each, now));
+	}
+
+	/** The occurrences that start before {@code until}, for the update card (F27): name and start time. */
+	List<SeriesView.Upcoming> occurrencesBefore(Instant now, Instant until) {
+		List<SeriesView.Upcoming> found = new ArrayList<>();
+		for (Series each : series.values()) {
+			if (each.state() != Series.State.ACTIVE) {
+				continue;
+			}
+			Instant cursor = cursor(each, now);
+			for (Instant due : each.rule().upcoming(cursor, UPCOMING)) {
+				if (due.isAfter(until)) {
+					break;
+				}
+				SeriesDue known = duesOf(each.id()).get(due);
+				if (known == null || known.state() == SeriesDue.State.OPENED) {
+					found.add(new SeriesView.Upcoming(due, due.minus(Duration.ofMinutes(each.opensBeforeMinutes())),
+							false, known == null ? null : known.tournamentId(), occurrenceName(each, due)));
+				}
+			}
+		}
+		found.sort(Comparator.comparing(SeriesView.Upcoming::due));
+		return found;
+	}
+
+	private SeriesView seriesView(Series each, Instant now) {
+		Duration opensBefore = Duration.ofMinutes(each.opensBeforeMinutes());
+		List<SeriesView.Upcoming> upcoming = new ArrayList<>();
+		if (each.state() != Series.State.ENDED) {
+			Optional<Tournament> open = openOccurrence(each.id());
+			open.map(tournament -> tournament.settings().startsAt()).filter(Objects::nonNull)
+				.ifPresent(due -> upcoming.add(new SeriesView.Upcoming(due, due.minus(opensBefore), false, open.get().id(),
+						open.get().settings().name())));
+			Instant cursor = cursor(each, now);
+			if (open.isPresent() && open.get().settings().startsAt() != null
+					&& open.get().settings().startsAt().isAfter(cursor)) {
+				cursor = open.get().settings().startsAt();
+			}
+			if (cursor.isBefore(now) && each.state() == Series.State.PAUSED) {
+				cursor = now;
+			}
+			for (Instant due : each.rule().upcoming(cursor, UPCOMING - upcoming.size())) {
+				SeriesDue known = duesOf(each.id()).get(due);
+				upcoming.add(new SeriesView.Upcoming(due, due.minus(opensBefore),
+						known != null && known.state() == SeriesDue.State.SKIPPED, null, occurrenceName(each, due)));
+			}
+		}
+		List<SeriesView.Occurrence> occurrences = new ArrayList<>();
+		for (SeriesDue due : duesOf(each.id()).descendingMap().values()) {
+			if (due.state() == SeriesDue.State.SKIPPED && due.due().isAfter(now)) {
+				continue;
+			}
+			Tournament tournament = due.tournamentId() == null ? null : tournaments.get(due.tournamentId());
+			occurrences.add(new SeriesView.Occurrence(due.due(), due.state(), tournament == null ? null : tournament.id(),
+					tournament == null ? null : tournament.settings().name(), tournament == null ? null : tournament.status(),
+					tournament == null ? 0 : tournament.activeEntries().size(),
+					tournament == null ? null : winner(tournament), tournament == null ? null : tournament.note()));
+		}
+		String warning = each.settings().openSlots() == 0 && each.settings().slots().stream().noneMatch(Slot::forUser)
+				? "Nobody can join this series by themselves: it has no open slots and invites nobody"
+				: each.settings().openSlots() > 0 && !each.settings().autoJoins()
+						? "Engines do not join this series by themselves: auto-join is off" : null;
+		return new SeriesView(each.id(), each.name(), each.owner(), each.state(), each.settings(), each.rule(),
+				each.opensBeforeMinutes(), each.lateStartMinutes(), each.waitForPrevious(), each.createdAt(),
+				each.changedAt(), upcoming.stream().filter(due -> !due.skipped()).map(SeriesView.Upcoming::due)
+					.findFirst().orElse(null),
+				upcoming, occurrences.stream().limit(100).toList(), warning);
+	}
+
+	/** The entrant in first place of a finished tournament, by display name, or {@code null}. */
+	private static String winner(Tournament tournament) {
+		if (tournament.status() != TournamentStatus.FINISHED) {
+			return null;
+		}
+		return Standings.of(tournament).standings().stream().findFirst()
+			.flatMap(first -> tournament.entry(first.entrant())).map(Entry::shownName).orElse(null);
+	}
+
+	private Optional<Failure> seriesProblem(SeriesRequest request, UUID self, UUID owner, Account actor, Book book) {
+		if (request.name() == null || request.name().isBlank() || request.name().strip().length() > MAX_SERIES_NAME
+				|| request.name().chars().anyMatch(Character::isISOControl)) {
+			return Optional.of(Failure.invalid("name", "between 1 and " + MAX_SERIES_NAME + " printable characters"));
+		}
+		if (request.settings() == null) {
+			return Optional.of(Failure.invalid("settings", "the settings of each tournament"));
+		}
+		if (request.rule() == null) {
+			return Optional.of(Failure.invalid("rule", "days, times, zone and first date"));
+		}
+		Optional<Failure> rule = request.rule().problem();
+		if (rule.isPresent()) {
+			return rule;
+		}
+		int opensBefore = opensBefore(request);
+		if (opensBefore < 0 || opensBefore > MAX_OPENS_BEFORE || opensBefore >= request.rule().shortestGapMinutes()) {
+			return Optional.of(Failure.invalid("opensBeforeMinutes", "0 to " + MAX_OPENS_BEFORE
+					+ " minutes, and less than the shortest gap between two starts ("
+					+ request.rule().shortestGapMinutes() + " minutes)"));
+		}
+		int late = lateStart(request);
+		if (late < 0 || late > MAX_LATE_START) {
+			return Optional.of(Failure.invalid("lateStartMinutes", "0 to " + MAX_LATE_START + " minutes"));
+		}
+		boolean taken = series.values().stream()
+			.anyMatch(each -> !each.id().equals(self) && Objects.equals(each.ownerId(), owner)
+					&& each.name().equalsIgnoreCase(request.name().strip()) && each.state() != Series.State.ENDED);
+		if (taken) {
+			return Optional.of(Failure.invalid("name", "you have another series called " + request.name().strip()));
+		}
+		TournamentSettings settings = template(request, book).withName(request.name().strip() + " 2026-01-01 00:00")
+			.withDefaults(properties);
+		return settings.problem(properties).or(() -> bookProblem(settings, book, owner)).or(() -> {
+			String username = owner == null ? null : series.values().stream()
+				.filter(each -> owner.equals(each.ownerId())).map(Series::owner).findFirst().orElse(actor.username());
+			return settings.slots().stream()
+				.filter(slot -> slot.forEngine() && !actor.yolo() && username != null
+						&& !username.equals(Account.userOf(slot.engine().client())))
+				.findFirst()
+				.map(slot -> Failure.invalid("slots", "engine slots hold the owner's own engines, not "
+						+ slot.engine().client()));
+		});
+	}
+
+	/** The template of a request: its settings without a start time, under the series' name (F34). */
+	private static TournamentSettings template(SeriesRequest request, Book book) {
+		return named(request.settings().withStartsAt(null).withName(request.name().strip()), book);
+	}
+
+	private static int opensBefore(SeriesRequest request) {
+		return request.opensBeforeMinutes() == null ? 60 : request.opensBeforeMinutes();
+	}
+
+	private static int lateStart(SeriesRequest request) {
+		return request.lateStartMinutes() == null ? 30 : request.lateStartMinutes();
+	}
+
+	private static Optional<Failure> seriesManageable(Series each, Account actor) {
+		if (actor == null) {
+			return Optional.of(Failure.unauthorized("sign in first"));
+		}
+		if (each == null) {
+			return Optional.of(Failure.unknown("the series"));
+		}
+		boolean owns = actor.yolo() && each.ownerId() == null || each.ownerId() != null && each.ownerId().equals(actor.id());
+		return actor.admin() || owns ? Optional.empty()
+				: Optional.of(Failure.forbidden("only the owner or an admin may do this"));
+	}
+
+	/** Whether the viewer may see the series: as they could see its occurrences, by the template's visibility. */
+	private static boolean seriesVisible(Series each, Account viewer, boolean guestSpectating) {
+		Visibility visibility = each.settings().visibility() == null ? Visibility.PUBLIC : each.settings().visibility();
+		if (viewer == null) {
+			return guestSpectating && visibility == Visibility.PUBLIC;
+		}
+		if (viewer.admin() || visibility != Visibility.PARTICIPANTS) {
+			return true;
+		}
+		return each.ownerId() != null && each.ownerId().equals(viewer.id())
+				|| each.settings().slots().stream().anyMatch(slot -> viewer.username().equals(slot.user()));
+	}
+
+	/** How a tournament's start time stands (F34), or {@code null} for one without and outside a series. */
+	private StartView startView(Tournament tournament) {
+		Instant startsAt = tournament.settings().startsAt();
+		Series each = tournament.seriesId() == null ? null : series.get(tournament.seriesId());
+		if (startsAt == null && each == null && tournament.note() == null) {
+			return null;
+		}
+		StartAttempt attempt = startAttempts.get(tournament.id());
+		boolean waiting = tournament.status() == TournamentStatus.REGISTERING && attempt != null
+				&& attempt.reason() != null;
+		return new StartView(tournament.status() == TournamentStatus.REGISTERING ? startsAt : null,
+				each == null ? tournament.seriesId() : each.id(), each == null ? null : each.name(),
+				waiting ? attempt.reason() : null,
+				waiting && startsAt != null ? startsAt.plus(lateStart(tournament)) : null, tournament.note());
+	}
+
+	/** Why a start at a start time waits, and since when it was last tried. */
+	private record StartAttempt(Instant at, String reason) {
 	}
 
 	// Owners, slots and permissions (F05)
@@ -2841,7 +3505,7 @@ final class Tournaments {
 				tournament.requests(), tournament.roundsPerCycle(), candidates(tournament), pauseView(tournament),
 				waiting(tournament), !scheduledUpdate() ? null
 						: update.earlyAccess() ? update.createdAt() : cutoff(tournament, update.at()),
-				tournament.fillers(), queueView(tournament));
+				tournament.fillers(), queueView(tournament), startView(tournament));
 	}
 
 	/**
@@ -2886,7 +3550,8 @@ final class Tournaments {
 	}
 
 	private StatusView status(Tournament tournament) {
-		return new StatusView(tournament.status(), tournament.startedAt(), tournament.endedAt(), queueView(tournament));
+		return new StatusView(tournament.status(), tournament.startedAt(), tournament.endedAt(), queueView(tournament),
+				startView(tournament));
 	}
 
 	private TournamentSummary summary(Tournament tournament, Account viewer) {
@@ -2913,7 +3578,7 @@ final class Tournaments {
 					.filter(entry -> tournament.challengers().contains(entry.id()))
 					.map(Entry::shownName)
 					.toList(),
-				pauseView(tournament), queuePosition(tournament));
+				pauseView(tournament), queuePosition(tournament), startView(tournament));
 	}
 
 	/** The tournament's place in its owner's queue (F33), 1 first; 0 when it is not queued. */

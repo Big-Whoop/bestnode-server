@@ -26,13 +26,13 @@ import java.util.UUID;
  */
 public record TournamentSummary(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
 		Instant startedAt, Instant endedAt, int entries, int gamesPlayed, int games, String owner, boolean invited,
-		List<String> challengers, List<String> challengerNames, PauseView pause, int queuePosition) {
+		List<String> challengers, List<String> challengerNames, PauseView pause, int queuePosition, StartView start) {
 
 	/** A summary whose challengers are shown by their entrants, as before F23. */
 	public TournamentSummary(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
 			Instant startedAt, Instant endedAt, int entries, int gamesPlayed, int games, String owner, boolean invited,
 			List<String> challengers) {
 		this(id, settings, status, createdAt, startedAt, endedAt, entries, gamesPlayed, games, owner, invited,
-				challengers, challengers, null, 0);
+				challengers, challengers, null, 0, null);
 	}
 }

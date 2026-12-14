@@ -76,7 +76,9 @@ public class AccountController {
 	@GetMapping("/site-settings")
 	@PreAuthorize("hasRole('ADMIN')")
 	public Mono<SiteSettings> siteSettings() {
-		return accounts.registrationOpen().map(SiteSettings::new);
+		return accounts.registrationOpen()
+			.zipWith(accounts.usersMayCreateSeries())
+			.map(both -> new SiteSettings(both.getT1(), both.getT2()));
 	}
 
 	@PutMapping("/site-settings")
@@ -86,7 +88,11 @@ public class AccountController {
 		if (properties.yolo()) {
 			return Mono.error(Refusal.notFound("there is no registration in yolo mode"));
 		}
-		return accounts.setRegistrationOpen(account, settings.registrationOpen()).then(siteSettings());
+		Mono<Void> registration = settings.registrationOpen() == null ? Mono.empty()
+				: accounts.setRegistrationOpen(account, settings.registrationOpen());
+		Mono<Void> series = settings.usersMayCreateSeries() == null ? Mono.empty()
+				: accounts.setUsersMayCreateSeries(account, settings.usersMayCreateSeries());
+		return registration.then(series).then(siteSettings());
 	}
 
 	// Registration
@@ -318,8 +324,13 @@ public class AccountController {
 			String clientComposeUrl, String clientContainerDocsUrl) {
 	}
 
-	/** @param registrationOpen whether anyone may register */
-	public record SiteSettings(boolean registrationOpen) {
+	/**
+	 * The admins' switches; a change may leave one out to keep it.
+	 *
+	 * @param registrationOpen whether anyone may register
+	 * @param usersMayCreateSeries whether users who are no admins may create series (F34)
+	 */
+	public record SiteSettings(Boolean registrationOpen, Boolean usersMayCreateSeries) {
 	}
 
 	/**
