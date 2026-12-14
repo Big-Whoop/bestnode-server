@@ -227,6 +227,56 @@ class RoundModesTests {
 	}
 
 	@Test
+	void availableOpponentsAlwaysStartsTheEarliestGameWhoseEnginesAreFree() {
+		tournaments.lobby(clients.connect("a", "b", "c", "d", "e", "f").lobby(), T0);
+		var twoCycles = new TournamentSettings("t", Format.ROUND_ROBIN, null, null, null, null, null, null, 64, null,
+				RoundMode.AVAILABLE_OPPONENTS, null, null, null, null, null, null, 1, 2);
+		UUID id = view(tournaments.create(twoCycles, YOLO, T0)).id();
+		for (String client : List.of("a", "b", "c", "d", "e", "f")) {
+			tournaments.enter(id, YOLO, null, client, "engine", T0);
+		}
+		List<GameSetup> running = new ArrayList<>();
+		Effects effects = tournaments.start(id, YOLO, T0);
+		int launches = 0;
+		// Games end in a scrambled order, so that fast pairings run ahead of slow ones.
+		for (int step = 0; step < 100; step++) {
+			assertEarliestFirst(id, effects);
+			effects.launches.forEach(launch -> running.add(launch.setup()));
+			launches += effects.launches.size();
+			if (running.isEmpty()) {
+				break;
+			}
+			GameSetup done = running.remove((step * 7 + 3) % running.size());
+			effects = tournaments.gameEnded(played(done), T0.plusSeconds(step));
+		}
+
+		assertThat(launches).isEqualTo(30);
+		assertThat(view(tournaments.view(id)).status()).isEqualTo(TournamentStatus.FINISHED);
+	}
+
+	/**
+	 * Asserts that every pending game before a game just started, in playing order, waits for an engine that plays a
+	 * game that ran before or started ahead of it: no later game took an engine the earlier one could have had.
+	 */
+	private void assertEarliestFirst(UUID id, Effects effects) {
+		List<Pairing> games = view(tournaments.view(id)).games();
+		Set<UUID> launched = new java.util.HashSet<>();
+		effects.launches.forEach(launch -> launched.add(launch.setup().id()));
+		for (Effects.Launch launch : effects.launches) {
+			Pairing started = games.stream().filter(pairing -> launch.setup().id().equals(pairing.gameId())).findFirst()
+				.orElseThrow();
+			games.stream()
+				.filter(pairing -> pairing.status() == Pairing.Status.PENDING
+						&& Tournament.PLAYING_ORDER.compare(pairing, started) < 0)
+				.forEach(earlier -> assertThat(games).as("%s waits for an engine, yet %s started", earlier.label(),
+						started.label())
+					.anyMatch(other -> other.status() == Pairing.Status.PLAYING
+							&& (other.involves(earlier.white()) || other.involves(earlier.black()))
+							&& (!launched.contains(other.gameId()) || Tournament.PLAYING_ORDER.compare(other, earlier) < 0)));
+		}
+	}
+
+	@Test
 	void roundByRoundContinuesAfterARestartWithTheRoundItWasIn() {
 		var entries = new ArrayList<Entry>();
 		for (String client : List.of("a", "b", "c", "d")) {
