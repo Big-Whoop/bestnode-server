@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-// Every colour the UI uses is a named colour of the palette at the top of index.css (see its comment). A colour
-// outside the palette needs a reason in its pull request and an entry there, not a literal somewhere else.
+// Every colour the UI uses is a named colour of the palette at the top of index.css (see its comment), never a
+// literal somewhere else; the palette itself changes only as the comment on APPROVED below says.
 const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx,css}', '!/src/**/*.test.ts'], {
   query: '?raw',
   import: 'default',
@@ -12,6 +12,54 @@ const COLOUR_LITERAL = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch
 // Tailwind's own colour scales (bg-red-600, text-zinc-500, ...) and black and white bypass the palette.
 const TAILWIND_COLOUR =
   /\b(?:bg|text|border|ring|outline|fill|stroke|from|via|to|accent|caret|decoration|divide|shadow)-(?:(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|black|white)\b/g;
+
+// The palette as Peter approved it (ADR 0036). Only Peter changes it: a new, changed or removed colour needs his
+// consent to that one change, asked as a single explicit question and answered by him, never read from a mockup,
+// a list of questions or a spec. With that consent, change this list in the same pull request and name the
+// question there.
+const APPROVED: Record<string, string> = {
+  'slate-20': '#0a152c',
+  'slate-24': '#151f32',
+  'slate-27': '#182645',
+  'slate-33': '#243457',
+  'slate-40': '#34476e',
+  'slate-44': '#475369',
+  'slate-72': '#9ba5b8',
+  'slate-80': '#b4bed2',
+  'slate-84': '#c2cbdb',
+  'slate-88': '#cdd8ec',
+  'slate-91': '#d7e2f6',
+  'slate-92': '#dfe6f4',
+  'slate-94': '#e7ebf3',
+  'slate-96': '#eef2f9',
+  'mist-95': '#edeef1',
+  'mist-99': '#f8faff',
+  'graphite-16': '#0c0d10',
+  'graphite-24': '#1d1f23',
+  'graphite-32': '#313337',
+  'graphite-40': '#45484c',
+  'graphite-74': '#a9abaf',
+  'graphite-88': '#d5d7dc',
+  'blue-48': '#3e5c96',
+  'blue-56': '#5774a9',
+  'blue-62': '#6586c3',
+  'blue-74': '#88abea',
+  'blue-78': '#9fb8e5',
+  'bright-blue-62': '#4680f1',
+  'indigo-39': '#2727af',
+  'indigo-50': '#4b4bd7',
+  'indigo-68': '#7f8cf9',
+  'green-53': '#00832e',
+  'green-75': '#53ca6d',
+  'amber-56': '#ae5c00',
+  'amber-80': '#faab3f',
+  'red-53': '#c51e21',
+  'red-72': '#fd7468',
+  'series-white': '#ffffff',
+  'series-black': '#1a1818',
+  'shade-10': 'rgb(0 0 0 / 10%)',
+  'glare-14': 'rgb(255 255 255 / 14%)',
+};
 
 function paletteBlock(css: string): { start: number; end: number } {
   const start = css.indexOf(':root {');
@@ -31,6 +79,14 @@ describe('palette', () => {
         expect(line).toMatch(/^ {2}--[a-z]+(?:-[a-z]+)*(?:-\d+)?: \S.*;$/);
       }
     }
+  });
+
+  it('is the palette Peter approved', () => {
+    const { start, end } = paletteBlock(css);
+    const palette = Object.fromEntries(
+      [...css.slice(start, end).matchAll(/^ {2}--([a-z0-9-]+): (.*);$/gm)].map((match) => [match[1], match[2]]),
+    );
+    expect(palette).toEqual(APPROVED);
   });
 
   it('has no colour literal outside the palette', () => {
