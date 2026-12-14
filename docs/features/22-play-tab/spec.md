@@ -183,9 +183,10 @@ The matrix:
   nothing by itself.
 - Changed fields and cells are framed in the accent (`ring-primary`, an existing named colour; no tint or other new shade, Peter 2026-12-14); wrong values are framed red and listed under the matrix
   ("integral-8 · Time per side up to: At least the shortest time."), and Save is disabled.
-- **Save and measure engines** writes limits and criteria, then measures the engines one after another; the status
-  text says "Measuring the engines one after another: obsidian-16 (4 of 4)…", the row being measured shows
+- **Save and measure changed engines** writes limits and criteria, then measures the engines whose footprint is
+  missing, failed or stale, one after another (unchanged engines keep theirs); the status text says "Measuring the engines one after another: obsidian-16 (4 of 4)…", the row being measured shows
   "measuring…". The tab stays readable; Save and Discard are disabled until the measurement ends.
+  **Measure all again** (enabled without unsaved changes) measures every enabled engine anew, the same way.
   **Discard changes** returns everything to the saved values. Leaving with unsaved changes asks first.
 
 ![The tab, offline, light](screenshots/01-play-light.png)

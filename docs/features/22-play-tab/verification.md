@@ -44,7 +44,10 @@ Also run: server `./gradlew build` and client `./gradlew build` (all tests, Arch
   client reconnects after a lost connection it is locked again.
 - **Connect waits for the measurement.** Connecting, authorizing and saving the Play tab are refused with 409 while
   engines are measured, so a server never sees engines without their footprints.
-- **Save is enabled without changes**, so that the engines can be measured again on purpose.
+- **Save is enabled without changes**, so that engines whose file changed on disk can be measured. Since
+  2026-12-14 (Peter) it measures only engines whose footprint is missing, failed or stale; **Measure all again**
+  measures every enabled engine on purpose (`UiApplicationTests#measuresTheEnginesOneAfterAnotherAndMarksOneThatFails`:
+  a second save keeps an unchanged footprint, Measure all again measures in order, 409 while measuring).
 - **Stale footprints** are detected by a digest of command, arguments, working directory and options plus the
   command file's size and modification time; they show as "changed, not measured".
 
