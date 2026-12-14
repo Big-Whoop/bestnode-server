@@ -13,12 +13,26 @@ import java.util.List;
  * @param whiteMs white's clock after it
  * @param blackMs black's clock after it
  * @param moves the moves written
+ * @param heldSince when an admin's pause held the game, while it is held (F24), else {@code null}
+ * @param pauses the earlier stretches in which the game was held (F24)
  */
 public record RunningGame(GameSetup setup, Instant startedAt, String fen, long whiteMs, long blackMs,
-		List<PlayedMove> moves) {
+		List<PlayedMove> moves, Instant heldSince, List<GamePause> pauses) {
 
 	public RunningGame {
 		moves = List.copyOf(moves);
+		pauses = pauses == null ? List.of() : List.copyOf(pauses);
+	}
+
+	/** A game that was not held, as before F24. */
+	public RunningGame(GameSetup setup, Instant startedAt, String fen, long whiteMs, long blackMs,
+			List<PlayedMove> moves) {
+		this(setup, startedAt, fen, whiteMs, blackMs, moves, null, List.of());
+	}
+
+	/** Whether the game was held by an admin's pause when it was last written: it continues as the same game. */
+	public boolean held() {
+		return heldSince != null;
 	}
 
 	/** The game as interrupted by the server where it was last written, to be continued by a replacement game. */

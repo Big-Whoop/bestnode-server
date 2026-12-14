@@ -1,12 +1,14 @@
 import { type ReactNode, useState } from 'react';
 import { HeadToHeadDialog, MatchBox, summaryText } from '@/components/HeadToHead';
 import { Link } from '@/components/Link';
+import { PauseBadge, PauseButtons } from '@/components/Pause';
 import { RoundProgress } from '@/components/RoundProgress';
 import { SharedList, SharedLists, useStoredFlag } from '@/components/SharedList';
 import { Rounds } from '@/components/TournamentParts';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, usePolled } from '@/lib/api';
+import { pauseLine, waitingLines } from '@/lib/pause';
 import { rulesText, tablebaseWarning } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
 import { openingsText, positionsPerText } from '@/lib/openings';
@@ -566,6 +568,15 @@ export function TournamentDetail({
             >
               {view.status}
             </span>
+            {view.pause && <PauseBadge pause={view.pause} />}
+            {account?.admin && (view.status === 'running' || view.status === 'registering') && (
+              <PauseButtons
+                mode={view.pause?.mode}
+                resumable={view.pause?.scope === 'tournament'}
+                onPause={(mode) => act(() => tournamentsApi.pause(id, mode))}
+                onResume={() => act(() => tournamentsApi.resume(id))}
+              />
+            )}
             {actions.includes('edit') && (
               <Button variant="outline" onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/edit`)}>
                 Edit
@@ -620,6 +631,23 @@ export function TournamentDetail({
         {view.status !== 'registering' && view.games.length > 0 && (
           <CardContent>
             <RoundProgress view={view} />
+          </CardContent>
+        )}
+        {view.pause && (
+          <CardContent className="flex flex-col gap-1 text-sm text-warning" data-pause-line>
+            <span>{pauseLine(view.pause)}</span>
+            {view.pause.scope === 'site' && account?.admin && (
+              <span className="text-muted-foreground">
+                The site's pause is lifted on the <Link href="/site-settings" className="underline">site settings</Link> page.
+              </span>
+            )}
+          </CardContent>
+        )}
+        {(view.waiting ?? []).length > 0 && (
+          <CardContent className="flex flex-col gap-1 text-sm text-warning" data-waiting>
+            {waitingLines(view.waiting ?? []).map((line) => (
+              <span key={line}>{line}</span>
+            ))}
           </CardContent>
         )}
         {(failure || error) && (

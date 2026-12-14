@@ -73,6 +73,21 @@ final class Tournaments {
 	/** The peak load of an interrupted game, for the replacement game that continues it (F20). */
 	private final Map<Carried, MachineLoad> carriedLoads = new HashMap<>();
 
+	/** The site's pause (F24), or {@code null}. */
+	private Pause sitePause;
+
+	/** The tournaments' own pauses (F24). */
+	private final Map<UUID, Pause> pauses = new HashMap<>();
+
+	/** The running games an admin's pause holds now (F24). */
+	private final Set<UUID> heldGames = new HashSet<>();
+
+	/** Whether each running game was last told to be held after the move under way (F24). */
+	private final Map<UUID, Boolean> frozenGames = new HashMap<>();
+
+	/** The pause state last sent on each tournament's stream (F24). */
+	private final Map<UUID, PauseState> shownPauses = new HashMap<>();
+
 	/**
 	 * @param loaded the tournaments from the database; a game that was being played when the server stopped
 	 *        is played again
@@ -90,8 +105,23 @@ final class Tournaments {
 	 */
 	Tournaments(List<Tournament> loaded, List<RunningGame> leftBehind, TournamentProperties properties,
 			Supplier<UUID> ids, Effects restart, Instant now) {
+		this(loaded, leftBehind, Pauses.NONE, properties, ids, restart, now);
+	}
+
+	/**
+	 * @param loaded the tournaments from the database
+	 * @param leftBehind the games an earlier run was playing when it stopped without ending them: each is
+	 *        interrupted where it was last written and continues as a replacement game (F06), unless an admin's pause
+	 *        held it, which continues as the same game (F24); a game that was being played without one is played again
+	 * @param stored the pauses an admin set (F24)
+	 * @param now the time of the start
+	 */
+	Tournaments(List<Tournament> loaded, List<RunningGame> leftBehind, Pauses stored, TournamentProperties properties,
+			Supplier<UUID> ids, Effects restart, Instant now) {
 		this.properties = properties;
 		this.ids = ids;
+		this.sitePause = stored.site();
+		this.pauses.putAll(stored.tournaments());
 		Map<UUID, RunningGame> running = new HashMap<>();
 		leftBehind.forEach(game -> running.put(game.setup().id(), game));
 		for (Tournament tournament : loaded) {
@@ -115,6 +145,15 @@ final class Tournaments {
 					continue;
 				}
 				RunningGame game = pairing.gameId() == null ? null : running.remove(pairing.gameId());
+				if (game != null && game.held() && tournament.status() == TournamentStatus.RUNNING) {
+					// Held by an admin's pause: the same game goes on once its engines are back (F24).
+					restart.launches.add(restored(tournament, game, stored));
+					frozenGames.put(game.setup().id(), frozen(tournament, stored));
+					heldGames.add(game.setup().id());
+					LOG.info("Tournament {}: game {} was held across the restart and continues as the same game",
+							tournament.settings().name(), pairing.label());
+					continue;
+				}
 				// A replacement game lost before its first write continues from the same position again.
 				Pairing changed = game == null ? pairing.replacing() ? again(tournament, pairing, null)
 						: again(tournament, pairing)
@@ -290,6 +329,9 @@ final class Tournaments {
 			return effects.fail(Failure.conflict("a tournament can only be deleted before the start"));
 		}
 		tournaments.remove(id);
+		if (pauses.remove(id) != null) {
+			effects.writes.add(new Effects.SavePause(id, null));
+		}
 		effects.writes.add(new Effects.DeleteTournament(id));
 		event(effects, id, TournamentEvent.DELETED, id);
 		versions.remove(id);
@@ -653,6 +695,9 @@ final class Tournaments {
 			}
 		}
 		absentSince.keySet().removeIf(key -> key.tournamentId().equals(id));
+		if (pauses.remove(id) != null) {
+			effects.writes.add(new Effects.SavePause(id, null));
+		}
 		event(effects, id, TournamentEvent.STATUS, status(cancelled));
 		LOG.info("Tournament {} cancelled", tournament.settings().name());
 		refreshCandidates(effects);
@@ -810,6 +855,13 @@ final class Tournaments {
 		Tournament tournament = tournaments.get(game.setup().tournamentId());
 		Pairing pairing = tournament == null ? null
 				: tournament.pairings().stream().filter(candidate -> gameId.equals(candidate.gameId())).findFirst().orElse(null);
+		heldGames.remove(gameId);
+		frozenGames.remove(gameId);
+		if (game.held() && pairing != null) {
+			// The server stops while an admin's pause holds the game: it stays written and goes on after the start.
+			LOG.info("Tournament {}: game {} stays held across the stop", tournament.settings().name(), pairing.label());
+			return effects;
+		}
 		MachineLoad peak = Optional.ofNullable(loads.remove(gameId)).map(Loads::peak).orElse(MachineLoad.UNKNOWN);
 		if (pairing == null) {
 			LOG.warn("Game {} ended but belongs to no tournament game", gameId);
@@ -875,6 +927,237 @@ final class Tournaments {
 		var resume = new Pairing.Resume(at.fen(), at.whiteMs(), at.blackMs(), null, game.reason(), true);
 		Pairing interrupted = pairing.interrupted(part, resume);
 		return active(tournament, pairing) ? interrupted : forfeit(tournament, interrupted);
+	}
+
+	// The admin's pause (F24)
+
+	/**
+	 * An admin pauses the site ({@code id} {@code null}), which covers every tournament, or one tournament that is
+	 * registering or running. Replies with the site's pause or the tournament.
+	 */
+	Effects pause(UUID id, PauseMode mode, Account actor, Instant now) {
+		var effects = new Effects();
+		Optional<Failure> denied = pausable(id, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		var pause = new Pause(mode, now, actor.username());
+		if (id == null) {
+			sitePause = pause;
+		}
+		else {
+			pauses.put(id, pause);
+		}
+		effects.writes.add(new Effects.SavePause(id, pause));
+		LOG.info("{} paused {} by {}", id == null ? "The site is" : "Tournament " + tournaments.get(id).settings().name()
+				+ " is", mode == PauseMode.DRAIN ? "after running games" : "after current moves", actor.username());
+		return paused(effects, id, now);
+	}
+
+	/** An admin lifts the site's pause ({@code id} {@code null}) or a tournament's own. */
+	Effects resume(UUID id, Account actor, Instant now) {
+		var effects = new Effects();
+		Optional<Failure> denied = pausable(id, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		boolean had = id == null ? sitePause != null : pauses.containsKey(id);
+		if (id == null) {
+			sitePause = null;
+		}
+		else {
+			pauses.remove(id);
+		}
+		if (had) {
+			effects.writes.add(new Effects.SavePause(id, null));
+			LOG.info("{} resumed by {}", id == null ? "The site is" : "Tournament " + tournaments.get(id).settings().name()
+					+ " is", actor.username());
+		}
+		return paused(effects, id, now);
+	}
+
+	/** The site's pause, for everyone (F24). */
+	Effects sitePause() {
+		return new Effects().reply(new SitePause(sitePauseView()));
+	}
+
+	/** A running game is held by its pause, or goes on (F24). */
+	Effects held(UUID gameId, boolean held) {
+		if (held) {
+			heldGames.add(gameId);
+		}
+		else {
+			heldGames.remove(gameId);
+		}
+		return new Effects();
+	}
+
+	/**
+	 * Sends the pause state of every tournament whose state changed since it was last sent (F24); the director calls
+	 * it after every input.
+	 */
+	void refreshPauses(Effects effects) {
+		for (Tournament tournament : tournaments.values()) {
+			var state = new PauseState(pauseView(tournament), waiting(tournament));
+			PauseState before = shownPauses.get(tournament.id());
+			if (state.equals(before) || before == null && state.pause() == null && state.waiting().isEmpty()) {
+				continue;
+			}
+			shownPauses.put(tournament.id(), state);
+			event(effects, tournament.id(), TournamentEvent.PAUSE, state);
+		}
+		shownPauses.keySet().retainAll(tournaments.keySet());
+	}
+
+	private Effects paused(Effects effects, UUID id, Instant now) {
+		syncFreezes(effects);
+		schedule(effects, now);
+		return effects.reply(id == null ? new SitePause(sitePauseView()) : view(tournaments.get(id)));
+	}
+
+	private Optional<Failure> pausable(UUID id, Account actor) {
+		if (actor == null) {
+			return Optional.of(Failure.unauthorized("sign in first"));
+		}
+		if (!actor.admin()) {
+			return Optional.of(Failure.forbidden("only admins pause tournaments"));
+		}
+		if (id == null) {
+			return Optional.empty();
+		}
+		Tournament tournament = tournaments.get(id);
+		if (tournament == null) {
+			return Optional.of(Failure.unknown("the tournament"));
+		}
+		if (tournament.status() != TournamentStatus.RUNNING && tournament.status() != TournamentStatus.REGISTERING) {
+			return Optional.of(Failure.conflict("only a registering or running tournament can be paused"));
+		}
+		return Optional.empty();
+	}
+
+	/** Tells every running game whose tournament's freeze changed to be held after its move, or to go on. */
+	private void syncFreezes(Effects effects) {
+		for (Tournament tournament : tournaments.values()) {
+			boolean frozen = frozen(tournament);
+			for (Pairing pairing : tournament.pairings()) {
+				if (pairing.status() != Pairing.Status.PLAYING || pairing.gameId() == null) {
+					continue;
+				}
+				Boolean before = frozenGames.put(pairing.gameId(), frozen);
+				if (before == null || before != frozen) {
+					effects.freezes.add(new Effects.Freeze(pairing.gameId(), frozen));
+				}
+			}
+		}
+	}
+
+	/** The stronger of the site's pause and the tournament's own, while it registers or runs; {@code null} for none. */
+	private PauseMode effective(Tournament tournament) {
+		Pause own = pauses.get(tournament.id());
+		return effective(tournament, sitePause, own);
+	}
+
+	private static PauseMode effective(Tournament tournament, Pause site, Pause own) {
+		if (tournament.status() != TournamentStatus.RUNNING && tournament.status() != TournamentStatus.REGISTERING) {
+			return null;
+		}
+		return PauseMode.stronger(site == null ? null : site.mode(), own == null ? null : own.mode());
+	}
+
+	private boolean frozen(Tournament tournament) {
+		return effective(tournament) == PauseMode.FREEZE;
+	}
+
+	private static boolean frozen(Tournament tournament, Pauses stored) {
+		return effective(tournament, stored.site(), stored.tournaments().get(tournament.id())) == PauseMode.FREEZE;
+	}
+
+	/** A game a restart found held, to continue as the same game with its engines as away players until they are back. */
+	private static Effects.Launch restored(Tournament tournament, RunningGame game, Pauses stored) {
+		GameSetup recorded = game.setup();
+		var setup = new GameSetup(recorded.id(), recorded.tournamentId(), recorded.event(), recorded.round(),
+				new AwayPlayer(recorded.white().client(), recorded.white().engine()),
+				new AwayPlayer(recorded.black().client(), recorded.black().engine()), recorded.startFen(),
+				recorded.timeControl(), recorded.multiPv(), recorded.ponder(), recorded.whiteStartMs(),
+				recorded.blackStartMs(), recorded.continues(), recorded.variant(), recorded.adjudication(),
+				recorded.opening());
+		return new Effects.Launch(setup, tournament.settings().followWait(), frozen(tournament, stored), game);
+	}
+
+	/** A tournament's effective pause as the UI shows it, or {@code null}. */
+	private PauseView pauseView(Tournament tournament) {
+		PauseMode mode = effective(tournament);
+		if (mode == null) {
+			return null;
+		}
+		Pause own = pauses.get(tournament.id());
+		boolean site = own == null || sitePause != null && PauseMode.stronger(sitePause.mode(), own.mode()) == sitePause.mode();
+		Pause shown = site ? sitePause : own;
+		int held = 0;
+		int running = 0;
+		List<String> labels = new ArrayList<>();
+		for (Pairing pairing : tournament.pairings()) {
+			if (pairing.status() == Pairing.Status.PLAYING && pairing.gameId() != null) {
+				if (heldGames.contains(pairing.gameId())) {
+					held++;
+					labels.add(pairing.label());
+				}
+				else {
+					running++;
+				}
+			}
+		}
+		boolean reached = mode == PauseMode.DRAIN ? running + held == 0 : running == 0;
+		return new PauseView(mode, site ? "site" : "tournament", shown.since(), shown.by(), reached, running, held,
+				labels);
+	}
+
+	/** The site's pause as the UI shows it, over every tournament it covers, or {@code null}. */
+	private PauseView sitePauseView() {
+		if (sitePause == null) {
+			return null;
+		}
+		int held = 0;
+		int running = 0;
+		for (Tournament tournament : tournaments.values()) {
+			PauseView view = pauseView(tournament);
+			if (view != null) {
+				held += view.held();
+				running += view.running();
+			}
+		}
+		boolean reached = sitePause.mode() == PauseMode.DRAIN ? running + held == 0 : running == 0;
+		return new PauseView(sitePause.mode(), "site", sitePause.since(), sitePause.by(), reached, running, held,
+				List.of());
+	}
+
+	/** The held games that may go on but wait for their engines' clients (F24). */
+	private List<WaitingGame> waiting(Tournament tournament) {
+		if (frozen(tournament)) {
+			return List.of();
+		}
+		List<WaitingGame> waiting = new ArrayList<>();
+		for (Pairing pairing : tournament.pairings()) {
+			if (pairing.status() != Pairing.Status.PLAYING || !heldGames.contains(pairing.gameId())) {
+				continue;
+			}
+			List<String> away = new ArrayList<>();
+			for (String entrant : List.of(pairing.white(), pairing.black())) {
+				tournament.entry(entrant)
+					.filter(entry -> !here(tournament, entrant))
+					.ifPresent(entry -> away.add(entry.client()));
+			}
+			waiting.add(new WaitingGame(pairing.label(), List.copyOf(new LinkedHashSet<>(away))));
+		}
+		return waiting;
+	}
+
+	/** The pause state sent on a tournament's stream (F24). */
+	record PauseState(PauseView pause, List<WaitingGame> waiting) {
+	}
+
+	/** The site's pause as {@code GET /api/site/pause} answers it (F24). */
+	record SitePause(PauseView pause) {
 	}
 
 	// Owners, slots and permissions (F05)
@@ -1366,6 +1649,9 @@ final class Tournaments {
 		}
 		Tournament finished = tournament.withStatus(TournamentStatus.FINISHED, tournament.startedAt(), now);
 		tournaments.put(id, finished);
+		if (pauses.remove(id) != null) {
+			effects.writes.add(new Effects.SavePause(id, null));
+		}
 		absentSince.keySet().removeIf(key -> key.tournamentId().equals(id));
 		effects.writes.add(new Effects.SaveTournament(finished));
 		event(effects, id, TournamentEvent.STATUS, status(finished));
@@ -1409,6 +1695,8 @@ final class Tournaments {
 			.toList();
 		running.forEach(id -> startGames(effects, id, Pairing::resumable, false, usage, counts));
 		// Round by round, only the released round's games start (F11); its replacement games are always released.
+		// A paused tournament starts no new game (F24); its replacement games, above, continue games that were running.
+		running = running.stream().filter(id -> effective(tournaments.get(id)) == null).toList();
 		for (UUID id : running) {
 			Tournament tournament = tournaments.get(id);
 			int upTo = tournament.settings().roundByRound() ? tournament.releasedRound() : Integer.MAX_VALUE;
@@ -1542,7 +1830,9 @@ final class Tournaments {
 							resume.fen(), settings.timeControl(), settings.multiPv(), settings.ponder(), resume.whiteMs(),
 							resume.blackMs(), pairing.gameId(), settings.variant(), settings.adjudication(),
 							pairing.opening());
-			effects.launches.add(new Effects.Launch(setup, settings.followWait()));
+			boolean frozen = frozen(tournament);
+			effects.launches.add(new Effects.Launch(setup, settings.followWait(), frozen, null));
+			frozenGames.put(gameId, frozen);
 			started.add(pairing.with(Pairing.Status.PLAYING, null, null, gameId));
 			counts.add(id, pairing.white());
 			counts.add(id, pairing.black());
@@ -1608,7 +1898,8 @@ final class Tournaments {
 				tournament.status(), tournament.createdAt(), tournament.startedAt(), tournament.endedAt(),
 				tournament.entries().stream().map(entry -> entryView(tournament, entry)).toList(),
 				shown(tournament, tournament.pairings()), Standings.of(tournament), tournament.owner(),
-				tournament.requests(), tournament.roundsPerCycle(), candidates(tournament));
+				tournament.requests(), tournament.roundsPerCycle(), candidates(tournament), pauseView(tournament),
+				waiting(tournament));
 	}
 
 	/**
@@ -1656,7 +1947,7 @@ final class Tournaments {
 		return new StatusView(tournament.status(), tournament.startedAt(), tournament.endedAt());
 	}
 
-	private static TournamentSummary summary(Tournament tournament, Account viewer) {
+	private TournamentSummary summary(Tournament tournament, Account viewer) {
 		int games = (int) tournament.pairings().stream().filter(pairing -> !pairing.bye()).count();
 		int done = (int) tournament.pairings()
 			.stream()
@@ -1679,7 +1970,8 @@ final class Tournaments {
 					.filter(Entry::active)
 					.filter(entry -> tournament.challengers().contains(entry.id()))
 					.map(Entry::shownName)
-					.toList());
+					.toList(),
+				pauseView(tournament));
 	}
 
 	private void event(Effects effects, UUID id, String type, Object data) {

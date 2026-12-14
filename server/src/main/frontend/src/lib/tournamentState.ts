@@ -5,6 +5,7 @@ import type {
   EngineView,
   EntryView,
   Pairing,
+  PauseState,
   Slot,
   SlotRequest,
   Standings,
@@ -32,6 +33,7 @@ export type TournamentAction =
   | { type: 'standings'; standings: Standings; version: number }
   | { type: 'requests'; requests: SlotRequest[]; version: number }
   | { type: 'candidates'; candidates: Candidate[]; version: number }
+  | { type: 'pause'; state: PauseState; version: number }
   | { type: 'deleted' }
   | { type: 'error'; message: string };
 
@@ -85,6 +87,8 @@ export function reduceTournament(state: TournamentState, action: TournamentActio
       return { ...state, view: { ...next, requests: action.requests } };
     case 'candidates':
       return { ...state, view: { ...next, autoJoinCandidates: action.candidates } };
+    case 'pause':
+      return { ...state, view: { ...next, pause: action.state.pause ?? null, waiting: action.state.waiting } };
   }
 }
 

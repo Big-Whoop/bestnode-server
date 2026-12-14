@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Panel, Problem, useSubmit } from '@/components/Form';
+import { PauseBadge, PauseButtons } from '@/components/Pause';
 import { Switch } from '@/components/ui/switch';
-import { accountApi } from '@/lib/api';
+import { accountApi, pauseApi } from '@/lib/api';
+import { pauseLine } from '@/lib/pause';
+import type { PauseView } from '@/lib/types';
 import { useSession } from '@/lib/session';
 
 /** The site's settings, for admins: whether anyone may register; and which tablebases the server has (F16). */
@@ -9,7 +12,14 @@ export function SiteSettingsPage() {
   const { site, account, refresh } = useSession();
   const [open, setOpen] = useState<boolean | null>(null);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
+  const [pause, setPause] = useState<PauseView | null | undefined>(undefined);
   const submit = useSubmit();
+  useEffect(() => {
+    pauseApi
+      .site()
+      .then((answer) => setPause(answer.pause ?? null))
+      .catch((error: Error) => setLoadFailure(error.message));
+  }, []);
   useEffect(() => {
     accountApi
       .siteSettings()
@@ -40,6 +50,25 @@ export function SiteSettingsPage() {
             }
           />
           <span className="text-muted-foreground text-xs">When closed, nobody can register and the link is hidden.</span>
+        </div>
+      )}
+      {pause !== undefined && (
+        <div className="flex flex-col gap-2" data-site-pause>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold">Pause every tournament</span>
+            {pause && <PauseBadge pause={pause} />}
+            <PauseButtons
+              mode={pause?.mode}
+              resumable={pause != null}
+              onPause={(mode) => void submit.run(async () => setPause((await pauseApi.pauseSite(mode)).pause ?? null))}
+              onResume={() => void submit.run(async () => setPause((await pauseApi.resumeSite()).pause ?? null))}
+            />
+          </div>
+          <span className={pause ? 'text-sm text-warning' : 'text-muted-foreground text-xs'}>
+            {pause
+              ? pauseLine(pause)
+              : 'After running games: no new game starts, running games play to their end. After current moves: also no new move once each engine to move has moved; the clients keep their engines loaded, even across a server restart.'}
+          </span>
         </div>
       )}
       {site && (

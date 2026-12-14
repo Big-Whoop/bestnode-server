@@ -50,6 +50,7 @@ class MessageJsonTests {
 						40_259_755L, 889L, List.of("g3g4")),
 				new BestMove(GAME, Color.BLACK, "e7e5", 1_234), new BestMove(GAME, Color.BLACK, "e7e5", 1_234, "g1f3"),
 				new End(GAME, Color.WHITE, null, Termination.ABORTED, "tournament cancelled"), new Stop(GAME, Color.WHITE),
+				new Hold(GAME, Color.BLACK),
 				new End(GAME, Color.WHITE, Result.DRAW, Termination.TIME_FORFEIT, "white's flag fell"),
 				new End(GAME, Color.BLACK, Result.DRAW, Termination.ADJUDICATION, "move limit: 200 moves"),
 				new End(GAME, Color.BLACK, null, null, "engine exited"), new Ping(7), new Pong(7));
@@ -70,6 +71,8 @@ class MessageJsonTests {
 					+ "\",\"color\":\"white\",\"move\":\"e2e4\",\"engineTimeMs\":5}");
 		assertThat(json.writeValueAsString(new End(GAME, Color.BLACK, Result.WHITE_WINS, Termination.NORMAL, "mate")))
 			.contains("\"type\":\"end\"", "\"result\":\"1-0\"", "\"termination\":\"normal\"");
+		assertThat(json.writeValueAsString(new Hold(GAME, Color.WHITE)))
+			.isEqualTo("{\"type\":\"hold\",\"gameId\":\"" + GAME + "\",\"color\":\"white\"}");
 		assertThat(json.writeValueAsString(new UciOption.Spin("Hash", 16, 1, 1024)))
 			.isEqualTo("{\"type\":\"spin\",\"name\":\"Hash\",\"default\":16,\"min\":1,\"max\":1024}");
 		assertThat(json.writeValueAsString(new Hello(Version.current(), "x", null, null))).doesNotContain("token");

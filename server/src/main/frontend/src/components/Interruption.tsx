@@ -27,7 +27,8 @@ export function GameInterruption({ id, view }: { id: string; view: GameView }) {
     lookUp && tournamentId ? 10_000 : null,
     [lookUp, tournamentId],
   );
-  if (away.length === 0 && !interrupted && !continues) {
+  const held = view.status === 'running' ? view.held : null;
+  if (away.length === 0 && !interrupted && !continues && !held) {
     return null;
   }
   const replacement = view.end?.continuedBy ?? running?.find((game) => game.header.continues === id)?.header.id ?? null;
@@ -37,6 +38,11 @@ export function GameInterruption({ id, view }: { id: string; view: GameView }) {
   return (
     <Card className="shrink-0">
       <CardContent className="flex flex-col gap-1 text-sm">
+        {held && (
+          <p className="rounded-md border border-warning/50 bg-warning/10 px-2 py-1 text-warning" data-held>
+            Paused{held.since ? ` since ${timeOfDay(held.since)}` : ''} · the game continues when it is resumed and both engines are back
+          </p>
+        )}
         {away.map((side) => (
           <p key={side.color} className="font-medium text-danger">
             {side.color === 'white' ? 'White' : 'Black'}'s client is away since {timeOfDay(side.since)} · its clock runs

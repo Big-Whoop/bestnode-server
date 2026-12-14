@@ -125,6 +125,31 @@ public class RunningGameStore implements GameJournal {
 		return logged(insert.then().then(position).as(transaction::transactional), setup.id(), "move " + made.ply());
 	}
 
+	/** Marks a tournament game held by an admin's pause since {@code since} (F24), so that a restart keeps it. */
+	@Override
+	public Mono<Void> held(GameSetup setup, Instant since) {
+		if (setup.tournamentId() == null) {
+			return Mono.empty();
+		}
+		return logged(database.sql("update running_game set held_since = :since where id = :id")
+			.bind("since", since)
+			.bind("id", setup.id())
+			.then(), setup.id(), "its pause");
+	}
+
+	/** The held game went on: it is no longer held, and the pause is kept for its PGN (F24). */
+	@Override
+	public Mono<Void> resumed(GameSetup setup, GamePause pause) {
+		if (setup.tournamentId() == null) {
+			return Mono.empty();
+		}
+		return logged(database
+			.sql("update running_game set held_since = null, pauses = pauses || cast(:pause as jsonb) where id = :id")
+			.bind("pause", json.writeValueAsString(List.of(pause)))
+			.bind("id", setup.id())
+			.then(), setup.id(), "the end of its pause");
+	}
+
 	/** Deletes a game's rows once it has ended; joins the caller's transaction. */
 	public Mono<Void> forget(UUID gameId) {
 		return database.sql("delete from running_game where id = :id").bind("id", gameId).then();
@@ -141,7 +166,10 @@ public class RunningGameStore implements GameJournal {
 			.all()
 			.collect(HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>())
 				.add(pair.getValue()));
-		return moves.flatMapMany(byGame -> database.sql("select *, adjudication::text as adjudication_json, opening::text as opening_json from running_game")
+		return moves.flatMapMany(byGame -> database.sql("""
+				select *, adjudication::text as adjudication_json, opening::text as opening_json, pauses::text as pauses_json
+				from running_game
+				""")
 			.map(row -> game(row, byGame.getOrDefault(row.get("id", UUID.class), List.of())))
 			.all());
 	}
@@ -162,8 +190,11 @@ public class RunningGameStore implements GameJournal {
 				Variant.of(row.get("variant", String.class)).orElseThrow(),
 				adjudication == null ? null : json.readValue(adjudication, Adjudication.class),
 				opening == null ? null : json.readValue(opening, Opening.class));
+		String pauses = row.get("pauses_json", String.class);
 		return new RunningGame(setup, row.get("started_at", Instant.class), row.get("fen", String.class),
-				row.get("white_ms", Long.class), row.get("black_ms", Long.class), moves);
+				row.get("white_ms", Long.class), row.get("black_ms", Long.class), moves,
+				row.get("held_since", Instant.class),
+				pauses == null ? List.of() : List.of(json.readValue(pauses, GamePause[].class)));
 	}
 
 	private PlayedMove move(Readable row) {

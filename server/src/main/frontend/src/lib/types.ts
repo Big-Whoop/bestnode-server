@@ -191,6 +191,42 @@ export interface GameView {
   away?: AwayView[] | null;
   /** How busy each side's machine is and was (F20); absent from servers before F20. */
   load?: LoadView | null;
+  /** Since when an admin's pause holds the game (F24); null while it is not held. */
+  held?: HeldView | null;
+}
+
+/** An admin's pause holds the game (F24): the `held` event; `since` is null in `resumed`. */
+export interface HeldView {
+  since?: string | null;
+}
+
+/** How an admin's pause stops a tournament (F24). */
+export type PauseMode = 'drain' | 'freeze';
+
+/** A tournament's effective pause, or the site's (F24). */
+export interface PauseView {
+  mode: PauseMode;
+  scope: 'site' | 'tournament';
+  since: string;
+  by?: string | null;
+  /** No game running after running games; every running game held after current moves. */
+  reached: boolean;
+  running: number;
+  held: number;
+  /** The labels of the held games. */
+  heldGames: string[];
+}
+
+/** A held game that may go on but waits for its engines' clients (F24). */
+export interface WaitingGame {
+  label: string;
+  clients: string[];
+}
+
+/** The `pause` event of a tournament's stream (F24). */
+export interface PauseState {
+  pause?: PauseView | null;
+  waiting: WaitingGame[];
 }
 
 /** How many engines searched at once on each side's machine, this game's included (F20); null where unknown. */
@@ -472,6 +508,10 @@ export interface TournamentView {
   roundsPerCycle?: number;
   /** The engines that would join by themselves if it started now (F21); empty unless registering with auto-join on. */
   autoJoinCandidates?: Candidate[];
+  /** The effective pause (F24), or null. */
+  pause?: PauseView | null;
+  /** The held games that may go on but wait for their engines (F24). */
+  waiting?: WaitingGame[];
 }
 
 export interface TournamentSummary {
@@ -491,6 +531,8 @@ export interface TournamentSummary {
   challengers: string[];
   /** Their shown names, in the same order (F23). */
   challengerNames?: string[] | null;
+  /** The effective pause (F24), or null. */
+  pause?: PauseView | null;
 }
 
 export interface StatusView {

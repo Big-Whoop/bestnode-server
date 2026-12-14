@@ -4,6 +4,7 @@ import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.Info;
 import ch.fahsel.bestnode.protocol.Result;
 import ch.fahsel.bestnode.protocol.Termination;
+import java.time.Instant;
 import java.util.UUID;
 
 /** What happens in a game, published on {@link GameEvents} for the spectators (F03). */
@@ -123,5 +124,23 @@ public sealed interface GameEvent {
 	 * @param peak the highest load since the game started
 	 */
 	record LoadChanged(UUID gameId, MachineLoad now, MachineLoad peak) implements GameEvent {
+	}
+
+	/**
+	 * An admin's pause holds the game (F24): the move under way was made, and no clock runs until it goes on.
+	 *
+	 * @param gameId the game
+	 * @param since when it was held
+	 */
+	record GameHeld(UUID gameId, Instant since) implements GameEvent {
+	}
+
+	/**
+	 * The held game goes on (F24): both engines are back and the side to move gets {@code go}.
+	 *
+	 * @param gameId the game
+	 * @param pause the stretch it was held
+	 */
+	record GameResumed(UUID gameId, GamePause pause) implements GameEvent {
 	}
 }
