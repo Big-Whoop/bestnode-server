@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
@@ -42,16 +43,16 @@ public class Tablebases implements SmartLifecycle {
 		this.properties = properties;
 		this.downloadFolder = download.downloadFolder();
 		this.edge = edge;
-		this.first = listing().cache();
+		this.first = listing(SyzygyTablebase::none).cache();
 		this.latest = first;
 	}
 
 	/** Tables without a download folder, as F16 had them (tests). */
 	public static Tablebases withoutDownloads(TablebaseProperties properties, BlockingEdge edge) {
-		return new Tablebases(properties, new TablebaseDownloadProperties("", List.of(), null, null, null), edge);
+		return new Tablebases(properties, new TablebaseDownloadProperties("", List.of(), null, null, null, null), edge);
 	}
 
-	private Mono<SyzygyTablebase> listing() {
+	private Mono<SyzygyTablebase> listing(Supplier<SyzygyTablebase> otherwise) {
 		return Mono.defer(() -> {
 			List<Path> directories = new ArrayList<>(properties.syzygyPaths());
 			if (directories.isEmpty() && downloadFolder.isEmpty()) {
@@ -63,9 +64,10 @@ public class Tablebases implements SmartLifecycle {
 						: SyzygyTablebase.open(directories, properties.maxPieces());
 			});
 		}).onErrorResume(e -> {
-			// the site and the tournament form depend on the listing: without it, no tables
-			LOG.warn("Listing the Syzygy tables failed, the server has none: {}", e.toString());
-			return Mono.just(SyzygyTablebase.none());
+			// the site and the tournament form depend on the listing: without a first one, no tables; a later one that
+			// fails leaves the tables as they were
+			LOG.warn("Listing the Syzygy tables failed: {}", e.toString());
+			return Mono.just(otherwise.get());
 		}).doOnNext(found -> listed = found);
 	}
 
@@ -74,7 +76,8 @@ public class Tablebases implements SmartLifecycle {
 	 * the downloader. The tables of the previous listing are released once no probe holds them (automatic arenas).
 	 */
 	public Mono<SyzygyTablebase> relist() {
-		return listing().doOnNext(found -> latest = Mono.just(found));
+		// after the first listing, so that the older one never replaces the newer
+		return first.then(listing(() -> listed)).doOnNext(found -> latest = Mono.just(found));
 	}
 
 	/** The tables if they have been listed, else none. */

@@ -4,6 +4,7 @@ import ch.fahsel.bestnode.server.reactive.BlockingEdge;
 import io.netty.channel.ChannelOption;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.ConnectException;
 import java.net.URI;
 import java.net.UnknownHostException;
@@ -13,6 +14,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongConsumer;
 import org.springframework.stereotype.Component;
@@ -75,6 +77,8 @@ public class TablebaseMirrors {
 				return Mono.empty();
 			}
 			AtomicLong written = new AtomicLong(begun);
+			// where this transfer began in the file: 0 once the mirror sends the whole file
+			AtomicLong base = new AtomicLong(begun);
 			AtomicLong gathered = new AtomicLong();
 			long started = System.nanoTime();
 			long batch = batch();
@@ -89,17 +93,18 @@ public class TablebaseMirrors {
 				}
 				if (code == 200) {
 					// the whole file, also when the rest was asked for: it replaces what was begun
-					return edge.blocking(() -> {
+					return edge.blocking(() -> unlessCancelled(() -> {
 						Files.write(partial, new byte[0], StandardOpenOption.CREATE,
 								StandardOpenOption.TRUNCATE_EXISTING);
 						written.set(0);
+						base.set(0);
 						received.accept(0);
 						return partial;
-					}).thenMany(body.asByteArray());
+					}, partial)).thenMany(body.asByteArray());
 				}
 				if (code == 416) {
 					// the mirror has no such rest: what was begun is not this file
-					return edge.blocking(() -> Files.deleteIfExists(partial))
+					return edge.blocking(() -> unlessCancelled(() -> Files.deleteIfExists(partial), false))
 						.thenMany(Flux.error(mirror(url.getHost() + " answered 416 to the rest of " + entry.file())));
 				}
 				return Flux.error(refused(url, response));
@@ -116,9 +121,9 @@ public class TablebaseMirrors {
 			}).concatMap(signals -> {
 				List<byte[]> chunks = signals.stream().filter(Signal::isOnNext).map(Signal::get).toList();
 				Mono<Void> stored = chunks.isEmpty() ? Mono.empty()
-						: edge.blocking(() -> write(partial, chunks, entry, written, url))
+						: edge.blocking(() -> unlessCancelled(() -> write(partial, chunks, entry, written, url), written.get()))
 							.doOnNext(received::accept)
-							.then(Mono.defer(() -> slowDown(written.get() - begun, started)));
+							.then(Mono.defer(() -> slowDown(written.get() - base.get(), started)));
 				Signal<byte[]> last = signals.getLast();
 				return last.isOnError() ? stored.then(Mono.<Void>error(last.getThrowable())) : stored;
 			}, 1)
@@ -128,6 +133,22 @@ public class TablebaseMirrors {
 				.onErrorMap(error -> !(error instanceof TablebaseDownloadException),
 						error -> mirror(url.getHost() + ": " + reason(error), error));
 		});
+	}
+
+	/**
+	 * Runs file work that a cancel may interrupt (a pause, another target, the stop of the server): the interrupt closes
+	 * the file under it, and that is no error to report to a stream nobody listens to any more.
+	 */
+	static <T> T unlessCancelled(Callable<T> work, T cancelled) throws Exception {
+		try {
+			return work.call();
+		}
+		catch (IOException | UncheckedIOException | TablebaseDownloadException e) {
+			if (Thread.currentThread().isInterrupted()) {
+				return cancelled;
+			}
+			throw e;
+		}
 	}
 
 	private static long write(Path partial, List<byte[]> chunks, SyzygyFiles.Entry entry, AtomicLong written, URI url) {
@@ -140,6 +161,9 @@ public class TablebaseMirrors {
 				Files.write(partial, chunk, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
 			}
 			catch (IOException e) {
+				if (Thread.currentThread().isInterrupted()) {
+					throw new UncheckedIOException(e);
+				}
 				throw new TablebaseDownloadException(TablebaseDownloadException.Kind.SPACE,
 						"writing " + partial + " failed: " + reason(e), e);
 			}

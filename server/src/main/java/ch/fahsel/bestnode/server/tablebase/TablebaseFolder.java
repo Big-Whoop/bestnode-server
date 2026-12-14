@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -66,14 +67,32 @@ final class TablebaseFolder {
 		return folder.resolve(PARTIAL).resolve(entry.file());
 	}
 
-	/** Creates the folder if need be; whether tables can be written to it. */
-	boolean writable() {
+	/**
+	 * Why nothing can be downloaded into the folder, if so: it cannot be created or written to, or it is, holds or lies
+	 * in a directory of the operator, whose tables are never the server's to move or delete. Creates the folder if
+	 * need be.
+	 */
+	Optional<String> off() {
 		try {
 			Files.createDirectories(folder);
-			return Files.isDirectory(folder) && Files.isWritable(folder);
+			if (!Files.isDirectory(folder) || !Files.isWritable(folder)) {
+				return Optional.of("the folder " + folder + " is not writable");
+			}
+			Path real = folder.toRealPath();
+			for (Path other : others) {
+				if (!Files.isDirectory(other)) {
+					continue;
+				}
+				Path operators = other.toRealPath();
+				if (real.startsWith(operators) || operators.startsWith(real)) {
+					return Optional.of("the folder " + folder + " is or shares a directory of bestnode.tablebases.syzygy-paths ("
+							+ other + "); give the downloads a folder of their own");
+				}
+			}
+			return Optional.empty();
 		}
 		catch (IOException | SecurityException e) {
-			return false;
+			return Optional.of("the folder " + folder + " is not writable");
 		}
 	}
 
@@ -193,6 +212,11 @@ final class TablebaseFolder {
 			writeVerified(verified);
 		}
 		return moved;
+	}
+
+	/** Whether tables were set aside and wait to be deleted. */
+	boolean hasRemoved() {
+		return Files.isDirectory(folder.resolve(REMOVED));
 	}
 
 	/** Deletes what was set aside. */

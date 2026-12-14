@@ -281,7 +281,7 @@ class TablebaseDownloadsTests {
 	}
 
 	@Test
-	void aDiskThatFillsUpStopsTheDownloadAndKeepsTheCompleteFiles() {
+	void aDiskTooFullForTheNextFileStopsTheDownloadAndKeepsTheCompleteFiles() {
 		TablebaseDownloads generous = downloads(List.of(mirror("good")), DataSize.ofBytes(0), null);
 		generous.target(5).block(WAIT);
 		await(generous, view -> view.state().equals("done"));
@@ -385,7 +385,7 @@ class TablebaseDownloadsTests {
 
 		double seconds = (System.nanoTime() - started) / 1e9;
 		assertThat(REQUESTS).containsExactly("KPvKP.rtbw");
-		assertThat(245_328 / seconds).isBetween(80_000.0, 110_000.0);
+		assertThat(245_328 / seconds).isBetween(90_000.0, 110_000.0);
 	}
 
 	@Test
@@ -416,16 +416,146 @@ class TablebaseDownloadsTests {
 		assertThat(failed.error()).startsWith("127.0.0.1 redirects to a host that is not a configured mirror");
 		assertThat(REQUESTS).isEmpty();
 		assertThatThrownBy(() -> new TablebaseDownloadProperties("x", List.of("http://example.org/{level}/"), null, null,
-				null))
+				null, null))
 			.isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> new TablebaseDownloadProperties("x", List.of("ftp://localhost/{level}/"), null, null,
-				null))
+				null, null))
 			.isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test
+	void aFileThatNoMirrorDeliversIsTriedAgainAfterAWhile() {
+		ANSWERS.put("KPvK.rtbw", "cut twice");
+		TablebaseDownloads downloads = downloads(folder, List.of(mirror("good")), DataSize.ofBytes(0), null,
+				Duration.ofSeconds(10));
+
+		downloads.target(5).block(WAIT);
+		await(downloads, view -> view.state().equals("done"));
+
+		// by itself, without Resume: the whole file, its rest, and the rest again
+		assertThat(REQUESTS.stream().filter(request -> request.startsWith("KPvK.rtbw")))
+			.containsExactly("KPvK.rtbw", "KPvK.rtbw bytes=3912-", "KPvK.rtbw bytes=3912-");
+		assertThat(folder.resolve("KPvK.rtbw")).hasSameBinaryContentAs(TestTables.directory().resolve("KPvK.rtbw"));
+	}
+
+	@Test
+	void aFileThatKeepsFailingEndsTheDownloadOnceItWasTriedForLongEnough() {
+		ANSWERS.put("KBvK.rtbw", "416");
+		TablebaseDownloads downloads = downloads(folder, List.of(mirror("good")), DataSize.ofBytes(0), null,
+				Duration.ofSeconds(1));
+
+		downloads.target(5).block(WAIT);
+		TablebaseDownloadView failed = await(downloads, view -> view.state().equals("failed"));
+
+		assertThat(failed.error()).isEqualTo("127.0.0.1 answered 416 to the rest of KBvK.rtbw, retried for 1 second");
+		assertThat(REQUESTS.size()).isGreaterThan(2);
+	}
+
+	@Test
+	void aMirrorWithoutTheRestOfAFileMakesItStartOver() throws IOException {
+		Files.createDirectories(folder.resolve(TablebaseFolder.PARTIAL));
+		Files.write(folder.resolve(TablebaseFolder.PARTIAL).resolve("KPvK.rtbw"), new byte[1000]);
+		ANSWERS.put("KPvK.rtbw", "416");
+		TablebaseDownloads downloads = downloads(List.of(mirror("good")), DataSize.ofBytes(0), null);
+
+		downloads.target(5).block(WAIT);
+		await(downloads, view -> view.state().equals("failed"));
+
+		assertThat(folder.resolve(TablebaseFolder.PARTIAL).resolve("KPvK.rtbw")).doesNotExist();
+	}
+
+	@Test
+	void aMirrorThatSendsMoreThanTheTableIsCutOffAtItsSize() {
+		ANSWERS.put("KPvK.rtbw", "more");
+		TablebaseDownloads downloads = downloads(List.of(mirror("good")), DataSize.ofBytes(0), null);
+
+		downloads.target(5).block(WAIT);
+		TablebaseDownloadView failed = await(downloads, view -> view.state().equals("failed"));
+
+		assertThat(failed.error()).isEqualTo("127.0.0.1 sends more than the 7824 bytes of KPvK.rtbw");
+		assertThat(folder.resolve("KPvK.rtbw")).doesNotExist();
+	}
+
+	@Test
+	void aFolderThatIsADirectoryOfTheOperatorTurnsDownloadsOffAndItsTablesStay() {
+		for (String name : THREE) {
+			copy(name, operators);
+		}
+		TablebaseDownloads downloads = downloads(operators, List.of(mirror("good")), DataSize.ofBytes(0), null,
+				Duration.ZERO);
+
+		TablebaseDownloadView view = downloads.view().block(WAIT);
+
+		assertThat(view.writable()).isFalse();
+		assertThat(view.off()).contains("is or shares a directory of bestnode.tablebases.syzygy-paths");
+		assertThatThrownBy(() -> downloads.target(0).block(WAIT)).isInstanceOf(TablebaseDownloadException.class)
+			.hasMessageStartingWith("downloads are off: ");
+		assertThatThrownBy(() -> downloads.target(5).block(WAIT)).isInstanceOf(TablebaseDownloadException.class);
+		assertThat(tables(operators)).hasSize(5);
+		assertThat(REQUESTS).isEmpty();
+		// the same for a folder inside one
+		TablebaseDownloads nested = downloads(operators.resolve("downloads"), List.of(mirror("good")), DataSize.ofBytes(0),
+				null, Duration.ZERO);
+		assertThat(nested.view().block(WAIT).off()).contains("is or shares a directory");
+	}
+
+	@Test
+	void aFolderThatCannotBeWrittenToTurnsDownloadsOff() throws IOException {
+		Path file = Files.writeString(operators.resolve("a-file"), "not a folder");
+		TablebaseDownloads downloads = downloads(file.resolve("syzygy"), List.of(mirror("good")), DataSize.ofBytes(0), null,
+				Duration.ZERO);
+
+		TablebaseDownloadView view = downloads.view().block(WAIT);
+
+		assertThat(view.writable()).isFalse();
+		assertThat(view.off()).isEqualTo("the folder " + file.resolve("syzygy") + " is not writable");
+		assertThatThrownBy(() -> downloads.target(5).block(WAIT)).isInstanceOf(TablebaseDownloadException.class)
+			.hasMessage("downloads are off: the folder " + file.resolve("syzygy") + " is not writable");
+	}
+
+	@Test
+	void tablesPutIntoTheFolderByHandStayUnlessTheTargetIsLowered() {
+		store.save(new Download(5, State.DONE, null, Instant.now())).block(WAIT);
+		for (String name : FOUR) {
+			copy(name, folder);
+		}
+
+		TablebaseDownloads downloads = downloads(List.of(mirror("good")), DataSize.ofBytes(0), null);
+		await(downloads, view -> view.levels().get(1).present() == 3);
+		assertThat(tables(folder)).hasSize(3);
+
+		// raising the target keeps them too, and takes them as what they are once checked
+		downloads.target(6).block(WAIT);
+		TablebaseDownloadView done = await(downloads, view -> view.state().equals("done"));
+		assertThat(done.levels().get(1).downloaded()).isEqualTo(3);
+		assertThat(REQUESTS).containsExactlyElementsOf(THREE.stream().map(name -> name + ".rtbw").toList());
+	}
+
+	@Test
+	void pausingInTheMiddleOfWritingDropsNoError() {
+		// small pieces at a low rate: the pause comes while the file is being written or the stream waits
+		TablebaseDownloads downloads = downloads(List.of(mirror("good")), DataSize.ofBytes(0), DataSize.ofBytes(40_000));
+		for (String name : THREE) {
+			copy(name, folder);
+		}
+		downloads.target(6).block(WAIT);
+		for (int round = 0; round < 5; round++) {
+			await(downloads, view -> view.state().equals("done") || view.current() != null && view.current().received() > 0);
+			if (downloads.view().block(WAIT).state().equals("done")) {
+				break;
+			}
+			downloads.pause().onErrorResume(TablebaseDownloadException.class, done -> downloads.view()).block(WAIT);
+			downloads.resume().onErrorResume(TablebaseDownloadException.class, done -> downloads.view()).block(WAIT);
+		}
+		await(downloads, view -> view.state().equals("done"));
+
+		assertThat(FOUR).allSatisfy(name -> assertThat(folder.resolve(name + ".rtbw"))
+			.hasSameBinaryContentAs(TestTables.directory().resolve(name + ".rtbw")));
+	}
+
+	@Test
 	void withoutAFolderDownloadsAreOff() {
-		var properties = new TablebaseDownloadProperties("", List.of(mirror("good")), null, null, Duration.ZERO);
+		var properties = new TablebaseDownloadProperties("", List.of(mirror("good")), null, null, Duration.ZERO, null);
 		var tables = new TablebaseProperties(List.of(), 7);
 		var none = new TablebaseDownloads(properties, tables, store, new Tablebases(tables, properties, edge),
 				new TablebaseMirrors(properties, edge), edge, LIST);
@@ -441,7 +571,13 @@ class TablebaseDownloadsTests {
 	}
 
 	private TablebaseDownloads downloads(List<String> mirrors, DataSize minFree, DataSize maxRate) {
-		var properties = new TablebaseDownloadProperties(folder.toString(), mirrors, minFree, maxRate, Duration.ZERO);
+		return downloads(folder, mirrors, minFree, maxRate, Duration.ZERO);
+	}
+
+	private TablebaseDownloads downloads(Path folder, List<String> mirrors, DataSize minFree, DataSize maxRate,
+			Duration retryFor) {
+		var properties = new TablebaseDownloadProperties(folder.toString(), mirrors, minFree, maxRate, retryFor,
+				List.of(Duration.ofMillis(100), Duration.ofMillis(200)));
 		var tables = new TablebaseProperties(List.of(operators), 7);
 		tablebases = new Tablebases(tables, properties, edge);
 		tablebases.start();
@@ -468,6 +604,16 @@ class TablebaseDownloadsTests {
 		PIECES_AT_REQUEST.put(file, watched.current().pieces());
 		byte[] table = table(file);
 		String answer = ANSWERS.getOrDefault(file, "");
+		if (answer.equals("cut twice")) {
+			// the first two transfers break, the third goes through
+			answer = REQUESTS.stream().filter(asked -> asked.startsWith(file)).count() <= 2 ? "cut" : "";
+		}
+		if (answer.equals("416")) {
+			return response.status(416).send();
+		}
+		if (answer.equals("more")) {
+			return response.sendByteArray(Mono.just(Arrays.copyOf(table, table.length + 64)));
+		}
 		if (answer.equals("cut")) {
 			// half of the file, then the connection breaks
 			byte[] half = Arrays.copyOf(table, table.length / 2);

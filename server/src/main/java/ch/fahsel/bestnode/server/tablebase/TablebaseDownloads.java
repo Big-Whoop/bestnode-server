@@ -39,10 +39,6 @@ public class TablebaseDownloads implements SmartLifecycle {
 
 	private static final Logger LOG = LoggerFactory.getLogger(TablebaseDownloads.class);
 
-	/** How long a file that failed on every mirror waits before it is tried again; the last one repeats. */
-	private static final List<Duration> RETRY_DELAYS = List.of(Duration.ofSeconds(10), Duration.ofSeconds(30),
-			Duration.ofMinutes(1), Duration.ofMinutes(5));
-
 	/** How often one mirror is asked again for a file whose size or checksum was wrong. */
 	private static final int CONTENT_ATTEMPTS = 3;
 
@@ -121,39 +117,39 @@ public class TablebaseDownloads implements SmartLifecycle {
 		return work != null;
 	}
 
-	/** Does what the stored download asks for: removes tables above the target, downloads what is missing below. */
+	/**
+	 * Does what the stored download asks for: finishes a removal (the tables an admin took out were set aside when
+	 * the target was lowered; here they go out of use and are deleted), then downloads what is missing.
+	 */
 	private Mono<Void> run(boolean atStart) {
 		TablebaseFolder at = folder.orElseThrow();
-		// tables are removed only once an admin has chosen a target: before that the folder is not the server's to clean
-		return store.load().flatMap(download -> (download.changedAt() == null ? Mono.<Void>empty()
-				: tidy(at, download.target())).then(Mono.defer(() -> {
-			if (download.state() == State.DOWNLOADING) {
-				return download(at, download.target());
-			}
-			// a release that ships a corrected list checks the files against it at its first start
-			if (atStart && download.state() == State.DONE) {
-				return edge.blocking(at::checkedAgainstAnotherList)
-					.filter(another -> another)
-					.flatMap(another -> store.save(new Download(download.target(), State.DOWNLOADING, null, Instant.now()))
-						.then(download(at, download.target())));
-			}
-			return Mono.empty();
-		})));
+		return edge.blocking(at::off).flatMap(off -> off.isPresent() ? Mono.<Void>empty()
+				: store.load().flatMap(download -> tidy(at).then(Mono.defer(() -> {
+					if (download.state() == State.DOWNLOADING) {
+						return download(at, download.target());
+					}
+					// a release that ships a corrected list checks the files against it at its first start
+					if (atStart && download.state() == State.DONE) {
+						return edge.blocking(at::checkedAgainstAnotherList)
+							.filter(another -> another)
+							.flatMap(another -> store
+								.save(new Download(download.target(), State.DOWNLOADING, null, Instant.now()))
+								.then(download(at, download.target())));
+					}
+					return Mono.empty();
+				}))));
 	}
 
-	/** Takes downloaded tables above the target out of use first, then deletes them. */
-	private Mono<Void> tidy(TablebaseFolder at, int target) {
-		return edge.blocking(() -> at.writable() ? at.setAside(target) : 0)
-			.flatMap(moved -> moved == 0 ? Mono.just(moved) : tablebases.relist().thenReturn(moved))
-			.flatMap(moved -> edge.blocking(() -> {
+	/** Takes the tables that were set aside out of use, then deletes them. */
+	private Mono<Void> tidy(TablebaseFolder at) {
+		return edge.blocking(at::hasRemoved)
+			.filter(removed -> removed)
+			.flatMap(removed -> tablebases.relist())
+			.flatMap(listed -> edge.blocking(() -> TablebaseMirrors.unlessCancelled(() -> {
 				at.deleteRemoved();
-				return moved;
-			}))
-			.doOnNext(moved -> {
-				if (moved > 0) {
-					LOG.info("Removed {} downloaded Syzygy tables above {} pieces", moved, target);
-				}
-			})
+				return true;
+			}, false)))
+			.doOnNext(deleted -> LOG.info("Removed the downloaded Syzygy tables above the target"))
 			.then();
 	}
 
@@ -177,12 +173,12 @@ public class TablebaseDownloads implements SmartLifecycle {
 
 	/** Makes sure one table is there: checks the file that is, or downloads the one that is missing. */
 	private Mono<Void> ensure(TablebaseFolder at, SyzygyFiles.Entry entry, int target) {
-		return edge.blocking(() -> {
+		return edge.blocking(() -> TablebaseMirrors.unlessCancelled(() -> {
 			if (at.unchecked(entry)) {
 				current.set(new TablebaseDownloadView.Current(entry.file(), entry.size(), entry.size(), true));
 			}
 			return at.present(entry);
-		}).onErrorMap(error -> !(error instanceof TablebaseDownloadException),
+		}, true)).onErrorMap(error -> !(error instanceof TablebaseDownloadException),
 				error -> new TablebaseDownloadException(Kind.SPACE,
 						"checking " + entry.file() + " failed: " + TablebaseMirrors.reason(error), error))
 			.flatMap(present -> present ? Mono.empty() : fetch(at, entry, target));
@@ -211,7 +207,8 @@ public class TablebaseDownloads implements SmartLifecycle {
 					retries.set(0);
 				}
 				failingSince.compareAndSet(null, Instant.now());
-				Duration delay = RETRY_DELAYS.get((int) Math.min(retries.getAndIncrement(), RETRY_DELAYS.size() - 1));
+				List<Duration> delays = properties.retryDelays();
+				Duration delay = delays.get((int) Math.min(retries.getAndIncrement(), delays.size() - 1));
 				Duration failing = Duration.between(failingSince.get(), Instant.now());
 				if (failing.plus(delay).compareTo(properties.retryFor()) > 0) {
 					return Mono.error(new TablebaseDownloadException(Kind.MIRROR, properties.retryFor().isZero()
@@ -250,17 +247,17 @@ public class TablebaseDownloads implements SmartLifecycle {
 
 	/** The table from one mirror: room on the disk, the transfer, the checksum, the move into the folder. */
 	private Mono<Void> fromMirror(TablebaseFolder at, String mirror, SyzygyFiles.Entry entry, int target) {
-		Mono<Void> once = edge.blocking(() -> {
+		Mono<Void> once = edge.blocking(() -> TablebaseMirrors.unlessCancelled(() -> {
 			room(at, target).ifPresent(shortage -> {
 				throw new TablebaseDownloadException(Kind.SPACE, shortage);
 			});
 			return at.begun(entry);
-		})
+		}, 0L))
 			.flatMap(begun -> mirrors.fetch(mirror, entry, at.partial(entry), begun, received -> received(entry, received))
-				.then(edge.blocking(() -> {
+				.then(edge.blocking(() -> TablebaseMirrors.unlessCancelled(() -> {
 					at.accept(entry);
 					return true;
-				})))
+				}, false))))
 			.onErrorMap(error -> !(error instanceof TablebaseDownloadException),
 					error -> new TablebaseDownloadException(Kind.SPACE,
 							"storing " + entry.file() + " failed: " + TablebaseMirrors.reason(error), error))
@@ -306,8 +303,7 @@ public class TablebaseDownloads implements SmartLifecycle {
 
 	private TablebaseDownloadView view(Download download) {
 		int available = tablebases.current().pieces();
-		String off = folder.isEmpty() ? "no download folder is configured"
-				: folder.get().writable() ? null : "the folder " + folder.get().folder() + " is not writable";
+		String off = folder.isEmpty() ? "no download folder is configured" : folder.get().off().orElse(null);
 		List<TablebaseDownloadView.Level> levels = new ArrayList<>();
 		for (int level : SyzygyFiles.LEVELS) {
 			long bytes = 0;
@@ -343,14 +339,18 @@ public class TablebaseDownloads implements SmartLifecycle {
 	 * 6-piece tables. Refused when downloads are off or the target does not fit on the disk.
 	 */
 	public Mono<TablebaseDownloadView> target(int target) {
-		if (target != 0 && !SyzygyFiles.LEVELS.contains(target)) {
+		if (!validTarget(target)) {
 			return Mono.error(new TablebaseDownloadException(Kind.REFUSED, "the target is 0, 5 or 6 pieces"));
 		}
-		return change(at -> {
+		return change((at, before) -> {
 			if (target > 0) {
 				room(at, target).ifPresent(shortage -> {
 					throw new TablebaseDownloadException(Kind.SPACE, shortage);
 				});
+			}
+			if (target < before.target()) {
+				// only a lowered target removes tables, and only here: the stream then takes them out of use
+				at.setAside(target);
 			}
 			return true;
 		}, download -> new Download(target, target == 0 ? State.IDLE : State.DOWNLOADING, null, Instant.now()));
@@ -358,7 +358,7 @@ public class TablebaseDownloads implements SmartLifecycle {
 
 	/** Stops the transfer; what was begun stays. */
 	public Mono<TablebaseDownloadView> pause() {
-		return change(at -> true, download -> {
+		return change((at, before) -> true, download -> {
 			if (download.state() != State.DOWNLOADING) {
 				throw new TablebaseDownloadException(Kind.REFUSED, "no download is running");
 			}
@@ -368,7 +368,7 @@ public class TablebaseDownloads implements SmartLifecycle {
 
 	/** Continues a paused or failed download. */
 	public Mono<TablebaseDownloadView> resume() {
-		return change(at -> true, download -> {
+		return change((at, before) -> true, download -> {
 			if (download.state() != State.PAUSED && download.state() != State.FAILED) {
 				throw new TablebaseDownloadException(Kind.REFUSED, "no download is paused or failed");
 			}
@@ -378,7 +378,7 @@ public class TablebaseDownloads implements SmartLifecycle {
 
 	/** Checks every downloaded table against the list again, and downloads again what does not match. */
 	public Mono<TablebaseDownloadView> check() {
-		return change(at -> {
+		return change((at, before) -> {
 			at.forgetVerified();
 			return true;
 		}, download -> {
@@ -398,11 +398,10 @@ public class TablebaseDownloads implements SmartLifecycle {
 		return store.load().flatMap(download -> {
 			Download changed = next.apply(download);
 			return edge.blocking(() -> {
-				if (!at.writable()) {
-					throw new TablebaseDownloadException(Kind.REFUSED,
-							"downloads are off: the folder " + at.folder() + " is not writable");
-				}
-				return check.check(at);
+				at.off().ifPresent(off -> {
+					throw new TablebaseDownloadException(Kind.REFUSED, "downloads are off: " + off);
+				});
+				return check.check(at, download);
 			}).then(store.save(changed));
 		}).then(Mono.fromRunnable(() -> changes.emitNext(true, Sinks.EmitFailureHandler.busyLooping(Duration.ofSeconds(1)))))
 			.then(view());
@@ -412,8 +411,13 @@ public class TablebaseDownloads implements SmartLifecycle {
 	@FunctionalInterface
 	private interface FolderCheck {
 
-		boolean check(TablebaseFolder at) throws IOException;
+		boolean check(TablebaseFolder at, Download before) throws IOException;
 
+	}
+
+	/** Whether a target can be chosen: none, or one of the levels. */
+	public static boolean validTarget(int target) {
+		return target == 0 || SyzygyFiles.LEVELS.contains(target);
 	}
 
 	static String size(long bytes) {
@@ -432,6 +436,6 @@ public class TablebaseDownloads implements SmartLifecycle {
 		if (duration.toMinutes() >= 1 && duration.toSecondsPart() == 0) {
 			return duration.toMinutes() == 1 ? "1 minute" : duration.toMinutes() + " minutes";
 		}
-		return duration.toSeconds() + " seconds";
+		return duration.toSeconds() == 1 ? "1 second" : duration.toSeconds() + " seconds";
 	}
 }

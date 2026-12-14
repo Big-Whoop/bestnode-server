@@ -39,6 +39,7 @@ class TablebaseDownloadApiTests {
 		var user = TestAccounts.http(port, database, "visitor");
 		user.get().uri("/api/site/tablebases").exchange().expectStatus().isForbidden();
 		user.put().uri("/api/site/tablebases").bodyValue(Map.of("target", 5)).exchange().expectStatus().isForbidden();
+		user.put().uri("/api/site/tablebases").bodyValue(Map.of("target", 7)).exchange().expectStatus().isForbidden();
 		for (String action : new String[] { "pause", "resume", "check" }) {
 			user.post().uri("/api/site/tablebases/" + action).exchange().expectStatus().isForbidden();
 		}
@@ -65,7 +66,7 @@ class TablebaseDownloadApiTests {
 			.expectStatus().isEqualTo(409).expectBody()
 			.jsonPath("$.reason").isEqualTo("downloads are off: no download folder is configured");
 		admin.put().uri("/api/site/tablebases").bodyValue(Map.of("target", 7)).exchange()
-			.expectStatus().isEqualTo(409).expectBody()
+			.expectStatus().isBadRequest().expectBody()
 			.jsonPath("$.reason").isEqualTo("the target is 0, 5 or 6 pieces");
 		admin.post().uri("/api/site/tablebases/pause").exchange().expectStatus().isEqualTo(409);
 		admin.get().uri("/api/site").exchange().expectStatus().isOk().expectBody()

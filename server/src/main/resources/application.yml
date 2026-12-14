@@ -85,6 +85,7 @@ bestnode:
       min-free: 5GB                # what must stay free on the folder's disk after the download
       # max-rate: 20MB             # per second; unset: as fast as the mirror sends
       retry-for: 1h                # how long a file that no mirror delivers is tried again
+      retry-delays: 10s, 30s, 1m, 5m  # the waits before each new try; the last one repeats
 
   shutdown:
     timeout: 10s                   # how long interrupting and storing the running games may take (F06)

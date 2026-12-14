@@ -34,8 +34,13 @@ class TablebaseDownloadController {
 	/** Chooses the target: 0, 5 or 6 pieces; downloads what is missing, removes what is above. */
 	@PutMapping
 	Mono<ResponseEntity<Object>> target(@AuthenticationPrincipal Account account, @RequestBody TargetRequest request) {
-		if (request == null || request.target() == null) {
-			return Mono.just(ResponseEntity.badRequest().body(Map.of("status", 400, "reason", "target: 0, 5 or 6")));
+		Optional<ResponseEntity<Object>> refused = refused(account);
+		if (refused.isPresent()) {
+			return Mono.just(refused.get());
+		}
+		if (request == null || request.target() == null || !TablebaseDownloads.validTarget(request.target())) {
+			return Mono.just(ResponseEntity.badRequest()
+				.body(Map.of("status", 400, "reason", "the target is 0, 5 or 6 pieces")));
 		}
 		return answer(account, Mono.defer(() -> downloads.target(request.target())));
 	}

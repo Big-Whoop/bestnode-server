@@ -19,11 +19,13 @@ import org.springframework.util.unit.DataSize;
  * @param minFree what must stay free on the folder's disk after the download
  * @param maxRate the most bytes per second, {@code null} for as fast as the mirror sends
  * @param retryFor how long a file that fails on every mirror is tried again before the download stops
+ * @param retryDelays how long it waits before each new try; the last one repeats
  */
 @ConfigurationProperties("bestnode.tablebases.download")
 public record TablebaseDownloadProperties(String folder,
 		@DefaultValue("https://tablebase.lichess.ovh/tables/standard/{level}-wdl/") List<String> mirrors,
-		@DefaultValue("5GB") DataSize minFree, DataSize maxRate, @DefaultValue("1h") Duration retryFor) {
+		@DefaultValue("5GB") DataSize minFree, DataSize maxRate, @DefaultValue("1h") Duration retryFor,
+		@DefaultValue({ "10s", "30s", "1m", "5m" }) List<Duration> retryDelays) {
 
 	static final String LEVEL = "{level}";
 
@@ -42,6 +44,9 @@ public record TablebaseDownloadProperties(String folder,
 			maxRate = null;
 		}
 		retryFor = retryFor == null || retryFor.isNegative() ? Duration.ZERO : retryFor;
+		retryDelays = retryDelays == null || retryDelays.isEmpty()
+				? List.of(Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofMinutes(1), Duration.ofMinutes(5))
+				: List.copyOf(retryDelays);
 	}
 
 	/** The download folder, if downloads are on. */
