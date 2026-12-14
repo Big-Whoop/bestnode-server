@@ -126,6 +126,7 @@ Configuration comes from environment variables, or from a file of your own passe
 | `bestnode.client-download.setup-url` | | `http://localhost:8357/#/setup` | the client's setup on the visitor's computer, opened from `/play` |
 | `bestnode.client-download.source-url` | | the server's GitHub repository | where the start page's "Open source on GitHub" links |
 | `bestnode.client-download.compose-url` | | the Compose file of the client's latest release | what `/play` has visitors download for Docker and Podman |
+| `bestnode.client-download.container-docs-url` | | the client README's section on Docker and Podman | linked from `/play` beside the commands |
 | `bestnode.account.yolo` | | `false` | `true`: no sign-in, everyone is one admin; only for local tests, refused with users |
 
 The server listens on port 8080 (`server.port`). Behind a reverse proxy that terminates TLS:

@@ -626,6 +626,8 @@ export interface Site {
   sourceUrl: string;
   /** The client's Compose file for Docker and Podman (F31). */
   clientComposeUrl: string;
+  /** What the client's README says about Docker and Podman (F31). */
+  clientContainerDocsUrl: string;
 }
 
 /** The signed-in user; in yolo mode the one built-in admin. */

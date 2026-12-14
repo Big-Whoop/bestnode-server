@@ -16,6 +16,7 @@ systemctl --user enable --now podman-auto-update.timer          # pull new image
 
 The site is at `http://localhost:8080`; put a reverse proxy in front for HTTPS (the server README says what it
 must pass). The database is reachable only from the server's container. The units start at boot through
-`WantedBy=default.target`.
+`WantedBy=default.target`. The server starts after the database's unit, not after it is healthy: on a first start
+it may fail once while PostgreSQL creates its files and is started again by `Restart=always`.
 
 Backup: `podman exec bestnode-db pg_dump -U bestnode bestnode > backup.sql`.

@@ -84,11 +84,14 @@ echo "== the containers: user 10001, read-only root, no capabilities, the passwo
 "$engine" exec "$server" grep -q '^CapEff:[[:space:]]*0000000000000000$' /proc/1/status || { echo "the server has capabilities"; exit 1; }
 if "$engine" exec "$server" touch /opt/bestnode/x 2> /dev/null; then echo "the image's folder is writable"; exit 1; fi
 secret="$(cat secrets/database-password)"
-if "$engine" inspect "$server" "$database" | grep -q "$secret"; then echo "the password is in a container's configuration"; exit 1; fi
+configuration="$("$engine" inspect "$server" "$database")"
+if grep -qF "$secret" <<< "$configuration"; then echo "the password is in a container's configuration"; exit 1; fi
 "$engine" exec "$server" test -r /run/secrets/BESTNODE_DATABASE_PASSWORD
 "$engine" exec "$server" test -w /var/lib/bestnode/syzygy || { echo "the tablebase download folder is not writable"; exit 1; }
 
 echo "== the data survives down and up"
+first_logs="$("$engine" logs "$server" 2>&1)"
+grep -q "Migrating schema" <<< "$first_logs" || { echo "the first start created no schema (or Flyway logs otherwise)"; exit 1; }
 "${compose[@]}" down > /dev/null 2>&1
 "${compose[@]}" up -d > /dev/null 2>&1
 for attempt in $(seq 1 90); do
@@ -99,6 +102,7 @@ for attempt in $(seq 1 90); do
   sleep 2
 done
 server="$("$engine" ps --format '{{.Names}}' | grep -E 'bestnode[-_]server' | head -n 1)"
-if "$engine" logs "$server" 2>&1 | grep -q "Migrating schema"; then echo "the database was empty again"; exit 1; fi
+logs="$("$engine" logs "$server" 2>&1)"
+if grep -q "Migrating schema" <<< "$logs"; then echo "the database was empty again"; exit 1; fi
 
 echo "== ok: $engine"

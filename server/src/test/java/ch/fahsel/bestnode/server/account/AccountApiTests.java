@@ -86,7 +86,9 @@ class AccountApiTests {
 			.jsonPath("$.sourceUrl").isEqualTo("https://github.com/Big-Whoop/bestnode-server")
 			.jsonPath("$.clientSetupUrl").isEqualTo("http://localhost:8357/#/setup")
 			.jsonPath("$.clientComposeUrl")
-			.isEqualTo("https://github.com/Big-Whoop/bestnode-client/releases/latest/download/compose.yaml");
+			.isEqualTo("https://github.com/Big-Whoop/bestnode-client/releases/latest/download/compose.yaml")
+			.jsonPath("$.clientContainerDocsUrl")
+			.isEqualTo("https://github.com/Big-Whoop/bestnode-client#with-docker-or-podman");
 		guest().get().uri("/play").exchange().expectStatus().isOk();
 		register("closed", "closed@example.org", PASSWORD).expectStatus().isForbidden();
 

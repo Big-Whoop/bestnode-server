@@ -161,7 +161,16 @@ export function PlayPage() {
                 The last line prints a link to the client&apos;s page with a
                 key; open it once, then continue with step 3. The Compose file
                 says how to limit processors and memory and how to add engines
-                of your own.
+                of your own;{" "}
+                <a
+                  className="underline"
+                  href={site.clientContainerDocsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  the client&apos;s README
+                </a>{" "}
+                has the rest.
               </p>
             </>
           )}

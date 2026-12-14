@@ -43,6 +43,7 @@ bestnode:
     source-url: https://github.com/Big-Whoop/bestnode-server  # the landing page's "Open source on GitHub"
     # the client's Compose file for Docker and Podman, which /play has visitors download (F31)
     compose-url: https://github.com/Big-Whoop/bestnode-client/releases/latest/download/compose.yaml
+    container-docs-url: https://github.com/Big-Whoop/bestnode-client#with-docker-or-podman
   mail:
     from: ${BESTNODE_MAIL_FROM:BestNode <noreply@localhost>}
     log-only: false                # true: mails go to the log; refused on a public https site

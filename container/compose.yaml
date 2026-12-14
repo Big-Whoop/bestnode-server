@@ -3,7 +3,7 @@
 #   cp .env.example .env                                # set BESTNODE_SITE_URL
 #   mkdir -m 700 secrets && openssl rand -hex 32 > secrets/database-password
 #   docker compose up -d                                # or: podman compose up -d
-#   docker compose logs server | grep "initial password"
+#   docker compose logs server | grep -A 3 "initial admin"
 #
 # The site is then at http://localhost:8080 (user admin, the password from the log). For a public site with
 # HTTPS add compose.https.yaml: `docker compose -f compose.yaml -f compose.https.yaml up -d` (BESTNODE_HOST in

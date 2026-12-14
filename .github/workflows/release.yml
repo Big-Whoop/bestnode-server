@@ -244,7 +244,15 @@ jobs:
           openssl pkeyutl -verify -pubin -inkey public.pem -rawin -in check.json -sigfile check.sig
       - name: The Compose files (F31)
         run: |
-          tar czf release/bestnode-server-compose.tar.gz -C source/container \
+          # with this release's version as the image's default tag (F31 §2): a download stays on what it got
+          mkdir compose
+          cp -r source/container/compose.https.yaml source/container/Caddyfile source/container/quadlet compose/
+          sed -e "s|bestnode-server:\${BESTNODE_VERSION:-latest}|bestnode-server:\${BESTNODE_VERSION:-$VERSION}|" \
+            source/container/compose.yaml > compose/compose.yaml
+          sed -e "s|^BESTNODE_VERSION=latest$|BESTNODE_VERSION=$VERSION|" source/container/.env.example > compose/.env.example
+          grep -q "bestnode-server:\${BESTNODE_VERSION:-$VERSION}" compose/compose.yaml
+          grep -qx "BESTNODE_VERSION=$VERSION" compose/.env.example
+          tar czf release/bestnode-server-compose.tar.gz -C compose \
             compose.yaml compose.https.yaml .env.example Caddyfile quadlet
           tar tzf release/bestnode-server-compose.tar.gz
       - name: SHA256SUMS
@@ -304,7 +312,8 @@ jobs:
           digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
           echo "DIGEST=$digest" >> "$GITHUB_ENV"
       - name: Sign the index
-        run: cosign sign --yes "$IMAGE@$DIGEST"
+        # the index and each architecture's image, so that a pinned per-architecture digest verifies too
+        run: cosign sign --yes --recursive "$IMAGE@$DIGEST"
       - name: The signature verifies as the README says
         run: |
           cosign verify "$IMAGE@$DIGEST" \

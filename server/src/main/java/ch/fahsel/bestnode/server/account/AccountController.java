@@ -70,7 +70,7 @@ public class AccountController {
 			.map(both -> new SiteView(site.siteName(), properties.yolo(), both.getT1(), access.guestSpectating(),
 					both.getT2(), site.link(""), clientDownload.url().toString(),
 					clientDownload.setupUrl().toString(), clientDownload.sourceUrl().toString(),
-					clientDownload.composeUrl().toString()));
+					clientDownload.composeUrl().toString(), clientDownload.containerDocsUrl().toString()));
 	}
 
 	@GetMapping("/site-settings")
@@ -311,10 +311,11 @@ public class AccountController {
 	 * @param clientSetupUrl the client's setup on the visitor's computer (F25)
 	 * @param sourceUrl where BestNode's source is, for the landing page
 	 * @param clientComposeUrl the client's Compose file for Docker and Podman (F31)
+	 * @param clientContainerDocsUrl what the client's README says about Docker and Podman (F31)
 	 */
 	public record SiteView(String name, boolean yolo, boolean registrationOpen, boolean guestSpectating,
 			int tablebasePieces, String siteUrl, String clientDownloadUrl, String clientSetupUrl, String sourceUrl,
-			String clientComposeUrl) {
+			String clientComposeUrl, String clientContainerDocsUrl) {
 	}
 
 	/** @param registrationOpen whether anyone may register */
