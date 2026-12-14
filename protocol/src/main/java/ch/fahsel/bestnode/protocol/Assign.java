@@ -19,10 +19,20 @@ import java.util.UUID;
  *        game that continues an interrupted one, or {@code null} (since 0.6)
  * @param blackMs black's clock at the start likewise, or {@code null} (since 0.6)
  * @param variant the rules of the game; {@code null} means standard (since 0.8, F14)
+ * @param autoJoined whether the engine's entry joined the tournament by itself, so that the game counts against the
+ *        client's auto-join share; {@code null} means no (since 0.13, F22)
  */
 public record Assign(UUID gameId, Color color, String engine, String startFen, TimeControl timeControl,
 		String opponent, Integer multiPv, Boolean ponder, String tournament, String round, Long whiteMs, Long blackMs,
-		Variant variant) implements SeatMessage {
+		Variant variant, Boolean autoJoined) implements SeatMessage {
+
+	/** A game of an entry made by hand, as before 0.13. */
+	public Assign(UUID gameId, Color color, String engine, String startFen, TimeControl timeControl,
+			String opponent, Integer multiPv, Boolean ponder, String tournament, String round, Long whiteMs, Long blackMs,
+			Variant variant) {
+		this(gameId, color, engine, startFen, timeControl, opponent, multiPv, ponder, tournament, round, whiteMs,
+				blackMs, variant, null);
+	}
 
 	/** A standard game, as before 0.8. */
 	public Assign(UUID gameId, Color color, String engine, String startFen, TimeControl timeControl, String opponent,
@@ -51,6 +61,11 @@ public record Assign(UUID gameId, Color color, String engine, String startFen, T
 	/** Whether to ponder: {@link #ponder()}, or false. */
 	public boolean pondering() {
 		return Boolean.TRUE.equals(ponder);
+	}
+
+	/** Whether the game counts against the auto-join share: {@link #autoJoined()}, or false. */
+	public boolean joinedByItself() {
+		return Boolean.TRUE.equals(autoJoined);
 	}
 
 	/** The rules of the game: {@link #variant()}, or standard. */

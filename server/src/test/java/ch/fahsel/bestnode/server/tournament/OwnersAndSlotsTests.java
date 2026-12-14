@@ -76,7 +76,7 @@ class OwnersAndSlotsTests {
 
 	@Test
 	void engineSlotsAreTheOwnersEnginesAndEntriesAtOnce() {
-		clients.connect("alice/pc", new Limits(2, 1), Fakes.engine("sf", "sf 17", 8, true),
+		clients.connect("alice/pc", Fakes.limits(2, 1), Fakes.engine("sf", "sf 17", 8, true),
 				Fakes.engine("lc0", "lc0 1", 8, true));
 		connect("bob/pc");
 		assertRefused(tournaments.create(settings("Bob's engine", List.of(engine("bob/pc", "engine")), 0), ALICE, T0),
@@ -99,7 +99,7 @@ class OwnersAndSlotsTests {
 
 	@Test
 	void anEngineSlotRefusalNamesEveryEngineThatCannotPlay() {
-		clients.connect("alice/pc", new Limits(3, 3), Fakes.engine("sf", "sf 17", 8, true),
+		clients.connect("alice/pc", Fakes.limits(3, 3), Fakes.engine("sf", "sf 17", 8, true),
 				Fakes.engine("lc0", "lc0 1", 0, true), Fakes.engine("old", "old 1", 2, true));
 		connect();
 		var slots = List.of(engine("alice/pc", "sf"), engine("alice/pc", "lc0"), engine("alice/pc", "old"));
@@ -241,8 +241,12 @@ class OwnersAndSlotsTests {
 		assertThat(summaries(dave)).extracting(summary -> summary.settings().name()).doesNotContain("Hidden");
 	}
 
+	/** Clients with one engine and room for four games, so that they can be in several running tournaments. */
 	private void connect(String... names) {
-		tournaments.lobby(clients.connect(names).lobby(), T0);
+		for (String name : names) {
+			clients.connect(name, Fakes.limits(4, 4), Fakes.engine(name + " 1.0", 500, true));
+		}
+		tournaments.lobby(clients.lobby(), T0);
 	}
 
 	private UUID create(Account owner, TournamentSettings settings) {

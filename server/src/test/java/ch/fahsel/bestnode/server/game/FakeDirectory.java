@@ -51,7 +51,7 @@ final class FakeDirectory implements PlayerDirectory {
 
 			@Override
 			public Optional<Limits> limits(String client) {
-				return snapshot.containsKey(client) ? Optional.of(Limits.ONE_GAME) : Optional.empty();
+				return snapshot.containsKey(client) ? Optional.of(new Limits(1, 1, 100)) : Optional.empty();
 			}
 		});
 	}

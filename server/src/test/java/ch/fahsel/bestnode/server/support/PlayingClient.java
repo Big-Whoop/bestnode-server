@@ -4,6 +4,7 @@ import ch.fahsel.bestnode.protocol.Assign;
 import ch.fahsel.bestnode.protocol.AutoJoin;
 import ch.fahsel.bestnode.protocol.BestMove;
 import ch.fahsel.bestnode.protocol.EngineDescription;
+import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.End;
 import ch.fahsel.bestnode.protocol.Engines;
 import ch.fahsel.bestnode.protocol.Go;
@@ -47,9 +48,23 @@ public final class PlayingClient implements Function<Message, Flux<Message>> {
 
 	private int mostGames;
 
-	/** A client with one engine, without limits, as before F09. */
+	/** What each engine of a playing client uses per game (F22): one thread and 100 MB. */
+	public static final Footprint FOOTPRINT = new Footprint(1, 100);
+
+	/** Limits for one game at a time, as before F09. */
+	public static final Limits ONE_GAME = limits(1, 1);
+
+	/**
+	 * Hard limits that carry what loaded and busy engines carried before F22: {@code busy} threads and
+	 * {@code loaded} × 100 MB, all of it for auto-join.
+	 */
+	public static Limits limits(int loaded, int busy) {
+		return new Limits(busy, loaded * FOOTPRINT.memoryMb(), 100);
+	}
+
+	/** A client with one engine that plays one game at a time, as before F09. */
 	public PlayingClient(String engine, long seed) {
-		this(List.of(engine), null, seed);
+		this(List.of(engine), ONE_GAME, seed);
 	}
 
 	/** A client with several engines and its limits. */
@@ -88,8 +103,8 @@ public final class PlayingClient implements Function<Message, Flux<Message>> {
 		return switch (message) {
 			case Hello hello -> Flux.just(new Engines(engines.stream()
 				.map(engine -> new EngineDescription(engine, engine + " 1.0", "tests",
-						List.of(new UciOption.Spin("Hash", 16, 1, 1024)), null, null, null, autoJoin))
-				.toList(), limits));
+						List.of(new UciOption.Spin("Hash", 16, 1, 1024)), null, null, autoJoin, null, FOOTPRINT))
+				.toList(), limits == null ? ONE_GAME : limits));
 			case Ping ping -> Flux.just(new Pong(ping.nonce()));
 			case Assign assign -> {
 				startFens.put(assign.gameId(), assign.startFen());

@@ -15,7 +15,7 @@ import java.util.UUID;
 record RecordedPlayer(String client, EngineDescription engine) implements Player {
 
 	RecordedPlayer(String client, String engineName, String idName, String displayName) {
-		this(client, new EngineDescription(engineName, idName, null, List.of(), null, null, null, null, displayName));
+		this(client, new EngineDescription(engineName, idName, null, List.of(), null, null, null, displayName, null));
 	}
 
 	@Override

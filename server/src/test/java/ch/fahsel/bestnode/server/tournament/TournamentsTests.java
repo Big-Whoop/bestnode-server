@@ -186,19 +186,21 @@ class TournamentsTests {
 	}
 
 	@Test
-	void aClientInTwoTournamentsPlaysOneGameAtATime() {
+	void aClientWithRoomForOneGameIsInOneRunningTournamentAtATime() {
 		lobby(clients.connect("a", "b", "c"));
 		started("first", Format.ROUND_ROBIN, "a", "b");
 		Effects first = lastStart;
-		started("second", Format.ROUND_ROBIN, "a", "c");
+		UUID second = view(create(new TournamentSettings("second", Format.ROUND_ROBIN, null, null, null, null, null, null,
+				64, null, RoundMode.AVAILABLE_OPPONENTS))).id();
+		assertThat(tournaments.enter(second, YOLO, null, "a", "engine", T0).failure()).isNotNull();
+		tournaments.enter(second, YOLO, null, "c", "engine", T0);
 
 		assertThat(first.launches).hasSize(1);
-		assertThat(lastStart.launches).isEmpty();
-
-		Effects after = tournaments.gameEnded(played(first.launches.getFirst().setup(), Result.DRAW), T0);
-
-		assertThat(after.launches).singleElement()
-			.satisfies(launch -> assertThat(launch.setup().event()).isEqualTo("second"));
+		// a's one thread is reserved for the first tournament (F22)
+		assertThat(tournaments.enter(second, YOLO, null, "a", "engine", T0).failure().reason())
+			.contains("a cannot carry one more game per entry");
+		tournaments.gameEnded(played(first.launches.getFirst().setup(), Result.DRAW), T0);
+		assertThat(tournaments.enter(second, YOLO, null, "a", "engine", T0).failure()).as("the first is over").isNull();
 	}
 
 	@Test
@@ -382,10 +384,10 @@ class TournamentsTests {
 		List<ClientView> known = (List<ClientView>) tournaments.clients(YOLO).reply();
 
 		assertThat(known).extracting(ClientView::name).containsExactly("a", "visitor");
-		assertThat(known.get(0)).isEqualTo(new ClientView("a", true, new Limits(1, 1),
-				List.of(new EngineView("engine", "a 1.0", 500L, true, false))));
-		assertThat(known.get(1)).isEqualTo(new ClientView("visitor", true, new Limits(1, 1),
-				List.of(new EngineView("engine", "V 1", 4L, false, false))));
+		assertThat(known.get(0)).isEqualTo(new ClientView("a", true, Fakes.limits(1, 1),
+				List.of(new EngineView("engine", "a 1.0", 500L, true, false, Fakes.FOOTPRINT, null, null, "a 1.0"))));
+		assertThat(known.get(1)).isEqualTo(new ClientView("visitor", true, Fakes.limits(1, 1),
+				List.of(new EngineView("engine", "V 1", 4L, false, false, Fakes.FOOTPRINT, null, null, "V 1"))));
 	}
 
 	private Effects lastStart;

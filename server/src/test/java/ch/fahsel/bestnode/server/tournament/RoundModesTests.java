@@ -31,7 +31,7 @@ class RoundModesTests {
 
 	private static final Instant T0 = Instant.parse("2026-12-12T10:00:00Z");
 
-	private static final Limits DEFAULTS = new Limits(2, 1);
+	private static final Limits DEFAULTS = Fakes.limits(2, 1);
 
 	private static final String AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
 
@@ -101,7 +101,11 @@ class RoundModesTests {
 
 	@Test
 	void roundByRoundPlaysAGameThatDidNotCountAgainBeforeTheNextRound() {
-		tournaments.lobby(clients.connect("a", "b", "c", "d").lobby(), T0);
+		// two threads each: one game per entry fits in two running tournaments (F22)
+		for (String client : List.of("a", "b", "c", "d")) {
+			clients.connect(client, Fakes.limits(2, 2), Fakes.engine(client + " 1.0", 500, true));
+		}
+		tournaments.lobby(clients.lobby(), T0);
 		started(RoundMode.ROUND_BY_ROUND, "a", "b", "c", "d");
 		GameSetup first = lastStart.launches.get(0).setup();
 		GameSetup second = lastStart.launches.get(1).setup();
@@ -184,7 +188,7 @@ class RoundModesTests {
 
 	@Test
 	void roundByRoundNeverStartsALaterRoundWhileLimitsHoldUpTheReleasedOne() {
-		tournaments.lobby(clients.connect("box", DEFAULTS, engines("box", 2))
+		tournaments.lobby(clients.connect("box", Fakes.limits(2, 2), engines("box", 2))
 			.connect("x", DEFAULTS, engines("x", 1))
 			.connect("y", DEFAULTS, engines("y", 1))
 			.connect("z", DEFAULTS, engines("z", 1))
@@ -204,7 +208,7 @@ class RoundModesTests {
 
 	@Test
 	void availableOpponentsStartsGamesOfLaterRoundsAsBefore() {
-		tournaments.lobby(clients.connect("box", DEFAULTS, engines("box", 2))
+		tournaments.lobby(clients.connect("box", Fakes.limits(2, 2), engines("box", 2))
 			.connect("x", DEFAULTS, engines("x", 1))
 			.connect("y", DEFAULTS, engines("y", 1))
 			.connect("z", DEFAULTS, engines("z", 1))
@@ -250,7 +254,11 @@ class RoundModesTests {
 
 	@Test
 	void anEngineWaitingForTheNextRoundPlaysInAnotherTournament() {
-		tournaments.lobby(clients.connect("a", "b", "c", "d").lobby(), T0);
+		// two threads each: one game per entry fits in two running tournaments (F22)
+		for (String client : List.of("a", "b", "c", "d")) {
+			clients.connect(client, Fakes.limits(2, 2), Fakes.engine(client + " 1.0", 500, true));
+		}
+		tournaments.lobby(clients.lobby(), T0);
 		started(RoundMode.ROUND_BY_ROUND, "a", "b", "c", "d");
 		Effects firstStart = lastStart;
 		GameSetup ad = firstStart.launches.stream()
@@ -262,11 +270,11 @@ class RoundModesTests {
 		String partner = ad.white().client().equals("a") ? ad.black().client() : ad.white().client();
 		tournaments.enter(other, YOLO, null, "a", "engine", T0);
 		tournaments.enter(other, YOLO, null, partner, "engine", T0);
-		assertThat(tournaments.start(other, YOLO, T0).launches).as("both engines play in the first").isEmpty();
 
-		Effects ended = tournaments.gameEnded(played(ad), T0);
+		Effects otherStart = tournaments.start(other, YOLO, T0);
 
-		assertThat(ended.launches).singleElement()
+		// next to its game in the first, each engine has a thread left for the other tournament
+		assertThat(otherStart.launches).singleElement()
 			.satisfies(launch -> assertThat(launch.setup().event()).isEqualTo("other"));
 	}
 

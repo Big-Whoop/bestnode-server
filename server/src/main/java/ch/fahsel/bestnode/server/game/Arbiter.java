@@ -238,7 +238,8 @@ final class Arbiter {
 		return new Assign(setup.id(), color, setup.player(color).engine().name(), setup.startFen(),
 				setup.timeControl(), setup.player(color.opponent()).label(), setup.multiPv(), setup.ponder(),
 				setup.event(), setup.round(), setup.whiteStartMs(), setup.blackStartMs(),
-				setup.variant() == Variant.STANDARD ? null : setup.variant());
+				setup.variant() == Variant.STANDARD ? null : setup.variant(),
+				setup.player(color).autoJoined() ? Boolean.TRUE : null);
 	}
 
 	private Step fromSeat(Color color, SeatMessage message, long now) {

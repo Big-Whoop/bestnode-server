@@ -8,6 +8,7 @@ import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.tournament.Fakes.Clients;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -24,7 +25,7 @@ class AutoJoinTournamentsTests {
 
 	private static final Account BOB = new Account(UUID.randomUUID(), "bob", "bob@example.org", false);
 
-	private static final AutoJoin ANY = new AutoJoin(null, null, null, null, null, null, null, null, null);
+	private static final AutoJoin ANY = new AutoJoin(null, null, null, null, null, null, null, null);
 
 	private final AtomicInteger ids = new AtomicInteger();
 
@@ -35,9 +36,9 @@ class AutoJoinTournamentsTests {
 
 	@Test
 	void freeOpenSlotsAreFilledAtTheStartOneEngineEachByDistinctUsers() {
-		clients.connect("bob/pc", new Limits(2, 2), auto("sf", ANY), auto("lc0", ANY));
-		clients.connect("carol/box", Limits.ONE_GAME, auto("sf", ANY));
-		clients.connect("dave/pi", Limits.ONE_GAME, Fakes.engine("sf", "sf 17", 8, true));
+		clients.connect("bob/pc", Fakes.limits(2, 2), auto("sf", ANY), auto("lc0", ANY));
+		clients.connect("carol/box", Fakes.ONE_GAME, auto("sf", ANY));
+		clients.connect("dave/pi", Fakes.ONE_GAME, Fakes.engine("sf", "sf 17", 8, true));
 		lobby();
 		UUID id = create(ALICE, settings("Open", 4, null));
 
@@ -61,9 +62,9 @@ class AutoJoinTournamentsTests {
 
 	@Test
 	void entriesMadeByHandComeFirstAndKeepTheirSlots() {
-		clients.connect("bob/pc", Limits.ONE_GAME, auto("sf", ANY));
-		clients.connect("carol/box", Limits.ONE_GAME, auto("sf", ANY));
-		clients.connect("dave/pi", Limits.ONE_GAME, auto("sf", ANY));
+		clients.connect("bob/pc", Fakes.ONE_GAME, auto("sf", ANY));
+		clients.connect("carol/box", Fakes.ONE_GAME, auto("sf", ANY));
+		clients.connect("dave/pi", Fakes.ONE_GAME, auto("sf", ANY));
 		lobby();
 		UUID id = create(ALICE, settings("Two open", 2, null));
 		assertOk(tournaments.enter(id, BOB, "open", "bob/pc", "sf", T0));
@@ -78,10 +79,33 @@ class AutoJoinTournamentsTests {
 	}
 
 	@Test
+	void theGamesOfAnEntryThatJoinedByItselfAreMarkedForItsClient() {
+		clients.connect("bob/pc", Fakes.ONE_GAME, Fakes.engine("sf", "sf 17", 8, true));
+		clients.connect("carol/box", Fakes.ONE_GAME, auto("sf", ANY));
+		lobby();
+		UUID id = create(ALICE, settings("Mixed", 2, null));
+		assertOk(tournaments.enter(id, BOB, "open", "bob/pc", "sf", T0));
+
+		Effects started = tournaments.start(id, ALICE, T0);
+
+		// the assign of carol's seat tells her client to count the game against its auto-join share (F22)
+		assertOk(started);
+		assertThat(started.launches).singleElement().satisfies(launch -> {
+			var players = List.of(launch.setup().white(), launch.setup().black());
+			assertThat(players).filteredOn(player -> player.client().equals("carol/box"))
+				.singleElement()
+				.satisfies(player -> assertThat(player.autoJoined()).isTrue());
+			assertThat(players).filteredOn(player -> player.client().equals("bob/pc"))
+				.singleElement()
+				.satisfies(player -> assertThat(player.autoJoined()).isFalse());
+		});
+	}
+
+	@Test
 	void anInvitedUsersEmptySlotIsFilledWithTheirOwnEngine() {
-		clients.connect("bob/pc", Limits.ONE_GAME, auto("sf", ANY));
-		clients.connect("carol/box", Limits.ONE_GAME, auto("sf", ANY));
-		clients.connect("alice/pc", Limits.ONE_GAME, Fakes.engine("own", "own 1", 8, true));
+		clients.connect("bob/pc", Fakes.ONE_GAME, auto("sf", ANY));
+		clients.connect("carol/box", Fakes.ONE_GAME, auto("sf", ANY));
+		clients.connect("alice/pc", Fakes.ONE_GAME, Fakes.engine("own", "own 1", 8, true));
 		lobby();
 		UUID id = create(ALICE, new TournamentSettings("Invited", null, null, null, null, null, null,
 				List.of(new Slot(null, new Slot.EngineRef("alice/pc", "own"), null), new Slot(null, null, "bob")), 0, null,
@@ -96,10 +120,10 @@ class AutoJoinTournamentsTests {
 
 	@Test
 	void aGauntletGetsItsFieldFromAutoJoinAndNeverAChallenger() {
-		clients.connect("alice/pc", Limits.ONE_GAME, Fakes.engine("own", "own 1", 8, true));
-		clients.connect("bob/pc", Limits.ONE_GAME, auto("sf", ANY));
-		clients.connect("carol/box", Limits.ONE_GAME, auto("sf", ANY));
-		clients.connect("dave/pi", Limits.ONE_GAME, auto("sf", ANY));
+		clients.connect("alice/pc", Fakes.ONE_GAME, Fakes.engine("own", "own 1", 8, true));
+		clients.connect("bob/pc", Fakes.ONE_GAME, auto("sf", ANY));
+		clients.connect("carol/box", Fakes.ONE_GAME, auto("sf", ANY));
+		clients.connect("dave/pi", Fakes.ONE_GAME, auto("sf", ANY));
 		lobby();
 		// alice's engine is the challenger; bob is invited as a second challenger but enters nothing by hand
 		UUID id = create(ALICE, new TournamentSettings("Me against everyone", Format.GAUNTLET, null, null, null, null,
@@ -136,10 +160,10 @@ class AutoJoinTournamentsTests {
 
 	@Test
 	void withAutoJoinOffOrWithoutCriteriaTheStartIsAsBefore() {
-		clients.connect("bob/pc", Limits.ONE_GAME, auto("sf", ANY));
-		clients.connect("carol/box", Limits.ONE_GAME, auto("sf", ANY));
-		clients.connect("dave/pi", Limits.ONE_GAME, Fakes.engine("sf", "sf 17", 8, true));
-		clients.connect("erin/mac", Limits.ONE_GAME, Fakes.engine("sf", "sf 17", 8, true));
+		clients.connect("bob/pc", Fakes.ONE_GAME, auto("sf", ANY));
+		clients.connect("carol/box", Fakes.ONE_GAME, auto("sf", ANY));
+		clients.connect("dave/pi", Fakes.ONE_GAME, Fakes.engine("sf", "sf 17", 8, true));
+		clients.connect("erin/mac", Fakes.ONE_GAME, Fakes.engine("sf", "sf 17", 8, true));
 		lobby();
 		UUID off = create(ALICE, settings("Off", 4, false));
 		assertThat(view(tournaments.view(off)).autoJoinCandidates()).isEmpty();
@@ -158,7 +182,7 @@ class AutoJoinTournamentsTests {
 
 	@Test
 	void aStartThatFailsLeavesNoEngineBehind() {
-		clients.connect("bob/pc", Limits.ONE_GAME, auto("sf", ANY));
+		clients.connect("bob/pc", Fakes.ONE_GAME, auto("sf", ANY));
 		lobby();
 		UUID id = create(ALICE, settings("Lonely", 4, null));
 
@@ -172,11 +196,10 @@ class AutoJoinTournamentsTests {
 	}
 
 	@Test
-	void anEngineJoinsAtMostItsNumberOfRunningTournamentsByItself() {
-		clients.connect("bob/pc", Limits.ONE_GAME, auto("sf", ANY));
-		clients.connect("carol/box", Limits.ONE_GAME, auto("sf", ANY));
-		clients.connect("dave/pi", Limits.ONE_GAME,
-				auto("sf", new AutoJoin(null, null, null, null, null, null, null, 2, null)));
+	void anEngineJoinsAsManyRunningTournamentsAsItsAutoJoinShareCarries() {
+		clients.connect("bob/pc", Fakes.ONE_GAME, auto("sf", ANY));
+		clients.connect("carol/box", Fakes.ONE_GAME, auto("sf", ANY));
+		clients.connect("dave/pi", Fakes.limits(2, 2), auto("sf", ANY));
 		lobby();
 		Account root = new Account(UUID.randomUUID(), "root", "root@example.org", true);
 		UUID first = create(ALICE, settings("First", 3, null));
@@ -184,15 +207,16 @@ class AutoJoinTournamentsTests {
 
 		UUID second = create(root, settings("Second", 3, null));
 
-		// bob and carol allow one auto-joined tournament at a time, dave two
+		// bob's and carol's one thread is reserved for the first tournament, dave has a second (F22)
 		assertThat(view(tournaments.view(second)).autoJoinCandidates()).extracting(Candidate::entrant)
 			.containsExactly("dave/pi/sf");
 	}
 
 	@Test
-	void anEntryMadeByHandDoesNotCountAgainstTheTournamentsAtOnce() {
-		clients.connect("bob/pc", Limits.ONE_GAME, auto("sf", ANY));
-		clients.connect("carol/box", Limits.ONE_GAME, Fakes.engine("sf", "sf 17", 8, true));
+	void anEntryMadeByHandCountsAgainstTheLimitsButNotAgainstTheShare() {
+		// two threads, one of them for auto-join
+		clients.connect("bob/pc", new Limits(2, 200, 50), auto("sf", ANY));
+		clients.connect("carol/box", Fakes.ONE_GAME, Fakes.engine("sf", "sf 17", 8, true));
 		lobby();
 		Account root = new Account(UUID.randomUUID(), "root", "root@example.org", true);
 		UUID first = create(ALICE, settings("By hand", 2, false));
@@ -208,12 +232,36 @@ class AutoJoinTournamentsTests {
 	}
 
 	@Test
+	void thePickOfAClientDecidesWhichOfItsMatchingEnginesJoins() {
+		Account root = new Account(UUID.randomUUID(), "root", "root@example.org", true);
+		clients.connect("bob/pc", new Limits(8, 800, 100, Limits.AutoJoinPick.ROUND_ROBIN), auto("sf", ANY),
+				auto("lc0", ANY), auto("berserk", ANY));
+		clients.connect("carol/box", new Limits(8, 800, 100), auto("sf", ANY), auto("lc0", ANY));
+		lobby();
+		List<String> bobs = new ArrayList<>();
+		List<String> carols = new ArrayList<>();
+
+		for (int round = 0; round < 4; round++) {
+			Account owner = round % 2 == 0 ? ALICE : root;
+			UUID id = create(owner, settings("Round " + round, 2, null));
+			TournamentView view = view(tournaments.start(id, owner, T0));
+			view.entries().stream().filter(entry -> entry.client().equals("bob/pc")).forEach(entry -> bobs.add(entry.engine()));
+			view.entries().stream().filter(entry -> entry.client().equals("carol/box")).forEach(entry -> carols.add(entry.engine()));
+			assertOk(tournaments.cancel(id, owner, T0));
+		}
+
+		// bob goes round robin, carol takes her first matching engine every time
+		assertThat(bobs).containsExactly("sf", "lc0", "berserk", "sf");
+		assertThat(carols).containsOnly("sf").hasSize(4);
+	}
+
+	@Test
 	void candidatesFollowTheConnectedEnginesOnTheStream() {
 		lobby();
 		UUID id = create(ALICE, settings("Watched", 4, null));
 		assertThat(view(tournaments.view(id)).autoJoinCandidates()).isEmpty();
 
-		Effects connected = tournaments.lobby(clients.connect("bob/pc", Limits.ONE_GAME, auto("sf", ANY)).lobby(), T0);
+		Effects connected = tournaments.lobby(clients.connect("bob/pc", Fakes.ONE_GAME, auto("sf", ANY)).lobby(), T0);
 
 		assertThat(connected.events).filteredOn(event -> event.type().equals(TournamentEvent.CANDIDATES))
 			.singleElement()
@@ -223,8 +271,8 @@ class AutoJoinTournamentsTests {
 		Effects again = tournaments.lobby(clients.lobby(), T0);
 		assertThat(again.events).noneMatch(event -> event.type().equals(TournamentEvent.CANDIDATES));
 		// criteria that no longer fit take it out
-		Effects changed = tournaments.lobby(clients.connect("bob/pc", Limits.ONE_GAME,
-				auto("sf", new AutoJoin(null, null, 10, null, null, null, null, null, null))).lobby(), T0);
+		Effects changed = tournaments.lobby(clients.connect("bob/pc", Fakes.ONE_GAME,
+				auto("sf", new AutoJoin(null, null, 10, null, null, null, null, null))).lobby(), T0);
 		assertThat(changed.events).filteredOn(event -> event.type().equals(TournamentEvent.CANDIDATES))
 			.singleElement()
 			.satisfies(event -> assertThat(event.data()).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
@@ -234,14 +282,14 @@ class AutoJoinTournamentsTests {
 	@Test
 	void aCandidateMustBeAbleToEnter() {
 		// no MultiPV 4, two engines of a client that plays one at a time, a disconnected client
-		clients.connect("bob/pc", Limits.ONE_GAME, new EngineDescription("weak", "weak 1", "tests", List.of(), null, null, null, ANY));
-		clients.connect("carol/box", Limits.ONE_GAME, auto("sf", ANY), auto("lc0", ANY));
+		clients.connect("bob/pc", Fakes.ONE_GAME, new EngineDescription("weak", "weak 1", "tests", List.of(), null, null, ANY, null, Fakes.FOOTPRINT));
+		clients.connect("carol/box", Fakes.ONE_GAME, auto("sf", ANY), auto("lc0", ANY));
 		lobby();
 		UUID id = create(ALICE, new TournamentSettings("MultiPV", null, null, null, 4, null, null,
 				List.of(new Slot(null, null, "carol"), new Slot(null, null, "carol")), 2, null, null));
 
 		assertThat(view(tournaments.view(id)).autoJoinCandidates()).extracting(Candidate::entrant)
-			.containsExactly("carol/box/lc0", "carol/box/sf");
+			.containsExactly("carol/box/sf", "carol/box/lc0");
 		Effects started = tournaments.start(id, ALICE, T0);
 		// carol's client lets only one of its engines play, so only one fills her slots: too few to start
 		assertRefused(started, 409);
@@ -258,7 +306,7 @@ class AutoJoinTournamentsTests {
 
 	private static EngineDescription auto(String name, AutoJoin criteria) {
 		EngineDescription engine = Fakes.engine(name, name + " 1", 8, true);
-		return new EngineDescription(engine.name(), engine.idName(), engine.idAuthor(), engine.options(), engine.parallel(), engine.threads(), engine.hashMb(), criteria);
+		return new EngineDescription(engine.name(), engine.idName(), engine.idAuthor(), engine.options(), engine.threads(), engine.hashMb(), criteria, null, Fakes.FOOTPRINT);
 	}
 
 	private void lobby() {

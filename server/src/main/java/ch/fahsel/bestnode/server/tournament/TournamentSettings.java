@@ -1,6 +1,5 @@
 package ch.fahsel.bestnode.server.tournament;
 
-import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.Notation;
 import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.protocol.Variant;
@@ -52,9 +51,10 @@ import java.util.stream.IntStream;
  *        before F17, which play 1, or 2 when their format was double round robin
  * @param cycles how often the whole schedule is played, 1 to 100 (F17); {@code null} in settings stored before F17,
  *        which play it once
- * @param maxParallel how many games each entry may play at once (F20): {@value #AUTO_PARALLEL} for automatic, half
- *        the cores of the entry's machine between 1 and 4, or 1 to {@code bestnode.tournament.max-parallel};
- *        {@code null} in settings stored before F20, which play one game per entry at a time
+ * @param maxParallel the limit of games each entry may play at once (F20, F22): {@value #NO_LIMIT} for none, the
+ *        engines' owners' limits decide (stored {@code auto} of F20 reads so), or 1 to
+ *        {@code bestnode.tournament.max-parallel}; {@code null} in settings stored before F20, which play one game per
+ *        entry at a time
  * @param rated whether the tournament's games count for the rankings (F18); {@code true} unless a new tournament
  *        says otherwise, {@code null} in settings stored before F18, which are not rated
  * @param autoJoin whether free open slots and invited users' empty slots are filled with engines that join by
@@ -74,8 +74,8 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	/** The most cycles a tournament may play (F17). */
 	static final int MAX_CYCLES = 100;
 
-	/** {@code maxParallel} for half the cores of each entry's machine, between 1 and 4 (F20). */
-	public static final int AUTO_PARALLEL = 0;
+	/** {@code maxParallel} without a limit: the engines' owners' limits decide (F22; F20's {@code auto}). */
+	public static final int NO_LIMIT = 0;
 
 	/** The wait for followers unless a tournament says otherwise. */
 	static final int DEFAULT_FOLLOW_WAIT_SECONDS = 20;
@@ -186,14 +186,14 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	}
 
 	/**
-	 * How many games at once an entry may play whose machine has this many cores (F20): the number set, or half the
-	 * cores between 1 and 4 for {@code auto}; 1 for settings stored before F20.
+	 * How many games at once an entry may play by this tournament (F20, F22): the limit set, no limit for
+	 * {@value #NO_LIMIT}, 1 for settings stored before F20.
 	 */
-	int maxParallelFor(int cores) {
+	int maxParallelCap() {
 		if (maxParallel == null) {
 			return 1;
 		}
-		return maxParallel == AUTO_PARALLEL ? Limits.automatic(cores) : maxParallel;
+		return maxParallel == NO_LIMIT ? Integer.MAX_VALUE : maxParallel;
 	}
 
 	/** The same settings with another number of games per entry at once (F20). */
@@ -286,7 +286,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				followWaitSeconds == null ? DEFAULT_FOLLOW_WAIT_SECONDS : followWaitSeconds,
 				openings == null ? null : openings.withDefaults(), PositionsPer.orRound(positionsPer),
 				gamesPerEncounter == null ? 1 : gamesPerEncounter, cycles == null ? 1 : cycles,
-				maxParallel == null ? AUTO_PARALLEL : maxParallel, rated == null || rated, autoJoin == null || autoJoin);
+				maxParallel == null ? NO_LIMIT : maxParallel, rated == null || rated, autoJoin == null || autoJoin);
 	}
 
 	TournamentSettings withSlots(List<Slot> newSlots, int newOpenSlots) {
@@ -406,9 +406,9 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 
 	/** Whether a number of games per entry at once is out of range (F20). */
 	static Optional<Failure> maxParallelProblem(Integer value, TournamentProperties properties) {
-		if (value != null && value != AUTO_PARALLEL && (value < 1 || value > properties.maxParallel())) {
-			return Optional.of(Failure.invalid("maxParallel", AUTO_PARALLEL + " for automatic (half the cores of each "
-					+ "engine's machine, 1 to 4), or 1 to " + properties.maxParallel()));
+		if (value != null && value != NO_LIMIT && (value < 1 || value > properties.maxParallel())) {
+			return Optional.of(Failure.invalid("maxParallel", NO_LIMIT + " for no limit (the engines' owners decide), or 1 to "
+					+ properties.maxParallel()));
 		}
 		return Optional.empty();
 	}

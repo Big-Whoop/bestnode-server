@@ -17,8 +17,9 @@ import java.time.Instant;
  * @param connected whether its client is connected and announces its engine
  * @param absentSince since when it is absent while it has games to play, or {@code null}
  * @param slot the slot it fills: a slot's id, {@code open}, or {@code null} for an entry from before F05
- * @param maxParallel how many games it may play at once in this tournament (F20): the smaller of the tournament's
- *        and its engine's own cap; 1 while its engine is away
+ * @param maxParallel how many games it may play at once in this tournament (F20, F22): the smaller of the
+ *        tournament's limit and how many games of its engine fit its client's limits (its auto-join share for an entry
+ *        that joined by itself); 1 while its engine is away
  * @param auto whether the engine joined by itself at the start (F21)
  * @param displayName the name to show ({@link Entry#shownName()}, F23)
  */
