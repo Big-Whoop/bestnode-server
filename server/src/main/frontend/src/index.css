@@ -247,6 +247,11 @@ body {
   }
 }
 
+.shared-list-body {
+  /* a scrollbar that comes and goes would change the content's height and with it the list's (SharedList.tsx) */
+  scrollbar-gutter: stable;
+}
+
 @media (max-width: 1023.98px) {
   .shared-list-body {
     max-height: 70dvh;

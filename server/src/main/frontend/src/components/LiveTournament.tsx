@@ -69,7 +69,7 @@ function ActiveGame({
     );
   };
   return (
-    <Card className={cn(game.gameId === current && 'ring-primary ring-1')}>
+    <Card className={cn('shadow-none', game.gameId === current && 'ring-primary ring-1')}>
       <CardContent className="flex flex-col gap-2 text-sm">
         <div>
           <div className="flex items-center justify-between gap-2">
@@ -210,6 +210,7 @@ export function LiveTournament({
       <SharedLists>
         <SharedList
           title={<h2 className="font-semibold">Standings</h2>}
+          name="the standings"
           open={standingsOpen}
           onOpen={setStandingsOpen}
           scrollKey={`${view.id}.compact.standings`}
@@ -218,6 +219,7 @@ export function LiveTournament({
         </SharedList>
         <SharedList
           title={<h2 className="font-semibold">Running games</h2>}
+          name="the running games"
           controls={<span className="text-muted-foreground text-xs tabular-nums">{active.length}</span>}
           open={gamesOpen}
           onOpen={setGamesOpen}

@@ -163,7 +163,10 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
         const counts = countsOf(progress.rounds.filter((counts) => inCycle.some((each) => each.round === counts.round)));
         return (
           // finished cycles are folded (F17)
-          <details key={cycle} open={counts.running + counts.pending > 0} className="border-t border-border first:border-t-0">
+          // beside the board the cycle of the game on screen stays open too
+          <details
+            key={cycle}
+            open={counts.running + counts.pending > 0 || (single && shown.some((round) => round.games.some((game) => game.gameId != null && game.gameId === current)))} className="border-t border-border first:border-t-0">
             <summary className="flex cursor-pointer justify-between px-3 py-1.5 text-xs font-semibold">
               <span>
                 Cycle {cycle} of {cycleCount(view.settings)}
@@ -180,6 +183,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
     return (
       <SharedList
         title={<h2 className="font-semibold">{running ? 'Running rounds' : 'Rounds'}</h2>}
+        name="the rounds"
         controls={
           <>
             {running && open && <Switch small checked={onlyRunning} onCheckedChange={setOnlyRunning} label="Only running games" />}

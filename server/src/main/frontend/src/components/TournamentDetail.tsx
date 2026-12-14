@@ -177,7 +177,8 @@ function EntryStandings({
       {pair && <HeadToHeadDialog view={view} pair={pair} onPair={setPair} onClose={() => setPair(null)} name={name} />}
       {rows.length === 0 && <CardContent className="text-muted-foreground text-sm">No entry yet.</CardContent>}
       {rows.length > 0 && (
-        <div className="overflow-x-auto">
+        // beside the board the list scrolls itself, so that the table's header can stick to its top
+        <div className={single ? undefined : 'overflow-x-auto'}>
           <table className="w-full text-sm tabular-nums">
             {scored && (
               <thead className={cn('text-muted-foreground text-xs whitespace-nowrap', single && 'bg-card sticky top-0 z-10')}>
@@ -342,7 +343,7 @@ function EntryStandings({
   );
   if (single) {
     return (
-      <SharedList title={title} controls={controls} open={open} onOpen={setOpen} scrollKey={`${view.id}.standings`} className="@container">
+      <SharedList title={title} name="the standings" controls={controls} open={open} onOpen={setOpen} scrollKey={`${view.id}.standings`} className="@container">
         {body}
       </SharedList>
     );

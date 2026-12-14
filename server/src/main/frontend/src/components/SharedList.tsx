@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { useKeptScroll } from '@/lib/useKeptScroll';
 import { cn } from '@/lib/utils';
@@ -26,11 +26,12 @@ export function SharedLists({ children }: { children: ReactNode }) {
 }
 
 /**
- * A list of {@link SharedLists}: a header with a chevron that folds it, the header's own controls beside it, and
+ * A list of {@link SharedLists}: a header with a chevron button that folds it and its title, the header's own controls beside it, and
  * the content scrolling below. `scrollKey` keeps its scroll position when another game of the tournament is opened.
  */
 export function SharedList({
   title,
+  name,
   controls,
   open,
   onOpen,
@@ -39,6 +40,8 @@ export function SharedList({
   children,
 }: {
   title: ReactNode;
+  /** What the list is, for the fold button's name: "the standings". */
+  name: string;
   controls?: ReactNode;
   open: boolean;
   onOpen: (open: boolean) => void;
@@ -51,18 +54,25 @@ export function SharedList({
   const kept = useKeptScroll(open ? scrollKey : null);
   // the height the list would need unscrolled: no more than that, so the other list gets the rest (index.css)
   const [needed, setNeeded] = useState<number | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open || !header.current || !content.current) {
       return undefined;
     }
-    const measure = () => setNeeded(Math.ceil((header.current?.offsetHeight ?? 0) + (content.current?.offsetHeight ?? 0) + 2));
+    const measure = () => {
+      const head = header.current?.offsetHeight ?? 0;
+      const body = content.current?.offsetHeight ?? 0;
+      // a hidden column (folded away) measures nothing: keep the last height rather than shrink to nothing
+      if (head > 0 || body > 0) {
+        setNeeded(Math.ceil(head + body + 2));
+      }
+    };
     const observer = new ResizeObserver(measure);
     observer.observe(header.current);
     observer.observe(content.current);
     measure();
     return () => observer.disconnect();
   }, [open]);
-  const label = open ? 'Fold the list' : 'Unfold the list';
+  const label = `${open ? 'Fold' : 'Unfold'} ${name}`;
   return (
     <Card
       className={cn('shared-list flex flex-col', className)}
@@ -70,19 +80,21 @@ export function SharedList({
       style={open && needed != null ? ({ maxHeight: needed, '--needed': `${needed}px` } as CSSProperties) : undefined}
     >
       <div ref={header} className={cn('flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2', open && 'border-b border-border')}>
-        <button
-          type="button"
-          onClick={() => onOpen(!open)}
-          title={label}
-          aria-label={label}
-          aria-expanded={open}
-          className="hover:text-foreground -ml-1 flex min-w-0 items-center gap-1 rounded-sm pr-1 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        >
-          <svg viewBox="0 0 16 16" className={cn('text-muted-foreground h-4 w-4 shrink-0 self-start mt-1 transition-transform', !open && '-rotate-90')} aria-hidden="true">
-            <path d="M4 6 L8 10 L12 6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+        <div className="flex min-w-0 items-start gap-1">
+          <button
+            type="button"
+            onClick={() => onOpen(!open)}
+            title={label}
+            aria-label={label}
+            aria-expanded={open}
+            className="hover:text-foreground text-muted-foreground -ml-1 mt-0.5 shrink-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <svg viewBox="0 0 16 16" className={cn('h-5 w-5 transition-transform', !open && '-rotate-90')} aria-hidden="true">
+              <path d="M3 5.5 L8 10.5 L13 5.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
           {title}
-        </button>
+        </div>
         {controls && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
       </div>
       {open && (
