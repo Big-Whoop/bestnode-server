@@ -191,7 +191,11 @@ BestNode icon in the tray / menu bar", saved like the other general settings and
 
 ## Answers
 
-Peter, 2026-12-14: questions 1 to 8 as recommended.
+Peter, 2026-12-14: questions 1 to 8 as recommended. Question 9: GitHub's Windows and macOS runners only as long as
+they cost nothing. Standard runners are free for public repositories; until F08 the private repositories use the
+account's included Actions allowance ($12 a month on GitHub Free, macOS at $0.062 a minute, about 190 macOS minutes),
+and the tray check adds only a few minutes to each release run that uses them already. Usage beyond the allowance is
+blocked, not billed, as long as no payment method is on file; if one is, an Actions budget of $0 keeps it so.
 
 <details><summary>The questions as asked</summary>
 
