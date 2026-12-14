@@ -44,9 +44,9 @@ describe('pause texts', () => {
     expect(waitingLines([{ label: '2.1.1', clients: [] }])).toEqual(['Game 2.1.1 goes on as soon as both engines are ready.']);
   });
 
-  it('offers only a stronger mode', () => {
+  it('offers the other mode', () => {
     expect(pauseChoices(null)).toEqual(['drain', 'freeze']);
     expect(pauseChoices('drain')).toEqual(['freeze']);
-    expect(pauseChoices('freeze')).toEqual([]);
+    expect(pauseChoices('freeze')).toEqual(['drain']);
   });
 });

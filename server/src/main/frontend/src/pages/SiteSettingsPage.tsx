@@ -57,6 +57,8 @@ export function SiteSettingsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold">Pause every tournament</span>
             {pause && <PauseBadge pause={pause} />}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <PauseButtons
               mode={pause?.mode}
               resumable={pause != null}

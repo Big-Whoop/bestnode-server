@@ -45,10 +45,7 @@ export function waitingLines(waiting: WaitingGame[]): string[] {
   );
 }
 
-/** The modes an admin can still choose: a stronger one than the pause there is, or either without one. */
+/** The modes an admin can choose: the other one while paused (the mode may change at any time), else either. */
 export function pauseChoices(current: PauseMode | null | undefined): PauseMode[] {
-  if (current === 'freeze') {
-    return [];
-  }
-  return current === 'drain' ? ['freeze'] : ['drain', 'freeze'];
+  return (['drain', 'freeze'] as PauseMode[]).filter((mode) => mode !== current);
 }

@@ -3,6 +3,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { fetchGames, tournamentsApi, usePolled } from '@/lib/api';
 import { moveNumber } from '@/lib/positions';
 import type { GameView } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
 /** The time of day of an instant, as hours and minutes. */
 function timeOfDay(instant: string): string {
@@ -44,9 +45,9 @@ export function GameInterruption({ id, view }: { id: string; view: GameView }) {
           </p>
         )}
         {away.map((side) => (
-          <p key={side.color} className="font-medium text-danger">
-            {side.color === 'white' ? 'White' : 'Black'}'s client is away since {timeOfDay(side.since)} · its clock runs
-            when it is to move
+          <p key={side.color} className={cn('font-medium', held ? 'text-warning' : 'text-danger')}>
+            {side.color === 'white' ? 'White' : 'Black'}'s client is away since {timeOfDay(side.since)} ·{' '}
+            {held ? 'the held game waits for it, its clock stands still' : 'its clock runs when it is to move'}
           </p>
         ))}
         {interrupted && (

@@ -719,7 +719,9 @@ final class Tournaments {
 				}
 			}
 		}
-		LOG.info("The server stops: {} running games are interrupted", effects.aborts.size());
+		long held = effects.aborts.stream().filter(abort -> heldGames.contains(abort.gameId())).count();
+		LOG.info("The server stops: {} running games are interrupted, {} held games stay held (F24)",
+				effects.aborts.size() - held, held);
 		return effects.reply(effects.aborts.size());
 	}
 

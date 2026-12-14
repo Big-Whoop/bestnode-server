@@ -24,8 +24,8 @@ export function PauseBadge({ pause }: { pause: PauseView }) {
 }
 
 /**
- * An admin's buttons: pause in a mode stronger than the one there is, and resume a pause of this scope. A tournament
- * held by the site's pause is resumed on the site settings page.
+ * An admin's buttons: pause, or change to the other mode, and resume a pause of this scope. A tournament held by the
+ * site's pause is resumed on the site settings page.
  */
 export function PauseButtons({
   mode,
