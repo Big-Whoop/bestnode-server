@@ -18,7 +18,7 @@ export function RankedSetupPage({ variant, setup }: { variant: Variant; setup: s
   const marks = useMemo(() => (view ? idNameMarks(view) : []), [view]);
   const row = view?.setup;
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <Link href={rankingsPath(variant)} className="text-muted-foreground text-sm hover:text-foreground">
           ← Rankings {variant === 'chess960' ? '(Chess960)' : ''}

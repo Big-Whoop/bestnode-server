@@ -6,6 +6,8 @@ import {
   allowed,
   chipsOf,
   defaultSettings,
+  storageKey,
+  storedSettings,
   formatEval,
   kept,
   matches,
@@ -226,13 +228,25 @@ describe('kept settings', () => {
     expect(parseSettings('games', null)).toEqual(defaultSettings('games'));
     expect(parseSettings('games', 'not json')).toEqual(defaultSettings('games'));
     const settings = parseSettings('tournament', JSON.stringify({ cols: 4, rows: 4, sort: 'nonsense', filters: { tournaments: ['t1'], variant: 'crazy', status: ['playing', 'x'] } }));
-    expect(settings.cols).toBe(3);
-    expect(settings.rows).toBe(2);
+    expect(settings.cols).toBe(4);
+    expect(settings.rows).toBe(1);
     expect(settings.sort).toBe('order');
     expect(settings.filters.tournaments).toEqual([]);
     expect(settings.filters.variant).toBe('any');
     expect(settings.filters.status).toEqual(['playing']);
-    expect(defaultSettings('games')).toMatchObject({ cols: 4, rows: 3 });
+    expect(defaultSettings('games')).toMatchObject({ cols: 4, rows: 1 });
+    expect(defaultSettings('tournament')).toMatchObject({ cols: 4, rows: 1 });
+  });
+
+  it('keeps settings stored before 4 × 1 became the default, without their grid', () => {
+    const old = { cols: 3, rows: 2, sort: 'time', reversed: true, filters: { ...NO_FILTERS, engines: ['Integral 8'] }, folded: true };
+    const store = new Map([['bestnode.boards.tournament', JSON.stringify(old)]]);
+    const settings = parseSettings('tournament', storedSettings('tournament', (key) => store.get(key) ?? null));
+    expect(settings).toMatchObject({ cols: 4, rows: 1, sort: 'time', reversed: true, folded: true });
+    expect(settings.filters.engines).toEqual(['Integral 8']);
+    store.set(storageKey('tournament'), JSON.stringify({ ...old, cols: 2, rows: 2 }));
+    expect(parseSettings('tournament', storedSettings('tournament', (key) => store.get(key) ?? null))).toMatchObject({ cols: 2, rows: 2 });
+    expect(storedSettings('games', () => null)).toBeNull();
   });
 });
 
