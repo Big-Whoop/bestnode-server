@@ -1,6 +1,6 @@
 # F33: Verification
 
-- **Pull requests:** server #PR (the client and the protocol do not change)
+- **Pull requests:** server #126 (the client and the protocol do not change)
 - **Built by:** Claude (project thread "Specify queued tournament start")
 - **Reviewed by:** a second Claude agent, see the pull request
 
@@ -25,10 +25,16 @@
 - The view carries one object `queue: {since, position, running: {id, name}, refusal: {at, reason}}` instead of
   `queued: {since, position, after}`: the page needs the owner's running tournament also before queueing (to offer
   Queue) and the refusal after it, so one object holds all three. `running.name` is set only when that tournament is
-  public, so that a private tournament's name does not reach the spectators of a public one. The list's summary has
+  at least as open as the queued one (public, or signed-in users for a tournament that is not public), so that a
+  private tournament's name does not reach spectators who may not see it. The list's summary has
   `queuePosition`.
 - The open questions were open when Peter merged the spec; the build takes each proposed answer (leave the queue on
   a refused start, no reordering, settings stay editable, admins only Start, start at once, no e-mail).
+- After a server restart the queued starts it finds wait one minute (`RESTART_GRACE`), so that the clients are back
+  before auto-join and fillers are drawn; the spec said "does the same" without a wait.
+- A queued start whose settings or entries changed while its book was read (a client came or went) is tried again
+  instead of leaving the queue; only real refusals leave it.
+- Deleting the due tournament or taking it out of the queue while it is being started asks for the next one at once.
 - The rule's exception is decided by who starts: an admin's start (also an admin owner's own) skips it. An admin can
   still queue another user's tournament for them.
 

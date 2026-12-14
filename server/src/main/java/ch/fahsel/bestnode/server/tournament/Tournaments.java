@@ -357,6 +357,8 @@ final class Tournaments {
 		effects.writes.add(new Effects.DeleteTournament(id));
 		event(effects, id, TournamentEvent.DELETED, id);
 		queueChanged(effects, tournament.ownerId());
+		// it may have been the one about to start (F33)
+		queueNext(effects, tournament.ownerId());
 		versions.remove(id);
 		shownCandidates.remove(id);
 		LOG.info("Tournament {} deleted", tournament.settings().name());
@@ -693,9 +695,16 @@ final class Tournaments {
 	Effects startQueued(UUID id, Instant now, BookPlan plan, List<StartPosition> book) {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
-		// started meanwhile, out of the queue, or the owner started another one: it waits for that one's end
-		if (tournament == null || !tournament.queued() || tournament.status() != TournamentStatus.REGISTERING
-				|| runningOf(tournament.ownerId()).isPresent()) {
+		// deleted, started meanwhile or out of the queue: the next one may be due; the owner started another one: the
+		// queue waits for that one's end
+		if (tournament == null) {
+			return effects.reply(null);
+		}
+		if (!tournament.queued() || tournament.status() != TournamentStatus.REGISTERING) {
+			queueNext(effects, tournament.ownerId());
+			return effects.reply(null);
+		}
+		if (runningOf(tournament.ownerId()).isPresent()) {
 			return effects.reply(null);
 		}
 		if (!queueOf(tournament.ownerId()).getFirst().id().equals(id)) {
@@ -708,6 +717,11 @@ final class Tournaments {
 			return started.reply(null);
 		}
 		var refusal = new Effects();
+		if (started.failure().reason().equals(CHANGED_WHILE_STARTING)) {
+			// a client came or went, or an entry changed, while the book was read: read it again
+			refusal.queuedStarts.add(id);
+			return refusal.reply(null);
+		}
 		String reason = started.failure().reason();
 		Tournament refused = tournaments.get(id).withQueueRefusal(new Tournament.QueueRefusal(now, reason));
 		tournaments.put(id, refused);
@@ -764,6 +778,8 @@ final class Tournaments {
 		tournaments.put(id, out);
 		effects.writes.add(new Effects.SaveTournament(out));
 		queueChanged(effects, out.ownerId());
+		// it may have been the one about to start (F33)
+		queueNext(effects, out.ownerId());
 		LOG.info("Tournament {} left the queue", out.settings().name());
 		return effects.reply(view(out));
 	}
@@ -792,7 +808,7 @@ final class Tournaments {
 		if (tournament.settings().openings() != null && (plan == null
 				|| !plan.equals(new BookPlan(tournament.settings().openings(), positionCount(tournament, entryCount), seed)))) {
 			// the settings or the entries changed while the openings were read
-			return effects.fail(Failure.conflict("the tournament changed while it was starting; start it again"));
+			return effects.fail(Failure.conflict(CHANGED_WHILE_STARTING));
 		}
 		if (tournament.settings().openings() != null && book.size() < plan.positions()) {
 			return effects.fail(Failure.conflict("the openings of the book " + tournament.settings().openings().bookName()
@@ -842,6 +858,9 @@ final class Tournaments {
 
 	// The queue (F33)
 
+	/** Why a start is refused when the settings or entries changed while the book was read (F19). */
+	private static final String CHANGED_WHILE_STARTING = "the tournament changed while it was starting; start it again";
+
 	/** The owner's running tournament that started first, if they run any. */
 	private Optional<Tournament> runningOf(UUID owner) {
 		return owner == null ? Optional.empty() : tournaments.values()
@@ -883,8 +902,18 @@ final class Tournaments {
 	}
 
 	/**
+	 * Whether everyone who may see {@code seen} may also see {@code other}: public before users before participants;
+	 * participants only for another participants-only tournament never, since their participants differ.
+	 */
+	private static boolean atLeastAsOpen(Tournament other, Tournament seen) {
+		Visibility shown = other.settings().visibility();
+		return shown == Visibility.PUBLIC
+				|| shown == Visibility.USERS && seen.settings().visibility() != Visibility.PUBLIC;
+	}
+
+	/**
 	 * Where a registering tournament stands in its owner's queue (F33), or {@code null} when it is neither queued nor
-	 * could be, nor was refused. The running tournament is named only when it is public.
+	 * could be, nor was refused. The running tournament is named only to those who may see it.
 	 */
 	private QueueView queueView(Tournament tournament) {
 		if (tournament.status() != TournamentStatus.REGISTERING || tournament.ownerId() == null) {
@@ -898,7 +927,7 @@ final class Tournaments {
 			.indexOf(tournament.id()) + 1 : 0;
 		return new QueueView(tournament.queuedAt(), position,
 				running.map(other -> new QueueView.Running(other.id(),
-						other.settings().visibility() == Visibility.PUBLIC ? other.settings().name() : null))
+						atLeastAsOpen(other, tournament) ? other.settings().name() : null))
 					.orElse(null),
 				tournament.queueRefusal());
 	}

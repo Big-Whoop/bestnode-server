@@ -168,6 +168,45 @@ class QueuedStartTests {
 	}
 
 	@Test
+	void theNextQueuedOneStartsWhenTheDueOneIsDeletedOrLeavesTheQueueMeanwhile() {
+		connect("bob/pc", "carol/pc");
+		UUID first = filled(ALICE, "First");
+		UUID deleted = filled(ALICE, "Deleted");
+		UUID left = filled(ALICE, "Left");
+		UUID last = filled(ALICE, "Last");
+		assertOk(tournaments.start(first, ALICE, T0));
+		assertOk(tournaments.queue(deleted, ALICE, T0));
+		assertOk(tournaments.queue(left, ALICE, T0.plusSeconds(1)));
+		assertOk(tournaments.queue(last, ALICE, T0.plusSeconds(2)));
+		assertThat(tournaments.cancel(first, ALICE, T0.plusSeconds(3)).queuedStarts).containsExactly(deleted);
+
+		// while its book is read, the due one is deleted: the next one is asked for
+		Effects afterDelete = tournaments.delete(deleted, ALICE);
+		assertThat(afterDelete.queuedStarts).containsExactly(left);
+		assertThat(tournaments.startQueued(deleted, T0.plusSeconds(4), null, List.of()).queuedStarts).isEmpty();
+		// and the next one leaves the queue: the last one is asked for, also by the late start of the one that left
+		assertThat(tournaments.unqueue(left, ALICE).queuedStarts).containsExactly(last);
+		assertThat(tournaments.startQueued(left, T0.plusSeconds(5), null, List.of()).queuedStarts)
+			.containsExactly(last);
+		assertOk(tournaments.startQueued(last, T0.plusSeconds(6), null, List.of()));
+		assertThat(view(tournaments.view(last)).status()).isEqualTo(TournamentStatus.RUNNING);
+		assertThat(view(tournaments.view(left)).status()).isEqualTo(TournamentStatus.REGISTERING);
+	}
+
+	@Test
+	void theRunningOneIsNamedOnlyToThoseWhoMaySeeIt() {
+		connect("bob/pc", "carol/pc");
+		UUID secret = view(tournaments.create(new TournamentSettings("Secret", null, null, null, null, null,
+				Visibility.USERS, List.of(), 2, null, null), ALICE, T0)).id();
+		UUID queued = filled(ALICE, "Public");
+		enter(secret, BOB, "bob/pc");
+		enter(secret, CAROL, "carol/pc");
+		assertOk(tournaments.start(secret, ALICE, T0));
+
+		assertThat(view(tournaments.view(queued)).queue().running()).isEqualTo(new QueueView.Running(secret, null));
+	}
+
+	@Test
 	void adminsRunSeveralTournamentsAndStartOthersTournamentsBesideTheirRunningOne() {
 		connect("bob/pc", "carol/pc");
 		UUID one = filled(ADMIN, "One");
