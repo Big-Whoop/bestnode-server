@@ -62,7 +62,7 @@ Not in:
 |---|---|---|---|
 | Windows 10/11 x86-64 | `BestNode-Client-<version>.msi`, per-user (no administrator) | `%LOCALAPPDATA%\Programs\BestNode Client` | Start menu "BestNode Client", optional desktop shortcut |
 | macOS 13+ arm64 / x86-64 | `BestNode-Client-<version>-arm64.dmg`, `-x64.dmg` | `/Applications` (drag) | Launchpad / Applications |
-| Linux x86-64, arm64 | `.deb`, `.rpm` and a portable `.tar.gz` | `/opt/bestnode-client` (`.tar.gz`: anywhere) | menu entry "BestNode Client", `bestnode-client` on the path |
+| Linux x86-64, arm64 | `BestNode-Client-<version>-x86_64.AppImage`, `-aarch64.AppImage` (one file, no root, any distribution); a portable `.tar.gz` | wherever the user puts the file (for example `~/Applications`) | double click after "Allow executing as program"; on the first start the client offers to add a menu entry |
 
 - Built with `jpackage` from the client's jar and a `jlink` runtime holding only the modules the client needs (`jdeps`
   decides; the browser start needs `java.desktop`). Expected size 60 to 80 MB.
@@ -74,9 +74,18 @@ Not in:
 - Settings stay in `~/.bestnode/` (F10); uninstalling leaves them and the downloaded engines.
 - The plain jar stays a release asset for people with their own Java.
 
+**The Linux AppImage.** `jpackage --type app-image` builds the application folder with its runtime; `appimagetool`
+(pinned version and SHA-256 in the workflow) packs it with a `.desktop` file and the icon into one AppImage with the
+current static type-2 runtime, which needs no `libfuse2` (only the kernel's FUSE and `fusermount`, present on common
+desktop distributions). Without FUSE it runs with `--appimage-extract-and-run`; the README says so. The client knows it
+runs from an AppImage by the `APPIMAGE` environment variable (the file's path), which start at login and the menu entry
+use, because the mounted path changes on every start. The menu entry is a `.desktop` file in
+`~/.local/share/applications` written on the user's click ("Add BestNode to the menu" on General), never by itself.
+The AppImage is not updated in place (no zsync) in v1.
+
 **Release workflow** (client repository, on a tag `v*`): the jar is built and tested on llmb as today (only there the
 protocol is reachable, ADR 0020); jobs on GitHub-hosted runners (`windows-latest`, `macos-latest` arm64, an Intel macOS image
-while GitHub still offers one, `ubuntu-24.04`, `ubuntu-24.04-arm`) take the jar as an artifact, run `jpackage`, start the packaged client once
+while GitHub still offers one, `ubuntu-24.04`, `ubuntu-24.04-arm` for the AppImages) take the jar as an artifact, run `jpackage`, start the packaged client once
 headless with `--bestnode.ui.open-browser=false` and check that `/api/ping` answers, and attach the files to a GitHub
 release with a `SHA256SUMS` file. Pull requests do not run these jobs.
 
@@ -291,7 +300,8 @@ asks "Also delete its files (48 MB)?".
 - **Start at login** writes, and on switching off removes, one file, nothing else (no program is started):
   - Windows: a shortcut in `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`,
   - macOS: `~/Library/LaunchAgents/ch.fahsel.bestnode.client.plist`,
-  - Linux desktop: `~/.config/autostart/bestnode-client.desktop`. Headless Linux: the README shows a systemd user unit.
+  - Linux desktop: `~/.config/autostart/bestnode-client.desktop`, its `Exec` the AppImage's path from `APPIMAGE`.
+    Headless Linux: the README shows a systemd user unit.
   - Only offered when the client runs from an installer (the launcher path is known); with the plain jar the switch is
     disabled with the reason.
   - With start at login, `bestnode.ui.open-browser` is false for that start: the client starts quietly.
@@ -309,7 +319,7 @@ asks "Also delete its files (48 MB)?".
 
 ## Acceptance criteria
 
-1. The release workflow, on a tag, produces the `.msi`, both `.dmg`, `.deb`, `.rpm` and `.tar.gz` (x86-64, arm64),
+1. The release workflow, on a tag, produces the `.msi`, both `.dmg`, both AppImages and the `.tar.gz` (x86-64, arm64),
    each starts headless on its runner and answers `/api/ping`; `SHA256SUMS` matches. Pull requests do not run it.
 2. A packaged client runs without a Java installation on the machine (checked on the runners' images after removing
    `JAVA_HOME` from the path).
@@ -352,7 +362,7 @@ asks "Also delete its files (48 MB)?".
 
 ## Decisions
 
-- **Installers with their own runtime** (ADR 0038): `jpackage` + `jlink`, one per system, built on GitHub-hosted runners
+- **Installers with their own runtime** (ADR 0038): `jpackage` + `jlink`, one per system (on Linux an AppImage), built on GitHub-hosted runners
   from the jar built on llmb; unsigned in v1.
 - **The catalogue ships with the client** (ADR 0039): nothing a server or a website says decides what the client
   downloads or runs. A catalogue engine is written into the client's configuration before it is started, so "the client
@@ -397,5 +407,8 @@ Each with a recommendation; answered by Peter before the spec is merged.
     by how many games and how fast, not by one huge search. A user who wants 8 threads changes it on the Engines tab.
 11. **Server page `/play` and the setup link with `?server=`.** Recommendation: yes, with the server only filled in,
     never contacted before Sign in.
-12. **Feature number and ADR numbers**: F25, ADRs 0038 and 0039 (F24 holds 0037). Recommendation: renumber in the
+12. **Feature number and ADR numbers**: F25, ADRs 0038 and 0039 (F24, merged, holds 0037). Recommendation: renumber in the
     pull request if another spec is merged first.
+13. **Linux: AppImage only, or also `.deb` and `.rpm`?** (Peter's idea, 2026-12-14: AppImage.) Recommendation: AppImage
+    plus the portable `.tar.gz` in v1, no `.deb`/`.rpm`: one file for every distribution, no root, nothing to
+    uninstall but the file, and two package formats fewer to build and test. Packages for distributions later if asked.
