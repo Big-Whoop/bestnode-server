@@ -44,9 +44,12 @@ import type { Analysis, Color } from '@/lib/types';
 
 /** Bars (1.75 rem and the gap), caption and padding around a board, in px. */
 const TILE_CHROME = 62;
+/** The same with the bars stacked, one above and one below the board. */
+const STACKED_CHROME = TILE_CHROME + 32;
 const GAP = 8;
-/** Below this the names in the bars no longer fit beside the clocks. */
-const MIN_BOARD = 160;
+/** Below this board size the names no longer fit beside the clocks, so the bars are stacked. */
+const STACK_BELOW = 200;
+const MIN_BOARD = 96;
 
 /** At most three arrows: the side to move's lines of rank 1 to 3, no reply arrow (ADR 0017 colours). */
 function boardArrows(board: BoardView): Arrow[] {
@@ -121,16 +124,17 @@ function MiniBoard({ board }: { board: BoardView }) {
   );
 }
 
-function MiniBar({ entry, color, now }: { entry: Received; color: Color; now: number }) {
+function MiniBar({ entry, color, now, stacked = false }: { entry: Received; color: Color; now: number; stacked?: boolean }) {
   const { board } = entry;
   const side = color === 'white' ? board.white : board.black;
   const running = board.state !== 'ended' && board.clocks.running === color;
-  const mirrored = color === 'black';
+  const mirrored = color === 'black' && !stacked;
   const ms = board.state === 'paused' ? (color === 'white' ? board.clocks.whiteMs : board.clocks.blackMs) : remaining(board.clocks, color, entry.receivedAt, now);
   return (
     <div
       className={cn(
-        'player-bar flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md py-0.5 text-xs',
+        'player-bar flex h-7 min-w-0 shrink-0 items-center gap-1.5 rounded-md py-0.5 text-xs',
+        !stacked && 'flex-1',
         mirrored ? 'flex-row-reverse pr-1.5 pl-0.5' : 'pr-0.5 pl-1.5',
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
       )}
@@ -159,7 +163,7 @@ function tooltip(board: BoardView): string {
     .join('\n');
 }
 
-function Tile({ entry, sort, now, showTournament }: { entry: Received; sort: SortKey; now: number; showTournament: boolean }) {
+function Tile({ entry, sort, now, showTournament, stacked }: { entry: Received; sort: SortKey; now: number; showTournament: boolean; stacked: boolean }) {
   const { board } = entry;
   const value = sortValue(entry, sort, now, formatClock);
   return (
@@ -169,11 +173,16 @@ function Tile({ entry, sort, now, showTournament }: { entry: Received; sort: Sor
       title={tooltip(board)}
       data-board={board.id}
     >
-      <div className="flex gap-1">
-        <MiniBar entry={entry} color="white" now={now} />
-        <MiniBar entry={entry} color="black" now={now} />
-      </div>
+      {stacked ? (
+        <MiniBar entry={entry} color="black" now={now} stacked />
+      ) : (
+        <div className="flex gap-1">
+          <MiniBar entry={entry} color="white" now={now} />
+          <MiniBar entry={entry} color="black" now={now} />
+        </div>
+      )}
       <MiniBoard board={board} />
+      {stacked && <MiniBar entry={entry} color="white" now={now} stacked />}
       <div className="text-muted-foreground flex min-w-0 justify-between gap-2 px-0.5 text-[10px] leading-tight tabular-nums">
         <span className="truncate">
           {board.variant === 'chess960' && <span className="bg-muted mr-1 rounded px-0.5 font-semibold">960</span>}
@@ -561,10 +570,10 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
   const height = fullscreen ? window.innerHeight - (host.current?.getBoundingClientRect().top ?? 0) - 16 : room.height - 16;
   const fitRows = phone ? Math.max(1, Math.min(3, Math.floor((height + GAP) / (width + TILE_CHROME + GAP)) || 1)) : settings.rows;
   const rows = fitRows;
-  const board = Math.max(
-    MIN_BOARD,
-    Math.floor(Math.min((width - (cols - 1) * GAP) / cols - 8, phone ? Infinity : (height - (rows - 1) * GAP) / rows - TILE_CHROME)),
-  );
+  const fit = (chrome: number) =>
+    Math.floor(Math.min((width - (cols - 1) * GAP) / cols - 8, phone ? Infinity : (height - (rows - 1) * GAP) / rows - chrome));
+  const stacked = fit(TILE_CHROME) < STACK_BELOW;
+  const board = Math.max(MIN_BOARD, fit(stacked ? STACKED_CHROME : TILE_CHROME));
   const perPage = cols * rows;
   const pages = Math.max(1, Math.ceil(order.current.length / perPage));
   const current = Math.min(page, pages - 1);
@@ -746,7 +755,7 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
                 style={{ gridTemplateColumns: `repeat(${cols}, ${board + 8}px)`, width: cols * (board + 8) + (cols - 1) * GAP }}
               >
                 {shown.map((entry) => (
-                  <Tile key={entry.board.id} entry={entry} sort={settings.sort} now={now} showTournament={kind !== 'tournament'} />
+                  <Tile key={entry.board.id} entry={entry} sort={settings.sort} now={now} showTournament={kind !== 'tournament'} stacked={stacked} />
                 ))}
               </div>
             )

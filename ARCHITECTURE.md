@@ -99,6 +99,12 @@ open, at most the tournament's wait, 20 s by default (`live.Followers`, ADR 0025
 |---|---|
 | per game | `snapshot`, `move`, `pv`, `ponder`, `clocks`, `gameEnded` |
 | per tournament | `snapshot`, `entry`, `settings`, `status`, `pairing`, `gameStarted`, `result`, `standings`, `deleted` |
+| boards (all running games the viewer may see, or one tournament's) | `snapshot`, `board`, `removed` |
+
+The live boards widget (F26) reads the board stream, `GET /api/boards/events`, instead of one game stream per board
+(ADR 0040). `live.Boards` keeps a small view per running game (names, clocks, FEN, last move, up to three lines,
+eval, Elo, load) and sends a game's analysis at most once per `bestnode.live.board-interval` (1 s), moves, clocks and
+ends at once, and to a slow spectator only each game's newest view. Filtering and sorting happen in the browser.
 
 ## Rules that hold everywhere
 
