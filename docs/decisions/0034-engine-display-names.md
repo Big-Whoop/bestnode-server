@@ -1,6 +1,6 @@
 # 0034: Engines are shown by a display name; their configuration name is a hidden key
 
-- **Status:** proposed (F23)
+- **Status:** accepted (F23 spec merged 2026-12-14)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (F23 spec)
 - **Amends:** [0019](0019-engines-per-client-limits.md) (the PGN name `<client>/<engine> (<id name>)`)
