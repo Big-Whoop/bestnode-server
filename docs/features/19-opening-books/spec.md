@@ -77,9 +77,10 @@ ply 7"). An upload with no valid opening is refused (400). Duplicate openings ar
 line on purpose, and the order is the owner's.
 
 **Limits** (`BookProperties`, configuration `bestnode.books.*`): at most `max-upload-bytes` uncompressed (default
-100 MB), `max-openings` per book (default 1 000 000) and `max-books` per user (default 50); over a limit the
-upload is refused with the limit in the message. 100 MB fits the large public suites (for example Stockfish's
-UHO and 8moves books).
+256 MB), `max-openings` per book (default 4 000 000) and `max-books` per user (default 50); over a limit the
+upload is refused (400) with the limit in the message. The defaults fit the largest public suite we know,
+Stockfish's `UHO_Lichess_4852_v1.epd` (175 MB, 2 632 036 positions), with room to spare (amended 2026-12-14, see
+the end).
 
 **Upload on the reactive path.** The multipart body is read as a `Flux<DataBuffer>`, split into lines (EPD) or
 games (PGN) and stored in batches, without holding the file in memory. A `.gz` or `.zip` is first written to a
@@ -87,10 +88,13 @@ temporary file with `DataBufferUtils.write` (non-blocking); unpacking and readin
 which block, so that part runs through `BlockingEdge.blocking`, the existing `@SchedulerWrapper` with virtual
 threads (ADR 0003), and the temporary file is deleted afterwards, also on error or cancel.
 
-**Storage.** One Flyway migration adds `opening_books` (id, owner, name, format, variant, shared, openings,
-skipped, uploaded at) and `book_openings` (book id, number, start FEN or none for the start position, moves as
-space-separated UCI, name), keyed by book and number, so that the server reads single openings by number without
-loading a book.
+**Storage.** `opening_book` holds a book (id, owner, name, format, variant, shared, openings, skipped, uploaded
+at). Its openings are stored in **chunks** of 1 000 consecutive openings: `book_chunk` (book id, number of the
+chunk's first opening, and three arrays of the same length: start FENs, moves as space-separated UCI, names),
+keyed by book and first number. Postgres compresses each chunk's arrays (TOAST), so a book takes about a fifth of
+the space of one row per opening, and an upload writes a statement per 1 000 openings. The server still reads
+single openings by number without loading a book: it reads only the chunks that hold the numbers and unnests
+them in the query. (Amended 2026-12-14; F19 was built with one row per opening in `book_opening`, see the end.)
 
 **Who sees a book.** Its owner and the admin. A **shared** book (set by the admin) is listed for every signed-in
 user to choose in a tournament, with its name, size and variant, but its lines stay visible only to the owner and
@@ -334,4 +338,38 @@ comment `{book}`, as cutechess-cli writes it, without `[%clk]` and `[%eval]`.
 
 Answered by Peter on 2026-12-13: a single round robin with a book is allowed and the form preselects double round
 robin (2); bad lines are skipped and reported (3); shared books are usable but not readable by other users (4); the
-limits are 100 MB, 1 000 000 openings per book and 50 books per user, configurable (5).
+limits are 100 MB, 1 000 000 openings per book and 50 books per user, configurable (5); raised on 2026-12-14
+to 256 MB and 4 000 000 openings (amendment at the end).
+
+## Amendment 2026-12-14: larger books
+
+Peter asked on 2026-12-14 that Stockfish's `UHO_Lichess_4852_v1.epd` (from `official-stockfish/books`) can be
+uploaded. Unpacked it has 175 MB and 2 632 036 positions, over the limits of answer 5 (100 MB, 1 000 000).
+
+**New defaults.** `max-upload-bytes` 256 MB and `max-openings` 4 000 000, about 1.5 times UHO; `max-books` stays
+50. The multipart limit for a part on disk keeps following `max-upload-bytes`. A larger file is refused with 400
+naming the limit (PR 83 for a plain file over the multipart limit).
+
+**Measured** with UHO, which F19 stores as one row per opening:
+
+| | one row per opening (built) | chunks of 1 000 (amended) |
+|---|---|---|
+| table and index in Postgres 16 | 404 MB | 89 MB |
+| insert statements for the upload | about 5 300 (500 rows each) | about 2 600 |
+| reading 3 openings by number | index lookup | 1 ms (3 chunks unnested) |
+
+Reading and checking the 2.6 million lines (`BookReader.epd`, each FEN checked for playability) takes about 22
+seconds of one CPU core; the upload stays streamed, so memory does not grow with the file (one chunk of 1 000
+openings at a time, plus the temporary file of a `.gz` or `.zip`). The upload is still one transaction, so a
+failed or cancelled upload leaves nothing behind; with chunks it writes a fifth of the data to the WAL, which also
+eases the load on the dev server's Postgres, which stalled under CPU load during the first UHO attempt.
+
+**Migration.** A Flyway migration creates `book_chunk`, fills it from `book_opening` in SQL (grouping numbers by
+`(number - 1) / 1000`), and drops `book_opening`. Books already uploaded keep their numbers, so tournaments that
+use them are not affected. Tournaments copy their openings into their pairings at the start, so started ones do not
+read books at all.
+
+**Not changed:** the API, `BookView`, the tournament setting, the protocol and the client.
+
+**Worst case per user:** 50 books of 4 000 000 openings would take about 7 GB; the admin can delete books, and a
+quota per user is left for later, since today's servers have few users.
