@@ -533,7 +533,7 @@ function Positions({
           problem={problems.startFens}
           hint={
             form.variant === 'chess960'
-              ? `Numbers 0–959, separated by commas or one per line; or one FEN per line; empty: one drawn per ${form.positionsPer === 'encounter' ? 'pairing' : 'round'} at the start`
+              ? `Numbers 0–959, separated by commas or one per line; or one FEN per line; empty: one picked at random per ${form.positionsPer === 'encounter' ? 'pairing' : 'round'} at the start`
               : `One FEN per line, used ${form.positionsPer === 'encounter' ? 'pairing by pairing' : 'round by round'}; empty for the standard position`
           }
         >

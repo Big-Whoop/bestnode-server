@@ -96,5 +96,5 @@ export function positionsText(settings: { variant?: string | null; chess960Posit
     return null;
   }
   const numbers = settings.chess960Positions ?? [];
-  return numbers.length === 0 ? 'positions drawn at the start' : `position${numbers.length === 1 ? '' : 's'} ${numbers.join(', ')}`;
+  return numbers.length === 0 ? 'positions picked at random at the start' : `position${numbers.length === 1 ? '' : 's'} ${numbers.join(', ')}`;
 }

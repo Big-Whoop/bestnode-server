@@ -189,7 +189,7 @@ describe('tournament state', () => {
   });
 
   it('shows results, rounds and points', () => {
-    expect(gameResult(game(1, 1, 'played', '1/2-1/2'))).toBe('1/2-1/2');
+    expect(gameResult(game(1, 1, 'played', '1/2-1/2'))).toBe('½-½');
     expect(gameResult(game(1, 1, 'forfeit', '1-0'))).toBe('+/−');
     expect(gameResult(game(1, 1, 'forfeit', '0-0'))).toBe('−/−');
     expect(gameResult(game(1, 1, 'pending'))).toBe('');

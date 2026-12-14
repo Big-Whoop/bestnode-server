@@ -51,7 +51,7 @@ describe('chess960', () => {
   it('names the positions of a tournament', () => {
     expect(positionsText({ variant: 'standard', startFens: [] })).toBeNull();
     expect(positionsText({ startFens: ['a', 'b', 'c'] })).toBe('3 start positions');
-    expect(positionsText({ variant: 'chess960', chess960Positions: [], startFens: [] })).toBe('positions drawn at the start');
+    expect(positionsText({ variant: 'chess960', chess960Positions: [], startFens: [] })).toBe('positions picked at random at the start');
     expect(positionsText({ variant: 'chess960', chess960Positions: [12, 345, 700], startFens: [] })).toBe('positions 12, 345, 700');
   });
 });
