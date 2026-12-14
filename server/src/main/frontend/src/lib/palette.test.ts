@@ -46,6 +46,7 @@ const APPROVED: Record<string, string> = {
   'blue-74': '#88abea',
   'blue-78': '#9fb8e5',
   'bright-blue-62': '#4680f1',
+  'bright-blue-75': '#7fb0ff',
   'indigo-39': '#2727af',
   'indigo-50': '#4b4bd7',
   'indigo-68': '#7f8cf9',

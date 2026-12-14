@@ -40,3 +40,9 @@ itself.
 - A colour change can no longer slip in with a merge an agent makes itself; it fails CI until the list in the
   test changes too, and that change points to Peter's answer.
 - Agents that need a colour that does not exist stop and ask one question instead of adding it.
+
+## Changes with consent
+
+- 2026-12-14: `bright-blue-75` `#7fb0ff` added for the blue arrows in the dark theme, the value Peter had
+  approved. Question: "Darf ich #7fb0ff als neue Palettenfarbe für die blauen Pfeile (dunkel) aufnehmen?",
+  answer: "Ja, #7fb0ff aufnehmen".
