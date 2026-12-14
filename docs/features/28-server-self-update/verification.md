@@ -50,3 +50,7 @@
   `update.json` protocol is at least the server's `minimum-protocol`) instead of a `gradle.properties` property
   (Peter, 2026-12-14). Checked against the real client releases: minimum 0.13 or 0.14 gives 0.9.1, 0.15 fails with
   "release a client first".
+- **Nightly releases** (Peter, 2026-12-14): `nightly.yml` (03:30 UTC, also *Actions → nightly → Run workflow*, with
+  a dry run) releases main through `release.yml` when it changed since the last release in more than documentation;
+  the minor goes up when the protocol's `MAJOR.MINOR` changed, else the patch. The client's runs at 02:00 UTC, so
+  that a server needing a newer client finds it.
