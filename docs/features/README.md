@@ -25,7 +25,7 @@ A feature that touches the client gets a pull request in each repository; the sp
 
 ## Backlog
 
-Built: F01 to F06, F09 to F30 and F32. Open: F07 (operation) and F08 (going public). A spec's `Status` line says where it
+Built: F01 to F06, F09 to F30 and F32. Open: F07 (operation), F08 (going public) and F31 (Docker and Podman). A spec's `Status` line says where it
 stands.
 
 Tournaments (F04) come before accounts (F05), decided by Peter on 2026-12-12: tournaments are usable
@@ -42,7 +42,7 @@ numbers in merged specs stay valid.
 | F04 | Tournaments | Round robin and double round robin, open or closed, MultiPV and Ponder settings, capability checks, standings. Before accounts: one open UI, one engine per client. |
 | F05 | Accounts and engines | Registration with e-mail confirmation, sign-in, managing one's engines and client tokens; tournament owners and spectating permission per tournament. |
 | F06 | Interrupted games | A server restart or crash continues each running game first as a replacement game from its position; a client that loses its connection plays on if back within 5 % of the clock, otherwise the game is stopped and can be resumed; clients reconnect by themselves. |
-| F07 | Operation | Container image (Jib), configuration, `docker-compose.yaml` proposal (with the commented read-only Syzygy volume and `BESTNODE_SYZYGY_PATHS` that F16 leaves to it), metrics. |
+| F07 | Operation | Metrics and operations notes. The container image and the Compose proposal (with the Syzygy volume of F16) moved to F31. |
 | F08 | Going public | Licences checked, fork pull requests kept off the self-hosted runners (done, ADR 0045), `protocol` on Maven Central (until then on Peter's Nexus, readable only in his LAN, ADR 0020), repositories public. |
 | F09 | Engines per client | Several engines per client within its limits announced/loaded/busy (default unlimited/2/1), so that a machine's engines do not share its hardware. Replaces one engine per client of F04. |
 | F10 | Client web UI | The client starts offline and is set up and connected from a local web UI on port 8357: engines with their UCI options, servers, limits, status. Built after F09. |
@@ -66,4 +66,5 @@ numbers in merged specs stay valid.
 | F28 | Server self-update | Server releases with a signed `update.json`; a launcher starts the newest verified server jar in the same JVM and undoes a version that does not start; installs at an update scheduled in F27, or, in early access mode, every release once no game runs; migrations only expand. |
 | F29 | Tray icon | The desktop client shows the BestNode icon in the Windows tray, the Linux panel (StatusNotifierItem over D-Bus) and the macOS menu bar: state in the tooltip, a click opens the web UI, a menu connects, disconnects and quits. |
 | F30 | Fillers and auto-join for several engines per user | A user with an entry offers further engines with Join as filler; at the start fillers and then auto-join share the free open slots evenly among users (10 slots, 3 users: 4/3/3), within each machine's limits. |
+| F31 | Docker and Podman | Signed multi-arch images of server and client on `ghcr.io`, Compose files and Quadlet units for Docker and rootless Podman: server with PostgreSQL, client with its engines inside the container, limits taken from the container, self-update into the volume or image updates. |
 | F32 | Tablebase download | An admin chooses 3 to 5 or 3 to 6 pieces on *Site settings*; the server downloads the Syzygy WDL files from a mirror, resumable, checked against SHA-256 sums it ships, within the free disk space, with progress, and uses each complete level without a restart. |
