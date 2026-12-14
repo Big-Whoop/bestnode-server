@@ -122,11 +122,14 @@ direct encounter.
   same for both variants of F14.
 - **Tournament page**: the settings summary names the rules that are on, in one line each, such as
   *Draw rule: from move 34, 8 moves within ±0.20*.
-- **Game page, info box**: a line *Adjudication* when the game's tournament has a rule on, for the position on
-  screen (also when stepped back): *Draw 5/8*, *Win 2/3 (black)* when a side is on its way, *Moves 61/200*, and, once the 50-move counter of the position is above 0, *50 moves 12/50*
+- **Game page, info box**: one row per rule the game's tournament has on, for the position on screen (also when
+  stepped back): *Draw rule 5/8*, *Win rule 2/3 (black)* when a side is on its way, *Move limit 61/200*,
+  *Tablebases ≤5 pieces*, and always *50 moves 12/50*, also at 0
   (shown also without a tournament rule, since the rule of chess always applies). The browser computes it from the moves' scores and the tournament's rules with the same definitions; the cases in
   `server/src/test/resources/adjudication-cases.json` are run by the Java tests and by the frontend tests, so the
-  two cannot drift apart. The line keeps the info box's height when nothing counts (*Draw 0/8*).
+  two cannot drift apart. The rows depend only on the rules, never on the position, so the info box keeps its height
+  while the game goes on (amended 2026-12-14, Peter: the single line wrapped to one or two lines as the counts changed,
+  and everything below it jumped).
 - **End sentences** (game page and follow dialogs):
   - *Drawn by adjudication: both engines saw the position within ±0.20 for 8 moves.*
   - *Black wins by adjudication: white's engine saw itself 6.00 or more behind for 3 moves.* With `bothAgree`:
@@ -161,7 +164,7 @@ direct encounter.
 12. PGN of an adjudicated game has `Termination "adjudication"` and the comment naming the rule.
 13. The tournament form fills the presets *Fishtest* and *TCEC* as described, shows and takes scores in pawns, and
     the tournament page lists the rules that are on (frontend tests).
-14. The game page shows the adjudication line (with the 50-move counter once it is above 0) for the position on screen, stepping back included, and the end
+14. The game page shows the adjudication rows (with the 50-move counter, also at 0) for the position on screen, stepping back included, and the end
     sentences above; the shared cases in `adjudication-cases.json` pass in Java and in the frontend tests.
 15. Chess960 (F14): a run of the draw rule with `quietOnly` that contains a castle (king onto its own rook) ends the
     game, and one that contains a real capture does not; the case is in `adjudication-cases.json`, so the Java and

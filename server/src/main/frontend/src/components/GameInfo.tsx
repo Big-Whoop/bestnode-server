@@ -77,7 +77,7 @@ export function GameInfo({
     return () => window.clearInterval(timer);
   }, [running]);
 
-  const rules = adjudicationText(view, fens, ply);
+  const adjudication = adjudicationRows(view, fens, ply);
   const duration = gameDurationMs(view, now);
   const status = statusText(view);
   const reason = running ? '' : endReason(view.end);
@@ -127,6 +127,7 @@ export function GameInfo({
     { label: 'Duration', value: <span className="tabular-nums">{duration == null ? '–' : formatDuration(duration)}</span> },
     ...(reason ? [{ label: 'Reason', value: reason, title: view.end?.reason ?? undefined }] : []),
     { label: 'Round', value: header.round },
+    ...adjudication,
   ];
 
   return (
@@ -139,12 +140,6 @@ export function GameInfo({
             <dd className="min-w-0">{row.value}</dd>
           </div>
         ))}
-        {rules && (
-          // across the whole box, so that the counts fit in one line beside the label where the column allows
-          <div className="col-span-2" title={rules.title}>
-            <span className="text-muted-foreground">{rules.label}</span> {rules.value}
-          </div>
-        )}
       </dl>
       <div className="flex items-end justify-between gap-x-2 border-t border-border px-2.5 py-1.5 @[15rem]:justify-start @[15rem]:gap-x-6">
         <div className="flex flex-col gap-0.5">
@@ -182,35 +177,43 @@ export function GameInfo({
 }
 
 /**
- * How far the adjudication rules (F15) have got in the position on screen, such as "Draw 5/8 · Win 2/3 (white) ·
- * Moves 61/200 · Tablebases ≤5 · 50 moves 12/50"; without rules only the 50-move count, once it is above 0.
+ * How far the adjudication rules (F15) have got in the position on screen, one row per rule that is on, such as
+ * "Draw rule 5/8", "Win rule 2/3 (white)", "Move limit 61/200", "Tablebases ≤5" and "50 moves 12/50"; without rules
+ * only the 50-move count. The rows depend only on the rules, not on the position (the 50-move count is there also at
+ * 0), and each is short enough for one line in the narrow column, so the box keeps its height while the game goes on.
  */
-function adjudicationText(view: GameView, fens: string[], ply: number): { label: string; value: ReactNode; title: string } | null {
+function adjudicationRows(view: GameView, fens: string[], ply: number): { label: string; value: ReactNode; title: string }[] {
   const rules = view.header.adjudication;
   const fen = fens[Math.min(ply, fens.length - 1)];
   if (fen == null) {
-    return null;
+    return [];
   }
   const shown = progress(rules, pliesOf(view.moves.slice(0, ply), fens.slice(0, ply + 1)), fen);
-  const fifty = shown.fifty > 0 ? `50 moves ${shown.fifty}/50` : null;
-  if (!rules) {
-    return fifty ? { label: '50 moves', value: <span className="tabular-nums">{`${shown.fifty}/50`}</span>, title: 'Moves without a capture or pawn move' } : null;
+  const count = (value: number, of: number) => <span className="tabular-nums">{`${value}/${of}`}</span>;
+  const rows: { label: string; value: ReactNode; title: string }[] = [];
+  if (shown.draw) {
+    rows.push({ label: 'Draw rule', value: count(shown.draw.count, shown.draw.of), title: 'Moves of each engine in a row within the draw window' });
   }
-  const parts = [
-    shown.draw ? `Draw ${shown.draw.count}/${shown.draw.of}` : null,
-    shown.win ? `Win ${shown.win.count}/${shown.win.of}${shown.win.winner && shown.win.count > 0 ? ` (${shown.win.winner})` : ''}` : null,
-    shown.moves ? `Moves ${shown.moves.number}/${shown.moves.of}` : null,
-    // the tablebase rule (F16) has no count: it names its piece limit, so that the line says it is on
-    rules.tablebase ? `Tablebases ≤${rules.tablebase.maxPieces}` : null,
-    fifty,
-  ].filter(Boolean);
-  if (parts.length === 0) {
-    return null;
+  if (shown.win) {
+    const winner = shown.win.count > 0 ? shown.win.winner : null;
+    rows.push({
+      label: 'Win rule',
+      value: (
+        <span className="whitespace-nowrap">
+          {count(shown.win.count, shown.win.of)}
+          {winner && ` (${winner})`}
+        </span>
+      ),
+      title: 'Moves in a row of the side on its way to a win by the win rule',
+    });
   }
-  return {
-    label: 'Adjudication',
-    // each count stays whole (no-break spaces) when the narrow column wraps the line between counts
-    value: <span className="tabular-nums">{parts.map((part) => part!.replaceAll(' ', '\u00a0')).join('\u00a0· ')}</span>,
-    title: 'How far each rule has got in the position on screen',
-  };
+  if (shown.moves) {
+    rows.push({ label: 'Move limit', value: count(shown.moves.number, shown.moves.of), title: 'The last move played, against the move limit' });
+  }
+  if (rules?.tablebase) {
+    // the tablebase rule (F16) has no count: it names its piece limit, so that the box says it is on
+    rows.push({ label: 'Tablebases', value: `≤${rules.tablebase.maxPieces} pieces`, title: 'Positions with this many pieces are adjudicated by tablebases' });
+  }
+  rows.push({ label: '50 moves', value: count(shown.fifty, 50), title: 'Moves without a capture or pawn move' });
+  return rows;
 }
