@@ -4,6 +4,7 @@ import {
   engineDetailsText,
   loadTitle,
   memoryText,
+  entryParallelShort,
   entryParallelText,
   gamesRunning,
   loadBadge,
@@ -40,6 +41,9 @@ describe('parallel games (F20)', () => {
     expect(entryParallelText({ maxParallel: 4 }, 2)).toBe('2 games running · up to 4 at once');
     expect(entryParallelText({ maxParallel: 1 }, 1)).toBe('');
     expect(entryParallelText(null, 0)).toBe('');
+    expect(entryParallelShort({ maxParallel: 24 }, 5)).toBe('5/24 games');
+    expect(entryParallelShort({ maxParallel: 1 }, 1)).toBe('');
+    expect(entryParallelShort(null, 0)).toBe('');
   });
 
   it('describes an engine by its measured footprint (F22)', () => {

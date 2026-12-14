@@ -47,6 +47,12 @@ export function entryParallelText(entry: Pick<EntryView, 'maxParallel'> | null |
   return parts.join(' · ');
 }
 
+/** The same, short, for the row beside the board: `3/4 games`; empty while it plays one at a time. */
+export function entryParallelShort(entry: Pick<EntryView, 'maxParallel'> | null | undefined, running: number): string {
+  const most = entry?.maxParallel ?? 1;
+  return most > 1 ? `${running}/${most} games` : running > 1 ? `${running} games` : '';
+}
+
 /** Memory in MB as people read it: `290 MB`, `4.1 GB`. */
 export function memoryText(mb: number): string {
   return mb < 1024 ? `${mb} MB` : `${(mb / 1024).toFixed(1)} GB`;
