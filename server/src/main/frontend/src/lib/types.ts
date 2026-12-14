@@ -530,6 +530,20 @@ export interface TournamentView {
   cutoff?: string | null;
   /** The engines offered for free open slots at the start, in the order they were offered (F30). */
   fillers?: Filler[];
+  /** Where it stands in its owner's queue (F33), or null. */
+  queue?: QueueView | null;
+}
+
+/** Where a registering tournament stands in its owner's queue (F33). */
+export interface QueueView {
+  /** When it was queued, or null when it is not. */
+  since?: string | null;
+  /** Its place in the queue, 1 first; 0 when it is not queued. */
+  position: number;
+  /** The owner's running tournament it waits for; its name only when that one is public. */
+  running?: { id: string; name?: string | null } | null;
+  /** Why its start from the queue was refused, or null. */
+  refusal?: { at: string; reason: string } | null;
 }
 
 export interface TournamentSummary {
@@ -551,12 +565,16 @@ export interface TournamentSummary {
   challengerNames?: string[] | null;
   /** The effective pause (F24), or null. */
   pause?: PauseView | null;
+  /** Its place in its owner's queue (F33), 1 first; 0 when it is not queued. */
+  queuePosition?: number;
 }
 
 export interface StatusView {
   status: TournamentStatus;
   startedAt?: string | null;
   endedAt?: string | null;
+  /** Where it stands in its owner's queue (F33), or null. */
+  queue?: QueueView | null;
 }
 
 /** Threads and memory of one game of an engine, as its client measured them (F22). */

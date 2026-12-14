@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, usePolled } from '@/lib/api';
 import { pauseLine, waitingLines } from '@/lib/pause';
+import { queueBadge, queueLine, refusalLine, startAction } from '@/lib/queue';
 import { cutoffLine } from '@/lib/update';
 import { rulesText, tablebaseWarning } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
@@ -636,6 +637,11 @@ export function TournamentDetail({
     (action) => owner || action === 'enter' || action === 'remove' || action === 'withdraw',
   );
   const invitations = account && !account.yolo && view.status === 'registering' ? emptySlotsOf(view, account.username) : [];
+  // F33: an owner who runs another tournament queues this one; admins run several at once
+  const starting = owner && view.status === 'registering' ? startAction(view.queue, account?.admin ?? false) : null;
+  const queued = view.queue?.position ?? 0;
+  const waitLine = queued > 0 || starting === 'queue' ? queueLine(view.queue) : '';
+  const refused = owner ? refusalLine(view.queue) : '';
   return (
     <div className={cn('flex flex-col', single ? 'shared-host gap-3' : 'gap-4')}>
       <Card>
@@ -654,6 +660,14 @@ export function TournamentDetail({
               >
                 {view.status}
               </span>
+              {queued > 0 && (
+                <span
+                  className="inline-flex h-6 shrink-0 items-center rounded-md bg-muted px-2 text-xs font-semibold text-muted-foreground"
+                  data-queued
+                >
+                  {queueBadge(queued)}
+                </span>
+              )}
               {view.pause && <PauseBadge pause={view.pause} />}
             </div>
             <Settings view={view} />
@@ -690,7 +704,19 @@ export function TournamentDetail({
                 Delete
               </Button>
             )}
-            {actions.includes('start') && <Button onClick={() => act(() => tournamentsApi.start(id))}>Start</Button>}
+            {starting === 'start' && actions.includes('start') && (
+              <Button onClick={() => act(() => tournamentsApi.start(id))}>Start</Button>
+            )}
+            {starting === 'queue' && (
+              <Button onClick={() => act(() => tournamentsApi.queue(id))} data-queue>
+                Queue
+              </Button>
+            )}
+            {starting === 'unqueue' && (
+              <Button variant="outline" onClick={() => act(() => tournamentsApi.unqueue(id))} data-unqueue>
+                Leave queue
+              </Button>
+            )}
             {actions.includes('cancel') && (
               <Button
                 variant="outline"
@@ -710,6 +736,16 @@ export function TournamentDetail({
         {updateLine && (view.status === 'running' || view.status === 'registering') && (
           <CardContent className="text-sm text-warning" data-update-cutoff>
             {updateLine}
+          </CardContent>
+        )}
+        {waitLine && (
+          <CardContent className="text-muted-foreground text-sm" data-queue-line>
+            {waitLine}
+          </CardContent>
+        )}
+        {refused && (
+          <CardContent className="text-sm text-danger" data-queue-refusal>
+            {refused}
           </CardContent>
         )}
         {view.pause && (

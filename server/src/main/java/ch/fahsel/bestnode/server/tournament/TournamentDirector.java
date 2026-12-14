@@ -54,6 +54,9 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 	/** The server's stop report, for the shutdown timeout, which runs beside the inputs so that none can hold it up. */
 	private final Sinks.One<Runnable> stops = Sinks.one();
 
+	/** Queued tournaments to start (F33), kept until {@link TournamentStarts} subscribes. */
+	private final Sinks.Many<UUID> queuedStarts = Sinks.many().multicast().onBackpressureBuffer();
+
 	private final TournamentRepository repository;
 
 	private final PlayerDirectory directory;
@@ -139,6 +142,11 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 	@Override
 	public synchronized boolean isRunning() {
 		return running != null && !running.isDisposed();
+	}
+
+	/** The queued tournaments whose owner's running tournament has ended, to start in this order (F33). */
+	Flux<UUID> queuedStarts() {
+		return queuedStarts.asFlux();
 	}
 
 	/** The site's pause as everyone may see it (F24). */
@@ -357,6 +365,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 					notices.maintenance(notice.client(), notice.message());
 				}
 			}
+			effects.queuedStarts.forEach(queuedStarts::tryEmitNext);
 			if (effects.updateTimerChanged) {
 				updateTimer.tryEmitNext(Optional.ofNullable(effects.updateAt));
 			}

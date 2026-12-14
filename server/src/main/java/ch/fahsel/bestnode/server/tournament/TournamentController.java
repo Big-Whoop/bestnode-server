@@ -7,7 +7,6 @@ import ch.fahsel.bestnode.server.book.Book;
 import ch.fahsel.bestnode.server.book.Books;
 import ch.fahsel.bestnode.server.game.Adjudication;
 import ch.fahsel.bestnode.server.tablebase.Tablebases;
-import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -57,9 +56,13 @@ public class TournamentController {
 
 	private final Tablebases tablebases;
 
+	private final TournamentStarts starts;
+
 	TournamentController(TournamentDirector director, TournamentRepository repository, UserDirectory users,
-			AccessProperties access, Books books, Tablebases tablebases, UpdateInstaller installer) {
+			AccessProperties access, Books books, Tablebases tablebases, UpdateInstaller installer,
+			TournamentStarts starts) {
 		this.director = director;
+		this.starts = starts;
 		this.installer = installer;
 		this.repository = repository;
 		this.users = users;
@@ -123,22 +126,19 @@ public class TournamentController {
 	 */
 	@PostMapping("/tournaments/{id}/start")
 	public Mono<ResponseEntity<Object>> start(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
-		return director.ask(tournaments -> tournaments.bookPlan(id, account))
-			.flatMap(effects -> effects.reply() instanceof Tournaments.BookPlan plan
-					? openings(plan).flatMap(book -> answer(
-							tournaments -> tournaments.start(id, account, Instant.now(), plan, book), HttpStatus.OK))
-					: answer(tournaments -> tournaments.start(id, account, Instant.now()), HttpStatus.OK));
+		return starts.start(id, account).map(effects -> response(effects, HttpStatus.OK));
 	}
 
-	/** The start positions a tournament's book gives its position numbers; empty when the book cannot be read. */
-	private Mono<List<StartPosition>> openings(Tournaments.BookPlan plan) {
-		Openings openings = plan.openings();
-		return books.book(openings.book())
-			.filter(book -> book.openings() > 0)
-			.flatMap(book -> books
-				.openings(book.id(), BookDraw.numbers(openings, book.openings(), plan.positions(), new SecureRandom()))
-				.map(chosen -> chosen.stream().map(opening -> BookDraw.start(opening, openings, book.name())).toList()))
-			.defaultIfEmpty(List.of());
+	/** Queues a tournament to start by itself once its owner's running tournament ends (F33). */
+	@PostMapping("/tournaments/{id}/queue")
+	public Mono<ResponseEntity<Object>> queue(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.queue(id, account, Instant.now()), HttpStatus.OK);
+	}
+
+	/** Takes a tournament out of its owner's queue (F33). */
+	@DeleteMapping("/tournaments/{id}/queue")
+	public Mono<ResponseEntity<Object>> unqueue(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.unqueue(id, account), HttpStatus.OK);
 	}
 
 	/** The book the settings name (F19), if they name one and it exists. */
@@ -452,16 +452,18 @@ public class TournamentController {
 	}
 
 	private Mono<ResponseEntity<Object>> answer(Function<Tournaments, Effects> request, HttpStatus success) {
-		return director.ask(request).map(effects -> {
-			Failure failure = effects.failure();
-			if (failure != null) {
-				return ResponseEntity.status(failure.status()).body(failure);
-			}
-			if (success == HttpStatus.NO_CONTENT) {
-				return ResponseEntity.noContent().build();
-			}
-			return ResponseEntity.status(success).body(effects.reply());
-		});
+		return director.ask(request).map(effects -> response(effects, success));
+	}
+
+	private static ResponseEntity<Object> response(Effects effects, HttpStatus success) {
+		Failure failure = effects.failure();
+		if (failure != null) {
+			return ResponseEntity.status(failure.status()).body(failure);
+		}
+		if (success == HttpStatus.NO_CONTENT) {
+			return ResponseEntity.noContent().build();
+		}
+		return ResponseEntity.status(success).body(effects.reply());
 	}
 
 	/**

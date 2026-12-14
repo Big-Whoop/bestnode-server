@@ -11,6 +11,7 @@ import { pauseLine } from '@/lib/pause';
 import { scheduleText } from '@/lib/schedule';
 import { partsOf } from '@/lib/names';
 import { navigate } from '@/lib/router';
+import { queueBadge } from '@/lib/queue';
 import { useSession } from '@/lib/session';
 import type { TournamentStatus, TournamentSummary } from '@/lib/types';
 
@@ -24,6 +25,11 @@ function TournamentRow({ tournament }: { tournament: TournamentSummary }) {
     >
       <span className="flex min-w-0 items-center gap-2">
         <span className="truncate font-medium">{settings.name}</span>
+        {(tournament.queuePosition ?? 0) > 0 && (
+          <span className="inline-flex h-6 shrink-0 items-center rounded-md bg-muted px-2 text-xs font-semibold text-muted-foreground" data-queued>
+            {queueBadge(tournament.queuePosition)}
+          </span>
+        )}
         {tournament.pause && <PauseBadge pause={tournament.pause} />}
       </span>
       <span className="text-muted-foreground text-right tabular-nums">
