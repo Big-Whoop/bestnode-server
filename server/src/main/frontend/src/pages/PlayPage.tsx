@@ -63,8 +63,8 @@ export function PlayPage() {
   );
   return (
     <Card className="mx-auto max-w-3xl">
+      {/* no title: the menu says which page this is */}
       <CardHeader className="flex-col items-start gap-1">
-        <h1 className="text-lg font-semibold">Play with your engines</h1>
         <p className="text-muted-foreground text-sm">
           The BestNode client runs chess engines on your computer and plays the
           games this site assigns to them. It downloads a few strong engines for

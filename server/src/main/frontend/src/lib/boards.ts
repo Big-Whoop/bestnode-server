@@ -521,14 +521,40 @@ export interface BoardSettings {
   folded: boolean;
 }
 
-export function defaultSettings(kind: PageKind): BoardSettings {
-  return kind === 'tournament'
-    ? { cols: 3, rows: 2, sort: 'order', reversed: false, filters: NO_FILTERS, folded: false }
-    : { cols: 4, rows: 3, sort: 'order', reversed: false, filters: NO_FILTERS, folded: false };
+/** One row of four boards on every page (Peter 2026-12-14), so the lists below stay in reach. */
+export function defaultSettings(_kind: PageKind): BoardSettings {
+  return { cols: 4, rows: 1, sort: 'order', reversed: false, filters: NO_FILTERS, folded: false };
 }
 
 export function storageKey(kind: PageKind): string {
-  return `bestnode.boards.${kind}`;
+  return `bestnode.boards.v2.${kind}`;
+}
+
+/**
+ * The stored settings of a page kind. Settings kept before the default became 4 × 1 hold the old default grid
+ * whenever anything else was changed, so from them only the grid is dropped.
+ */
+export function storedSettings(kind: PageKind, read: (key: string) => string | null): string | null {
+  const stored = read(storageKey(kind));
+  if (stored !== null) {
+    return stored;
+  }
+  const old = read(`bestnode.boards.${kind}`);
+  if (!old) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(old);
+    if (!parsed || typeof parsed !== 'object') {
+      return null;
+    }
+    const rest = { ...(parsed as Record<string, unknown>) };
+    delete rest.cols;
+    delete rest.rows;
+    return JSON.stringify(rest);
+  } catch {
+    return null;
+  }
 }
 
 const strings = (value: unknown): string[] =>

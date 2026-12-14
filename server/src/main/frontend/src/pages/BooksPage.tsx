@@ -55,7 +55,7 @@ export function BooksPage() {
       .catch((error: Error) => setFailure(error instanceof RequestFailed ? error.failure.reason : error.message));
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <Upload
         onUploaded={(upload) => {
           setReport(upload);

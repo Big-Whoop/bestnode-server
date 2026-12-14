@@ -128,10 +128,9 @@ export function RankingsPage({ variant, tab }: { variant: Variant; tab: 'setups'
   const { data: ranking, error } = usePolled(() => rankingsApi.ranking(variant), 60_000, [variant]);
   const rows = tab === 'users' ? (ranking?.users.length ?? 0) : (ranking?.setups.length ?? 0);
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">Rankings</h1>
-        <span className="flex-1" />
+    <div className="flex flex-col gap-3">
+      {/* no title: the menu says which page this is */}
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <Choice label="Variant" options={VARIANTS} chosen={variant} href={(value) => rankingsPath(value, tab)} />
         <Choice
           label="Ranking"

@@ -24,6 +24,7 @@ import {
   sortBoards,
   sortValue,
   storageKey,
+  storedSettings,
   toMove,
   type BoardFilters,
   type BoardSettings,
@@ -37,7 +38,6 @@ import { formatClock, remaining } from '@/lib/clock';
 import { ownerLine } from '@/lib/names';
 import { useMediaQuery } from '@/lib/useToggle';
 import { cn } from '@/lib/utils';
-import { useWidePage } from '@/lib/wide';
 import type { Analysis, Color } from '@/lib/types';
 
 /** The live boards (F26): running games as mini boards in a grid, filtered and sorted, on three pages. */
@@ -482,7 +482,7 @@ function FilterPanel({
 
 /** The settings of a page kind, kept in the browser. */
 function useSettings(kind: PageKind): [BoardSettings, (change: Partial<BoardSettings>) => void] {
-  const [settings, setSettings] = useState(() => parseSettings(kind, window.localStorage.getItem(storageKey(kind))));
+  const [settings, setSettings] = useState(() => parseSettings(kind, storedSettings(kind, (key) => window.localStorage.getItem(key))));
   const update = (change: Partial<BoardSettings>) =>
     setSettings((previous) => {
       const next = { ...previous, ...change };
@@ -558,7 +558,6 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
 
   const entries = [...stream.boards.values()].filter((entry) => kept(entry, now));
   const visible = stream.loaded && entries.length > 0;
-  useWidePage(visible && kind !== 'tournament');
 
   const filters = settings.filters;
   const matching = entries.filter((entry) => matches(entry.board, filters, entry.receivedAt, now));
