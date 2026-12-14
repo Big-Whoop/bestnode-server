@@ -25,7 +25,7 @@ A feature that touches the client gets a pull request in each repository; the sp
 
 ## Backlog
 
-Built: F01 to F06, F09 to F30 and F32. Open: F07 (operation), F08 (going public) and F31 (Docker and Podman). A spec's `Status` line says where it
+Built: F01 to F06, F09 to F30 and F32. Open: F07 (operation), F08 (going public) F31 (Docker and Podman) and F33 (queued start). A spec's `Status` line says where it
 stands.
 
 Tournaments (F04) come before accounts (F05), decided by Peter on 2026-12-12: tournaments are usable
@@ -68,4 +68,5 @@ numbers in merged specs stay valid.
 | F30 | Fillers and auto-join for several engines per user | A user with an entry offers further engines with Join as filler; at the start fillers and then auto-join share the free open slots evenly among users (10 slots, 3 users: 4/3/3), within each machine's limits. |
 | F31 | Docker and Podman | Signed multi-arch images of server and client on `ghcr.io`, Compose files and Quadlet units for Docker and rootless Podman: server with PostgreSQL, client with its engines inside the container, limits taken from the container, self-update into the volume or image updates. |
 | F32 | Tablebase download | An admin chooses 3 to 5 or 3 to 6 pieces on *Site settings*; the server downloads the Syzygy WDL files from a mirror, resumable, checked against SHA-256 sums it ships, within the free disk space, with progress, and uses each complete level without a restart. |
+| F33 | Queued start | An owner who already runs a tournament queues the next one, which starts by itself when the running one ends; admins may run several tournaments at once. |
 | F35 | Time controls | Moves per period, several stages (TCEC style), time per move, fixed depth and fixed nodes besides base plus increment, with time odds per entry; protocol 0.16 `movestogo`, `movetime`, `depth`, `nodes`. |
