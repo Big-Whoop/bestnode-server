@@ -73,7 +73,7 @@ Everything of `drain`, and:
   tablebase), and otherwise the opponent gets no `go`. Both clocks stand still from then on.
 - A game that has not had its first `go` is held at once, before its first `go`.
 - When the side to move is away (F12), the move is still waited for: its clock runs and its flag can fall, as
-  always (open question 2). Pausing takes as long as the longest move under way.
+  always. Pausing takes as long as the longest move under way.
 - The server sends **`hold`** to both seats of a held game. The client stops pondering, keeps the engine and the seat
   (below). A client older than 0.14 gets `stop` for a pondering seat instead.
 - Paused is reached when every running game of the scope is held.
