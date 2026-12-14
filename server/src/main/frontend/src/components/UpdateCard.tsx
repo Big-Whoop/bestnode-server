@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { SiteUpdateChanged } from '@/components/UpdateNotice';
 import { Field, Problem, input, useSubmit } from '@/components/Form';
 import { Button } from '@/components/ui/button';
 import { updateApi } from '@/lib/api';
@@ -17,8 +18,12 @@ export function UpdateCard() {
   const [clientVersion, setClientVersion] = useState('');
   const [preview, setPreview] = useState<UpdateCutoff[] | null>(null);
   const submit = useSubmit();
-  const show = (next: SiteUpdate | null | undefined) => {
+  const changed = useContext(SiteUpdateChanged);
+  const show = (next: SiteUpdate | null | undefined, tell = false) => {
     setUpdate(next ?? null);
+    if (tell) {
+      changed(next ?? null);
+    }
     if (next && next.state === 'scheduled') {
       setAt(isoToLocal(next.at));
       setServerVersion(next.serverVersion ?? '');
@@ -91,16 +96,17 @@ export function UpdateCard() {
           )}
           {preview && preview.length === 0 && <span className="text-muted-foreground text-xs">No tournament registers or runs.</span>}
           <span className="text-muted-foreground text-xs">
-            Each tournament gets no new game after T − (2 × clock + 120 × increment) − 5 min. At T the clients are told to
-            update and to reconnect 2 minutes later; games still running continue as replacement games. Without
-            self-update the server then stops: start the new version.
+            Each tournament gets no new game after T − (2 × clock + 120 × increment) − the margin
+            {update ? ` (${Math.round(update.marginMs / 60_000)} min)` : ''}. At T the clients are told to update and to
+            reconnect a little later{update ? ` (at ${clockTime(update.reconnectAt)})` : ''}; games still running continue as
+            replacement games. Without self-update the server then stops: start the new version.
           </span>
           <Problem text={submit.failure} />
           <div className="flex flex-wrap gap-2">
             <Button
               disabled={!iso || submit.busy}
               onClick={() =>
-                void submit.run(async () => show((await updateApi.schedule(iso as string, serverVersion, clientVersion)).update))
+                void submit.run(async () => show((await updateApi.schedule(iso as string, serverVersion, clientVersion)).update, true))
               }
             >
               {scheduled ? 'Change' : 'Schedule'}
@@ -112,7 +118,7 @@ export function UpdateCard() {
                 onClick={() => {
                   if (window.confirm('Cancel the update? Every tournament assigns games again at once.')) {
                     void submit.run(async () => {
-                      show((await updateApi.cancel()).update);
+                      show((await updateApi.cancel()).update, true);
                     });
                   }
                 }}

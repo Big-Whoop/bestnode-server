@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@/components/Link';
 import { Logo } from '@/components/Logo';
-import { SiteUpdateContext, UpdateNotice, useSiteUpdate } from '@/components/UpdateNotice';
+import { SiteUpdateChanged, SiteUpdateContext, UpdateNotice, useSiteUpdate } from '@/components/UpdateNotice';
 import { AccountPage } from '@/pages/AccountPage';
 import { ConfirmPage, PasswordForgottenPage, RegisterPage, ResetPage, SetupPage, SignInPage } from '@/pages/AuthPages';
 import { ConnectPage } from '@/pages/ConnectPage';
@@ -171,7 +171,7 @@ function UserMenu() {
 
 function Shell() {
   const path = usePath();
-  const update = useSiteUpdate();
+  const [update, setUpdate] = useSiteUpdate();
   // the live boards widen the games and tournaments pages to the game page's width (F26)
   const wide = useWide() && (path === '/' || path === '/tournaments');
   const link = (href: string, active: boolean, label: string) => (
@@ -202,7 +202,9 @@ function Shell() {
       <UpdateNotice update={update} />
       <main>
         <SiteUpdateContext.Provider value={update}>
-          <Page path={path} />
+          <SiteUpdateChanged.Provider value={setUpdate}>
+            <Page path={path} />
+          </SiteUpdateChanged.Provider>
         </SiteUpdateContext.Provider>
       </main>
     </div>

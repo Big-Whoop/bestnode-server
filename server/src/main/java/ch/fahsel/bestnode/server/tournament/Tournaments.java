@@ -1198,6 +1198,12 @@ final class Tournaments {
 			restart.writes.add(new Effects.SaveUpdate(update));
 			LOG.info("The server started again after the update scheduled for {}", stored.at());
 		}
+		else if (stored.state() == SiteUpdate.State.SCHEDULED && !stored.at().isAfter(now)) {
+			// the server was down across T (stopped early or crashed): any start after T counts as the update's
+			update = stored.with(SiteUpdate.State.DONE, "the server started after T", now);
+			restart.writes.add(new Effects.SaveUpdate(update));
+			LOG.info("The server started after the update scheduled for {}; the update is done", stored.at());
+		}
 		else if (stored.state() == SiteUpdate.State.SCHEDULED) {
 			timer(restart);
 			LOG.info("An update is scheduled for {}", stored.at());

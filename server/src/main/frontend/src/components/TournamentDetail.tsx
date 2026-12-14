@@ -577,7 +577,8 @@ export function TournamentDetail({
   };
   const { account } = useSession();
   const siteUpdate = useCurrentSiteUpdate();
-  const updateLine = cutoffLine(view.cutoff, siteUpdate);
+  // the polled update has every tournament's cutoff, also after the admin changed T; the view's is the snapshot's
+  const updateLine = cutoffLine(siteUpdate?.cutoffs.find((cutoff) => cutoff.tournamentId === view.id)?.cutoff ?? view.cutoff, siteUpdate);
   const owner = manages(account, view.owner);
   const actions = allowedActions(view.status, startingEntries(view)).filter(
     (action) => owner || action === 'enter' || action === 'remove' || action === 'withdraw',

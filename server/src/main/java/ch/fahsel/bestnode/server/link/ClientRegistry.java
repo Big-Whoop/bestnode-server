@@ -41,6 +41,12 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 
 	private final Map<String, Present> clients = new HashMap<>();
 
+	/**
+	 * The last {@code maintenance} each client was sent (F27): a client that comes back before its former connection
+	 * was noticed as gone stays in the lobby, so the director does not tell it again; the registry does.
+	 */
+	private final Map<String, Maintenance> told = new HashMap<>();
+
 	private final Sinks.Many<Lobby> lobbies = Sinks.many().replay().latest();
 
 	private final ClientRevocations revocations;
@@ -73,6 +79,10 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 		if (former != null) {
 			LOG.info("Client {} connected again; its former connection is closed", connection.client());
 			former.connection().closeWith(LinkRefusal.REPLACED, "replaced by a new connection of the same client");
+			Maintenance last = told.get(connection.client());
+			if (last != null && connection.knows(Maintenance.SINCE_MINOR)) {
+				connection.send(last);
+			}
 		}
 	}
 
@@ -131,6 +141,7 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 	@Override
 	public synchronized void maintenance(String client, Maintenance message) {
 		Present present = clients.get(client);
+		told.put(client, message);
 		if (present != null && present.connection().knows(Maintenance.SINCE_MINOR)) {
 			present.connection().send(message);
 		}
@@ -138,6 +149,10 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 
 	@Override
 	public synchronized void maintenanceToAll(Maintenance message) {
+		told.clear();
+		if (message.phase() != Maintenance.Phase.CANCELLED) {
+			clients.keySet().forEach(client -> told.put(client, message));
+		}
 		clients.values()
 			.stream()
 			.map(Present::connection)

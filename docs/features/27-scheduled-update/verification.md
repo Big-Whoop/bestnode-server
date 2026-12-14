@@ -10,9 +10,9 @@
 
 | # | Criterion | Checked by | Result |
 |---|---|---|---|
-| 1 | Schedule, change and cancel only by admins (`401`/`403`); T at least a minute ahead; the schedule outlasts a restart before T | `ScheduledUpdateTournamentsTests#onlyAdminsScheduleAnUpdateAtLeastAMinuteAheadWithVersionsThatLookLikeVersions`, `#theStartAfterTheUpdateEndsItAndAScheduledOneKeepsItsTimer` | pass |
-| 2 | No new game from `T − (2 × initial + 120 × increment) − 5 min` on; games assigned before go on | `#aTournamentGetsNoNewGameFromItsCutoffOnAndAgainOnceTheUpdateIsCancelled`, `#aGameAssignedBeforeTheCutoffStartsAndOneAfterItWaits` | pass |
-| 3 | A client is told `free` once, gets no game and no auto-join candidate until the update; cancelling tells it and lets it play | `#everyClientHearsOfTheUpdateAndIsToldOnceItGetsNoMoreGame`, `#aFreeClientStaysFreeEvenIfAShortTournamentCouldStillFit`, `#aTournamentGetsNoNewGameFromItsCutoffOnAndAgainOnceTheUpdateIsCancelled` | pass |
+| 1 | Schedule, change and cancel only by admins (`401`/`403`); T at least a minute ahead; the schedule outlasts a restart before T; a start after T (server down across T) ends it instead of stopping again | `ScheduledUpdateTournamentsTests#onlyAdminsScheduleAnUpdateAtLeastAMinuteAheadWithVersionsThatLookLikeVersions`, `#theStartAfterTheUpdateEndsItAndAScheduledOneKeepsItsTimer` | pass |
+| 2 | No new game from `T − (2 × initial + 120 × increment) − 5 min` on; games assigned before go on | `#aTournamentGetsNoNewGameFromItsCutoffOnAndAgainOnceTheUpdateIsCancelled`, `#aGameAssignedBeforeTheCutoffStartsAndOneAfterItWaits` (available-opponents mode); round by round, due games with an away engine and parallel games go through the same filter of running tournaments in `schedule()`, auto-join through `candidates()` | pass (round by round, away engines and parallel games by code) |
+| 3 | A client is told `free` once, gets no game and no auto-join candidate until the update; cancelling tells it and lets it play | `#everyClientHearsOfTheUpdateAndIsToldOnceItGetsNoMoreGame`, `#aFreeClientStaysFreeEvenIfAShortTournamentCouldStillFit`, `#aTournamentGetsNoNewGameFromItsCutoffOnAndAgainOnceTheUpdateIsCancelled`; a client back before its former connection was noticed as gone is told again: `ClientRegistryTests#aClientBackBeforeItsFormerConnectionWasNoticedAsGoneIsToldAgain` | pass |
 | 4 | A free 0.15 client with automatic installation installs at once | *client PR* | open |
 | 5 | At T: `update` with `reconnectAt` = T + 2 min to every client, close 1001, the running games interrupted for replacement games (F06) | `#atTTheClientsAreToldToUpdateAndNoGameStartsAnyMore`, `ClientRegistryTests#aScheduledUpdateIsToldOnlyToClientsThatKnowItAndTheStopForItSaysGoingAway`; the stop goes through the director's usual stop, which interrupts running games (F06, `RestartTests`) | pass |
 | 6 | Client installs or shows the notice; no reconnect before T + 2 min | *client PR* | open |
@@ -32,5 +32,8 @@
 - **Where the UI reads the update:** `GET /api/site/update` (public, polled every 60 s by the notice) instead
   of a field of `GET /api/site` and its stream. The site settings are cached by the pages and admins only change
   them; a separate small endpoint kept the site view unchanged.
+- **The refusal reason** names only the protocol ("update the client: this server needs protocol 0.15"), not a
+  client version: the link knows no client releases, and a scheduled update's client version is gone once the
+  update is done. The client's notice adds what its update check finds.
 - **The client version** is a field the admin fills (or leaves empty) until F28 takes it from the server release's
   manifest.

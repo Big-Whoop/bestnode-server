@@ -190,6 +190,15 @@ class ScheduledUpdateTournamentsTests {
 				null, null), T0, timer);
 		assertThat(timer.updateTimerChanged).isTrue();
 		assertThat(timer.updateAt).isEqualTo(T);
+
+		var late = new Tournaments(List.of(), PROPERTIES, UUID::randomUUID, new Effects());
+		var afterT = new Effects();
+		late.restoreUpdate(new SiteUpdate(UUID.randomUUID(), SiteUpdate.State.SCHEDULED, T, null, null, "peter", T0,
+				null, null), T.plusSeconds(30), afterT);
+		assertThat(afterT.updateTimerChanged).as("a start after T does not stop the server again").isFalse();
+		assertThat(afterT.writes).singleElement()
+			.isInstanceOfSatisfying(Effects.SaveUpdate.class,
+					write -> assertThat(write.update().state()).isEqualTo(SiteUpdate.State.DONE));
 	}
 
 	private UUID started(String name) {

@@ -9,13 +9,16 @@ const REFRESH_MS = 60_000;
 /** The scheduled update the shell asked for, for every page (F27). */
 export const SiteUpdateContext = createContext<SiteUpdate | null>(null);
 
+/** Tells the shell of an update an admin just scheduled, changed or cancelled, so the notice shows it at once. */
+export const SiteUpdateChanged = createContext<(update: SiteUpdate | null) => void>(() => undefined);
+
 /** The scheduled update as the shell knows it; null when there is none. */
 export function useCurrentSiteUpdate(): SiteUpdate | null {
   return useContext(SiteUpdateContext);
 }
 
 /** The scheduled update, asked for when the page opens and then every minute; null when there is none. */
-export function useSiteUpdate(): SiteUpdate | null {
+export function useSiteUpdate(): [SiteUpdate | null, (update: SiteUpdate | null) => void] {
   const [update, setUpdate] = useState<SiteUpdate | null>(null);
   useEffect(() => {
     let active = true;
@@ -31,7 +34,7 @@ export function useSiteUpdate(): SiteUpdate | null {
       window.clearInterval(timer);
     };
   }, []);
-  return update;
+  return [update, setUpdate];
 }
 
 /** The yellow notice at the top centre while an update is scheduled, under way or just done (F27, Peter's wish). */

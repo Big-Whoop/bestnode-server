@@ -71,6 +71,22 @@ class ClientRegistryTests {
 		assertThat(old.closeRequested().block(WAIT).getCode()).isEqualTo(1001);
 	}
 
+	@Test
+	void aClientBackBeforeItsFormerConnectionWasNoticedAsGoneIsToldAgain() {
+		registry.start();
+		Sinks.Many<Message> firstSent = Sinks.many().replay().all();
+		Sinks.Many<Message> againSent = Sinks.many().replay().all();
+		registry.register(new Connection("a", null, firstSent, new RoundTrips(5), registry, 8, Version.current()));
+		var free = new Maintenance(Maintenance.Phase.FREE, Instant.parse("2026-12-20T02:00:00Z"), null,
+				Instant.parse("2026-12-20T02:02:00Z"));
+		registry.maintenance("a", free);
+
+		registry.register(new Connection("a", null, againSent, new RoundTrips(5), registry, 8, Version.current()));
+
+		againSent.tryEmitComplete();
+		assertThat(againSent.asFlux().collectList().block(WAIT)).containsExactly(free);
+	}
+
 	private Connection connection(String client) {
 		return new Connection(client, null, Sinks.many().unicast().<Message>onBackpressureBuffer(), new RoundTrips(5), registry,
 				8);
