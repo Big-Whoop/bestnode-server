@@ -2,7 +2,7 @@
 
 - **Status:** draft
 - **Repositories:** client (all of it), server (this spec only)
-- **Doc:** (link follows)
+- **Doc:** https://claude.ai/artifact/F8Hn59qLq3fnFndAT5kQUp
 - **Builds on:** F10 (client web UI), F25 (installers, start at login, quit, self-update), client PR 39 / client
   ADR 1007 (opening the browser through the XDG desktop portal on Linux).
 - **Decision records:** client ADR 1008 (written with the build), see [Decisions](#decisions).
