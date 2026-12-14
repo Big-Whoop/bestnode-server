@@ -96,9 +96,13 @@ name without a change in the client.
   name in the history graph.
 - **Views.** Wherever a participant is shown, the first line or the name is the shown name, and user and client
   follow:
-  - **Player bars** (game page): row 1 the shown name, row 2 the user, row 3 the client. The tooltip of row 1 is
-    the UCI name and the key (`Halogen 16.0.0 · key k7m2q9xd`). The long-name rules of the bars stay (ellipsis, at
-    least 10 px to the stats).
+  - **Player bars** (game page), as Peter set them on 2026-12-14: no colour dot before the name (the bar's colour
+    already says the side); row 1 the shown name, row 2 `user · client` (`peter · ryzen`), row 3 the entry's place and
+    Elo estimate (F18) in the game's tournament as the standings are now, `#2 · Elo +35 ±45`: `#2=` for a shared
+    place, without the Elo part while there is no estimate, empty for a game outside a tournament. The tooltip of
+    row 1 is the UCI name and the key (`UCI: Halogen 16.0.0 · key k7m2q9xd`), of row 3 *Place and Elo estimate in
+    this tournament, standings now*. The long-name rules of the bars stay (ellipsis, at least 10 px to the stats);
+    on a narrow board row 3 is cut like the others.
   - **Tournament page, entries and standings:** the shown name; below it `peter · laptop` with the existing parallel,
     away and withdrawn notes. The UCI name is in the tooltip of the name.
   - **Compact places** (pairings, rounds, the games list, head-to-head, follow dialogs, the match box): the shown
@@ -124,7 +128,7 @@ Prototypes in the real web UIs with mock data, in the project files under `bestn
 `01-client-engines` (engine page with a renamed engine, two engines with the same UCI name and one not read yet),
 `02`–`05` (engine dialog: UCI name as placeholder, a duplicate name, a display name set, a new engine),
 `06`/`08-server-before` and `07`/`09-server-after` (player bars, entries, a compact pairing of two engines with the
-same name). The prototype patches `prototype-client.patch` and `prototype-server.patch` are a starting point for the
+same name), `10`/`11-server-bars-rank-elo` (the bars as Peter set them: no dot, `user · client`, place and Elo). The prototype patches `prototype-client.patch` and `prototype-server.patch` are a starting point for the
 build, not the implementation.
 
 ## Acceptance criteria
@@ -140,7 +144,9 @@ build, not the implementation.
 5. An existing `client.yaml` from before F23 loads unchanged; its engines keep their keys, and the server links their
    new games to the same entries and setups as before.
 6. `engines` carries `displayName`; the server shows a 0.11 client's engine by `idName`, else its key.
-7. The game page's bars show shown name, user and client in three rows; the tooltip shows UCI name and key.
+7. The game page's bars show no colour dot and three rows: shown name, `user · client`, and in a tournament game
+   `#<place> · Elo <elo> <±error>` from the current standings, updated as they change; the tooltip of the name shows
+   UCI name and key.
 8. The tournament page, standings, pairings, games list, follow dialogs, head-to-head, candidates, requests,
    account page and rankings show the shown name, never the key; where two in view share a name the user (and
    client) are added as specified.
@@ -176,8 +182,8 @@ Each with a recommendation; Peter's merge accepts the recommendations unless he 
    keeps working). (b) The client refuses to connect until one is renamed.
 4. **Rename during a tournament.** (a) The entry follows the new name, games keep theirs (recommended). (b) The
    entry keeps the name it entered with.
-5. **Player bars.** (a) Shown name / user / client, UCI name in the tooltip (recommended, the three things Peter
-   named). (b) Shown name / `user · client` / UCI name when a display name is set.
+5. **Player bars.** Decided by Peter on 2026-12-14: no colour dot; shown name / `user · client` / place and Elo in
+   the tournament; UCI name in the tooltip.
 6. **Key of a new engine.** (a) 8 random characters (recommended: short in URLs, never collides, says nothing that
    could go stale). (b) A slug of the UCI name at creation (`halogen-16-0-0`), readable in URLs but stale after an
    update.
