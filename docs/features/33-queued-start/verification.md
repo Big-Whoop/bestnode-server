@@ -35,6 +35,9 @@
 - A queued start whose settings or entries changed while its book was read (a client came or went) is tried again
   instead of leaving the queue; only real refusals leave it.
 - Deleting the due tournament or taking it out of the queue while it is being started asks for the next one at once.
+  Within the minute after a restart, an owner's delete, unqueue or cancel also asks at once, without the wait.
+- The running tournament's name goes by the queued tournament's visibility, not by the viewer: its owner looking at a
+  public queued tournament reads "the owner's running tournament" when the running one is not public.
 - The rule's exception is decided by who starts: an admin's start (also an admin owner's own) skips it. An admin can
   still queue another user's tournament for them.
 

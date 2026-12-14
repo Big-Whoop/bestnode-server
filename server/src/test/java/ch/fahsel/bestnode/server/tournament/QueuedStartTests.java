@@ -204,6 +204,9 @@ class QueuedStartTests {
 		assertOk(tournaments.start(secret, ALICE, T0));
 
 		assertThat(view(tournaments.view(queued)).queue().running()).isEqualTo(new QueueView.Running(secret, null));
+		UUID members = view(tournaments.create(new TournamentSettings("Members", null, null, null, null, null,
+				Visibility.USERS, List.of(), 2, null, null), ALICE, T0)).id();
+		assertThat(view(tournaments.view(members)).queue().running()).isEqualTo(new QueueView.Running(secret, "Secret"));
 	}
 
 	@Test

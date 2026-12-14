@@ -719,6 +719,7 @@ final class Tournaments {
 		var refusal = new Effects();
 		if (started.failure().reason().equals(CHANGED_WHILE_STARTING)) {
 			// a client came or went, or an entry changed, while the book was read: read it again
+			LOG.info("Tournament {} changed while it was starting from the queue; trying again", tournament.settings().name());
 			refusal.queuedStarts.add(id);
 			return refusal.reply(null);
 		}
