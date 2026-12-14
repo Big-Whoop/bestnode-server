@@ -4,9 +4,10 @@ import type { Color } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 /**
- * "(view)" behind the mode of a game from a FEN: opens the start position in a dialog, as a board three times the
- * size the miniature had, its FEN below with a copy symbol that shows when the FEN is on the clipboard, and an ×
- * to close it at the top right (Escape closes it too).
+ * "(view)" behind the mode of a game from a FEN: opens the start position in a dialog, as a board 28.8rem wide (60 %
+ * more than the first 18rem, Peter 2026-12-14) but never wider or taller than the window allows, its FEN below with
+ * a copy symbol that shows when the FEN is on the clipboard, and an × to close it at the top right (Escape closes it
+ * too). The FEN wraps after a rank or between its fields, not inside a rank.
  */
 export function StartPosition({
   fen,
@@ -60,11 +61,12 @@ export function StartPosition({
       </span>
       <dialog
         ref={dialog}
-        className="bg-card text-card-foreground m-auto max-w-[90vw] rounded-lg border border-border p-0 shadow-lg backdrop:bg-background/70"
+        className="bg-card text-card-foreground m-auto max-h-[90dvh] max-w-[90vw] overflow-auto rounded-lg border border-border p-0 shadow-lg backdrop:bg-background/70"
         onClose={() => setOpen(false)}
         aria-label={title}
       >
-        <div className="flex w-[min(18rem,calc(90vw-1.5rem))] flex-col gap-2 p-3">
+        {/* The board is as wide as this box; 7rem leaves the heading, up to three FEN lines and the padding inside 90dvh. */}
+        <div className="flex w-[min(28.8rem,calc(90vw-1.5rem),calc(90dvh-7rem))] min-w-[12rem] flex-col gap-2 p-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold">{title}</h2>
             <button
@@ -79,7 +81,7 @@ export function StartPosition({
           </div>
           {open && <StaticBoard fen={fen} orientation={orientation} />}
           <div className="flex items-start gap-1.5">
-            <p className="min-w-0 flex-1 font-mono text-[11px] leading-4 break-all select-all">{fen}</p>
+            <p className="min-w-0 flex-1 font-mono text-xs leading-4 [overflow-wrap:anywhere] select-all">{breakable(fen)}</p>
             <button
               type="button"
               onClick={copy}
@@ -98,6 +100,20 @@ export function StartPosition({
       </dialog>
     </>
   );
+}
+
+/** The FEN with a break opportunity after every "/", so that a line ends after a rank (spaces already allow one). */
+function breakable(fen: string) {
+  return fen.split('/').map((part, i, parts) => (
+    <span key={i}>
+      {part}
+      {i < parts.length - 1 && (
+        <>
+          /<wbr />
+        </>
+      )}
+    </span>
+  ));
 }
 
 function CopyIcon() {
