@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
 import java.time.Instant;
@@ -134,6 +135,26 @@ class RankingsTests {
 		assertThat(page.idNames().getLast().last()).isEqualTo(T0.plusSeconds(30));
 		assertThat(page.tournaments()).extracting(RankingController.TournamentPoints::name).containsExactly("Cup");
 		assertThat(page.otherTournaments()).as("a tournament the viewer may not see is only counted").isEqualTo(1);
+	}
+
+	@Test
+	void showsASetupByTheNameOfItsLastGameAndListsEveryNameItPlayedUnder() {
+		List<Rankings.RatedGame> games = new ArrayList<>();
+		games.add(new Rankings.RatedGame(CUP, "Cup", Visibility.PUBLIC, 1, 1, 1, "u1/pc/k7m2q9xd", "u2/pc/b", 2,
+				T0.plusSeconds(10), "Integral v8", "B 1", "Integral v8", "B 1"));
+		games.add(new Rankings.RatedGame(CUP, "Cup", Visibility.PUBLIC, 2, 1, 1, "u2/pc/b", "u1/pc/k7m2q9xd", 0,
+				T0.plusSeconds(20), "B 1", "Integral v8", "B 1", "Integral (MultiPV 2)"));
+
+		Rankings.Ranking ranking = Rankings.of(games, Map.of(), T0, T0);
+		RankingController.SetupView page = RankingController.view("standard", row(ranking, "u1/pc/k7m2q9xd"),
+				List.of(), ranking.games(), "u1/pc/k7m2q9xd", Set.of(CUP));
+
+		assertThat(row(ranking, "u1/pc/k7m2q9xd").displayName()).isEqualTo("Integral (MultiPV 2)");
+		assertThat(ranking.users()).filteredOn(user -> user.user().equals("u1"))
+			.extracting(Rankings.UserRow::displayName)
+			.containsExactly("Integral (MultiPV 2)");
+		assertThat(page.idNames()).extracting(RankingController.IdName::displayName, RankingController.IdName::idName)
+			.containsExactly(tuple("Integral v8", "Integral v8"), tuple("Integral (MultiPV 2)", "Integral v8"));
 	}
 
 	@Test

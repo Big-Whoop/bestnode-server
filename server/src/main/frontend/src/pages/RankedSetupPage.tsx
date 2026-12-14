@@ -6,7 +6,8 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { rankingsApi, usePolled } from '@/lib/api';
 import { dayText, idNameMarks, pointsText, ratingText } from '@/lib/rankings';
 import { rankingsPath } from '@/lib/router';
-import type { Variant } from '@/lib/types';
+import { ownerLine, partsOf } from '@/lib/names';
+import type { SetupView, Variant } from '@/lib/types';
 
 /**
  * One setup in a ranking (F18): its rating and place, the daily rating with its interval and the points where the
@@ -22,7 +23,10 @@ export function RankedSetupPage({ variant, setup }: { variant: Variant; setup: s
         <Link href={rankingsPath(variant)} className="text-muted-foreground text-sm hover:text-foreground">
           ← Rankings {variant === 'chess960' ? '(Chess960)' : ''}
         </Link>
-        <h1 className="min-w-0 truncate text-xl font-semibold">{setup}</h1>
+        <h1 className="min-w-0 truncate text-xl font-semibold" title={`key ${setup}`}>
+          {setupName(view, setup)}
+        </h1>
+        <span className="text-muted-foreground text-sm">{ownerLine(partsOf(setup).client)}</span>
       </div>
       <Problem text={error} />
       {view && (
@@ -75,13 +79,18 @@ export function RankedSetupPage({ variant, setup }: { variant: Variant; setup: s
           <div className="grid gap-3 md:grid-cols-2">
             <Card>
               <CardHeader>
-                <h2 className="font-semibold">Engine versions</h2>
+                <h2 className="font-semibold">Names and engine versions</h2>
               </CardHeader>
               <table className="w-full text-sm tabular-nums">
                 <tbody>
                   {view.idNames.map((name) => (
-                    <tr key={name.idName ?? ''} className="border-b border-border last:border-0">
-                      <td className="px-3 py-1.5">{name.idName ?? <span className="text-muted-foreground italic">no id name</span>}</td>
+                    <tr key={`${name.displayName ?? ''}\n${name.idName ?? ''}`} className="border-b border-border last:border-0">
+                      <td className="px-3 py-1.5">
+                        {name.displayName ?? name.idName ?? <span className="text-muted-foreground italic">no id name</span>}
+                        {name.displayName && name.idName && name.displayName !== name.idName && (
+                          <span className="text-muted-foreground"> · UCI {name.idName}</span>
+                        )}
+                      </td>
                       <td className="text-muted-foreground px-2 py-1.5 text-right whitespace-nowrap">
                         {dayText(name.first)} – {dayText(name.last)}
                       </td>
@@ -122,4 +131,10 @@ export function RankedSetupPage({ variant, setup }: { variant: Variant; setup: s
       )}
     </div>
   );
+}
+
+/** The name a setup is shown under (F23): that of its last game, else its key's engine part. */
+function setupName(view: SetupView | null | undefined, setup: string): string {
+  const last = view?.idNames.length ? [...view.idNames].sort((a, b) => a.last.localeCompare(b.last)).at(-1) : undefined;
+  return view?.setup?.displayName ?? last?.displayName ?? last?.idName ?? partsOf(setup).engine;
 }

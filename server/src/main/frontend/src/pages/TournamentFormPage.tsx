@@ -364,8 +364,16 @@ function Slots({
   }, [user]);
   const slots = form.slots;
   const engines = clients.flatMap((client) =>
-    client.engines.map((engine) => ({ client: client.name, engine: engine.name, lack: engineLack(engine, form) })),
+    client.engines.map((engine) => ({
+      client: client.name,
+      engine: engine.name,
+      shown: engine.displayName ?? engine.idName ?? engine.name,
+      lack: engineLack(engine, form),
+    })),
   );
+  // an engine slot by the name its engine is shown under, while its client is connected (F23)
+  const slotName = (client: string, engine: string) =>
+    `${engines.find((each) => each.client === client && each.engine === engine)?.shown ?? engine} (${client})`;
   const lacks = slotLacks(form, clients);
   const free = engines.filter(
     (candidate) => !slots.some((slot) => slot.engine?.client === candidate.client && slot.engine.engine === candidate.engine),
@@ -390,7 +398,7 @@ function Slots({
           <div key={slot.id ?? `new-${index}`} className="flex items-center gap-2 px-2 py-1">
             <span className="text-muted-foreground w-14 text-xs">{slot.engine ? 'engine' : 'user'}</span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate">{slot.engine ? `${slot.engine.client}/${slot.engine.engine}` : slot.user}</span>
+              <span className="truncate">{slot.engine ? slotName(slot.engine.client, slot.engine.engine) : slot.user}</span>
               {slot.engine && lacks.has(`${slot.engine.client}/${slot.engine.engine}`) && (
                 <span className="text-xs text-danger">{lacks.get(`${slot.engine.client}/${slot.engine.engine}`)}</span>
               )}
@@ -435,7 +443,7 @@ function Slots({
                 disabled={candidate.lack != null}
                 title={candidate.lack ?? undefined}
               >
-                {candidate.client}/{candidate.engine}
+                {candidate.shown} ({candidate.client})
                 {candidate.lack ? ` (${lackLabel(candidate.lack)})` : ''}
               </option>
             ))}

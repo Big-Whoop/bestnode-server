@@ -50,11 +50,11 @@ public class RunningGameStore implements GameJournal {
 		}
 		var spec = database.sql("""
 				insert into running_game (id, tournament_id, event, round, white_client, white_engine, white_engine_id_name,
-				    black_client, black_engine, black_engine_id_name, start_fen, initial_ms, increment_ms, start_white_ms,
+				    white_display_name, black_client, black_engine, black_engine_id_name, black_display_name, start_fen, initial_ms, increment_ms, start_white_ms,
 				    start_black_ms, multi_pv, ponder, continues, started_at, fen, white_ms, black_ms, variant, adjudication,
 				    opening)
-				values (:id, :tournamentId, :event, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :blackClient,
-				    :blackEngine, :blackEngineIdName, :startFen, :initialMs, :incrementMs, :startWhiteMs, :startBlackMs,
+				values (:id, :tournamentId, :event, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :whiteDisplayName,
+				    :blackClient, :blackEngine, :blackEngineIdName, :blackDisplayName, :startFen, :initialMs, :incrementMs, :startWhiteMs, :startBlackMs,
 				    :multiPv, :ponder, :continues, :startedAt, :fen, :whiteMs, :blackMs, :variant,
 				    cast(:adjudication as jsonb), cast(:opening as jsonb))
 				on conflict (id) do nothing
@@ -82,6 +82,8 @@ public class RunningGameStore implements GameJournal {
 		spec = text(spec, "opening", setup.opening() == null ? null : json.writeValueAsString(setup.opening()));
 		spec = text(spec, "whiteEngineIdName", setup.white().engine().idName());
 		spec = text(spec, "blackEngineIdName", setup.black().engine().idName());
+		spec = text(spec, "whiteDisplayName", setup.white().shownName());
+		spec = text(spec, "blackDisplayName", setup.black().shownName());
 		spec = number(spec, "startWhiteMs", setup.whiteStartMs());
 		spec = number(spec, "startBlackMs", setup.blackStartMs());
 		spec = setup.continues() == null ? spec.bindNull("continues", UUID.class) : spec.bind("continues", setup.continues());
@@ -150,9 +152,9 @@ public class RunningGameStore implements GameJournal {
 		var setup = new GameSetup(row.get("id", UUID.class), row.get("tournament_id", UUID.class),
 				row.get("event", String.class), row.get("round", String.class),
 				new RecordedPlayer(row.get("white_client", String.class), row.get("white_engine", String.class),
-						row.get("white_engine_id_name", String.class)),
+						row.get("white_engine_id_name", String.class), row.get("white_display_name", String.class)),
 				new RecordedPlayer(row.get("black_client", String.class), row.get("black_engine", String.class),
-						row.get("black_engine_id_name", String.class)),
+						row.get("black_engine_id_name", String.class), row.get("black_display_name", String.class)),
 				row.get("start_fen", String.class),
 				new TimeControl(row.get("initial_ms", Long.class), row.get("increment_ms", Long.class)),
 				row.get("multi_pv", Integer.class), row.get("ponder", Boolean.class), row.get("start_white_ms", Long.class),

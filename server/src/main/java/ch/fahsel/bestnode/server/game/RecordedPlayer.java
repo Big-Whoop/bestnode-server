@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * A player as a stored game recorded it: the client's name and the engine's name and {@code id name}, without a
+ * A player as a stored game recorded it: the client's name and the engine's key, {@code id name} and display name, without a
  * connection. It describes a game that a restart interrupted; it cannot take a seat.
  *
  * @param client the client's name
@@ -14,8 +14,8 @@ import java.util.UUID;
  */
 record RecordedPlayer(String client, EngineDescription engine) implements Player {
 
-	RecordedPlayer(String client, String engineName, String idName) {
-		this(client, new EngineDescription(engineName, idName, null, List.of()));
+	RecordedPlayer(String client, String engineName, String idName, String displayName) {
+		this(client, new EngineDescription(engineName, idName, null, List.of(), null, null, null, null, displayName));
 	}
 
 	@Override

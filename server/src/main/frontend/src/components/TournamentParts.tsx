@@ -1,13 +1,15 @@
 import type { ReactNode } from 'react';
 import { Link } from '@/components/Link';
 import { Counts } from '@/components/RoundProgress';
+import { SharedList, useStoredFlag } from '@/components/SharedList';
 import { StartPosition } from '@/components/StartPosition';
 import { Card, CardHeader } from '@/components/ui/card';
+import { Switch } from '@/components/ui/switch';
 import { chess960Label, numberOf } from '@/lib/chess960';
 import { afterBook, openingLabel, openingShort, perPairing } from '@/lib/openings';
-import { shortNames } from '@/lib/names';
+import { displayNames } from '@/lib/names';
 import { cycleCount, cycleOf } from '@/lib/schedule';
-import { failedSide, gameResult, labelOf, progressOf, rounds, type GameCounts } from '@/lib/tournamentState';
+import { failedSide, gameResult, labelOf, progressOf, rounds, shownRounds, type GameCounts } from '@/lib/tournamentState';
 import type { Pairing, TournamentSettings, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -44,7 +46,7 @@ export function GameRow({
   const player = (side: 'white' | 'black', entrant: string | null | undefined) => (
     <span
       className={cn('truncate', failed === side && 'text-danger')}
-      title={failed === side ? `${entrant} failed: ${game.termination}` : (entrant ?? undefined)}
+      title={failed === side ? `${name(entrant ?? '')} failed: ${game.termination}` : undefined}
     >
       {name(entrant ?? '')}
     </span>
@@ -87,30 +89,39 @@ export function GameRow({
   );
 }
 
-/** Every round's games, linked, then who sits the round out; the PGN download once a game is played. */
+/**
+ * Every round's games, linked, then who sits the round out; the PGN download once a game is played. In the game
+ * page's tournament column (`single`) a list of {@link SharedList} that, while the tournament runs, shows only the
+ * rounds being played and the round of the game on screen, and with "Only running games" only those games in them
+ * (Peter, 2026-12-14); the tournament page has every round.
+ */
 export function Rounds({ view, current, single = false }: { view: TournamentView; current?: string; single?: boolean }) {
+  const [open, setOpen] = useStoredFlag('bestnode.tournamentColumn.rounds', true);
+  const [onlyRunning, setOnlyRunning] = useStoredFlag('bestnode.tournamentColumn.onlyRunning', false);
   if (view.games.length === 0) {
     return null;
   }
-  const name = shortNames(view.entries.map((entry) => entry.id));
+  const name = displayNames(view.entries);
   const progress = progressOf(view);
   // once an engine failed, every count shows the failed games, so the counts line up
   const failures = progress.total.failed > 0;
   const gauntlet = view.settings.format === 'gauntlet';
-  return (
-    <Card>
-      <CardHeader>
-        <h2 className="font-semibold">Rounds</h2>
-        {view.games.some((game) => game.status === 'played') && (
-          <a className="text-xs underline" href={`/api/tournaments/${encodeURIComponent(view.id)}/pgn`}>
-            PGN
-          </a>
-        )}
-      </CardHeader>
-      {cyclesOf(view).map(({ cycle, rounds: inCycle }) => {
+  const running = single && view.status === 'running';
+  const groups = cyclesOf(view)
+    .map((group) => ({ ...group, shown: running ? shownRounds(group.rounds, true, current, onlyRunning) : group.rounds }))
+    .filter((group) => group.shown.length > 0);
+  const pgn = view.games.some((game) => game.status === 'played') && (
+    <a className="text-xs underline" href={`/api/tournaments/${encodeURIComponent(view.id)}/pgn`}>
+      PGN
+    </a>
+  );
+  const content = (
+    <>
+      {groups.length === 0 && <p className="text-muted-foreground px-3 py-2 text-sm">No game is being played right now.</p>}
+      {groups.map(({ cycle, rounds: inCycle, shown }) => {
         const list = (
           <div className={cn('grid text-sm', ROW_COLUMNS, !single && TWO_COLUMNS)}>
-            {inCycle.map(({ round, games, sittingOut }, index) => (
+            {shown.map(({ round, games, sittingOut }, index) => (
               <div key={round} className={cn('col-span-6 grid grid-cols-subgrid py-1', !single && index % 2 === 1 && 'sm:col-start-8')}>
                 <h3 className="text-muted-foreground col-span-full flex justify-between px-3 text-xs font-semibold">
                   <span>
@@ -136,7 +147,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
                     <span />
                     <span
                       className="col-span-4 truncate pr-3"
-                      title={`${entrant} sits this round out (${gauntlet ? 'no opponent in this round' : 'odd number of entries'})`}
+                      title={`${name(entrant)} sits this round out (${gauntlet ? 'no opponent in this round' : 'odd number of entries'})`}
                     >
                       {name(entrant)} sits out
                     </span>
@@ -152,7 +163,10 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
         const counts = countsOf(progress.rounds.filter((counts) => inCycle.some((each) => each.round === counts.round)));
         return (
           // finished cycles are folded (F17)
-          <details key={cycle} open={counts.running + counts.pending > 0} className="border-t border-border">
+          // beside the board the cycle of the game on screen stays open too
+          <details
+            key={cycle}
+            open={counts.running + counts.pending > 0 || (single && shown.some((round) => round.games.some((game) => game.gameId != null && game.gameId === current)))} className="border-t border-border first:border-t-0">
             <summary className="flex cursor-pointer justify-between px-3 py-1.5 text-xs font-semibold">
               <span>
                 Cycle {cycle} of {cycleCount(view.settings)}
@@ -163,6 +177,34 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
           </details>
         );
       })}
+    </>
+  );
+  if (single) {
+    return (
+      <SharedList
+        title={<h2 className="font-semibold">{running ? 'Running rounds' : 'Rounds'}</h2>}
+        name="the rounds"
+        controls={
+          <>
+            {running && open && <Switch small checked={onlyRunning} onCheckedChange={setOnlyRunning} label="Only running games" />}
+            {pgn}
+          </>
+        }
+        open={open}
+        onOpen={setOpen}
+        scrollKey={`${view.id}.rounds`}
+      >
+        {content}
+      </SharedList>
+    );
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <h2 className="font-semibold">Rounds</h2>
+        {pgn}
+      </CardHeader>
+      {content}
     </Card>
   );
 

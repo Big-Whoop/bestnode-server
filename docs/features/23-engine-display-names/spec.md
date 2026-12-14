@@ -1,6 +1,6 @@
 # F23: Engine display names
 
-- **Status:** draft
+- **Status:** built (server, protocol 0.12 and client), see `verification.md`
 - **Repositories:** server, client, protocol (the spec lives here, in server)
 - **Builds on:** F09 (engines per client), F10 (client web UI), F05 (users and clients), F18 (rankings of setups),
   F21 (auto-join). Touches F22 (auto-join matrix, spec PR 70), whose rows show engines by name.

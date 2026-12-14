@@ -19,7 +19,7 @@ import {
   targetOf,
   waitingText,
 } from '@/lib/follow';
-import { entrantOf, shortNames } from '@/lib/names';
+import { displayNames, entrantOf } from '@/lib/names';
 import { guardLeaving, navigate } from '@/lib/router';
 import type { Color, GameResult, GameView, Pairing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -208,8 +208,9 @@ export function FollowSelect({
   onChange: (target: FollowTarget | null) => void;
 }) {
   const running = view.status === 'running' || view.status === 'registering';
-  const entrants = view.entries.filter((entry) => entry.status !== 'removed').map((entry) => entry.id);
-  const name = shortNames(entrants);
+  const present = view.entries.filter((entry) => entry.status !== 'removed');
+  const entrants = present.map((entry) => entry.id);
+  const name = displayNames(present);
   const option = (target: FollowTarget, label: string) => (
     <option key={keyOf(target)} value={keyOf(target)} disabled={!hasGames(view, current, target)}>
       {label}
@@ -337,7 +338,7 @@ function GameCard({
           )}
           title={color}
         />
-        <span className={cn('min-w-0 flex-1 truncate text-base', score === '0' ? 'font-medium line-through' : 'font-semibold')} title={entrant}>
+        <span className={cn('min-w-0 flex-1 truncate text-base', score === '0' ? 'font-medium line-through' : 'font-semibold')}>
           {entrantName(view, entrant)}
         </span>
         {isFollowed && <span className="text-primary shrink-0 text-xs font-semibold uppercase">following</span>}

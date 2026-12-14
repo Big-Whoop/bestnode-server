@@ -11,6 +11,7 @@ import {
   initialTournamentState,
   reduceTournament,
   rounds,
+  shownRounds,
   whyNotEnter,
   wayIn,
   emptySlotsOf,
@@ -284,5 +285,46 @@ describe('interrupted pairings', () => {
 
   it('words a game the server interrupted, which continues by itself', () => {
     expect(gameResult(interrupted)).toBe('interrupted');
+  });
+});
+
+describe('shownRounds', () => {
+  const played = (round: number, board: number, gameId: string): Pairing => ({ ...game(round, board, 'played', '1-0'), gameId });
+  const playing = (round: number, board: number, gameId: string): Pairing => ({ ...game(round, board, 'playing'), gameId });
+  const list = rounds([
+    played(1, 1, 'g1'),
+    played(1, 2, 'g2'),
+    playing(2, 1, 'g3'),
+    played(2, 2, 'g4'),
+    game(2, 3, 'pending'),
+    { ...game(2, 4, 'bye'), white: 'e', black: null },
+    played(3, 1, 'g5'),
+    game(4, 1, 'pending'),
+    playing(9, 1, 'g9'),
+  ]);
+
+  it('shows every round of a tournament that does not run', () => {
+    expect(shownRounds(list, false, 'g3', true)).toBe(list);
+  });
+
+  it('shows only the rounds with a game being played while it runs', () => {
+    expect(shownRounds(list, true, undefined, false).map((round) => round.round)).toEqual([2, 9]);
+    expect(shownRounds(list, true, undefined, false)[0].games.map(labelOf)).toEqual(['2.1.1', '2.2.1', '2.3.1']);
+    expect(shownRounds(list, true, undefined, false)[0].sittingOut).toEqual(['e']);
+  });
+
+  it('keeps the round of the game on screen after it ended', () => {
+    expect(shownRounds(list, true, 'g5', false).map((round) => round.round)).toEqual([2, 3, 9]);
+  });
+
+  it('shows only the games being played and the game on screen with the toggle', () => {
+    const shown = shownRounds(list, true, 'g4', true);
+    expect(shown.map((round) => round.round)).toEqual([2, 9]);
+    expect(shown[0].games.map(labelOf)).toEqual(['2.1.1', '2.2.1']);
+    expect(shown[0].sittingOut).toEqual([]);
+  });
+
+  it('shows nothing while no game is being played', () => {
+    expect(shownRounds(rounds([played(1, 1, 'g1'), game(2, 1, 'pending')]), true, undefined, true)).toEqual([]);
   });
 });

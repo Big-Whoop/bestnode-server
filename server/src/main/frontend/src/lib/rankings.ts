@@ -23,7 +23,7 @@ export function historySeries(history: HistoryPoint[]): { days: string[]; elo: n
   };
 }
 
-/** A change of the engine's `id name`, drawn as a point on the history. */
+/** A change of the name a setup played under or of its engine's `id name` (F23), drawn as a point on the history. */
 export interface IdNameMark {
   /** The index of the first day in the history on or after the name's first game. */
   index: number;
@@ -41,7 +41,7 @@ export function idNameMarks(view: Pick<SetupView, 'history' | 'idNames'>): IdNam
     const day = name.first.slice(0, 10);
     const index = view.history.findIndex((point) => point.day >= day);
     if (index >= 0) {
-      marks.push({ index, idName: name.idName ?? 'no id name' });
+      marks.push({ index, idName: name.displayName ?? name.idName ?? 'no id name' });
     }
   }
   return marks;

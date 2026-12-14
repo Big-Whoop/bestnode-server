@@ -1,4 +1,4 @@
-import { shortNames } from './names';
+import { displayNames } from './names';
 import { pawns } from './adjudication';
 import type { Adjudication, Color, GameView, Pairing, TournamentView } from './types';
 
@@ -163,14 +163,9 @@ export function countdownSeconds(view: TournamentView): number {
   return Math.max(10, (view.settings.followWaitSeconds ?? 20) - 5);
 }
 
-/**
- * An entrant as the follow dialogs name it: its engine's own name when no other entry has the same, else its short
- * name in the tournament.
- */
+/** An entrant as the follow dialogs name it: the name it is shown under in the tournament (F23). */
 export function entrantName(view: TournamentView, entrant: string): string {
-  const idName = view.entries.find((candidate) => candidate.id === entrant)?.engineIdName;
-  const unique = idName && view.entries.filter((candidate) => candidate.engineIdName === idName).length === 1;
-  return unique ? idName : shortNames(view.entries.map((candidate) => candidate.id))(entrant);
+  return displayNames(view.entries)(entrant);
 }
 
 /** The side to move after the game's moves. */

@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { HeadToHeadDialog, MatchBox, summaryText } from '@/components/HeadToHead';
 import { Link } from '@/components/Link';
 import { RoundProgress } from '@/components/RoundProgress';
+import { SharedList, SharedLists, useStoredFlag } from '@/components/SharedList';
 import { Rounds } from '@/components/TournamentParts';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -14,7 +15,7 @@ import { formatTimeControl } from '@/lib/clock';
 import { crossCell, gauntletText, inverted } from '@/lib/schedule';
 import { formatElo, formatError, formatPercent } from '@/lib/elo';
 import { navigate } from '@/lib/router';
-import { detailOf, partsOf, shortNames } from '@/lib/names';
+import { displayNames, ownerLine, partsOf } from '@/lib/names';
 import { manages, useSession } from '@/lib/session';
 import {
   allowedActions,
@@ -121,13 +122,16 @@ function EntryStandings({
   view,
   act,
   current,
-  liveLinks,
+  single = false,
 }: {
   view: TournamentView;
   act: (run: () => Promise<unknown>, confirm?: string) => void;
   current?: string;
-  liveLinks: boolean;
+  /** In the game page's tournament column: a list of {@link SharedLists}, without the live links (the rounds have them). */
+  single?: boolean;
 }) {
+  const [open, setOpen] = useStoredFlag('bestnode.tournamentColumn.standings', true);
+  const liveLinks = !single;
   const { account } = useSession();
   const owner = manages(account, view.owner);
   const actions = allowedActions(view.status, startingEntries(view));
@@ -135,7 +139,7 @@ function EntryStandings({
   const { crosstable } = view.standings;
   const rows = entryRows(view);
   const scored = view.standings.standings.length > 0;
-  const name = shortNames(rows.map((row) => row.entrant));
+  const name = displayNames(view.entries);
   const gauntlet = view.settings.format === 'gauntlet';
   // the columns: every entry in a round robin; in a gauntlet the challengers, whom the field's rows are scored against
   const columns = crosstable.map((row) => row.entrant);
@@ -152,29 +156,32 @@ function EntryStandings({
   const width = 8 + (scored ? 1 : 0) + columns.length;
   const [pair, setPair] = useState<[string, string] | null>(null);
   const summary = summaryText(view.standings.summary);
-  return (
-    <Card className="@container">
-      <CardHeader className="flex-wrap">
-        <div className="min-w-0">
-          <h2 className="font-semibold">{scored ? 'Standings' : 'Entries'}</h2>
-          {summary && <p className="text-muted-foreground text-xs">{summary}</p>}
-        </div>
-        <div className="flex items-center gap-2">
-          {summary && rows.length >= 2 && (
-            <Button variant="ghost" className="h-7 text-xs" title="Elo difference, LOS and results of two entries" onClick={() => setPair([rows[0].entrant, rows[1].entrant])}>
-              Compare
-            </Button>
-          )}
-          <span className="text-muted-foreground text-sm">{view.entries.filter((entry) => entry.status === 'active').length} entries</span>
-        </div>
-      </CardHeader>
+  const title = (
+    <div className="min-w-0">
+      <h2 className="font-semibold">{scored ? 'Standings' : 'Entries'}</h2>
+      {summary && <p className="text-muted-foreground text-xs">{summary}</p>}
+    </div>
+  );
+  const controls = (
+    <div className="flex items-center gap-2">
+      {summary && rows.length >= 2 && (
+        <Button variant="ghost" className="h-7 text-xs" title="Elo difference, LOS and results of two entries" onClick={() => setPair([rows[0].entrant, rows[1].entrant])}>
+          Compare
+        </Button>
+      )}
+      <span className="text-muted-foreground text-sm">{view.entries.filter((entry) => entry.status === 'active').length} entries</span>
+    </div>
+  );
+  const body = (
+    <>
       {pair && <HeadToHeadDialog view={view} pair={pair} onPair={setPair} onClose={() => setPair(null)} name={name} />}
       {rows.length === 0 && <CardContent className="text-muted-foreground text-sm">No entry yet.</CardContent>}
       {rows.length > 0 && (
-        <div className="overflow-x-auto">
+        // beside the board the list scrolls itself, so that the table's header can stick to its top
+        <div className={single ? undefined : 'overflow-x-auto'}>
           <table className="w-full text-sm tabular-nums">
             {scored && (
-              <thead className="text-muted-foreground text-xs whitespace-nowrap">
+              <thead className={cn('text-muted-foreground text-xs whitespace-nowrap', single && 'bg-card sticky top-0 z-10')}>
                 <tr className="border-b border-border">
                   <th className="px-3 py-1 text-left">#</th>
                   <th className="px-2 py-1 text-left">Entry</th>
@@ -248,7 +255,7 @@ function EntryStandings({
                           className={`h-2 w-2 shrink-0 rounded-full ${entry?.connected ? 'bg-success' : 'bg-muted-foreground'}`}
                           title={entry?.connected ? 'connected' : 'not connected'}
                         />
-                        <span className={cn('min-w-0 truncate font-medium', standing?.withdrawn && 'text-muted-foreground line-through')} title={entrant}>
+                        <span className={cn('min-w-0 truncate font-medium', standing?.withdrawn && 'text-muted-foreground line-through')} title={entry?.engineIdName ? `UCI: ${entry.engineIdName}` : undefined}>
                           {name(entrant)}
                         </span>
                         {entry?.auto && (
@@ -270,7 +277,7 @@ function EntryStandings({
                         )}
                       </div>
                       <div className="text-muted-foreground text-xs wrap-anywhere">
-                        {detailOf(entry?.engineIdName, entry?.client ?? partsOf(entrant).client)}
+                        {ownerLine(entry?.client ?? partsOf(entrant).client)}
                         {entry && entryParallelText(entry, gamesRunning(view.games, entrant)) && (
                           <span className="ml-2">{entryParallelText(entry, gamesRunning(view.games, entrant))}</span>
                         )}
@@ -332,6 +339,22 @@ function EntryStandings({
           </table>
         </div>
       )}
+    </>
+  );
+  if (single) {
+    return (
+      <SharedList title={title} name="the standings" controls={controls} open={open} onOpen={setOpen} scrollKey={`${view.id}.standings`} className="@container">
+        {body}
+      </SharedList>
+    );
+  }
+  return (
+    <Card className="@container">
+      <CardHeader className="flex-wrap">
+        {title}
+        {controls}
+      </CardHeader>
+      {body}
     </Card>
   );
 }
@@ -382,8 +405,7 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
                 const reason = whyNotEnter(client, engine, view) ?? (asked(client.name, engine.name) ? 'asked' : null);
                 return (
                   <div key={engine.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-4">
-                    <span>{engine.name}</span>
-                    <span className="text-muted-foreground">{engine.idName ?? ''}</span>
+                    <span title={engine.idName ? `UCI: ${engine.idName}` : undefined}>{engine.displayName ?? engine.idName ?? engine.name}</span>
                     <span className="text-muted-foreground text-xs">{engineDetailsText(engine)}</span>
                     <span className="flex-1" />
                     {reason ? (
@@ -433,11 +455,10 @@ function AutoJoinCandidates({ view }: { view: TournamentView }) {
         <ul className="mt-2 divide-y divide-border">
           {candidates.map((candidate) => (
             <li key={`${candidate.client}/${candidate.engine}`} className="flex flex-wrap gap-x-3 py-1">
-              <span className="font-medium text-foreground">{candidate.user}</span>
-              <span>{candidate.idName ?? candidate.engine}</span>
-              <span>
-                {candidate.client}/{candidate.engine}
+              <span title={candidate.idName ? `UCI: ${candidate.idName}` : undefined}>
+                {candidate.displayName ?? candidate.idName ?? candidate.engine}
               </span>
+              <span className="text-muted-foreground">{ownerLine(candidate.client)}</span>
             </li>
           ))}
         </ul>
@@ -463,10 +484,8 @@ function Requests({ view, act }: { view: TournamentView; act: (run: () => Promis
       <div className="divide-y divide-border text-sm">
         {shown.map((request) => (
           <div key={request.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-            <span className="font-medium">{request.user}</span>
-            <span>
-              {request.client}/{request.engine}
-            </span>
+            <span className="font-medium">{request.displayName ?? request.engine}</span>
+            <span className="text-muted-foreground text-xs">{ownerLine(request.client)}</span>
             <span className="flex-1" />
             {owner ? (
               <>
@@ -495,8 +514,8 @@ function Requests({ view, act }: { view: TournamentView; act: (run: () => Promis
 /**
  * A tournament's detail view: name, settings, status and actions; entries and standings in one list; entering
  * a client while it registers; the rounds. The tournament page shows it, and the game page in its wide
- * tournament column (`single`: one column, rounds first and the only way to another game, `current` marks the
- * game on screen, `follow` the follow dropdown).
+ * tournament column (`single`: one column, the standings and the running rounds sharing its height, the rounds the
+ * only way to another game, `current` marks the game on screen, `follow` the follow dropdown).
  */
 export function TournamentDetail({
   view,
@@ -528,7 +547,7 @@ export function TournamentDetail({
   );
   const invitations = account && !account.yolo && view.status === 'registering' ? emptySlotsOf(view, account.username) : [];
   return (
-    <div className={cn('flex flex-col', single ? 'gap-3' : 'gap-4')}>
+    <div className={cn('flex flex-col', single ? 'shared-host gap-3' : 'gap-4')}>
       <Card>
         <CardHeader className="flex-wrap">
           <div className="min-w-0">
@@ -622,9 +641,15 @@ export function TournamentDetail({
           </CardContent>
         )}
       </Card>
-      {single && <Rounds view={view} current={current} single />}
-      <MatchBox view={view} name={shortNames(entryRows(view).map((row) => row.entrant))} />
-      <EntryStandings view={view} act={act} current={current} liveLinks={!single} />
+      <MatchBox view={view} name={displayNames(view.entries)} />
+      {single && (
+        // beside the board: standings on top, the rounds below, sharing the column's height (Peter, 2026-12-14)
+        <SharedLists>
+          <EntryStandings view={view} act={act} current={current} single />
+          <Rounds view={view} current={current} single />
+        </SharedLists>
+      )}
+      {!single && <EntryStandings view={view} act={act} current={current} />}
       <Requests view={view} act={act} />
       {actions.includes('enter') && account && !(owner && wayIn(view, account).kind === 'none') && <Enter view={view} act={act} />}
       {!single && <Rounds view={view} current={current} />}

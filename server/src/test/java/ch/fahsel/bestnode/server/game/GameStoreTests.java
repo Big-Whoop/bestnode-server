@@ -41,11 +41,32 @@ class GameStoreTests {
 
 		store.save(game).block(Duration.ofSeconds(10));
 
-		assertThat(store.pgn(setup.id()).block(Duration.ofSeconds(10))).contains("[White \"w/one\"]")
+		assertThat(store.pgn(setup.id()).block(Duration.ofSeconds(10))).contains("[White \"one (w)\"]")
 			.doesNotContain("WhiteEngine");
 		assertThat(store.games(0, 100).collectList().block(Duration.ofSeconds(10)))
 			.extracting(summary -> summary.header().id())
 			.contains(setup.id());
+	}
+
+	@Test
+	void storesTheNameEachSideWasShownUnder() {
+		var named = new TestPlayer("w", new EngineDescription("k7m2q9xd", "Integral v8", null, List.of(), null, null,
+				null, null, "Integral (MultiPV 2)"), (game, color) -> null);
+		var setup = new GameSetup(UUID.randomUUID(), 1, named, new TestPlayer("b", "two"), Notation.START_FEN,
+				new TimeControl(60_000, 0));
+		var game = new FinishedGame(setup, Result.DRAW, Termination.NORMAL, "stalemate", List.of(), Instant.now(),
+				Instant.now(), true);
+
+		store.save(game).block(Duration.ofSeconds(10));
+
+		assertThat(store.games(0, 100).collectList().block(Duration.ofSeconds(10)))
+			.filteredOn(summary -> summary.header().id().equals(setup.id()))
+			.singleElement()
+			.satisfies(summary -> {
+				assertThat(summary.header().white().displayName()).isEqualTo("Integral (MultiPV 2)");
+				assertThat(summary.header().white().idName()).isEqualTo("Integral v8");
+				assertThat(summary.header().black().displayName()).isEqualTo("two 1.0");
+			});
 	}
 
 	@Test

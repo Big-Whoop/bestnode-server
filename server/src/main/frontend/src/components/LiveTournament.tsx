@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { FollowDialogs, FollowSelect, useFollow } from '@/components/Follow';
 import { Link } from '@/components/Link';
 import { RoundProgress } from '@/components/RoundProgress';
+import { SharedList, SharedLists, useStoredFlag } from '@/components/SharedList';
 import { TournamentDetail } from '@/components/TournamentDetail';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { fetchGames, usePolled, useTournamentStream } from '@/lib/api';
 import { formatDuration, formatTimeControl } from '@/lib/clock';
-import { detailOf, partsOf, shortNames } from '@/lib/names';
+import { displayNames, ownerLine, partsOf } from '@/lib/names';
 import { gauntletText } from '@/lib/schedule';
 import { formatPoints, liveGameOf } from '@/lib/tournamentState';
 import type { GameListEntry, Pairing, TournamentView } from '@/lib/types';
@@ -51,7 +52,7 @@ function ActiveGame({
   const started = entry ? Date.parse(entry.header.startedAt) : null;
   const side = (color: 'white' | 'black') => {
     const entrant = game[color] ?? '';
-    const engine = entry?.header[color].idName ?? engines[entrant] ?? null;
+    const uci = entry?.header[color].idName ?? engines[entrant] ?? null;
     return (
       <div className="flex items-start gap-2">
         <span
@@ -60,15 +61,15 @@ function ActiveGame({
             color === 'white' ? 'bg-[var(--bar-white-background)]' : 'bg-[var(--bar-black-background)]',
           )}
         />
-        <div className="min-w-0" title={entrant}>
+        <div className="min-w-0" title={uci ? `UCI: ${uci}` : undefined}>
           <div className="truncate font-medium">{name(entrant)}</div>
-          <div className="text-muted-foreground truncate text-xs">{detailOf(engine, partsOf(entrant).client)}</div>
+          <div className="text-muted-foreground truncate text-xs">{ownerLine(partsOf(entrant).client)}</div>
         </div>
       </div>
     );
   };
   return (
-    <Card className={cn(game.gameId === current && 'ring-primary ring-1')}>
+    <Card className={cn('shadow-none', game.gameId === current && 'ring-primary ring-1')}>
       <CardContent className="flex flex-col gap-2 text-sm">
         <div>
           <div className="flex items-center justify-between gap-2">
@@ -94,7 +95,7 @@ function ActiveGame({
 /** Place, name and points; the players of the game on screen are marked. Switching games is the rounds' job. */
 function CompactStandings({ view, current }: { view: TournamentView; current: string }) {
   const { standings } = view.standings;
-  const name = shortNames(standings.map((standing) => standing.entrant));
+  const name = displayNames(view.entries);
   if (standings.length === 0) {
     return <p className="text-muted-foreground px-3 py-2 text-sm">No standings yet.</p>;
   }
@@ -122,23 +123,31 @@ function CompactStandings({ view, current }: { view: TournamentView; current: st
 /**
  * The game's tournament, live, in one column, with the follow dropdown that switches to another game of it
  * once the game on screen has ended. Wide: the tournament's detail view. Compact: name, format, time
- * control, MultiPV and Ponder, and the follow dropdown; the progress by round (F11) with a button for the detail view; a box per game being
- * played, with its running time and both players (the way to another game); and the standings by place, name
- * and points.
+ * control, MultiPV and Ponder, and the follow dropdown; the progress by round (F11) with a button for the detail view;
+ * then, sharing the column's height and each foldable (Peter, 2026-12-14), the standings by place, name and points
+ * on top and a box per game being played, with its running time and both players (the way to another game).
  */
 export function LiveTournament({
   id,
   current,
   wide,
   onDetails,
+  onView,
 }: {
   id: string;
   current: string;
   wide: boolean;
   onDetails: () => void;
+  /** Told the tournament whenever it changes, for the game page's player bars (F23). */
+  onView?: (view: TournamentView | null) => void;
 }) {
   const state = useTournamentStream(id);
+  const [standingsOpen, setStandingsOpen] = useStoredFlag('bestnode.tournamentColumn.compactStandings', true);
+  const [gamesOpen, setGamesOpen] = useStoredFlag('bestnode.tournamentColumn.compactGames', true);
   const view = state.view;
+  useEffect(() => {
+    onView?.(view ?? null);
+  }, [view, onView]);
   const follow = useFollow(id, view, current);
   const { data: games } = usePolled(() => fetchGames('running'), wide ? null : 5_000, [wide]);
   const running = games ?? [];
@@ -168,9 +177,9 @@ export function LiveTournament({
   }
   const active = view.games.filter((game) => game.status === 'playing' && game.gameId);
   const engines = Object.fromEntries(view.entries.map((entry) => [entry.id, entry.engineIdName]));
-  const name = shortNames(view.entries.map((entry) => entry.id));
+  const name = displayNames(view.entries);
   return (
-    <div className="flex flex-col gap-3">
+    <div className="shared-host flex flex-col gap-3">
       <Card>
         <CardContent className="flex flex-col gap-2">
           <Title view={view} />
@@ -198,20 +207,43 @@ export function LiveTournament({
           )}
         </CardContent>
       </Card>
-      {active.map((game) => (
-        <ActiveGame
-          key={game.gameId}
-          game={game}
-          entry={running.find((candidate) => candidate.header.id === game.gameId)}
-          engines={engines}
-          name={name}
-          current={current}
-          now={now}
-        />
-      ))}
-      <Card>
-        <CompactStandings view={view} current={current} />
-      </Card>
+      <SharedLists>
+        <SharedList
+          title={<h2 className="font-semibold">Standings</h2>}
+          name="the standings"
+          open={standingsOpen}
+          onOpen={setStandingsOpen}
+          scrollKey={`${view.id}.compact.standings`}
+        >
+          <CompactStandings view={view} current={current} />
+        </SharedList>
+        <SharedList
+          title={<h2 className="font-semibold">Running games</h2>}
+          name="the running games"
+          controls={<span className="text-muted-foreground text-xs tabular-nums">{active.length}</span>}
+          open={gamesOpen}
+          onOpen={setGamesOpen}
+          scrollKey={`${view.id}.compact.games`}
+        >
+          {active.length === 0 ? (
+            <p className="text-muted-foreground px-3 py-2 text-sm">No game is being played right now.</p>
+          ) : (
+            <div className="flex flex-col gap-2 p-2">
+              {active.map((game) => (
+                <ActiveGame
+                  key={game.gameId}
+                  game={game}
+                  entry={running.find((candidate) => candidate.header.id === game.gameId)}
+                  engines={engines}
+                  name={name}
+                  current={current}
+                  now={now}
+                />
+              ))}
+            </div>
+          )}
+        </SharedList>
+      </SharedLists>
     </div>
   );
 }

@@ -37,8 +37,11 @@ export interface Analysis {
 
 export interface Competitor {
   client: string;
+  /** The engine's key in its client's configuration; never shown (F23). */
   engine: string;
   idName?: string | null;
+  /** The name it was shown under when the game started (F23). */
+  displayName?: string | null;
 }
 
 export interface TimeControl {
@@ -247,6 +250,8 @@ export interface SlotRequest {
   client: string;
   engine: string;
   requestedAt: string;
+  /** The name the engine was shown under when it was asked for (F23). */
+  displayName?: string | null;
 }
 
 export interface TournamentSettings {
@@ -360,6 +365,8 @@ export interface EntryView {
   maxParallel?: number | null;
   /** Whether the engine joined by itself at the start (F21). */
   auto?: boolean;
+  /** The name its engine is shown under (F23). */
+  displayName?: string | null;
 }
 
 /** A connected engine that would join the tournament by itself if it started now (F21). */
@@ -368,6 +375,8 @@ export interface Candidate {
   client: string;
   engine: string;
   idName?: string | null;
+  /** The name it is shown under (F23). */
+  displayName?: string | null;
 }
 
 export type PairingStatus = 'pending' | 'playing' | 'played' | 'forfeit' | 'bye' | 'aborted' | 'interrupted';
@@ -480,6 +489,8 @@ export interface TournamentSummary {
   invited: boolean;
   /** The challengers of a gauntlet, in entry order (F17). */
   challengers: string[];
+  /** Their shown names, in the same order (F23). */
+  challengerNames?: string[] | null;
 }
 
 export interface StatusView {
@@ -498,8 +509,11 @@ export interface Limits {
 
 /** An engine a connected client announces. */
 export interface EngineView {
+  /** The engine's key in its client's configuration (F23). */
   name: string;
   idName?: string | null;
+  /** The name it is shown under (F23). */
+  displayName?: string | null;
   multiPvMax?: number | null;
   ponder: boolean;
   /** Whether it can play Chess960: it has UCI_Chess960 and its client speaks protocol 0.8 (F14). */
@@ -557,7 +571,7 @@ export interface AccountClient {
   createdAt: string;
   lastSeenAt?: string | null;
   /** The engines the client reported last, as the protocol has them. */
-  engines?: { name: string; idName?: string | null }[] | null;
+  engines?: { name: string; idName?: string | null; displayName?: string | null }[] | null;
   /** What its machine is, shown in the rankings next to its setups (F18); absent when not described. */
   machine?: string | null;
 }
@@ -601,6 +615,8 @@ export interface SetupRow {
   provisional: boolean;
   connected: boolean;
   lastPlayed: string;
+  /** The name its engine was shown under in its last game (F23). */
+  displayName?: string | null;
 }
 
 /** A user in a ranking, by their best setup (F18). */
@@ -611,6 +627,8 @@ export interface UserRow {
   elo: number | null;
   eloError: number | null;
   provisional: boolean;
+  /** The best setup's shown name (F23). */
+  displayName?: string | null;
 }
 
 /** The ranking of one variant (F18); `computedAt` is null before the first computation. */
@@ -637,7 +655,8 @@ export interface SetupView {
   /** Its row in the ranking; null when it has no game in the window. */
   setup: SetupRow | null;
   history: HistoryPoint[];
-  idNames: { idName: string | null; first: string; last: string; games: number }[];
+  /** The names it played under with the engine's `id name` (F23: one per pair). */
+  idNames: { displayName?: string | null; idName: string | null; first: string; last: string; games: number }[];
   tournaments: { id: string; name: string; games: number; points: number }[];
   /** Rated tournaments it played that the viewer may not see. */
   otherTournaments: number;

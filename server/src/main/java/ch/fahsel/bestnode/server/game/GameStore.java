@@ -29,8 +29,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class GameStore {
 
 	private static final String SUMMARY_COLUMNS = """
-			g.id, g.tournament_id, g.event, g.round, g.white_client, g.white_engine, g.white_engine_id_name, g.black_client, g.black_engine,
-			g.black_engine_id_name, g.start_fen, g.initial_ms, g.increment_ms, g.started_at, g.ended_at, g.result,
+			g.id, g.tournament_id, g.event, g.round, g.white_client, g.white_engine, g.white_engine_id_name, g.white_display_name, g.black_client, g.black_engine,
+			g.black_engine_id_name, g.black_display_name, g.start_fen, g.initial_ms, g.increment_ms, g.started_at, g.ended_at, g.result,
 			g.termination, (select count(*) from game_move m where m.game_id = g.id) as moves, g.start_white_ms,
 			g.start_black_ms, g.continues, g.reason, g.variant, g.adjudication::text as adjudication, g.opening::text as opening,
 			(select c.id from game c where c.continues = g.id limit 1) as continued_by, g.white_load, g.black_load
@@ -64,11 +64,11 @@ public class GameStore {
 	public Mono<Void> save(FinishedGame game, MachineLoad load) {
 		GameSetup setup = game.setup();
 		DatabaseClient.GenericExecuteSpec insert = database.sql("""
-				insert into game (id, tournament_id, event, round, white_client, white_engine, white_engine_id_name, black_client, black_engine,
-				    black_engine_id_name, start_fen, initial_ms, increment_ms, started_at, ended_at, result, termination, pgn,
+				insert into game (id, tournament_id, event, round, white_client, white_engine, white_engine_id_name,
+				    white_display_name, black_client, black_engine, black_engine_id_name, black_display_name, start_fen, initial_ms, increment_ms, started_at, ended_at, result, termination, pgn,
 				    continues, start_white_ms, start_black_ms, reason, variant, adjudication, opening, white_load, black_load)
-				values (:id, :tournamentId, :event, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :blackClient, :blackEngine,
-				    :blackEngineIdName, :startFen, :initialMs, :incrementMs, :startedAt, :endedAt, :result, :termination, :pgn,
+				values (:id, :tournamentId, :event, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :whiteDisplayName,
+				    :blackClient, :blackEngine, :blackEngineIdName, :blackDisplayName, :startFen, :initialMs, :incrementMs, :startedAt, :endedAt, :result, :termination, :pgn,
 				    :continues, :startWhiteMs, :startBlackMs, :reason, :variant, cast(:adjudication as jsonb),
 				    cast(:opening as jsonb), :whiteLoad, :blackLoad)
 				""")
@@ -104,6 +104,8 @@ public class GameStore {
 		insert = number(insert, "startBlackMs", setup.blackStartMs());
 		insert = nullable(insert, "whiteEngineIdName", setup.white().engine().idName());
 		insert = nullable(insert, "blackEngineIdName", setup.black().engine().idName());
+		insert = nullable(insert, "whiteDisplayName", setup.white().shownName());
+		insert = nullable(insert, "blackDisplayName", setup.black().shownName());
 		Flux<Long> moves = Flux.range(0, game.moves().size())
 			.concatMap(index -> insertMove(setup.id(), index + 1, game.moves().get(index)));
 		return insert.then().thenMany(moves).then().as(transaction::transactional);
@@ -224,9 +226,9 @@ public class GameStore {
 		var header = new GameHeader(row.get("id", UUID.class), row.get("tournament_id", UUID.class),
 				row.get("event", String.class), row.get("round", String.class),
 				new Competitor(row.get("white_client", String.class), row.get("white_engine", String.class),
-						row.get("white_engine_id_name", String.class)),
+						row.get("white_engine_id_name", String.class), row.get("white_display_name", String.class)),
 				new Competitor(row.get("black_client", String.class), row.get("black_engine", String.class),
-						row.get("black_engine_id_name", String.class)),
+						row.get("black_engine_id_name", String.class), row.get("black_display_name", String.class)),
 				row.get("start_fen", String.class),
 				new TimeControl(row.get("initial_ms", Long.class), row.get("increment_ms", Long.class)),
 				row.get("started_at", Instant.class), row.get("start_white_ms", Long.class),

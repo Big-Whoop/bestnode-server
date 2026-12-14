@@ -8,8 +8,9 @@
  * percent. Slate (neutrals tinted towards the board's blue), mist and graphite (near white and neutral greys:
  * black's bar and pending games), blue (board, graph, running), indigo (the accent), and green, amber and red
  * for completed, warnings and errors at matching lightness and chroma; no pure black or white except the graph's series lines (ADR 0017).
- * The theme tokens below take only these names. A colour outside the palette needs a reason in its pull
- * request and an entry here; palette.test.ts fails on a colour literal anywhere else.
+ * The theme tokens below take only these names; palette.test.ts fails on a colour literal anywhere else. The
+ * palette is Peter's (ADR 0036): no colour here is changed, added or removed without his consent to that one
+ * change, asked as a single explicit question; palette.test.ts holds the approved list.
  */
 :root {
   --slate-20: #0a152c;
@@ -222,8 +223,39 @@ body {
   }
 
   .game-tournament {
-    max-height: var(--stack-h, calc(100dvh - var(--board-chrome)));
+    height: var(--stack-h, calc(100dvh - var(--board-chrome)));
     overflow-y: auto;
+  }
+
+  /*
+   * The standings and the rounds (or the running games) share what the column leaves below its header down to the
+   * bottom edge (SharedList.tsx): both grow alike, but none beyond what its content needs (its max-height,
+   * measured), so the other gets the rest; each scrolls on its own. A folded list is only its header.
+   */
+  .game-tournament .shared-host,
+  .game-tournament .shared-lists {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .game-tournament .shared-list[data-open='yes'] {
+    flex: 1 1 0;
+    min-height: min(6rem, var(--needed, 6rem));
+  }
+
+  .game-tournament .shared-list[data-open='no'] {
+    flex: none;
+  }
+}
+
+.shared-list-body {
+  /* a scrollbar that comes and goes would change the content's height and with it the list's (SharedList.tsx) */
+  scrollbar-gutter: stable;
+}
+
+@media (max-width: 1023.98px) {
+  .shared-list-body {
+    max-height: 70dvh;
   }
 }
 

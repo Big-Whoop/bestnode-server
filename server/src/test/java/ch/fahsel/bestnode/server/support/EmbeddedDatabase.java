@@ -38,6 +38,11 @@ public final class EmbeddedDatabase {
 		registry.add("bestnode.account.yolo", () -> false);
 	}
 
+	/** The JDBC URL of a database of its own, created when missing, for tests that run Flyway by hand. */
+	public static String jdbcUrl(String name) {
+		return "jdbc:postgresql://localhost:" + start().getPort() + "/" + database(name);
+	}
+
 	private static synchronized String database(String name) {
 		try (Connection connection = start().getPostgresDatabase().getConnection();
 				Statement statement = connection.createStatement();

@@ -51,7 +51,7 @@ class TournamentRepository {
 	Mono<List<Tournament>> load() {
 		Mono<Map<UUID, List<Entry>>> entries = database.sql("""
 				select tournament_id, client, engine, engine_id_name, number, status, withdrawn_reason, withdrawn_at, entered_at,
-				    slot, auto
+				    slot, auto, display_name
 				from tournament_entry
 				""").map(row -> Map.entry(row.get("tournament_id", UUID.class), entry(row))).all().collect(
 				HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
@@ -63,10 +63,12 @@ class TournamentRepository {
 				""").map(row -> Map.entry(row.get("tournament_id", UUID.class), pairing(row))).all().collect(
 				HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
 		Mono<Map<UUID, List<SlotRequest>>> requests = database.sql("""
-				select id, tournament_id, username, client, engine, requested_at from tournament_request order by requested_at
+				select id, tournament_id, username, client, engine, requested_at, display_name from tournament_request
+				order by requested_at
 				""").map(row -> Map.entry(row.get("tournament_id", UUID.class),
 				new SlotRequest(row.get("id", UUID.class), row.get("username", String.class), row.get("client", String.class),
-						row.get("engine", String.class), row.get("requested_at", Instant.class))))
+						row.get("engine", String.class), row.get("requested_at", Instant.class),
+						row.get("display_name", String.class))))
 			.all()
 			.collect(HashMap::new,
 					(map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
@@ -123,10 +125,11 @@ class TournamentRepository {
 			case Effects.SaveGame(var game, var load) -> games.save(game, load);
 			case Effects.ForgetRunningGame(UUID gameId) -> running.forget(gameId);
 			case Effects.SaveRequest(UUID id, SlotRequest request) -> database.sql("""
-					insert into tournament_request (id, tournament_id, username, client, engine, requested_at)
-					values (:id, :tournament, :username, :client, :engine, :at)
+					insert into tournament_request (id, tournament_id, username, client, engine, requested_at, display_name)
+					values (:id, :tournament, :username, :client, :engine, :at, :displayName)
 					""").bind("id", request.id()).bind("tournament", id).bind("username", request.user())
 				.bind("client", request.client()).bind("engine", request.engine()).bind("at", request.requestedAt())
+				.bind("displayName", request.displayName() == null ? request.engine() : request.displayName())
 				.then();
 			case Effects.DeleteRequest(UUID requestId) ->
 				database.sql("delete from tournament_request where id = :id").bind("id", requestId).then();
@@ -156,11 +159,12 @@ class TournamentRepository {
 	private Mono<Void> saveEntry(UUID id, Entry entry) {
 		var spec = database.sql("""
 				insert into tournament_entry (tournament_id, entrant, client, engine, engine_id_name, number, status,
-				    withdrawn_reason, withdrawn_at, entered_at, slot, auto)
+				    withdrawn_reason, withdrawn_at, entered_at, slot, auto, display_name)
 				values (:id, :entrant, :client, :engine, :engineIdName, :number, :status, :withdrawnReason, :withdrawnAt,
-				    :enteredAt, :slot, :auto)
+				    :enteredAt, :slot, :auto, :displayName)
 				on conflict (tournament_id, entrant) do update set status = excluded.status,
-				    withdrawn_reason = excluded.withdrawn_reason, withdrawn_at = excluded.withdrawn_at
+				    withdrawn_reason = excluded.withdrawn_reason, withdrawn_at = excluded.withdrawn_at,
+				    display_name = excluded.display_name
 				""")
 			.bind("id", id)
 			.bind("entrant", entry.id())
@@ -171,6 +175,7 @@ class TournamentRepository {
 			.bind("auto", entry.auto());
 		spec = text(spec, "engine", entry.engine());
 		spec = text(spec, "engineIdName", entry.engineIdName());
+		spec = text(spec, "displayName", entry.displayName());
 		spec = text(spec, "withdrawnReason", entry.withdrawnReason());
 		spec = instant(spec, "withdrawnAt", entry.withdrawnAt());
 		spec = text(spec, "slot", entry.slot());
@@ -179,8 +184,12 @@ class TournamentRepository {
 
 	private Mono<Void> bindEntry(UUID id, String former, Entry entry) {
 		Mono<Void> bound = database
-			.sql("update tournament_entry set engine = :engine, entrant = :entrant where tournament_id = :id and entrant = :former")
+			.sql("""
+					update tournament_entry set engine = :engine, entrant = :entrant, display_name = :displayName
+					where tournament_id = :id and entrant = :former
+					""")
 			.bind("engine", entry.engine())
+			.bind("displayName", entry.shownName())
 			.bind("entrant", entry.id())
 			.bind("id", id)
 			.bind("former", former)
@@ -242,7 +251,7 @@ class TournamentRepository {
 				row.get("number", Integer.class), Entry.Status.of(row.get("status", String.class)),
 				row.get("withdrawn_reason", String.class), row.get("withdrawn_at", Instant.class),
 				row.get("entered_at", Instant.class), row.get("slot", String.class),
-				row.get("auto", Boolean.class));
+				row.get("auto", Boolean.class), row.get("display_name", String.class));
 	}
 
 	private Pairing pairing(Readable row) {
