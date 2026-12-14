@@ -3,7 +3,7 @@
 - **Pull request:** server, branch `claude/project-thread-k8xhen` (link in the PR description). No client change:
   the client already updates itself (F25); a server manifest carries `product: "server"`, which the server requires.
 - **Built by:** Claude (the F27/F28 spec thread), on main after F27 (#111); the migration is
-  `V20__site_update_trigger.sql`.
+  `V21__site_update_trigger.sql`.
 - **Reviewed by:** a second Claude agent (see the pull request).
 
 ## Acceptance criteria

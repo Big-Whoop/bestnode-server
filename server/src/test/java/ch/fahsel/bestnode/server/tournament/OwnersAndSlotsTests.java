@@ -142,7 +142,7 @@ class OwnersAndSlotsTests {
 		assertOk(tournaments.enter(id, BOB, null, "bob/pc", "engine", T0));
 		Effects second = tournaments.enter(id, BOB, "open", "bob/laptop", "engine", T0);
 		assertRefused(second, 422);
-		assertThat(second.failure().reason()).contains("ask the owner");
+		assertThat(second.failure().reason()).contains("join as filler");
 		assertOk(tournaments.enter(id, CAROL, "open", "carol/pc", "engine", T0));
 		assertRefused(tournaments.enter(id, ADMIN, "open", "root/pc", "engine", T0), 409);
 		assertRefused(tournaments.update(id, settings("Open", List.of(), 1), ALICE, T0), 400);

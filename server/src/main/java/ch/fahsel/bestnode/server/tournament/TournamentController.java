@@ -348,6 +348,26 @@ public class TournamentController {
 		return answer(tournaments -> tournaments.decline(id, requestId, account), HttpStatus.OK);
 	}
 
+	/** A user who has an entry offers one more engine for a free open slot at the start (F30). */
+	@PostMapping("/tournaments/{id}/fillers")
+	public Mono<ResponseEntity<Object>> addFiller(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@RequestBody EntryRequest request) {
+		Optional<ResponseEntity<Object>> invalid = invalid(request == null ? null : request.client(),
+				request == null ? null : request.engine());
+		if (invalid.isPresent()) {
+			return Mono.just(invalid.get());
+		}
+		return answer(tournaments -> tournaments.addFiller(id, account, request.client(), request.engine(), Instant.now()),
+				HttpStatus.OK);
+	}
+
+	/** The user who offered a filler takes it back, or the owner or an admin removes it (F30). */
+	@DeleteMapping("/tournaments/{id}/fillers/{fillerId}")
+	public Mono<ResponseEntity<Object>> removeFiller(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@PathVariable UUID fillerId) {
+		return answer(tournaments -> tournaments.removeFiller(id, fillerId, account), HttpStatus.OK);
+	}
+
 	/** An invited user declines their empty user slots. */
 	@DeleteMapping("/tournaments/{id}/invitation")
 	public Mono<ResponseEntity<Object>> declineInvitation(@AuthenticationPrincipal Account account,

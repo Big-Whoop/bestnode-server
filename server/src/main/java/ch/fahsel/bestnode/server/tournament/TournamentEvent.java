@@ -36,6 +36,9 @@ public record TournamentEvent(UUID tournamentId, long version, String type, Obje
 	/** The users' requests for one more slot changed: every open {@link SlotRequest} (F05). */
 	public static final String REQUESTS = "requests";
 
+	/** The engines offered for free open slots at the start changed: every {@link Filler} (F30). */
+	public static final String FILLERS = "fillers";
+
 	/** The tournament was deleted; the data is its id. */
 	public static final String DELETED = "deleted";
 

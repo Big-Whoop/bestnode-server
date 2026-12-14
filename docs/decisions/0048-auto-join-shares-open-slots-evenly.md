@@ -1,6 +1,6 @@
 # 0048: Free open slots are shared evenly among users, fillers before auto-join
 
-- **Status:** proposed (F30 spec)
+- **Status:** accepted (F30 spec merged 2026-12-14)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (merging the F30 spec)
 - **Replaces:** in ADR 0033, "one open slot per user" for the draw at the start; adds fillers to F05's Enter and Ask
