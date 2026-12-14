@@ -432,11 +432,10 @@ function AutoJoinCandidates({ view }: { view: TournamentView }) {
         <ul className="mt-2 divide-y divide-border">
           {candidates.map((candidate) => (
             <li key={`${candidate.client}/${candidate.engine}`} className="flex flex-wrap gap-x-3 py-1">
-              <span className="font-medium text-foreground">{candidate.user}</span>
               <span title={candidate.idName ? `UCI: ${candidate.idName}` : undefined}>
                 {candidate.displayName ?? candidate.idName ?? candidate.engine}
               </span>
-              <span>{ownerLine(candidate.client)}</span>
+              <span className="text-muted-foreground">{ownerLine(candidate.client)}</span>
             </li>
           ))}
         </ul>
@@ -462,8 +461,7 @@ function Requests({ view, act }: { view: TournamentView; act: (run: () => Promis
       <div className="divide-y divide-border text-sm">
         {shown.map((request) => (
           <div key={request.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-            <span className="font-medium">{request.user}</span>
-            <span>{request.displayName ?? request.engine}</span>
+            <span className="font-medium">{request.displayName ?? request.engine}</span>
             <span className="text-muted-foreground text-xs">{ownerLine(request.client)}</span>
             <span className="flex-1" />
             {owner ? (

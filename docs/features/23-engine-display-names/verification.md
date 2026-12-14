@@ -3,7 +3,14 @@
 - **Pull requests:** server (with protocol 0.12) and client, both from branch `claude/project-thread-dcqw83` (links
   in the PR descriptions). The client PR needs protocol 0.12.0, which the server PR publishes when it merges.
 - **Built by:** Claude (the F23 spec thread), on main after F21; the migration is `V15__display_names.sql`.
-- **Reviewed by:** a second Claude agent, see the pull requests.
+- **Reviewed by:** a second Claude agent: no blockers. Fixed after the review: the engine dialog checks a display
+  name by the same rule as the client (a numbered default name counts by the name it shares); `V15` treats a blank
+  recorded UCI name as missing, like the code; candidates and requests no longer show the user twice; the client logs
+  a resend of the engines as "criteria and names". Checked and left: an entry's UCI name cannot go stale after a
+  rename, because a changed `id name` withdraws the entry (F09's rule); slots of a tournament being edited show the
+  key while the slot's client is offline, since a slot stores no name; pairings in the tournament panel show the
+  entry's current name (the game page and the PGN keep the name of the game's start); client logs other than the
+  connect line still name engines by key.
 
 ## Acceptance criteria
 
