@@ -4,36 +4,50 @@ import { cycleOf, roundInCycle } from '@/lib/schedule';
 import type { TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-/** The colours everyone knows (Peter, 2026-12-12): completed green, running blue, pending grey. */
+/**
+ * The colours everyone knows (Peter, 2026-12-12): completed green, running blue, pending grey; and red, the colour
+ * of errors, for the games an engine failed in (Peter, 2026-12-14).
+ */
 export const STATE_TEXT = {
   completed: 'text-success',
+  failed: 'text-danger',
   running: 'text-info',
   pending: 'text-pending',
 } as const;
 
 const STATE_FILL = {
   completed: 'bg-success',
+  failed: 'bg-danger',
   running: 'bg-info-strong',
 } as const;
 
 /** Above this many rounds the segments get too thin: one plain bar instead. */
 const MOST_SEGMENTS = 40;
 
-/** `(6 / 4 / 18)`, each number in its colour. */
-export function Counts({ counts, className }: { counts: GameCounts; className?: string }) {
+/**
+ * `(6 / 4 / 18)`, each number in its colour; `(5 / 1 / 4 / 18)` with the failed games in red when there are any.
+ * `failures` shows the failed games' number even when it is 0, to line up with counts that have one.
+ */
+export function Counts({ counts, failures = counts.failed > 0, className }: { counts: GameCounts; failures?: boolean; className?: string }) {
   return (
-    <span className={cn('tabular-nums', className)}>
-      (<span className={STATE_TEXT.completed}>{counts.completed}</span> / <span className={STATE_TEXT.running}>{counts.running}</span> /{' '}
-      <span className={STATE_TEXT.pending}>{counts.pending}</span>)
+    <span className={cn('tabular-nums', className)} data-testid="counts">
+      (<span className={STATE_TEXT.completed}>{counts.completed}</span> /{' '}
+      {failures && (
+        <>
+          {/* red only for an actual failure: a 0 is no error */}
+          <span className={counts.failed > 0 ? STATE_TEXT.failed : 'text-muted-foreground'}>{counts.failed}</span> /{' '}
+        </>
+      )}
+      <span className={STATE_TEXT.running}>{counts.running}</span> / <span className={STATE_TEXT.pending}>{counts.pending}</span>)
     </span>
   );
 }
 
 function totalOf(counts: GameCounts): number {
-  return counts.completed + counts.running + counts.pending;
+  return counts.completed + counts.failed + counts.running + counts.pending;
 }
 
-/** A part of the bar: completed from the left, then running, the rest pending grey. */
+/** A part of the bar: completed from the left, then failed, then running, the rest pending grey. */
 function Fill({ counts, title, outlined }: { counts: GameCounts; title?: string; outlined?: boolean }) {
   const total = totalOf(counts);
   const share = (n: number) => (total === 0 ? 0 : (100 * n) / total);
@@ -44,19 +58,24 @@ function Fill({ counts, title, outlined }: { counts: GameCounts; title?: string;
     >
       <span className={cn('absolute inset-y-0 left-0', STATE_FILL.completed)} style={{ width: `${share(counts.completed)}%` }} />
       <span
+        className={cn('absolute inset-y-0', STATE_FILL.failed)}
+        style={{ left: `${share(counts.completed)}%`, width: `${share(counts.failed)}%` }}
+      />
+      <span
         className={cn('absolute inset-y-0', STATE_FILL.running)}
-        style={{ left: `${share(counts.completed)}%`, width: `${share(counts.running)}%` }}
+        style={{ left: `${share(counts.completed + counts.failed)}%`, width: `${share(counts.running)}%` }}
       />
     </span>
   );
 }
 
-const titleOf = (round: RoundCounts) => `Round ${round.round}: ${round.completed} / ${round.running} / ${round.pending}`;
+const titleOf = (round: RoundCounts) =>
+  `Round ${round.round}: ${round.completed} completed, ${round.failed > 0 ? `${round.failed} failed, ` : ''}${round.running} running, ${round.pending} pending`;
 
 /**
- * A tournament's progress (F11): the games completed, running and pending, of the released round in round by round
- * mode and of the whole tournament otherwise; a bar with one segment per round; the legend in the same colours,
- * with the optional action beside it.
+ * A tournament's progress (F11): the games completed, failed, running and pending, of the released round in round
+ * by round mode and of the whole tournament otherwise; a bar with one segment per round; the legend in the same
+ * colours, with the optional action beside it.
  */
 export function RoundProgress({ view, action }: { view: TournamentView; action?: React.ReactNode }) {
   const progress = progressOf(view);
@@ -64,6 +83,8 @@ export function RoundProgress({ view, action }: { view: TournamentView; action?:
     return null;
   }
   const { released } = progress;
+  // once an engine failed, every count of the tournament shows the failed games, so the legend fits them all
+  const failures = progress.total.failed > 0;
   return (
     <div className="flex flex-col gap-1.5 text-sm" data-testid="round-progress">
       <span className="whitespace-nowrap">
@@ -72,7 +93,7 @@ export function RoundProgress({ view, action }: { view: TournamentView; action?:
             ? `Cycle ${cycleOf(released.round, view.roundsPerCycle)}, round ${roundInCycle(released.round, view.roundsPerCycle)}, Games: `
             : `Round ${released.round}, Games: `
           : 'Games: '}
-        <Counts counts={released ?? progress.total} />
+        <Counts counts={released ?? progress.total} failures={failures} />
       </span>
       <div className="flex h-2 gap-0.5">
         {progress.rounds.length > MOST_SEGMENTS ? (
@@ -85,8 +106,13 @@ export function RoundProgress({ view, action }: { view: TournamentView; action?:
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs whitespace-nowrap">
-          (<span className={STATE_TEXT.completed}>completed</span> / <span className={STATE_TEXT.running}>running</span> /{' '}
-          <span className={STATE_TEXT.pending}>pending</span>)
+          (<span className={STATE_TEXT.completed}>completed</span> /{' '}
+          {failures && (
+            <>
+              <span className={STATE_TEXT.failed}>failed</span> /{' '}
+            </>
+          )}
+          <span className={STATE_TEXT.running}>running</span> / <span className={STATE_TEXT.pending}>pending</span>)
         </span>
         {action}
       </div>

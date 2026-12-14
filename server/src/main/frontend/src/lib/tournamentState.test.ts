@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  failedSide,
   progressOf,
   liveGameOf,
   allowedActions,
@@ -231,8 +232,8 @@ describe('live tournament on the game page', () => {
     }
     const settings = { roundMode: 'available-opponents' } as TournamentSettings;
     const available = progressOf({ games, settings, status: 'running' });
-    expect(available.total).toEqual({ completed: 6, running: 4, pending: 18 });
-    expect(available.rounds[1]).toEqual({ round: 2, completed: 1, running: 1, pending: 2 });
+    expect(available.total).toEqual({ completed: 6, failed: 0, running: 4, pending: 18 });
+    expect(available.rounds[1]).toEqual({ round: 2, completed: 1, failed: 0, running: 1, pending: 2 });
     expect(available.released).toBeNull();
 
     const byRound = progressOf({
@@ -240,9 +241,34 @@ describe('live tournament on the game page', () => {
       settings: { ...settings, roundMode: 'round-by-round' },
       status: 'running',
     });
-    expect(byRound.rounds[0]).toEqual({ round: 1, completed: 1, running: 0, pending: 0 });
-    expect(byRound.released).toEqual({ round: 2, completed: 0, running: 1, pending: 1 });
+    expect(byRound.rounds[0]).toEqual({ round: 1, completed: 1, failed: 0, running: 0, pending: 0 });
+    expect(byRound.released).toEqual({ round: 2, completed: 0, failed: 0, running: 1, pending: 1 });
     expect(progressOf({ games, settings: { ...settings, roundMode: null }, status: 'running' }).released).toBeNull();
+  });
+
+  it('counts a game an engine failed in apart and names the engine that failed (Peter, 2026-12-14)', () => {
+    const ended = (outcome: Pairing['outcome'], termination: string, status: Pairing['status'] = 'played'): Pairing => ({
+      ...game(1, status, 'a', 'b', 'g'),
+      outcome,
+      termination,
+    });
+    expect(failedSide(ended('1-0', 'rules infraction'))).toBe('black');
+    expect(failedSide(ended('0-1', 'abandoned'))).toBe('white');
+    expect(failedSide(ended('1-0', 'normal'))).toBeNull();
+    expect(failedSide(ended('1-0', 'adjudication'))).toBeNull();
+    // a flag that fell is a chess result
+    expect(failedSide(ended('0-1', 'time forfeit'))).toBeNull();
+    // a game against a withdrawn entry, and one the server interrupted, are no engine's failure
+    expect(failedSide(ended('1-0', 'abandoned', 'forfeit'))).toBeNull();
+    expect(failedSide(ended(null, 'abandoned', 'interrupted'))).toBeNull();
+
+    const progress = progressOf({
+      games: [ended('1-0', 'normal'), ended('0-1', 'rules infraction'), { ...ended('1-0', 'abandoned'), round: 2 }, game(2, 'playing', 'a', 'b')],
+      settings: { roundMode: 'available-opponents' } as TournamentSettings,
+      status: 'running',
+    });
+    expect(progress.total).toEqual({ completed: 1, failed: 2, running: 1, pending: 0 });
+    expect(progress.rounds[1]).toEqual({ round: 2, completed: 0, failed: 1, running: 1, pending: 0 });
   });
 
   it('finds the game an entry is playing now', () => {
