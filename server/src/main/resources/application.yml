@@ -35,6 +35,8 @@ bestnode:
       iterations: 2
   access:
     guest-spectating: true         # false: guests see only the sign-in page
+  client-download:                 # F25: the "Play with your engines" page links the client's installers here
+    url: https://github.com/Big-Whoop/bestnode-client/releases/latest
   mail:
     from: ${BESTNODE_MAIL_FROM:BestNode <noreply@localhost>}
     log-only: false                # true: mails go to the log; refused on a public https site

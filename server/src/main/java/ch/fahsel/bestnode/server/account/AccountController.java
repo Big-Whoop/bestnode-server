@@ -45,9 +45,13 @@ public class AccountController {
 
 	private final Tablebases tablebases;
 
+	private final ClientDownloadProperties clientDownload;
+
 	AccountController(AccountService accounts, ClientAccounts clients, UserDirectory users, AccountProperties properties,
-			AccessProperties access, ch.fahsel.bestnode.server.game.SiteProperties site, Tablebases tablebases) {
+			AccessProperties access, ch.fahsel.bestnode.server.game.SiteProperties site, Tablebases tablebases,
+			ClientDownloadProperties clientDownload) {
 		this.accounts = accounts;
+		this.clientDownload = clientDownload;
 		this.tablebases = tablebases;
 		this.clients = clients;
 		this.users = users;
@@ -64,7 +68,7 @@ public class AccountController {
 		return accounts.registrationOpen()
 			.zipWith(tablebases.pieces())
 			.map(both -> new SiteView(site.siteName(), properties.yolo(), both.getT1(), access.guestSpectating(),
-					both.getT2()));
+					both.getT2(), site.link(""), clientDownload.url().toString()));
 	}
 
 	@GetMapping("/site-settings")
@@ -296,9 +300,11 @@ public class AccountController {
 	 * @param registrationOpen whether anyone may register
 	 * @param guestSpectating whether guests see public tournaments
 	 * @param tablebasePieces the most pieces of the server's Syzygy tables, 0 without (F16)
+	 * @param siteUrl where browsers reach the site, which the client's setup is filled in with (F25)
+	 * @param clientDownloadUrl where the client's installers are (F25)
 	 */
 	public record SiteView(String name, boolean yolo, boolean registrationOpen, boolean guestSpectating,
-			int tablebasePieces) {
+			int tablebasePieces, String siteUrl, String clientDownloadUrl) {
 	}
 
 	/** @param registrationOpen whether anyone may register */

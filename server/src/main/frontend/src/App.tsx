@@ -4,6 +4,7 @@ import { Logo } from '@/components/Logo';
 import { AccountPage } from '@/pages/AccountPage';
 import { ConfirmPage, PasswordForgottenPage, RegisterPage, ResetPage, SetupPage, SignInPage } from '@/pages/AuthPages';
 import { ConnectPage } from '@/pages/ConnectPage';
+import { PlayPage } from '@/pages/PlayPage';
 import { GameListPage } from '@/pages/GameListPage';
 import { GamePage } from '@/pages/GamePage';
 import { SiteSettingsPage } from '@/pages/SiteSettingsPage';
@@ -19,7 +20,7 @@ import { SessionProvider, useSession } from '@/lib/session';
 import { useWide } from '@/lib/wide';
 
 /** The pages a guest may open on a site without guest spectating. */
-const GUEST_PAGES: Route['page'][] = ['signIn', 'register', 'confirm', 'passwordForgotten', 'reset', 'connect'];
+const GUEST_PAGES: Route['page'][] = ['signIn', 'register', 'confirm', 'passwordForgotten', 'reset', 'connect', 'play'];
 
 function Page({ path }: { path: string }) {
   const { site, account, loaded } = useSession();
@@ -64,6 +65,8 @@ function Page({ path }: { path: string }) {
       return <SiteSettingsPage />;
     case 'books':
       return <BooksPage />;
+    case 'play':
+      return <PlayPage />;
     case 'rankings':
       return <RankingsPage key={current.variant} variant={current.variant} tab={current.tab} />;
     case 'setup':
@@ -187,6 +190,7 @@ function Shell() {
           {link('/', path === '/' || path.startsWith('/games'), 'Games')}
           {link('/tournaments', path.startsWith('/tournaments'), 'Tournaments')}
           {link('/rankings', path.startsWith('/rankings'), 'Rankings')}
+          <span className="ml-auto">{link('/play', path === '/play', 'Play with your engines')}</span>
         </nav>
         <UserMenu />
       </header>

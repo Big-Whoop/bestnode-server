@@ -41,6 +41,8 @@ class UiRoutes {
 			.GET("/site-settings", page)
 			// opening books (F19)
 			.GET("/opening-books", page)
+			// the client's download and setup (F25)
+			.GET("/play", page)
 			.build();
 	}
 }
