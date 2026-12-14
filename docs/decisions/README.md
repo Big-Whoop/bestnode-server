@@ -27,7 +27,7 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0016](0016-tournament-protocol-and-stream.md) | Tournaments in the protocol and on the stream | accepted, one engine per client superseded by 0019 |
 | [0017](0017-game-page-graph-and-arrows.md) | The game page's graph and arrows as in enginetournament | accepted, arrow colours amended by 0024 |
 | [0018](0018-wdl-in-the-protocol.md) | Win, draw and loss chances in the protocol | accepted |
-| [0019](0019-engines-per-client-limits.md) | Several engines per client, within limits the client declares | accepted |
+| [0019](0019-engines-per-client-limits.md) | Several engines per client, within limits the client declares | accepted, loaded/busy superseded by 0035 |
 | [0020](0020-protocol-on-the-homelab-nexus.md) | The protocol artifact on Peter's Nexus until Maven Central | accepted |
 | [0021](0021-interrupted-games.md) | Interrupted games: replacement games, the 5 % window and reconnecting | accepted, the window, Resume and overtime superseded by 0022 |
 | [0022](0022-disconnects-on-the-clock.md) | Disconnects on the clock and the tolerance budget | accepted |
@@ -40,9 +40,9 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0029](0029-format-encounters-cycles.md) | A schedule is format, games per encounter and cycles | accepted (F17) |
 | [0030](0030-elo-estimates.md) | Elo estimates: Ordo's model, a small prior, game pairs as units, rankings over a window | proposed (F18) |
 | [0031](0031-opening-books.md) | Opening books as suites, positions per round or encounter, book moves in the game | proposed (F19) |
-| [0032](0032-parallel-games-per-engine.md) | Parallel games per engine, allowed by both owners and recorded per game | accepted |
-| [0033](0033-auto-join-from-client-criteria.md) | Engines join matching tournaments by themselves, from criteria in the client | accepted (F21) |
+| [0032](0032-parallel-games-per-engine.md) | Parallel games per engine, allowed by both owners and recorded per game | accepted, the caps superseded by 0035 |
+| [0033](0033-auto-join-from-client-criteria.md) | Engines join matching tournaments by themselves, from criteria in the client | accepted (F21), tournaments at once superseded by 0035 |
 | [0034](0034-engine-display-names.md) | Engines are shown by a display name; their configuration name is a hidden key | proposed (F23) |
-| [0035](0035-hard-limits-and-measured-footprints.md) | Hard limits in threads and memory, measured footprints, configuration locked while connected | proposed (F22) |
+| [0035](0035-hard-limits-and-measured-footprints.md) | Hard limits in threads and memory, measured footprints, configuration locked while connected | accepted (F22) |
 | [0036](0036-palette-changes-only-with-peters-consent.md) | Palette changes only with Peter's explicit consent | accepted |
 | [0037](0037-admin-pause.md) | Admins pause tournaments after running games or after current moves; held seats keep their engines | accepted |

@@ -191,7 +191,7 @@ class RestartTests {
 	private static Function<Message, Flux<Message>> stalling(String engine) {
 		return message -> switch (message) {
 			case Hello hello -> Flux.just(new Engines(List.of(new EngineDescription(engine, engine + " 1.0", "tests",
-					List.of())), null));
+					List.of()).withFootprint(PlayingClient.FOOTPRINT)), PlayingClient.ONE_GAME));
 			case Ping ping -> Flux.just(new Pong(ping.nonce()));
 			case Assign assign -> Flux.just(new Ready(assign.gameId(), assign.color()));
 			case Go go -> go.moves().isEmpty() ? Flux.just(new BestMove(go.gameId(), go.color(), "e2e4", 5))

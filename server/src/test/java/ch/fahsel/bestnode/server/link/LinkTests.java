@@ -7,6 +7,7 @@ import ch.fahsel.bestnode.protocol.BestMove;
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.protocol.Engines;
+import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Hello;
 import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.Ping;
@@ -34,7 +35,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import ch.fahsel.bestnode.server.support.TestClient.Close;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = { "bestnode.link.hello-timeout=500ms", "bestnode.link.ping-interval=100ms", "bestnode.link.max-frame=4KB" })
+		properties = { "bestnode.link.hello-timeout=500ms", "bestnode.link.ping-interval=100ms", "bestnode.link.max-frame=8KB" })
 class LinkTests {
 
 	static final String TOKEN_ONE = "one-one-one-one-one-one-one-one-one";
@@ -42,6 +43,10 @@ class LinkTests {
 	static final String TOKEN_TWO = "two-two-two-two-two-two-two-two-two";
 
 	private static final Duration WAIT = Duration.ofSeconds(5);
+
+	private static final Limits LIMITS = new Limits(16, 65_536, 25);
+
+	private static final Footprint FOOTPRINT = new Footprint(1, 290);
 
 	@LocalServerPort
 	private int port;
@@ -81,12 +86,12 @@ class LinkTests {
 		var client = TestClient.connect(uri());
 		client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
 		client.next(Hello.class, WAIT);
-		client.send(new Engines(List.of(new EngineDescription("fake", "Fake 1.0", "tests", List.of()))));
+		client.send(new Engines(List.of(measured("fake", "Fake 1.0")), LIMITS));
 
 		Lobby lobby = directory.lobby().filter(l -> l.reported("tester/two")).blockFirst(WAIT);
 		assertThat(lobby.player("tester/two", "fake").orElseThrow().engine().idName()).isEqualTo("Fake 1.0");
 		assertThat(lobby.player("tester/two", "fake").orElseThrow().label()).isEqualTo("Fake 1.0 (tester/two)");
-		assertThat(lobby.limits("tester/two")).as("a client without limits plays one game at a time").contains(new Limits(1, 1));
+		assertThat(lobby.limits("tester/two")).contains(LIMITS);
 		assertThat(lobby.players("tester/one")).isEmpty();
 		assertThat(lobby.clients()).contains("tester/two");
 
@@ -99,12 +104,13 @@ class LinkTests {
 		var client = TestClient.connect(uri());
 		client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
 		client.next(Hello.class, WAIT);
-		client.send(new Engines(List.of(new EngineDescription("sf", "Stockfish 17", "tests", List.of()),
-				new EngineDescription("lc0", "Lc0 0.32", "tests", List.of())), new Limits(2, 1)));
+		client.send(new Engines(List.of(measured("sf", "Stockfish 17"), measured("lc0", "Lc0 0.32")),
+				new Limits(16, 65_536, 25, Limits.AutoJoinPick.ROUND_ROBIN)));
 
 		Lobby lobby = directory.lobby().filter(l -> l.reported("tester/two")).blockFirst(WAIT);
 		assertThat(lobby.players("tester/two")).extracting(player -> player.engine().name()).containsExactly("sf", "lc0");
-		assertThat(lobby.limits("tester/two")).contains(new Limits(2, 1));
+		assertThat(lobby.limits("tester/two")).contains(new Limits(16, 65_536, 25, Limits.AutoJoinPick.ROUND_ROBIN));
+		assertThat(lobby.player("tester/two", "lc0").orElseThrow().engine().footprint()).isEqualTo(FOOTPRINT);
 
 		client.close();
 		assertThat(directory.lobby().filter(l -> !l.connected("tester/two")).blockFirst(WAIT)).isNotNull();
@@ -112,23 +118,25 @@ class LinkTests {
 
 	@Test
 	void refusesInvalidEnginesOrLimits() {
-		var a = new EngineDescription("a", "A", "tests", List.of());
-		var refused = List.of(new Engines(List.of()), new Engines(List.of(a, a)),
-				new Engines(java.util.stream.IntStream.range(0, 65)
-					.mapToObj(i -> new EngineDescription("e" + i, "E", "tests", List.of()))
-					.toList()),
-				new Engines(List.of(a), new Limits(0, 1)), new Engines(List.of(a), new Limits(1, 0)),
-				new Engines(List.of(a), new Limits(1, 2)), new Engines(List.of(a), new Limits(2, 1, 0)),
-				new Engines(List.of(new EngineDescription("p", "P", "tests", List.of(), 0, null, null))),
-				new Engines(List.of(new EngineDescription("p", "P", "tests", List.of(), 65, null, null))),
+		var a = measured("a", "A");
+		var refused = List.of(new Engines(List.of(), LIMITS), new Engines(List.of(a, a), LIMITS),
+				new Engines(java.util.stream.IntStream.range(0, 65).mapToObj(i -> measured("e" + i, "E")).toList(), LIMITS),
+				// limits missing or out of range, a footprint missing or out of range (F22)
+				new Engines(List.of(a), null), new Engines(List.of(a), new Limits(0, 1024, 25)),
+				new Engines(List.of(a), new Limits(1025, 1024, 25)), new Engines(List.of(a), new Limits(16, 0, 25)),
+				new Engines(List.of(a), new Limits(16, Footprint.MAX_MEMORY_MB + 1, 25)),
+				new Engines(List.of(a), new Limits(16, 1024, -1)), new Engines(List.of(a), new Limits(16, 1024, 101)),
+				new Engines(List.of(new EngineDescription("p", "P", "tests", List.of())), LIMITS),
+				new Engines(List.of(a.withFootprint(new Footprint(0, 100))), LIMITS),
+				new Engines(List.of(a.withFootprint(new Footprint(1, 0))), LIMITS),
 				// auto-join criteria out of range, an unknown variant, a format that is no format name (F21)
-				new Engines(List.of(autoJoining(new AutoJoin(null, null, null, null, null, null, null, 0, null)))),
-				new Engines(List.of(autoJoining(new AutoJoin(null, 600, 60, null, null, null, null, null, null)))),
+				new Engines(List.of(autoJoining(new AutoJoin(null, 0, null, null, null, null, null, null))), LIMITS),
+				new Engines(List.of(autoJoining(new AutoJoin(null, 600, 60, null, null, null, null, null))), LIMITS),
 				new Engines(List.of(autoJoining(
-						new AutoJoin(java.util.Arrays.asList(Variant.STANDARD, null), null, null, null, null, null, null, null,
-								null)))),
+						new AutoJoin(java.util.Arrays.asList(Variant.STANDARD, null), null, null, null, null, null, null,
+								null))), LIMITS),
 				new Engines(List.of(autoJoining(
-						new AutoJoin(null, null, null, null, null, List.of("Round Robin"), null, null, null)))));
+						new AutoJoin(null, null, null, null, null, List.of("Round Robin"), null, null))), LIMITS));
 		for (Engines engines : refused) {
 			try (var client = TestClient.connect(uri())) {
 				client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
@@ -142,12 +150,11 @@ class LinkTests {
 
 	@Test
 	void passesTheAutoJoinCriteriaOnToTheLobby() {
-		var criteria = new AutoJoin(List.of(Variant.STANDARD), 30, 600, 4, AutoJoin.Ponder.OFF, List.of("round-robin"), 200,
-				2, List.of("peter"));
+		var criteria = new AutoJoin(List.of(Variant.STANDARD), 30, 600, 4, AutoJoin.Ponder.OFF, List.of("round-robin"), 200, List.of("peter"));
 		try (var client = TestClient.connect(uri())) {
 			client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
 			client.next(Hello.class, WAIT);
-			client.send(new Engines(List.of(autoJoining(criteria))));
+			client.send(new Engines(List.of(autoJoining(criteria)), LIMITS));
 
 			Lobby lobby = directory.lobby().filter(l -> l.reported("tester/two")).blockFirst(WAIT);
 			assertThat(lobby.players("tester/two")).singleElement()
@@ -156,7 +163,7 @@ class LinkTests {
 	}
 
 	private static EngineDescription autoJoining(AutoJoin criteria) {
-		return new EngineDescription("a", "A", "tests", List.of(), null, null, null, criteria);
+		return new EngineDescription("a", "A", "tests", List.of(), null, null, criteria, null, FOOTPRINT);
 	}
 
 	@Test
@@ -164,7 +171,7 @@ class LinkTests {
 		try (var client = TestClient.connect(uri())) {
 			client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
 			client.next(Hello.class, WAIT);
-			client.send(new Engines(List.of(new EngineDescription("a/b", "Fake", "tests", List.of()))));
+			client.send(new Engines(List.of(measured("a/b", "Fake")), LIMITS));
 
 			assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4004);
 		}
@@ -178,7 +185,7 @@ class LinkTests {
 			try (var client = TestClient.connect(uri())) {
 				client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
 				client.next(Hello.class, WAIT);
-				client.send(new Engines(engines));
+				client.send(new Engines(engines, LIMITS));
 
 				assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4004);
 			}
@@ -186,7 +193,7 @@ class LinkTests {
 	}
 
 	private static EngineDescription named(String key, String displayName) {
-		return new EngineDescription(key, "Fake", "tests", List.of(), null, null, null, null, displayName);
+		return new EngineDescription(key, "Fake", "tests", List.of(), null, null, null, displayName, FOOTPRINT);
 	}
 
 	@Test
@@ -194,7 +201,7 @@ class LinkTests {
 		try (var client = TestClient.connect(uri())) {
 			client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
 			client.next(Hello.class, WAIT);
-			client.send(new Engines(List.of(new EngineDescription("fake\n", "Fake", "tests", List.of()))));
+			client.send(new Engines(List.of(measured("fake\n", "Fake")), LIMITS));
 
 			assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4000);
 		}
@@ -225,6 +232,21 @@ class LinkTests {
 
 			assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4002);
 		}
+	}
+
+	@Test
+	void refusesAClientOlderThanHardLimitsWithAnUpdateMessage() {
+		try (var client = TestClient.connect(uri())) {
+			client.send(new Hello(new Version(0, Limits.SINCE_MINOR - 1), "test", null, TOKEN_ONE));
+
+			var status = client.closeStatus(WAIT);
+			assertThat(status.getCode()).isEqualTo(4002);
+			assertThat(status.getReason()).isEqualTo("update the client: this server needs protocol 0.13");
+		}
+	}
+
+	private static EngineDescription measured(String name, String idName) {
+		return new EngineDescription(name, idName, "tests", List.of()).withFootprint(FOOTPRINT);
 	}
 
 	@Test
@@ -276,7 +298,7 @@ class LinkTests {
 			client.send(new Hello(Version.current(), "test", null, TOKEN_ONE));
 			client.next(Hello.class, WAIT);
 
-			client.sendRaw("{\"type\":\"pong\",\"nonce\":1,\"padding\":\"" + "x".repeat(5_000) + "\"}");
+			client.sendRaw("{\"type\":\"pong\",\"nonce\":1,\"padding\":\"" + "x".repeat(9_000) + "\"}");
 
 			assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(1009);
 		}

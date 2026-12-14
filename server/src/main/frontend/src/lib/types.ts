@@ -541,12 +541,19 @@ export interface StatusView {
   endedAt?: string | null;
 }
 
-/** How many engines a client lets be loaded and busy at once. */
+/** Threads and memory of one game of an engine, as its client measured them (F22). */
+export interface Footprint {
+  threads: number;
+  memoryMb: number;
+}
+
+/** A client's hard limits (F22, ADR 0035). */
 export interface Limits {
-  loaded: number;
-  busy: number;
-  /** The machine's physical cores (F20); absent from older clients. */
-  cores?: number | null;
+  threads: number;
+  memoryMb: number;
+  /** The share of both limits for tournaments its engines joined by themselves. */
+  autoJoinPercent: number;
+  autoJoinPick?: 'first' | 'round-robin' | 'random' | null;
 }
 
 /** An engine a connected client announces. */
@@ -560,8 +567,8 @@ export interface EngineView {
   ponder: boolean;
   /** Whether it can play Chess960: it has UCI_Chess960 and its client speaks protocol 0.8 (F14). */
   chess960?: boolean;
-  /** How many games it may play at once; absent when its owner set no cap of its own (F20). */
-  parallel?: number | null;
+  /** Threads and memory of one game, as its client measured them (F22). */
+  footprint?: Footprint | null;
   /** Its `Threads` and `Hash` (MB), as its client sets them (F20). */
   threads?: number | null;
   hashMb?: number | null;

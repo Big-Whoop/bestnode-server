@@ -12,7 +12,7 @@ import { pauseLine, waitingLines } from '@/lib/pause';
 import { rulesText, tablebaseWarning } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
 import { openingsText, positionsPerText } from '@/lib/openings';
-import { engineDetailsText, entryParallelText, gamesRunning, maxParallelText, parallelChoices } from '@/lib/parallel';
+import { engineDetailsText, entryParallelText, gamesRunning, maxParallelText } from '@/lib/parallel';
 import { formatTimeControl } from '@/lib/clock';
 import { crossCell, gauntletText, inverted } from '@/lib/schedule';
 import { formatElo, formatError, formatPercent } from '@/lib/elo';
@@ -601,22 +601,6 @@ export function TournamentDetail({
               </Button>
             )}
             {actions.includes('start') && <Button onClick={() => act(() => tournamentsApi.start(id))}>Start</Button>}
-            {owner && view.status === 'running' && (
-              <label className="text-muted-foreground flex items-center gap-1 text-xs" title="Games each engine may play at once; lowering it stops no game">
-                Games per engine
-                <select
-                  className="h-8 rounded-md border border-border bg-background px-1 text-sm text-foreground"
-                  value={view.settings.maxParallel ?? 1}
-                  onChange={(e) => act(() => tournamentsApi.maxParallel(id, Number(e.target.value)))}
-                >
-                  {parallelChoices(view.settings.maxParallel ?? 1).map((choice) => (
-                    <option key={choice} value={choice}>
-                      {choice === 0 ? 'auto' : choice}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
             {actions.includes('cancel') && (
               <Button
                 variant="outline"

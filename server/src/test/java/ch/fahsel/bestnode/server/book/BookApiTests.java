@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.fahsel.bestnode.server.support.EmbeddedDatabase;
 import ch.fahsel.bestnode.server.support.TestAccounts;
-import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.server.support.PlayingClient;
 import ch.fahsel.bestnode.server.support.TestClient;
 import java.io.ByteArrayOutputStream;
@@ -194,7 +193,7 @@ class BookApiTests {
 		String book = (String) book(upload(http, "sicilian.pgn", bytes("[Opening \"Sicilian\"]\n\n1. e4 c5 2. Nf3 d6 *\n"),
 				Map.of())).get("id");
 		TestClient client = TestClient.connect(URI.create("ws://localhost:" + port + "/ws/client"),
-				new PlayingClient(List.of("one", "two"), new Limits(2, 1), 1));
+				new PlayingClient(List.of("one", "two"), PlayingClient.limits(2, 2), 1));
 		try {
 			client.send(PlayingClient.hello(TOKEN));
 			awaitEngines(http);

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AUTO_PARALLEL,
+  NO_LIMIT,
   engineDetailsText,
+  loadTitle,
+  memoryText,
   entryParallelText,
   gamesRunning,
   loadBadge,
@@ -21,13 +23,13 @@ describe('parallel games (F20)', () => {
   it('names the setting, settings from before F20 as one game at a time', () => {
     expect(maxParallelText({})).toBe('One game per engine at a time');
     expect(maxParallelText({ maxParallel: 1 })).toBe('One game per engine at a time');
-    expect(maxParallelText({ maxParallel: AUTO_PARALLEL })).toBe('Games per engine at once: auto');
-    expect(maxParallelText({ maxParallel: 6 })).toBe('Up to 6 games per engine at once');
-    expect(parallelChoiceText(AUTO_PARALLEL)).toContain('half the cores');
+    expect(maxParallelText({ maxParallel: NO_LIMIT })).toBe("Games per engine at once: as the engines' owners allow");
+    expect(maxParallelText({ maxParallel: 6 })).toBe('At most 6 games per engine at once');
+    expect(parallelChoiceText(NO_LIMIT)).toBe("No limit (the engines' owners decide)");
   });
 
   it('hints round by round only when engines may play in parallel', () => {
-    expect(roundByRoundHint('round-by-round', AUTO_PARALLEL)).toContain('one encounter');
+    expect(roundByRoundHint('round-by-round', NO_LIMIT)).toContain('one encounter');
     expect(roundByRoundHint('round-by-round', 1)).toBeNull();
     expect(roundByRoundHint('available-opponents', 6)).toBeNull();
   });
@@ -40,10 +42,12 @@ describe('parallel games (F20)', () => {
     expect(entryParallelText(null, 0)).toBe('');
   });
 
-  it('describes an engine by threads, hash and games at once', () => {
-    expect(engineDetailsText({ threads: 1, hashMb: 256, parallel: 6 })).toBe('1 thread · 256 MB · up to 6 games at once');
-    expect(engineDetailsText({ threads: 4, parallel: 1 })).toBe('4 threads · one game at a time');
+  it('describes an engine by its measured footprint (F22)', () => {
+    expect(engineDetailsText({ footprint: { threads: 1, memoryMb: 290 } })).toBe('1 thread · 290 MB per game');
+    expect(engineDetailsText({ footprint: { threads: 4, memoryMb: 4300 } })).toBe('4 threads · 4.2 GB per game');
     expect(engineDetailsText({})).toBe('');
+    expect(memoryText(1024)).toBe('1.0 GB');
+    expect(loadTitle(3, true)).toBe("3 games run at once on this engine's machine (this one included).");
   });
 
   it('shows a load badge only above 1: the load now while running, the peak after', () => {
@@ -54,8 +58,8 @@ describe('parallel games (F20)', () => {
     expect(loadBadge({ status: 'finished', load: null }, 'white')).toBeNull();
   });
 
-  it('defaults new tournaments to automatic and reads old settings as one game at a time', () => {
-    expect(emptyForm.maxParallel).toBe(AUTO_PARALLEL);
+  it('defaults new tournaments to no limit and reads old settings as one game at a time', () => {
+    expect(emptyForm.maxParallel).toBe(NO_LIMIT);
     const old = { name: 'old', format: 'round-robin', initialMs: 60000, incrementMs: 0, multiPv: 1, ponder: false,
       visibility: 'public', slots: [], openSlots: 0, startFens: [] } as TournamentSettings;
     expect(formOf(old).maxParallel).toBe(1);
