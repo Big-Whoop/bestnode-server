@@ -25,7 +25,7 @@ A feature that touches the client gets a pull request in each repository; the sp
 
 ## Backlog
 
-Built: F01 to F06 and F09 to F26. Open: F07 (operation) and F08 (going public). A spec's `Status` line says where it
+Built: F01 to F06 and F09 to F26. Open: F07 (operation) and F08 (going public); specified: F27 and F28. A spec's `Status` line says where it
 stands.
 
 Tournaments (F04) come before accounts (F05), decided by Peter on 2026-12-12: tournaments are usable
@@ -62,4 +62,6 @@ numbers in merged specs stay valid.
 | F24 | Admin pause | An admin pauses one or all tournaments after the running games (no new games) or after the current moves (no new moves, clocks stand, clients keep their engines across disconnects and server restarts); resume continues held games once both engines are back. |
 | F25 | Easy start | Installers with their own Java for Windows, macOS and Linux; a setup wizard in the client (server and sign-in, how much of the computer, engines, auto-join); free engines downloaded from a curated catalogue in the right build for the processor, checked, tested and measured; connect at start and start at login; self-update of the client, signed and between games; a "Play with your engines" page on the server. |
 | F26 | Live boards | Up to 12 running games at once as mini boards (names, clocks, at most 3 arrows) on the games, tournaments and tournament pages; grid up to 4 × 3 or 3 × 4, filters and sorts over every game value, paging, full screen, settings in the browser; one throttled board stream (ADR 0040). |
+| F27 | Scheduled update | An admin schedules a server update at T; no new game after T − (2 × clock + 120 × increment) − 5 min; free clients are told and may update; at T clients are told to update and to reconnect from T + 2 min, games still running become replacement games; too old clients are refused; the server updates (F28 or its operator) and continues the games. |
+| F28 | Server self-update | Server releases with a signed `update.json`; a launcher starts the newest verified server jar in the same JVM and undoes a version that does not start; installs at an update scheduled in F27, or, in early access mode, every release once no game runs; migrations only expand. |
 | F29 | Tray icon | The desktop client shows the BestNode icon in the Windows tray, the Linux panel (StatusNotifierItem over D-Bus) and the macOS menu bar: state in the tooltip, a click opens the web UI, a menu connects, disconnects and quits. |
