@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from '@/components/Link';
+import { PauseBadge } from '@/components/Pause';
 import { EntryStandings } from '@/components/TournamentDetail';
 import { Card } from '@/components/ui/card';
 import { tournamentsApi, usePolled, useTournamentStream } from '@/lib/api';
@@ -70,7 +71,11 @@ function Banner({ view }: { view: TournamentView }) {
           <Link href={`/tournaments/${encodeURIComponent(view.id)}`} className="min-w-0 truncate text-3xl font-bold hover:underline">
             {view.settings.name}
           </Link>
-          <span className="bg-info-strong text-info-foreground rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase">live</span>
+          {view.pause ? (
+            <PauseBadge pause={view.pause} />
+          ) : (
+            <span className="bg-info-strong text-info-foreground rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase">live</span>
+          )}
         </div>
         <div className="flex flex-wrap gap-1.5">
           {chipsOf(view).map((chip) => (
@@ -106,9 +111,9 @@ function Banner({ view }: { view: TournamentView }) {
 }
 
 function Featured({ id }: { id: string }) {
-  const { view } = useTournamentStream(id);
+  const { view, deleted } = useTournamentStream(id);
   const [failure, setFailure] = useState<string | null>(null);
-  if (!view || view.status !== 'running') {
+  if (!view || deleted || view.status !== 'running') {
     return null;
   }
   // the standings' own actions (Withdraw, Remove), as on the tournament's page
