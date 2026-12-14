@@ -37,7 +37,8 @@
 - A shared book that is not one's own answers 403 to a delete as well as to its lines (it is visible, so not 404).
 - Criterion 3 is not fully tested: no test checks the unpacking thread or a cancelled upload (see the table).
 - The tables are named `opening_book` and `book_opening` (singular, like the other tables), and
-  `book_opening.start_fen` always holds the FEN, also the start position's.
+  `book_opening.start_fen` always holds the FEN, also the start position's. Since the amendment of 2026-12-14
+  `book_chunk` replaces `book_opening`, and its `fens` always hold the FEN.
 - The "Positions: per round / per pairing" choice is always shown in the form, not only once a source is chosen.
 - A PGN game tagged `[Variant "From Position"]` (lichess) is read in the book's own variant.
 - A zip's `__MACOSX/` entries and hidden files are passed over.
@@ -57,3 +58,23 @@ Screenshots (in [`screenshots/`](screenshots/)): `books-light.png`, `books-dark.
 `tournament-finished-dark.png`, `tournament-per-pairing-light.png`, `tournament-phone.png`, `game-light.png`,
 `game-book-light.png`, `game-book-dark.png`, `game-book-phone.png` (book moves
 muted and italic, "No analysis", graph from move 5).
+
+## Amendment 2026-12-14: larger books
+
+| Criterion | Test | Observation |
+|---|---|---|
+| defaults 256 MB and 4 000 000 openings | not tested, configuration only | `BookProperties` defaults; the multipart part limit follows `max-upload-bytes` in `application.yml`; the UHO run below used them |
+| openings stored in chunks of 1 000, numbers kept across chunks | `BookChunkTests.storesABookInChunksAndReadsItsOpeningsByNumberAcrossThem` | 2 500 openings give chunks 1, 1001, 2001 (1000, 1000, 500); preview from 995 crosses a chunk; openings by number in the order asked, a number twice twice, an unknown number empty; a preview from 2 147 483 647 is empty, not an overflow |
+| over the opening limit refused, nothing kept | `BookChunkTests.refusesABookOfMoreOpeningsThanTheLimitAndKeepsNothingOfIt` | 400 naming the limit; no book and no chunk left |
+| books from before move into chunks | `BookChunkMigrationTests` | `V17` on a database at `V16`: 1 001 openings give two chunks, names and moves in place, `book_opening` dropped |
+
+Local run (`bootJar`, yolo, PostgreSQL 16, `-Xmx512m`, 4 cores in the cloud container) with
+`UHO_Lichess_4852_v1.epd` from `official-stockfish/books`:
+
+| Upload | Answer | Time | Stored |
+|---|---|---|---|
+| `UHO_Lichess_4852_v1.epd.zip` (43 MB) | 201, 2 632 036 openings, 0 skipped | 40 s | 2 633 chunks, 66 MB with index |
+| the unpacked `.epd` (175 MB) | 201, 2 632 036 openings | 36 s | the same again |
+
+The server's resident memory peaked at 440 MB over both uploads (heap capped at 512 MB). The preview of the last
+openings (`from=2631999`) answered in 30 ms.

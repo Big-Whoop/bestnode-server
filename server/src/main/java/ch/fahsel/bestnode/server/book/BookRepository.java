@@ -20,6 +20,16 @@ class BookRepository {
 			id, owner_id, owner, name, format, variant, shared, openings, skipped, uploaded_at
 			""";
 
+	/** How many consecutive openings of a book one row of {@code book_chunk} holds. */
+	static final int CHUNK = 1000;
+
+	/** The openings of a book's chunks, one row each, to be completed by a condition on the chunks. */
+	private static final String UNNESTED = """
+			select cast(chunk.first + opening.i - 1 as integer) as number, opening.start_fen, opening.moves, opening.name
+			from book_chunk as chunk,
+			    unnest(chunk.fens, chunk.moves, chunk.names) with ordinality as opening (start_fen, moves, name, i)
+			""";
+
 	private final DatabaseClient database;
 
 	BookRepository(DatabaseClient database) {
@@ -45,19 +55,20 @@ class BookRepository {
 		return spec.then();
 	}
 
-	/** Writes a batch of a book's openings in one statement. */
+	/**
+	 * Writes a chunk of a book's openings in one statement: up to {@link #CHUNK} consecutive openings, the first of
+	 * them numbered 1 more than a multiple of {@link #CHUNK}.
+	 */
 	Mono<Void> insert(UUID bookId, List<BookOpening> openings) {
 		if (openings.isEmpty()) {
 			return Mono.empty();
 		}
 		return database.sql("""
-				insert into book_opening (book_id, number, start_fen, moves, name)
-				select :bookId, number, start_fen, moves, name
-				from unnest(cast(:numbers as integer[]), cast(:fens as text[]), cast(:moves as text[]), cast(:names as text[]))
-				    as opening (number, start_fen, moves, name)
+				insert into book_chunk (book_id, first, fens, moves, names)
+				values (:bookId, :first, :fens, :moves, :names)
 				""")
 			.bind("bookId", bookId)
-			.bind("numbers", openings.stream().map(BookOpening::number).toArray(Integer[]::new))
+			.bind("first", openings.getFirst().number())
 			.bind("fens", openings.stream().map(BookOpening::fen).toArray(String[]::new))
 			.bind("moves", openings.stream().map(opening -> String.join(" ", opening.moves())).toArray(String[]::new))
 			.bind("names", openings.stream().map(BookOpening::name).toArray(String[]::new))
@@ -107,10 +118,11 @@ class BookRepository {
 
 	/** Up to {@code limit} openings from number {@code from} on. */
 	Flux<BookOpening> openings(UUID bookId, int from, int limit) {
-		return database.sql("""
-				select number, start_fen, moves, name from book_opening
-				where book_id = :bookId and number >= :from order by number limit :limit
-				""")
+		return database.sql("select number, start_fen, moves, name from (" + UNNESTED + """
+				    where book_id = :bookId and first > cast(:from as bigint) - %d and first < cast(:from as bigint) + :limit
+				) as opening
+				where number >= :from order by number limit :limit
+				""".formatted(CHUNK))
 			.bind("bookId", bookId)
 			.bind("from", from)
 			.bind("limit", limit)
@@ -120,14 +132,21 @@ class BookRepository {
 
 	/** The openings with these numbers, in any order. */
 	Flux<BookOpening> openings(UUID bookId, Collection<Integer> numbers) {
-		return database.sql("""
-				select number, start_fen, moves, name from book_opening
-				where book_id = :bookId and number = any(:numbers)
+		return database.sql("select number, start_fen, moves, name from (" + UNNESTED + """
+				    where book_id = :bookId and first = any(:firsts)
+				) as opening
+				where number = any(:numbers)
 				""")
 			.bind("bookId", bookId)
+			.bind("firsts", numbers.stream().map(BookRepository::chunkOf).distinct().toArray(Integer[]::new))
 			.bind("numbers", numbers.toArray(Integer[]::new))
 			.map(BookRepository::openingOf)
 			.all();
+	}
+
+	/** The number of the first opening of the chunk that holds the opening with this number. */
+	static int chunkOf(int number) {
+		return (number - 1) / CHUNK * CHUNK + 1;
 	}
 
 	Mono<Void> rename(UUID id, String name) {
