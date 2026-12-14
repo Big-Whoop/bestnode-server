@@ -22,6 +22,10 @@ export interface Follow {
   from: string | null;
   seen: string[] | null;
   to?: string | null;
+  /** When the page saw `to` start, in ms since the epoch: the game waits for the page from about then (ADR 0025). */
+  toAt?: number | null;
+  /** When the page first saw `from` ended, in ms since the epoch, while it settles on an "any" or engine game. */
+  endedAt?: number | null;
   /** Set when the page chose the follow by itself (a tournament not started yet follows "next"); no leave guard then. */
   auto?: boolean;
 }
@@ -95,16 +99,21 @@ export function playingIds(view: TournamentView, current: string): string[] {
  *   screen being played and the target was not chosen on it; with the follow to keep (`seen` kept up to
  *   date while the game on screen is played);
  * - `go` to a game: for "next" one that started fresh after the game on screen ended (not the replacement of
- *   an interrupted game), for "any" the first other game being played, for an engine its game being played.
+ *   an interrupted game), for "any" the first other game being played, for an engine its game being played. For
+ *   "any" and an engine a game that started fresh comes first, since it waits for the page (ADR 0025) while one
+ *   that was already being played does not; such an older game is taken only `SETTLE_MS` after the page saw the
+ *   game on screen end, because the game that follows it starts a moment after its result arrives.
  */
 export function step(
   view: TournamentView,
   current: string,
   follow: Follow,
+  now: number = Date.now(),
 ): { action: 'stop'; notice: boolean } | { action: 'wait'; follow: Follow } | { action: 'go'; gameId: string } {
   // On the tournament's page there is no game to see being played: what plays now is not new for "next".
   const fresh = current === TOURNAMENT_PAGE ? playingIds(view, current) : null;
-  const waiting: Follow = follow.from === current ? follow : { ...follow, from: current, seen: fresh, to: null };
+  const waiting: Follow =
+    follow.from === current ? follow : { ...follow, from: current, seen: fresh, to: null, endedAt: undefined };
   if (view.status === 'registering' || unpaired(view)) {
     // Chosen before the start, or started without its games yet: the first fitting game is new.
     return { action: 'wait', follow: { ...waiting, seen: waiting.seen ?? [] } };
@@ -114,7 +123,7 @@ export function step(
   }
   const playing = playingIds(view, current);
   if (!ended(view, current)) {
-    return { action: 'wait', follow: { ...waiting, seen: playing } };
+    return { action: 'wait', follow: { ...waiting, seen: playing, endedAt: undefined } };
   }
   const { seen } = waiting;
   if (seen == null) {
@@ -126,18 +135,30 @@ export function step(
     const [x, y] = [byId(a), byId(b)];
     return x.round - y.round || x.board - y.board || x.game - y.game;
   };
-  const next =
-    target.kind === 'next'
-      ? // The first by round, board and game, so that "next" from the start always opens 1.1.1.
-        [...playing].sort(order).find((id) => !seen.includes(id) && !byId(id).resume)
-      : target.kind === 'any'
-        ? playing[0]
-        : playing.find((id) => involves(byId(id), target.entrant));
+  const isNew = (id: string) => !seen.includes(id);
+  // By round, board and game, so that "next" from the start always opens 1.1.1.
+  const fitting = [...playing]
+    .sort(order)
+    .filter((id) =>
+      target.kind === 'next' ? isNew(id) && !byId(id).resume : target.kind === 'any' || involves(byId(id), target.entrant),
+    );
+  const endedAt = waiting.endedAt ?? now;
+  const next = fitting.find(isNew) ?? (target.kind !== 'next' && now - endedAt >= SETTLE_MS ? fitting[0] : undefined);
   if (next) {
     return { action: 'go', gameId: next };
   }
+  if (fitting.length > 0) {
+    // Only games that were already being played: a moment for the one that starts now, which waits for the page.
+    return { action: 'wait', follow: { ...waiting, endedAt } };
+  }
   return hasGames(view, current, target) ? { action: 'wait', follow: waiting } : { action: 'stop', notice: true };
 }
+
+/**
+ * How long, in ms, a follow to "any" or an engine waits for a game to start fresh before it goes to one that was
+ * already being played: the result of the game on screen and the start of the next arrive one after the other.
+ */
+export const SETTLE_MS = 2000;
 
 /**
  * How far the OK button of the countdown has moved from its own colours (0) to Unfollow's (1), `elapsed` seconds
