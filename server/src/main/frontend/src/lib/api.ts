@@ -213,6 +213,9 @@ export const tournamentsApi = {
   remove: (id: string) => call<void>('DELETE', `/api/tournaments/${encodeURIComponent(id)}`),
   start: (id: string) => call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/start`),
   cancel: (id: string) => call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/cancel`),
+  /** Queues the tournament to start by itself once its owner's running one ends (F33). */
+  queue: (id: string) => call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/queue`),
+  unqueue: (id: string) => call<TournamentView>('DELETE', `/api/tournaments/${encodeURIComponent(id)}/queue`),
   pause: (id: string, mode: PauseMode) =>
     call<TournamentView>('PUT', `/api/tournaments/${encodeURIComponent(id)}/pause`, { mode }),
   resume: (id: string) => call<TournamentView>('DELETE', `/api/tournaments/${encodeURIComponent(id)}/pause`),

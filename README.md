@@ -25,7 +25,8 @@ runs next to the engines is [bestnode-client](https://github.com/Big-Whoop/bestn
 - **Tournaments**: round robin, double round robin and gauntlet, up to 100 cycles, round by round or with available
   opponents; open slots, invitations and auto-join; Chess960; opening books (EPD, PGN); adjudication from the
   engines' scores (with Fishtest and TCEC presets) and from Syzygy tablebases; Elo estimates with error bars and
-  rankings of setups and users.
+  rankings of setups and users. A user runs one tournament at a time and queues the next, which starts by itself;
+  admins run several at once.
 - **Games**: the server owns clocks, legality and results; clients compensate for lag, keep playing across a lost
   connection and resume after a server restart; an admin can pause one or all tournaments.
 - **Spectating**: live boards with clocks, evaluation graph and MultiPV arrows, a grid of up to 12 running games,

@@ -91,6 +91,39 @@ class TournamentRepositoryTests {
 	}
 
 	@Test
+	void theQueueAndARefusedStartFromItAreStored() {
+		UUID id = UUID.randomUUID();
+		var settings = new TournamentSettings("Queued " + id, null, null, null, null, null, null, List.of(), 2, null, null)
+			.withDefaults(new TournamentProperties(64, 10_000));
+		var queued = new Tournament(id, settings, TournamentStatus.REGISTERING, T0, null, null, List.of(), List.of(), null,
+				null, List.of(), List.of(), T0.plusSeconds(5), null);
+
+		repository.write(List.of(new Effects.SaveTournament(queued))).block(Duration.ofSeconds(10));
+		assertThat(load(id).queuedAt()).isEqualTo(T0.plusSeconds(5));
+		assertThat(load(id).queueRefusal()).isNull();
+
+		var refusal = new Tournament.QueueRefusal(T0.plusSeconds(60), "a tournament needs at least 2 entries to start");
+		repository.write(List.of(new Effects.SaveTournament(queued.withQueueRefusal(refusal))))
+			.block(Duration.ofSeconds(10));
+		assertThat(load(id).queuedAt()).isNull();
+		assertThat(load(id).queueRefusal()).isEqualTo(refusal);
+
+		repository.write(List.of(new Effects.SaveTournament(queued.withQueuedAt(T0.plusSeconds(90)))))
+			.block(Duration.ofSeconds(10));
+		assertThat(load(id).queuedAt()).isEqualTo(T0.plusSeconds(90));
+		assertThat(load(id).queueRefusal()).isNull();
+	}
+
+	private Tournament load(UUID id) {
+		return repository.load()
+			.block(Duration.ofSeconds(10))
+			.stream()
+			.filter(candidate -> candidate.id().equals(id))
+			.findFirst()
+			.orElseThrow();
+	}
+
+	@Test
 	void loadsWhatWasStoredAndPlaysTheInterruptedGameAgain() {
 		UUID id = UUID.randomUUID();
 		TournamentSettings settings = new TournamentSettings("Restart " + id, Format.DOUBLE_ROUND_ROBIN, 30_000L, 0L, 2,
