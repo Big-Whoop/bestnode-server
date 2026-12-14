@@ -46,3 +46,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0035](0035-hard-limits-and-measured-footprints.md) | Hard limits in threads and memory, measured footprints, configuration locked while connected | proposed (F22) |
 | [0036](0036-palette-changes-only-with-peters-consent.md) | Palette changes only with Peter's explicit consent | accepted |
 | [0037](0037-admin-pause.md) | Admins pause tournaments after running games or after current moves; held seats keep their engines | proposed (F24) |
+| [0040](0040-live-boards-over-one-board-stream.md) | Live boards come over one throttled board stream, filtered and sorted in the browser | proposed (F26) |
