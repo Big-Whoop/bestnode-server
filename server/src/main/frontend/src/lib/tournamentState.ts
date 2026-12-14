@@ -4,6 +4,7 @@ import type {
   ClientView,
   EngineView,
   EntryView,
+  Filler,
   Pairing,
   PauseState,
   Slot,
@@ -32,6 +33,7 @@ export type TournamentAction =
   | { type: 'result'; game: Pairing; version: number }
   | { type: 'standings'; standings: Standings; version: number }
   | { type: 'requests'; requests: SlotRequest[]; version: number }
+  | { type: 'fillers'; fillers: Filler[]; version: number }
   | { type: 'candidates'; candidates: Candidate[]; version: number }
   | { type: 'pause'; state: PauseState; version: number }
   | { type: 'deleted' }
@@ -85,6 +87,8 @@ export function reduceTournament(state: TournamentState, action: TournamentActio
       return { ...state, view: { ...next, standings: action.standings } };
     case 'requests':
       return { ...state, view: { ...next, requests: action.requests } };
+    case 'fillers':
+      return { ...state, view: { ...next, fillers: action.fillers } };
     case 'candidates':
       return { ...state, view: { ...next, autoJoinCandidates: action.candidates } };
     case 'pause':
@@ -164,11 +168,11 @@ export function freeOpenSlots(view: TournamentView): number {
 }
 
 /**
- * How a user brings one more engine (F05): `enter` a slot (an empty user slot of theirs, else a free open slot when
- * they have none yet), `ask` the owner when they already have a slot, or nothing, with the reason. In yolo mode
- * every slot is everyone's.
+ * How a user brings one more engine (F05, F30): `enter` a slot (an empty user slot of theirs, else a free open slot
+ * when they have none yet), `filler` when they have an entry and the tournament has open slots, `ask` the owner
+ * when they already have a slot and it has none, or nothing, with the reason. In yolo mode every slot is everyone's.
  */
-export type Way = { kind: 'enter'; slot: string } | { kind: 'ask' } | { kind: 'none'; reason: string };
+export type Way = { kind: 'enter'; slot: string } | { kind: 'filler' } | { kind: 'ask' } | { kind: 'none'; reason: string };
 
 export function wayIn(view: TournamentView, account: Account | null): Way {
   if (!account) {
@@ -191,8 +195,12 @@ export function wayIn(view: TournamentView, account: Account | null): Way {
     return { kind: 'enter', slot: mine[0].id };
   }
   const tookOpen = view.entries.some((entry) => entry.slot === 'open' && userOf(entry.client) === account.username);
+  const hasEntry = view.entries.some((entry) => entry.status === 'active' && userOf(entry.client) === account.username);
   if (!tookOpen && freeOpenSlots(view) > 0) {
     return { kind: 'enter', slot: 'open' };
+  }
+  if (hasEntry && view.settings.openSlots > 0) {
+    return { kind: 'filler' };
   }
   const invited = view.settings.slots.some((slot) => slot.user === account.username);
   if (invited || tookOpen) {
@@ -211,8 +219,10 @@ export interface AutoJoinPreview {
   openSlots: number;
   /** The invited users' slots no entry fills yet. */
   invitedSlots: number;
-  /** How many engines would join: one per invited slot whose user has an engine, one per user for the open slots. */
+  /** How many engines would join: one per invited slot whose user has an engine, then the open slots left after the fillers. */
   joining: number;
+  /** The fillers offered, which take the free open slots first (F30). */
+  fillers: number;
 }
 
 /** What auto-join would bring at the start, or null when the tournament does not fill slots that way. */
@@ -243,16 +253,21 @@ export function autoJoinPreview(view: TournamentView): AutoJoinPreview | null {
       joining++;
     }
   }
-  const withEntry = new Set(view.entries.filter((entry) => entry.status === 'active').map((entry) => autoJoinUserOf(entry.client)));
-  const openUsers = [...perUser.keys()].filter((user) => !withEntry.has(user) && !filledInvited.has(user)).length;
-  joining += Math.min(openSlots, openUsers);
-  return { engines: candidates.length, users: perUser.size, openSlots, invitedSlots: invited.length, joining };
+  // the open slots are shared among the users, fillers first (F30); every engine left may take one
+  const fillers = offeredFillers(view);
+  const engines = [...left.values()].reduce((sum, count) => sum + count, 0);
+  joining += Math.min(Math.max(0, openSlots - fillers), engines);
+  return { engines: candidates.length, users: perUser.size, openSlots, invitedSlots: invited.length, joining, fillers };
 }
 
-/** Who a client counts as for auto-join: its user, in yolo mode the client itself (F21). */
-function autoJoinUserOf(client: string): string {
-  const user = userOf(client);
-  return user === client || user === 'yolo' ? client : user;
+/** The fillers offered for engines that are not entered yet (F30). */
+export function offeredFillers(view: TournamentView): number {
+  return (view.fillers ?? []).filter((filler) => !view.entries.some((entry) => entry.id === `${filler.client}/${filler.engine}`)).length;
+}
+
+/** How many fillers would enter if the tournament started now: as many as free open slots allow (F30). */
+export function fillersJoining(view: TournamentView): number {
+  return view.status === 'registering' ? Math.min(offeredFillers(view), freeOpenSlots(view)) : 0;
 }
 
 /** The auto-join line of a registering tournament (F21). */
@@ -268,7 +283,8 @@ export function autoJoinText(preview: AutoJoinPreview): string {
   const matching =
     preview.engines === 0 ? 'no engine matches now' : `${plural(preview.engines, 'engine')} of ${plural(preview.users, 'user')} match now`;
   const verb = preview.openSlots + preview.invitedSlots === 1 ? 'is' : 'are';
-  return `Auto-join: ${matching}. Up to ${slots.join(' and ')} ${verb} filled from them when the tournament starts.`;
+  const from = preview.fillers > 0 && preview.openSlots > 0 ? 'from fillers first, then from them,' : 'from them';
+  return `Auto-join: ${matching}. Up to ${slots.join(' and ')} ${verb} filled ${from} when the tournament starts.`;
 }
 
 /** How a client's hard limits read: `16 threads, 64.0 GB, auto-join 25 %` (F22). */

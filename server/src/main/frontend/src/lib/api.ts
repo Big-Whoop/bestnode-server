@@ -14,6 +14,7 @@ import type {
   Clocks,
   EntryView,
   Failure,
+  Filler,
   GameEnd,
   GameListEntry,
   GameView,
@@ -227,6 +228,11 @@ export const tournamentsApi = {
     call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/requests/${encodeURIComponent(request)}/decline`),
   takeBack: (id: string, request: string) =>
     call<TournamentView>('DELETE', `/api/tournaments/${encodeURIComponent(id)}/requests/${encodeURIComponent(request)}`),
+  /** Offers one more engine for a free open slot at the start (F30). */
+  joinAsFiller: (id: string, client: string, engine: string) =>
+    call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/fillers`, { client, engine }),
+  removeFiller: (id: string, filler: string) =>
+    call<TournamentView>('DELETE', `/api/tournaments/${encodeURIComponent(id)}/fillers/${encodeURIComponent(filler)}`),
   declineInvitation: (id: string) => call<TournamentView>('DELETE', `/api/tournaments/${encodeURIComponent(id)}/invitation`),
   clients: () => call<ClientView[]>('GET', '/api/clients'),
   users: (prefix: string) => call<string[]>('GET', `/api/users?prefix=${encodeURIComponent(prefix)}`),
@@ -382,6 +388,7 @@ export function useTournamentStream(id: string): TournamentState {
     on<Pairing>('result', (game, version) => dispatch({ type: 'result', game, version }));
     on<Standings>('standings', (standings, version) => dispatch({ type: 'standings', standings, version }));
     on<SlotRequest[]>('requests', (requests, version) => dispatch({ type: 'requests', requests, version }));
+    on<Filler[]>('fillers', (fillers, version) => dispatch({ type: 'fillers', fillers, version }));
     on<Candidate[]>('candidates', (candidates, version) => dispatch({ type: 'candidates', candidates, version }));
     on<PauseState>('pause', (state, version) => dispatch({ type: 'pause', state, version }));
     on<string>('deleted', () => {

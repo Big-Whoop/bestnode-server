@@ -293,6 +293,17 @@ export interface SlotRequest {
   displayName?: string | null;
 }
 
+/** An engine its user offers for a free open slot at the start, before auto-join (F30). */
+export interface Filler {
+  id: string;
+  user: string;
+  client: string;
+  engine: string;
+  addedAt: string;
+  /** The name the engine was shown under when it was offered (F23). */
+  displayName?: string | null;
+}
+
 export interface TournamentSettings {
   name: string;
   format: Format;
@@ -517,6 +528,8 @@ export interface TournamentView {
   waiting?: WaitingGame[];
   /** While an update is scheduled, from when the tournament gets no new game before it (F27); else null. */
   cutoff?: string | null;
+  /** The engines offered for free open slots at the start, in the order they were offered (F30). */
+  fillers?: Filler[];
 }
 
 export interface TournamentSummary {

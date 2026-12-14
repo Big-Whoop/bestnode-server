@@ -373,7 +373,7 @@ final class Tournaments {
 				return effects.fail(Failure.conflict("no open slot is free"));
 			}
 			if (!actor.yolo() && tournament.openEntries().stream().anyMatch(entry -> actor.username().equals(entry.user()))) {
-				return effects.fail(Failure.refused("you already have an open slot; ask the owner for another"));
+				return effects.fail(Failure.refused("you already have an open slot; join as filler for another"));
 			}
 			slotId = Entry.OPEN;
 		}
@@ -525,6 +525,66 @@ final class Tournaments {
 		return effects.reply(view(tournaments.get(id)));
 	}
 
+	/**
+	 * A user who already has an entry offers one more engine for a free open slot at the start (F30). It takes no slot
+	 * now: open slots stay free for users who enter by hand.
+	 */
+	Effects addFiller(UUID id, Account actor, String client, String engine, Instant now) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		Optional<Failure> denied = visibleTo(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		if (tournament.status() != TournamentStatus.REGISTERING) {
+			return effects.fail(Failure.conflict("fillers close at the start"));
+		}
+		if (!actor.yolo() && !actor.owns(client)) {
+			return effects.fail(Failure.forbidden("you can only offer engines of your own clients"));
+		}
+		if (tournament.settings().openSlots() == 0) {
+			return effects.fail(Failure.refused("this tournament has no open slots; ask the owner for another slot"));
+		}
+		String user = AutoJoins.userOf(client);
+		if (tournament.activeEntries().stream().noneMatch(entry -> AutoJoins.userOf(entry.client()).equals(user))) {
+			return effects.fail(Failure.refused("only a user who has an entry may join as filler; enter an engine first"));
+		}
+		if (tournament.fillers().stream().anyMatch(filler -> filler.client().equals(client) && filler.engine().equals(engine))) {
+			return effects.fail(Failure.conflict(Entry.id(client, engine) + " is already a filler"));
+		}
+		Optional<String> refusal = whyNot(tournament, client, engine);
+		if (refusal.isPresent()) {
+			return effects.fail(Failure.refused(refusal.get()));
+		}
+		var filler = new Filler(ids.get(), actor.username(), client, engine, now,
+				lobby.player(client, engine).map(Player::shownName).orElse(engine));
+		tournaments.put(id, tournament.withFillers(append(tournament.fillers(), filler)));
+		effects.writes.add(new Effects.SaveFiller(id, filler));
+		event(effects, id, TournamentEvent.FILLERS, tournaments.get(id).fillers());
+		LOG.info("Tournament {}: {} offers {} as filler", tournament.settings().name(), actor.username(),
+				Entry.id(client, engine));
+		return effects.reply(view(tournaments.get(id)));
+	}
+
+	/** The user who offered a filler takes it back, or the owner or an admin removes it (F30). */
+	Effects removeFiller(UUID id, UUID fillerId, Account actor) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		Optional<Failure> denied = visibleTo(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		Optional<Filler> filler = tournament.fillers().stream().filter(each -> each.id().equals(fillerId)).findFirst();
+		if (filler.isEmpty()) {
+			return effects.fail(Failure.unknown("the filler"));
+		}
+		if (!tournament.managedBy(actor) && !filler.get().user().equals(actor.username())) {
+			return effects.fail(Failure.forbidden("only the owner, an admin or the user who offered it"));
+		}
+		removeFiller(effects, id, fillerId);
+		return effects.reply(view(tournaments.get(id)));
+	}
+
 	/** An invited user declines: their empty user slots go. */
 	Effects declineInvitation(UUID id, Account actor) {
 		var effects = new Effects();
@@ -633,10 +693,11 @@ final class Tournaments {
 		}
 		join(effects, tournament, joining, seed, now);
 		Tournament joined = tournaments.get(id);
-		// Empty slots are dropped and open requests declined (F05).
+		// Empty slots are dropped, open requests declined (F05) and the fillers left over dropped (F30).
 		changeSlots(effects, id, joined.settings().slots().stream()
 			.filter(slot -> joined.filling(slot.id()).isPresent()).toList(), joined.openEntries().size());
 		tournament.requests().forEach(request -> removeRequest(effects, id, request.id()));
+		tournament.fillers().forEach(filler -> removeFiller(effects, id, filler.id()));
 		Tournament current = tournaments.get(id);
 		List<String> entrants = current.entries().stream().map(Entry::id).toList();
 		List<Pairing> pairings = Schedule.pairings(entrants, current.challengers(), current.settings(),
@@ -1580,7 +1641,6 @@ final class Tournaments {
 		if (emptySlotUsers.isEmpty() && !openFree) {
 			return List.of();
 		}
-		Set<String> usersWithEntry = usersWithEntry(tournament);
 		List<Candidate> found = new ArrayList<>();
 		for (String client : new TreeSet<>(lobby.clients())) {
 			if (freeClients.contains(client)) {
@@ -1590,7 +1650,8 @@ final class Tournaments {
 			String user = AutoJoins.userOf(client);
 			// an invited user slot is filled only by its own user (F05)
 			boolean invited = emptySlotUsers.contains(user);
-			if (!invited && !(openFree && !usersWithEntry.contains(user))) {
+			// several engines of one user may share the free open slots (F30)
+			if (!invited && !openFree) {
 				continue;
 			}
 			for (Player player : lobby.players(client)) {
@@ -1630,35 +1691,62 @@ final class Tournaments {
 			.toList();
 	}
 
-	/** The users who have an entry in the tournament, as auto-join counts them. */
-	private static Set<String> usersWithEntry(Tournament tournament) {
-		return tournament.activeEntries().stream().map(entry -> AutoJoins.userOf(entry.client())).collect(Collectors.toSet());
+	/** How many active entries each user has in the tournament, as the draw counts users (F30). */
+	private static Map<String, Integer> entriesPerUser(Tournament tournament) {
+		Map<String, Integer> entries = new HashMap<>();
+		tournament.activeEntries().forEach(entry -> entries.merge(AutoJoins.userOf(entry.client()), 1, Integer::sum));
+		return entries;
 	}
 
-	/** Draws the engines that join the tournament at its start, with the slots they fill. */
+	/**
+	 * The fillers that may enter if the tournament started now, as candidates (F30): connected, not entered yet and
+	 * within their client's limits.
+	 */
+	private List<Candidate> fillerCandidates(Tournament tournament) {
+		List<Candidate> found = new ArrayList<>();
+		for (Filler filler : tournament.fillers()) {
+			String client = filler.client();
+			if (freeClients.contains(client) || whyNot(tournament, client, filler.engine()).isPresent()) {
+				continue;
+			}
+			lobby.player(client, filler.engine())
+				.ifPresent(player -> found.add(new Candidate(AutoJoins.userOf(client), client, filler.engine(),
+						player.engine().idName(), player.shownName())));
+		}
+		return found;
+	}
+
+	/**
+	 * Draws the engines that enter the tournament at its start, with the slots they fill: fillers (F30), then those
+	 * that join by themselves (F21).
+	 */
 	private List<AutoJoins.Taken> joining(Tournament tournament, long seed) {
+		List<Candidate> fillers = fillerCandidates(tournament);
 		List<Candidate> candidates = candidates(tournament);
-		if (candidates.isEmpty()) {
+		if (fillers.isEmpty() && candidates.isEmpty()) {
 			return List.of();
 		}
-		List<Slot> slots = emptyUserSlots(tournament);
+		List<Slot> slots = tournament.settings().autoJoins() ? emptyUserSlots(tournament) : List.of();
 		// an engine that does not fit is skipped and the next that fits is taken, whatever the pick (F22)
-		return AutoJoins.draw(candidates, slots,
+		return AutoJoins.draw(fillers, candidates, slots,
 				Math.max(0, tournament.settings().openSlots() - tournament.openEntries().size()),
-				usersWithEntry(tournament), (candidate, taken) -> {
-					String client = candidate.client();
-					List<Usage.Seat> seats = new ArrayList<>();
-					taken.stream()
-						.map(AutoJoins.Taken::candidate)
-						.filter(each -> each.client().equals(client))
-						.forEach(each -> lobby.player(client, each.engine())
-							.ifPresent(player -> seats.add(newSeat(tournament, client, player, true))));
-					lobby.player(client, candidate.engine())
-						.ifPresent(player -> seats.add(newSeat(tournament, client, player, true)));
-					return admission(client, tournament, seats).isEmpty();
-				}, client -> lobby.limits(client).map(Limits::pickOrDefault).orElse(Limits.AutoJoinPick.FIRST),
+				entriesPerUser(tournament), (candidate, taken) -> fitsNext(tournament, candidate, true, taken),
+				(candidate, taken) -> fitsNext(tournament, candidate, false, taken),
+				client -> lobby.limits(client).map(Limits::pickOrDefault).orElse(Limits.AutoJoinPick.FIRST),
 				client -> lobby.players(client).stream().map(player -> player.engine().name()).toList(),
 				turns, seed);
+	}
+
+	/** Whether an engine may still enter at the start next to those drawn before it on its client (F22, F30). */
+	private boolean fitsNext(Tournament tournament, Candidate candidate, boolean auto, List<AutoJoins.Taken> taken) {
+		String client = candidate.client();
+		List<Usage.Seat> seats = new ArrayList<>();
+		taken.stream()
+			.filter(each -> each.candidate().client().equals(client))
+			.forEach(each -> lobby.player(client, each.candidate().engine())
+				.ifPresent(player -> seats.add(newSeat(tournament, client, player, each.auto()))));
+		lobby.player(client, candidate.engine()).ifPresent(player -> seats.add(newSeat(tournament, client, player, auto)));
+		return admission(client, tournament, seats).isEmpty();
 	}
 
 	/**
@@ -1677,7 +1765,7 @@ final class Tournaments {
 			joining.stream()
 				.filter(taken -> taken.candidate().client().equals(client))
 				.forEach(taken -> lobby.player(client, taken.candidate().engine())
-					.ifPresent(player -> extra.add(newSeat(tournament, client, player, true))));
+					.ifPresent(player -> extra.add(newSeat(tournament, client, player, taken.auto()))));
 			Optional<String> why = admission(client, tournament, extra);
 			if (why.isPresent()) {
 				return Optional.of(why.get() + "; lower the entries of " + client + " or raise its limits");
@@ -1686,22 +1774,29 @@ final class Tournaments {
 		return Optional.empty();
 	}
 
-	/** Enters the engines drawn at the start and logs the draw. */
+	/** Enters the engines drawn at the start, fillers first, and logs the draw. */
 	private void join(Effects effects, Tournament tournament, List<AutoJoins.Taken> joining, long seed, Instant now) {
-		if (!tournament.settings().autoJoins()) {
+		if (joining.isEmpty() && tournament.fillers().isEmpty() && !tournament.settings().autoJoins()) {
 			return;
 		}
-		joining.forEach(taken -> addEntry(effects, tournament.id(), taken.candidate().client(), taken.candidate().engine(),
-				taken.slot(), now, true));
+		// fillers enter before the engines that join by themselves, so that they come first in the entry order (F30)
+		joining.stream()
+			.sorted(Comparator.comparing(AutoJoins.Taken::auto))
+			.forEach(taken -> addEntry(effects, tournament.id(), taken.candidate().client(), taken.candidate().engine(),
+					taken.slot(), now, taken.auto()));
 		// round robin goes on where the draw left it (F22)
 		joining.stream()
 			.filter(taken -> taken.turn() != null)
 			.forEach(taken -> turns.put(taken.candidate().client(), taken.turn()));
-		Set<Candidate> taken = joining.stream().map(AutoJoins.Taken::candidate).collect(Collectors.toSet());
-		List<String> left = candidates(tournament).stream().filter(candidate -> !taken.contains(candidate))
-			.map(Candidate::entrant).toList();
-		LOG.info("Tournament {}: auto-join draw with seed {} took {} and left out {}", tournament.settings().name(), seed,
-				joining.stream().map(each -> each.candidate().entrant() + " (" + each.slot() + ")").toList(), left);
+		Set<String> taken = joining.stream().map(each -> each.candidate().entrant()).collect(Collectors.toSet());
+		List<String> fillersLeft = tournament.fillers().stream().map(Filler::entrant).filter(each -> !taken.contains(each))
+			.toList();
+		List<String> left = candidates(tournament).stream().map(Candidate::entrant).filter(each -> !taken.contains(each))
+			.toList();
+		LOG.info("Tournament {}: draw with seed {} took {}; left out fillers {} and candidates {}",
+				tournament.settings().name(), seed,
+				joining.stream().map(each -> each.candidate().entrant() + " (" + each.slot()
+						+ (each.auto() ? ", auto" : ", filler") + ")").toList(), fillersLeft, left);
 	}
 
 	/** Sends the candidates of every tournament whose candidates changed since they were last sent. */
@@ -1730,6 +1825,14 @@ final class Tournaments {
 		tournaments.put(id, changed);
 		effects.writes.add(new Effects.SaveTournament(changed));
 		event(effects, id, TournamentEvent.SETTINGS, changed.settings());
+	}
+
+	private void removeFiller(Effects effects, UUID id, UUID fillerId) {
+		Tournament tournament = tournaments.get(id);
+		tournaments.put(id, tournament.withFillers(
+				tournament.fillers().stream().filter(filler -> !filler.id().equals(fillerId)).toList()));
+		effects.writes.add(new Effects.DeleteFiller(fillerId));
+		event(effects, id, TournamentEvent.FILLERS, tournaments.get(id).fillers());
 	}
 
 	private void removeRequest(Effects effects, UUID id, UUID requestId) {
@@ -2434,7 +2537,7 @@ final class Tournaments {
 				tournament.entries().stream().map(entry -> entryView(tournament, entry)).toList(),
 				shown(tournament, tournament.pairings()), Standings.of(tournament), tournament.owner(),
 				tournament.requests(), tournament.roundsPerCycle(), candidates(tournament), pauseView(tournament),
-				waiting(tournament), scheduledUpdate() ? cutoff(tournament, update.at()) : null);
+				waiting(tournament), scheduledUpdate() ? cutoff(tournament, update.at()) : null, tournament.fillers());
 	}
 
 	/**

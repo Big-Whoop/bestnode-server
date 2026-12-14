@@ -35,7 +35,7 @@ class AutoJoinTournamentsTests {
 	private final Clients clients = new Clients();
 
 	@Test
-	void freeOpenSlotsAreFilledAtTheStartOneEngineEachByDistinctUsers() {
+	void freeOpenSlotsAreSharedAmongTheUsersAtTheStart() {
 		clients.connect("bob/pc", Fakes.limits(2, 2), auto("sf", ANY), auto("lc0", ANY));
 		clients.connect("carol/box", Fakes.ONE_GAME, auto("sf", ANY));
 		clients.connect("dave/pi", Fakes.ONE_GAME, Fakes.engine("sf", "sf 17", 8, true));
@@ -46,18 +46,39 @@ class AutoJoinTournamentsTests {
 
 		TournamentView view = view(started);
 		assertThat(view.status()).isEqualTo(TournamentStatus.RUNNING);
-		assertThat(view.entries()).hasSize(2).allSatisfy(entry -> {
+		assertThat(view.entries()).hasSize(3).allSatisfy(entry -> {
 			assertThat(entry.auto()).isTrue();
 			assertThat(entry.slot()).isEqualTo(Entry.OPEN);
 		});
-		assertThat(view.entries()).extracting(entry -> entry.client()).containsExactlyInAnyOrder("bob/pc", "carol/box");
-		// the empty open slots are dropped, the entries stored as auto
-		assertThat(view.settings().openSlots()).isEqualTo(2);
+		// each user gets one first; bob's client carries a second (F30)
+		assertThat(view.entries()).extracting(EntryView::id)
+			.containsExactlyInAnyOrder("bob/pc/sf", "bob/pc/lc0", "carol/box/sf");
+		assertThat(view.entries().subList(0, 2)).extracting(EntryView::client)
+			.containsExactlyInAnyOrder("bob/pc", "carol/box");
+		// the empty open slot is dropped, the entries stored as auto
+		assertThat(view.settings().openSlots()).isEqualTo(3);
 		assertThat(started.writes).filteredOn(Effects.SaveEntry.class::isInstance)
 			.map(write -> ((Effects.SaveEntry) write).entry())
 			.allSatisfy(entry -> assertThat(entry.auto()).isTrue())
-			.hasSize(2);
+			.hasSize(3);
 		assertThat(view.autoJoinCandidates()).isEmpty();
+	}
+
+	@Test
+	void tenOpenSlotsGoFourThreeThreeToThreeUsers() {
+		for (String user : List.of("bob", "carol", "dave")) {
+			clients.connect(user + "/pc", new Limits(8, 800, 100), auto("a", ANY), auto("b", ANY), auto("c", ANY),
+					auto("d", ANY), auto("e", ANY));
+		}
+		lobby();
+		UUID id = create(ALICE, settings("Ten", 10, null));
+
+		TournamentView view = view(tournaments.start(id, ALICE, T0));
+
+		assertThat(view.entries()).hasSize(10);
+		assertThat(view.entries().stream()
+			.collect(java.util.stream.Collectors.groupingBy(EntryView::client, java.util.stream.Collectors.counting()))
+			.values()).containsExactlyInAnyOrder(4L, 3L, 3L);
 	}
 
 	@Test

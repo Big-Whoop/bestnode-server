@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoJoinPreview, autoJoinText, initialTournamentState, reduceTournament } from './tournamentState';
+import { autoJoinPreview, autoJoinText, fillersJoining, initialTournamentState, reduceTournament } from './tournamentState';
 import { autoJoinFillable, emptyForm, formOf, settingsOf } from './tournamentForm';
 import type { Candidate, EntryView, TournamentView } from './types';
 
@@ -49,7 +49,7 @@ describe('auto-join preview (F21)', () => {
     expect(autoJoinPreview(view({}, { autoJoin: null }))).toBeNull();
   });
 
-  it('counts one engine per user for the open slots and the invited slots of users with engines', () => {
+  it('counts the open slots shared among the users and the invited slots of users with engines', () => {
     const preview = autoJoinPreview(
       view(
         {
@@ -59,8 +59,8 @@ describe('auto-join preview (F21)', () => {
         { slots: [{ id: 's1', user: 'erin' }, { id: 's2', user: 'frank' }], openSlots: 2 },
       ),
     );
-    // erin fills her invited slot; one open slot is free and bob and carol want it; dave already has an entry
-    expect(preview).toEqual({ engines: 5, users: 4, openSlots: 1, invitedSlots: 2, joining: 2 });
+    // erin fills her invited slot; one open slot is free, and bob, carol and dave may share it (F30)
+    expect(preview).toEqual({ engines: 5, users: 4, openSlots: 1, invitedSlots: 2, joining: 2, fillers: 0 });
   });
 
   it('never counts a gauntlet challenger slot', () => {
@@ -70,17 +70,33 @@ describe('auto-join preview (F21)', () => {
         { format: 'gauntlet', slots: [{ id: 's1', user: 'bob', challenger: true }], openSlots: 1 },
       ),
     );
-    expect(preview).toEqual({ engines: 2, users: 2, openSlots: 1, invitedSlots: 0, joining: 1 });
+    expect(preview).toEqual({ engines: 2, users: 2, openSlots: 1, invitedSlots: 0, joining: 1, fillers: 0 });
+  });
+
+  it('gives the free open slots to fillers first and to one user several engines (F30)', () => {
+    const shared = view({ autoJoinCandidates: [candidate('bob'), candidate('bob', 'lc0'), candidate('carol')] }, { openSlots: 3 });
+    expect(autoJoinPreview(shared)).toEqual({ engines: 3, users: 2, openSlots: 3, invitedSlots: 0, joining: 3, fillers: 0 });
+    const filled = {
+      ...shared,
+      entries: [entry('dave/pc', 'open')],
+      fillers: [{ id: 'f1', user: 'dave', client: 'dave/pc', engine: 'lc0', addedAt: '2026-12-14T20:00:00Z' }],
+    };
+    // two open slots are free: dave's filler takes one, auto-join the other
+    expect(autoJoinPreview(filled)).toEqual({ engines: 3, users: 2, openSlots: 2, invitedSlots: 0, joining: 1, fillers: 1 });
+    expect(fillersJoining(filled)).toBe(1);
+    expect(autoJoinText(autoJoinPreview(filled)!)).toBe(
+      'Auto-join: 3 engines of 2 users match now. Up to 2 free open slots are filled from fillers first, then from them, when the tournament starts.',
+    );
   });
 
   it('reads as a sentence', () => {
-    expect(autoJoinText({ engines: 7, users: 5, openSlots: 4, invitedSlots: 1, joining: 5 })).toBe(
+    expect(autoJoinText({ engines: 7, users: 5, openSlots: 4, invitedSlots: 1, joining: 5, fillers: 0 })).toBe(
       'Auto-join: 7 engines of 5 users match now. Up to 4 free open slots and 1 invited slot are filled from them when the tournament starts.',
     );
-    expect(autoJoinText({ engines: 0, users: 0, openSlots: 1, invitedSlots: 0, joining: 0 })).toBe(
+    expect(autoJoinText({ engines: 0, users: 0, openSlots: 1, invitedSlots: 0, joining: 0, fillers: 0 })).toBe(
       'Auto-join: no engine matches now. Up to 1 free open slot is filled from them when the tournament starts.',
     );
-    expect(autoJoinText({ engines: 1, users: 1, openSlots: 0, invitedSlots: 0, joining: 0 })).toBe(
+    expect(autoJoinText({ engines: 1, users: 1, openSlots: 0, invitedSlots: 0, joining: 0, fillers: 0 })).toBe(
       'Auto-join: no free open or invited slot to fill.',
     );
   });

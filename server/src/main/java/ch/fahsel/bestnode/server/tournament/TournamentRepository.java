@@ -145,6 +145,16 @@ class TournamentRepository {
 			.all()
 			.collect(HashMap::new,
 					(map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
+		Mono<Map<UUID, List<Filler>>> fillers = database.sql("""
+				select id, tournament_id, username, client, engine, added_at, display_name from tournament_filler
+				order by added_at
+				""").map(row -> Map.entry(row.get("tournament_id", UUID.class),
+				new Filler(row.get("id", UUID.class), row.get("username", String.class), row.get("client", String.class),
+						row.get("engine", String.class), row.get("added_at", Instant.class),
+						row.get("display_name", String.class))))
+			.all()
+			.collect(HashMap::new,
+					(map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
 		Flux<Row> rows = database.sql("""
 				select t.id, t.settings::text as settings, t.status, t.created_at, t.started_at, t.ended_at, t.owner_id,
 				    u.username as owner
@@ -156,13 +166,13 @@ class TournamentRepository {
 					row.get("started_at", Instant.class), row.get("ended_at", Instant.class),
 					row.get("owner_id", UUID.class), row.get("owner", String.class)))
 			.all();
-		return Mono.zip(rows.collectList(), entries, pairings, requests)
+		return Mono.zip(rows.collectList(), entries, pairings, requests, fillers)
 			.map(all -> all.getT1()
 				.stream()
 				.map(row -> new Tournament(row.id(), row.settings(), row.status(), row.createdAt(), row.startedAt(),
 						row.endedAt(), all.getT2().getOrDefault(row.id(), List.of()),
 						all.getT3().getOrDefault(row.id(), List.of()), row.ownerId(), row.owner(),
-						all.getT4().getOrDefault(row.id(), List.of())))
+						all.getT4().getOrDefault(row.id(), List.of()), all.getT5().getOrDefault(row.id(), List.of())))
 				.toList());
 	}
 
@@ -206,6 +216,15 @@ class TournamentRepository {
 				.then();
 			case Effects.DeleteRequest(UUID requestId) ->
 				database.sql("delete from tournament_request where id = :id").bind("id", requestId).then();
+			case Effects.SaveFiller(UUID id, Filler filler) -> database.sql("""
+					insert into tournament_filler (id, tournament_id, username, client, engine, added_at, display_name)
+					values (:id, :tournament, :username, :client, :engine, :at, :displayName)
+					""").bind("id", filler.id()).bind("tournament", id).bind("username", filler.user())
+				.bind("client", filler.client()).bind("engine", filler.engine()).bind("at", filler.addedAt())
+				.bind("displayName", filler.displayName() == null ? filler.engine() : filler.displayName())
+				.then();
+			case Effects.DeleteFiller(UUID fillerId) ->
+				database.sql("delete from tournament_filler where id = :id").bind("id", fillerId).then();
 			case Effects.SavePause(UUID id, Pause pause) -> savePause(id, pause);
 			case Effects.SaveUpdate(SiteUpdate update) -> saveUpdate(update);
 			case Effects.DeleteTournament(UUID id) ->

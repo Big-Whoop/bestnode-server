@@ -56,4 +56,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0045](0045-repository-protection.md) | Both repositories are protected by rulesets, and fork pull requests stay off the runners | accepted |
 | [0046](0046-scheduled-update.md) | An admin schedules updates; new games stop at a cutoff per time control, the rest is replaced | proposed (F27) |
 | [0047](0047-server-updates-itself.md) | The server updates itself at a scheduled update, signed, in its own JVM; migrations only expand | proposed (F28) |
-| [0048](0048-auto-join-shares-open-slots-evenly.md) | Free open slots are shared evenly among users, fillers before auto-join | proposed (F30) |
+| [0048](0048-auto-join-shares-open-slots-evenly.md) | Free open slots are shared evenly among users, fillers before auto-join | accepted (F30) |

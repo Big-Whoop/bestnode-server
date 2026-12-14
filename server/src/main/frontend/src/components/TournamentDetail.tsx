@@ -27,6 +27,7 @@ import {
   autoJoinPreview,
   autoJoinText,
   emptySlotsOf,
+  fillersJoining,
   formatPoints,
   limitsText,
   userOf,
@@ -393,13 +394,18 @@ function EntryStandings({
   );
 }
 
-/** The signed-in user's own engines, each with Enter (a slot of theirs or an open slot) or Ask, or why not. */
+/**
+ * The signed-in user's own engines, each with Enter (a slot of theirs or an open slot), Join as filler (F30) or Ask, or
+ * why not.
+ */
 function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<unknown>) => void }) {
   const { account } = useSession();
   const { data: clients } = usePolled(tournamentsApi.clients, 5_000, [view.id, account?.username]);
   const way = wayIn(view, account);
   const asked = (client: string, engine: string) =>
     view.requests.some((request) => request.client === client && request.engine === engine);
+  const offered = (client: string, engine: string) =>
+    (view.fillers ?? []).some((filler) => filler.client === client && filler.engine === engine);
   const candidates = (clients ?? [])
     .map((client) => ({
       client,
@@ -409,12 +415,20 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-semibold">{way.kind === 'ask' ? 'Ask for another slot' : 'Enter an engine'}</h2>
+        <h2 className="font-semibold">
+          {way.kind === 'ask' ? 'Ask for another slot' : way.kind === 'filler' ? 'Join as filler' : 'Enter an engine'}
+        </h2>
         {way.kind === 'enter' && (
           <span className="text-muted-foreground text-xs">{way.slot === 'open' ? 'into an open slot' : 'into your slot'}</span>
         )}
       </CardHeader>
       {way.kind === 'none' && <CardContent className="text-muted-foreground text-sm">You cannot enter: {way.reason}.</CardContent>}
+      {way.kind === 'filler' && (
+        <CardContent className="text-muted-foreground text-xs">
+          You have an entry already. A filler takes no slot now: at the start, the open slots still free go to fillers first,
+          shared evenly among users, then to engines that join by themselves. Fillers left over are dropped.
+        </CardContent>
+      )}
       {way.kind === 'ask' && (
         <CardContent className="text-muted-foreground text-xs">
           You have a slot already. The owner accepts or declines a request; requests still open at the start are declined.
@@ -437,7 +451,9 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
                 </span>
               </div>
               {engines.map((engine) => {
-                const reason = whyNotEnter(client, engine, view) ?? (asked(client.name, engine.name) ? 'asked' : null);
+                const reason =
+                  whyNotEnter(client, engine, view) ??
+                  (asked(client.name, engine.name) ? 'asked' : offered(client.name, engine.name) ? 'filler' : null);
                 return (
                   <div key={engine.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-4">
                     <span title={engine.idName ? `UCI: ${engine.idName}` : undefined}>{engine.displayName ?? engine.idName ?? engine.name}</span>
@@ -448,6 +464,10 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
                     ) : way.kind === 'enter' ? (
                       <Button variant="outline" onClick={() => act(() => tournamentsApi.enter(view.id, way.slot, client.name, engine.name))}>
                         Enter
+                      </Button>
+                    ) : way.kind === 'filler' ? (
+                      <Button variant="outline" onClick={() => act(() => tournamentsApi.joinAsFiller(view.id, client.name, engine.name))}>
+                        Join as filler
                       </Button>
                     ) : (
                       <Button variant="outline" onClick={() => act(() => tournamentsApi.request(view.id, client.name, engine.name))}>
@@ -465,9 +485,41 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
   );
 }
 
-/** The entries a start would have now: those entered and those auto-join would bring (F21). */
+/** The entries a start would have now: those entered, the fillers (F30) and those auto-join would bring (F21). */
 function startingEntries(view: TournamentView): number {
-  return view.entries.length + (autoJoinPreview(view)?.joining ?? 0);
+  return view.entries.length + fillersJoining(view) + (autoJoinPreview(view)?.joining ?? 0);
+}
+
+/** The fillers offered while registering, for everyone to see; their user, the owner and admins take them back (F30). */
+function Fillers({ view, act }: { view: TournamentView; act: (run: () => Promise<unknown>) => void }) {
+  const { account } = useSession();
+  const owner = manages(account, view.owner);
+  const fillers = view.fillers ?? [];
+  if (fillers.length === 0 || view.status !== 'registering') {
+    return null;
+  }
+  return (
+    <Card data-fillers>
+      <CardHeader>
+        <h2 className="font-semibold">Fillers</h2>
+        <span className="text-muted-foreground text-xs">fill free open slots at the start, before auto-join</span>
+      </CardHeader>
+      <div className="divide-y divide-border text-sm">
+        {fillers.map((filler) => (
+          <div key={filler.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+            <span className="font-medium">{filler.displayName ?? filler.engine}</span>
+            <span className="text-muted-foreground text-xs">{ownerLine(filler.client)}</span>
+            <span className="flex-1" />
+            {(owner || filler.user === account?.username) && (
+              <Button variant="ghost" onClick={() => act(() => tournamentsApi.removeFiller(view.id, filler.id))}>
+                {filler.user === account?.username ? 'Take back' : 'Remove'}
+              </Button>
+            )}
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
 }
 
 /** While registering with auto-join on: how many engines match now and which slots they would fill (F21). */
@@ -706,6 +758,7 @@ export function TournamentDetail({
         </SharedLists>
       )}
       {!single && <EntryStandings view={view} act={act} current={current} />}
+      <Fillers view={view} act={act} />
       <Requests view={view} act={act} />
       {actions.includes('enter') && account && !(owner && wayIn(view, account).kind === 'none') && <Enter view={view} act={act} />}
       {!single && <Rounds view={view} current={current} />}
