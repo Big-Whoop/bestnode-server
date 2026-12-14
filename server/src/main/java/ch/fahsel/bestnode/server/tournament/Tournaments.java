@@ -7,6 +7,7 @@ import ch.fahsel.bestnode.server.book.Book;
 import ch.fahsel.bestnode.server.game.Opening;
 import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Limits;
+import ch.fahsel.bestnode.server.game.AutoJoinedPlayer;
 import ch.fahsel.bestnode.server.game.AwayPlayer;
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.server.game.FinishedGame;
@@ -1662,6 +1663,8 @@ final class Tournaments {
 					|| !free(tournament, blackEntry, counts) || !usage.fits(seats, settings.ponder())) {
 				continue;
 			}
+			white = white.map(player -> whiteEntry.auto() ? new AutoJoinedPlayer(player) : player);
+			black = black.map(player -> blackEntry.auto() ? new AutoJoinedPlayer(player) : player);
 			UUID gameId = ids.get();
 			Pairing.Resume resume = pairing.status() == Pairing.Status.INTERRUPTED ? pairing.resume() : null;
 			var setup = resume == null

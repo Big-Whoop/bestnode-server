@@ -112,6 +112,22 @@ class MessageJsonTests {
 	}
 
 	@Test
+	void marksTheAssignOfAnEntryThatJoinedByItself() {
+		var assign = new Assign(GAME, Color.WHITE, "sf", Notation.START_FEN, new TimeControl(1_000, 0), "x", null, null,
+				"Winter cup", "1.1", null, null, null, true);
+
+		String written = json.writeValueAsString(assign);
+
+		assertThat(written).contains("\"autoJoined\":true");
+		assertThat(json.readValue(written, Message.class)).isEqualTo(assign);
+		assertThat(assign.joinedByItself()).isTrue();
+		assertThat(json.writeValueAsString(new Assign(GAME, Color.WHITE, "sf", Notation.START_FEN,
+				new TimeControl(1_000, 0), "x"))).doesNotContain("autoJoined");
+		assertThat(new Assign(GAME, Color.WHITE, "sf", Notation.START_FEN, new TimeControl(1_000, 0), "x")
+			.joinedByItself()).isFalse();
+	}
+
+	@Test
 	void carriesTheDisplayNameAndFallsBackToIdNameThenKey() {
 		var named = new EngineDescription("k7m2q9xd", "Integral v8", null, List.of(), null, null, null,
 				"Integral (MultiPV 2)", null);

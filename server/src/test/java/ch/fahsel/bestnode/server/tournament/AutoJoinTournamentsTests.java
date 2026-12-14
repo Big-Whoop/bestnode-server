@@ -79,6 +79,29 @@ class AutoJoinTournamentsTests {
 	}
 
 	@Test
+	void theGamesOfAnEntryThatJoinedByItselfAreMarkedForItsClient() {
+		clients.connect("bob/pc", Fakes.ONE_GAME, Fakes.engine("sf", "sf 17", 8, true));
+		clients.connect("carol/box", Fakes.ONE_GAME, auto("sf", ANY));
+		lobby();
+		UUID id = create(ALICE, settings("Mixed", 2, null));
+		assertOk(tournaments.enter(id, BOB, "open", "bob/pc", "sf", T0));
+
+		Effects started = tournaments.start(id, ALICE, T0);
+
+		// the assign of carol's seat tells her client to count the game against its auto-join share (F22)
+		assertOk(started);
+		assertThat(started.launches).singleElement().satisfies(launch -> {
+			var players = List.of(launch.setup().white(), launch.setup().black());
+			assertThat(players).filteredOn(player -> player.client().equals("carol/box"))
+				.singleElement()
+				.satisfies(player -> assertThat(player.autoJoined()).isTrue());
+			assertThat(players).filteredOn(player -> player.client().equals("bob/pc"))
+				.singleElement()
+				.satisfies(player -> assertThat(player.autoJoined()).isFalse());
+		});
+	}
+
+	@Test
 	void anInvitedUsersEmptySlotIsFilledWithTheirOwnEngine() {
 		clients.connect("bob/pc", Fakes.ONE_GAME, auto("sf", ANY));
 		clients.connect("carol/box", Fakes.ONE_GAME, auto("sf", ANY));

@@ -248,6 +248,8 @@ scrolls sideways inside its card with the engine column fixed; there is no separ
 - `Limits` becomes `{threads, memoryMb, autoJoinPercent}`; `loaded`, `busy` and `cores` are no longer sent.
 - `EngineDescription` gains `footprint: {threads, memoryMb}` (required from 0.13); `parallel` goes; `threads` and
   `hashMb` stay as information. `AutoJoin` loses `maxTournaments`.
+- `Assign` gains `autoJoined` (`true` for the seat of an entry that joined by itself, missing otherwise), so that the
+  client's guard and Status tab count the game against the auto-join share (added while building).
 - `Limits` gains `autoJoinPick`: `FIRST` (default when missing), `ROUND_ROBIN` or `RANDOM`. The order of the engines
   is the order of the list in `engines`, which the client sends in its configured order.
 - The server closes a client with 4004 when a limit or footprint is out of range (threads 1 to 1024, memory 1 MB to
