@@ -276,6 +276,12 @@ scrolls sideways inside its card with the engine column fixed; there is no separ
   is drawn at random and its seed logged; among that client's matching engines its `autoJoinPick` decides. For round
   robin the server keeps, per user and client name, the engine that auto-joined last, in memory; after a server
   restart it starts from the top (open question 10). The draw log names the mode and the pick.
+- **Skip what does not fit** (Peter, 2026-12-14): in every mode, an engine whose game would break its client's limits
+  or auto-join share right now (with the reservations above) is skipped, and the next engine in the mode's order that
+  still fits is taken: the next one down for first matching and round robin, another draw for random. Nobody waits
+  for the engine whose turn it would be. For round robin the engine taken becomes the last pick, so the skipped
+  engine is first in line next time. If no engine of the client fits, the client is left out and the draw continues
+  with the user's other clients, then other users.
 - **Machine load** (F20, "×n" on the game page): the peak number of games its client ran at once during the game.
 
 ## Acceptance criteria
@@ -302,7 +308,7 @@ scrolls sideways inside its card with the engine column fixed; there is no separ
    numbers stay; entries show their cap.
 10. Protocol 0.13: limits and footprints in `engines`; out-of-range values close with 4004; an older client is refused
     with 4000 and the message.
-11. Order and pick mode: rows move by drag and by ▲▼, the order is saved to the settings file and sent in `engines`;
+11. Order and pick mode (skip rule included: an engine that does not fit is skipped, the next fitting one is taken, never waited for): rows move by drag and by ▲▼, the order is saved to the settings file and sent in `engines`;
     with three matching engines the server picks the topmost (first), the next ones in turn across three tournaments
     and back to the top (round robin), and any by seed (random); tests for each, including a user with two clients.
 12. Only named palette colours in both web UIs (`palette.test.ts`), no new colour.
@@ -324,6 +330,8 @@ scrolls sideways inside its card with the engine column fixed; there is no separ
 - ADR 0035.
 
 ## Open questions
+
+All answered (Peter, 2026-12-14 03:53): every recommendation taken. The questions stay below for the record.
 
 Each with a recommendation; the prototype in the screenshots follows the recommendations.
 
