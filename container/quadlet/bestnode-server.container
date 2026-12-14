@@ -1,0 +1,42 @@
+[Unit]
+Description=BestNode server
+Requires=bestnode-db.service
+After=bestnode-db.service
+
+[Container]
+ContainerName=bestnode-server
+Image=ghcr.io/big-whoop/bestnode-server:latest
+AutoUpdate=registry
+# where browsers reach the site: links in mails come from it, and https makes the cookies secure
+Environment=BESTNODE_SITE_URL=http://localhost:8080
+Environment=BESTNODE_DATABASE_R2DBC_URL=r2dbc:postgresql://bestnode-db:5432/bestnode
+Environment=BESTNODE_DATABASE_JDBC_URL=jdbc:postgresql://bestnode-db:5432/bestnode
+Environment=BESTNODE_DATABASE_USERNAME=bestnode
+# SMTP for the confirmation and reset mails; the password: `podman secret create bestnode-mail-password -`
+#Environment=SPRING_MAIL_HOST=smtp.example.org SPRING_MAIL_PORT=587 SPRING_MAIL_USERNAME=bestnode
+#Environment="BESTNODE_MAIL_FROM=BestNode <noreply@example.org>"
+#Secret=bestnode-mail-password,type=mount,target=spring.mail.password,uid=10001,mode=0400
+# Self-update into the volume (F28) at an update an admin schedules; with the next line the image is exactly what
+# runs and updates come only from `podman auto-update`.
+#Environment=BESTNODE_UPDATE_FOLDER=
+# Syzygy tables (F16): WDL files (*.rtbw), read-only
+#Volume=%h/syzygy:/syzygy:ro,z
+#Environment=BESTNODE_SYZYGY_PATHS=/syzygy
+Secret=bestnode-database-password,type=mount,target=BESTNODE_DATABASE_PASSWORD,uid=10001,mode=0400
+Volume=bestnode-server.volume:/var/lib/bestnode
+Network=bestnode-database.network
+Network=bestnode-outside.network
+# only this machine reaches it; a reverse proxy on the host makes it public
+PublishPort=127.0.0.1:8080:8080
+ReadOnly=true
+Tmpfs=/tmp:size=1g,mode=1777
+DropCapability=ALL
+NoNewPrivileges=true
+PidsLimit=1024
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

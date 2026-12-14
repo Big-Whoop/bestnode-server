@@ -1,0 +1,30 @@
+[Unit]
+Description=BestNode database (PostgreSQL)
+
+[Container]
+ContainerName=bestnode-db
+Image=docker.io/library/postgres:18
+AutoUpdate=registry
+Environment=POSTGRES_USER=bestnode POSTGRES_DB=bestnode POSTGRES_PASSWORD_FILE=/run/secrets/database-password
+Secret=bestnode-database-password,type=mount,target=database-password
+Volume=bestnode-database.volume:/var/lib/postgresql
+Network=bestnode-database.network
+ReadOnly=true
+Tmpfs=/tmp
+Tmpfs=/var/run/postgresql
+ShmSize=256m
+DropCapability=ALL
+AddCapability=CHOWN DAC_OVERRIDE FOWNER SETGID SETUID
+NoNewPrivileges=true
+PidsLimit=512
+HealthCmd=pg_isready -U bestnode -d bestnode
+HealthInterval=5s
+HealthRetries=20
+HealthStartPeriod=30s
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

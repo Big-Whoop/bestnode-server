@@ -1,0 +1,47 @@
+# The BestNode server's image (F31, ADR 0049): the released server jar and its launcher (F28) on a Java runtime,
+# nothing else. Build it from the folder that holds the two jars:
+#
+#   docker build -f container/Containerfile --build-arg VERSION=0.11.0 server/build/libs
+#   podman build -f container/Containerfile --build-arg VERSION=0.11.0 server/build/libs
+#
+# Ubuntu and glibc, the same base as the client's image; pinned by digest, which Dependabot moves.
+FROM docker.io/library/eclipse-temurin:25-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
+
+ARG VERSION
+ARG REVISION=unknown
+
+LABEL org.opencontainers.image.title="BestNode server" \
+      org.opencontainers.image.description="Tournaments between UCI chess engines: accounts, arbitration and live spectating" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.source="https://github.com/Big-Whoop/bestnode-server" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
+
+# A user without privileges, a login shell or a password; the volume belongs to it, so that a new named volume does
+# too (Docker and Podman copy the owner of the image's folder).
+RUN groupadd --gid 10001 bestnode \
+    && useradd --uid 10001 --gid 10001 --home-dir /var/lib/bestnode --no-create-home --shell /usr/sbin/nologin bestnode \
+    && install -d -o 10001 -g 10001 -m 0750 /var/lib/bestnode /var/lib/bestnode/app \
+    && install -d -m 0755 /opt/bestnode
+
+COPY --chmod=0644 bestnode-server-${VERSION}.jar /opt/bestnode/bestnode-server.jar
+COPY --chmod=0644 bestnode-server-launcher.jar /opt/bestnode/bestnode-server-launcher.jar
+
+# The app folder of the self-update (F28) is on the volume: an empty BESTNODE_UPDATE_FOLDER switches self-update off
+# and the image's own jar is what runs. Secrets come as files (Compose and Podman secrets), never in the environment:
+# a file /run/secrets/BESTNODE_DATABASE_PASSWORD is the setting of that name.
+ENV BESTNODE_UPDATE_FOLDER=/var/lib/bestnode/app \
+    SPRING_CONFIG_IMPORT=optional:configtree:/run/secrets/
+
+USER 10001:10001
+WORKDIR /var/lib/bestnode
+VOLUME /var/lib/bestnode
+EXPOSE 8080
+
+# bash's own TCP: the image has no curl
+HEALTHCHECK --interval=30s --timeout=5s --start-period=3m --retries=3 \
+    CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health/liveness HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200'"]
+
+# The launcher starts the newest verified server jar of the app folder if it is newer than the image's, else the
+# image's (F28): a newer image always wins. The heap follows the container's memory limit.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/opt/bestnode/bestnode-server-launcher.jar"]

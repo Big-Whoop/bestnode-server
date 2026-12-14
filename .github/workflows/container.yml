@@ -1,0 +1,45 @@
+name: container
+
+# F31: the image and the Compose file, started with Docker and with rootless Podman, whenever they change. On
+# GitHub-hosted runners: the runners on llmb have no Docker (ADR 0013), and the server builds without the LAN.
+on:
+  pull_request:
+    paths:
+      - 'container/**'
+      - '.github/workflows/container.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'container/**'
+      - '.github/workflows/container.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - run: ./gradlew :bestnode-server:bootJar :bestnode-server:launcherJar
+      - name: Docker
+        run: container/smoke-test.sh docker
+      - name: Rootless Podman
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq podman-compose
+          container/smoke-test.sh podman
+      - name: The Quadlet units are valid
+        run: |
+          mkdir -p "$RUNNER_TEMP/quadlet"
+          cp container/quadlet/*.container container/quadlet/*.volume container/quadlet/*.network "$RUNNER_TEMP/quadlet/"
+          QUADLET_UNIT_DIRS="$RUNNER_TEMP/quadlet" /usr/lib/systemd/system-generators/podman-system-generator --user --dryrun

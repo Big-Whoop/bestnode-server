@@ -1,0 +1,111 @@
+# A BestNode server with its database, for Docker and for rootless Podman (F31):
+#
+#   cp .env.example .env                                # set BESTNODE_SITE_URL
+#   mkdir -m 700 secrets && openssl rand -hex 32 > secrets/database-password
+#   docker compose up -d                                # or: podman compose up -d
+#   docker compose logs server | grep "initial password"
+#
+# The site is then at http://localhost:8080 (user admin, the password from the log). For a public site with
+# HTTPS add compose.https.yaml: `docker compose -f compose.yaml -f compose.https.yaml up -d` (BESTNODE_HOST in
+# .env).
+#
+# Update: `docker compose pull && docker compose up -d`. Backup of the database:
+#   docker compose exec db pg_dump -U bestnode bestnode > backup.sql
+name: bestnode
+
+services:
+  server:
+    image: ghcr.io/big-whoop/bestnode-server:${BESTNODE_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      BESTNODE_SITE_URL: ${BESTNODE_SITE_URL:-http://localhost:8080}
+      BESTNODE_DATABASE_R2DBC_URL: r2dbc:postgresql://db:5432/bestnode
+      BESTNODE_DATABASE_JDBC_URL: jdbc:postgresql://db:5432/bestnode
+      BESTNODE_DATABASE_USERNAME: bestnode
+      BESTNODE_ADMINS: ${BESTNODE_ADMINS:-}
+      # SMTP for the confirmation and reset mails: remove the # and fill in; the password is the secret below
+      # SPRING_MAIL_HOST: smtp.example.org
+      # SPRING_MAIL_PORT: 587
+      # SPRING_MAIL_USERNAME: bestnode
+      # BESTNODE_MAIL_FROM: BestNode <noreply@example.org>
+      # Self-update into the volume (F28), at an update an admin schedules. An empty value switches it off: then
+      # the image is exactly what runs and an update is a new image.
+      BESTNODE_UPDATE_FOLDER: ${BESTNODE_UPDATE_FOLDER-/var/lib/bestnode/app}
+      # Syzygy tables for adjudication (F16), with the volume below
+      # BESTNODE_SYZYGY_PATHS: /syzygy
+    secrets:
+      # the file's name in /run/secrets is the setting's name
+      - source: database-password
+        target: BESTNODE_DATABASE_PASSWORD
+      # the SMTP password, with the secret at the end of this file
+      # - source: mail-password
+      #   target: spring.mail.password
+    volumes:
+      - server:/var/lib/bestnode
+      # Syzygy WDL files (*.rtbw), read-only: 3 to 5 pieces 0.4 GB, 6 pieces 68 GB, 7 pieces 8.5 TB (F16)
+      # - ./syzygy:/syzygy:ro,z
+    ports:
+      # only this machine reaches it; a reverse proxy on the host, or the profile https, makes it public
+      - "${BESTNODE_BIND:-127.0.0.1}:${BESTNODE_PORT:-8080}:8080"
+    networks: [database, outside]
+    # the image's own health check, repeated here because Podman drops it from images it builds itself
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health/liveness HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 3m
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 1024
+
+  db:
+    image: docker.io/library/postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bestnode
+      POSTGRES_DB: bestnode
+      POSTGRES_PASSWORD_FILE: /run/secrets/database-password
+    secrets:
+      - database-password
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bestnode -d bestnode"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    # no port on the host and no way out: only the server reaches the database
+    networks: [database]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    shm_size: 256m
+    cap_drop: [ALL]
+    # what the image's entry point needs to hand the data folder to the user postgres and to become it
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+
+secrets:
+  database-password:
+    file: ./secrets/database-password
+  # mail-password:
+  #   file: ./secrets/mail-password
+
+volumes:
+  server:
+  database:
+
+networks:
+  database:
+    internal: true
+  outside:

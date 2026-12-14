@@ -1,0 +1,4 @@
+# The network of server and database only: no way out, nothing published.
+[Network]
+NetworkName=bestnode-database
+Internal=true

@@ -1,0 +1,3 @@
+# The server's way out: mail and self-update.
+[Network]
+NetworkName=bestnode-outside
