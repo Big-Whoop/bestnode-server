@@ -168,6 +168,39 @@ class HardLimitsTests {
 	}
 
 	@Test
+	void lowerLimitsAfterAReconnectWithdrawTheEntryOfTheTournamentThatStartedLast() {
+		clients.connect("box", new Limits(8, 64_000, 100), engine("a", 4), engine("b", 4));
+		clients.connect("o1", BIG, Fakes.engine("e", "o1", 500, true));
+		clients.connect("o2", BIG, Fakes.engine("e", "o2", 500, true));
+		tournaments.lobby(clients.lobby(), T0);
+		UUID first = view(tournaments.create(settings("first", null), YOLO, T0)).id();
+		UUID second = view(tournaments.create(settings("second", null), YOLO, T0)).id();
+		enter(first, "box", "a");
+		enter(first, "o1", "e");
+		enter(second, "box", "b");
+		enter(second, "o2", "e");
+		List<GameSetup> games = new ArrayList<>(tournaments.start(first, YOLO, T0).launches.stream()
+			.map(Effects.Launch::setup)
+			.toList());
+		games.addAll(tournaments.start(second, YOLO, T0.plusSeconds(1)).launches.stream().map(Effects.Launch::setup).toList());
+		assertThat(games).hasSize(2);
+
+		// four threads now: each entry reserving one game of four threads would wait for the other forever
+		clients.connect("box", new Limits(4, 64_000, 100), engine("a", 4), engine("b", 4));
+		tournaments.lobby(clients.lobby(), T0.plusSeconds(3));
+
+		assertThat(view(tournaments.view(second)).entries()).filteredOn(entry -> entry.id().equals("box/b"))
+			.singleElement()
+			.satisfies(entry -> {
+				assertThat(entry.status()).isEqualTo("withdrawn");
+				assertThat(entry.withdrawnReason()).contains("box cannot carry one more game per entry");
+			});
+		assertThat(view(tournaments.view(first)).entries()).filteredOn(entry -> entry.id().equals("box/a"))
+			.singleElement()
+			.satisfies(entry -> assertThat(entry.status()).isEqualTo("active"));
+	}
+
+	@Test
 	void entriesShowHowManyGamesFitTheirClientAndTheTournament() {
 		clients.connect("big", new Limits(16, 64_000, 100), engine("sf", 1))
 			.connect("small", new Limits(2, 64_000, 100), engine("sf", 1))

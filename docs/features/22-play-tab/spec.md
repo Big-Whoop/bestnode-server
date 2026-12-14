@@ -253,7 +253,7 @@ scrolls sideways inside its card with the engine column fixed; there is no separ
 - The server closes a client with 4004 when a limit or footprint is out of range (threads 1 to 1024, memory 1 MB to
   16 TB, share 0 to 100).
 - 0.13 is the next free minor on `main` today; if another feature takes it first, this one takes the next.
-- A client older than 0.13 is refused with 4000 "update the client: this server needs protocol 0.13" (open question
+- A client older than 0.13 is refused with 4002 (incompatible version) "update the client: this server needs protocol 0.13" (open question
   6), so the server has one scheduling rule only.
 
 ### Server
@@ -279,8 +279,9 @@ scrolls sideways inside its card with the engine column fixed; there is no separ
 - **Skip what does not fit** (Peter, 2026-12-14): in every mode, an engine whose game would break its client's limits
   or auto-join share right now (with the reservations above) is skipped, and the next engine in the mode's order that
   still fits is taken: the next one down for first matching and round robin, another draw for random. Nobody waits
-  for the engine whose turn it would be. For round robin the engine taken becomes the last pick, so the skipped
-  engine is first in line next time. If no engine of the client fits, the client is left out and the draw continues
+  for the engine whose turn it would be. For round robin the engine taken in its turn becomes the last pick, and a
+  skipped engine is owed a turn: it comes first next time (as built: the earlier wording let a skipped engine block
+  the rotation for good). If no engine of the client fits, the client is left out and the draw continues
   with the user's other clients, then other users.
 - **Machine load** (F20, "×n" on the game page): the peak number of games its client ran at once during the game.
 
@@ -307,7 +308,7 @@ scrolls sideways inside its card with the engine column fixed; there is no separ
 9. Tournament: "No limit" by default, 1 to the maximum, set before the start only; stored `auto` reads as no limit,
    numbers stay; entries show their cap.
 10. Protocol 0.13: limits and footprints in `engines`; out-of-range values close with 4004; an older client is refused
-    with 4000 and the message.
+    with 4002 and the message.
 11. Order and pick mode (skip rule included: an engine that does not fit is skipped, the next fitting one is taken, never waited for): rows move by drag and by ▲▼, the order is saved to the settings file and sent in `engines`;
     with three matching engines the server picks the topmost (first), the next ones in turn across three tournaments
     and back to the top (round robin), and any by seed (random); tests for each, including a user with two clients.

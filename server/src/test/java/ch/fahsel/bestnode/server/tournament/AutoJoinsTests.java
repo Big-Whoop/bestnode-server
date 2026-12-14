@@ -167,47 +167,56 @@ class AutoJoinsTests {
 				candidate("bob", "pc", "berserk"));
 
 		assertThat(drawOne(three, ALL_FIT, AutoJoinPick.FIRST, Map.of()).candidate().engine()).isEqualTo("sf");
-		// the topmost does not fit: the next one that does is taken, out of turn
-		AutoJoins.Taken skipped = drawOne(three, (candidate, taken) -> !candidate.engine().equals("sf"), AutoJoinPick.FIRST,
-				Map.of());
-		assertThat(skipped.candidate().engine()).isEqualTo("lc0");
-		assertThat(skipped.inTurn()).isFalse();
+		// the topmost does not fit: the next one that does is taken
+		assertThat(drawOne(three, (candidate, taken) -> !candidate.engine().equals("sf"), AutoJoinPick.FIRST, Map.of())
+			.candidate()
+			.engine()).isEqualTo("lc0");
 	}
 
 	@Test
 	void roundRobinGoesOnAfterTheEngineThatJoinedLastAndWrapsToTheTop() {
 		List<Candidate> three = List.of(candidate("bob", "pc", "sf"), candidate("bob", "pc", "lc0"),
 				candidate("bob", "pc", "berserk"));
-		Map<String, String> last = new HashMap<>();
-		List<String> taken = new ArrayList<>();
 
-		for (int tournament = 0; tournament < 4; tournament++) {
-			AutoJoins.Taken one = drawOne(three, ALL_FIT, AutoJoinPick.ROUND_ROBIN, last);
-			taken.add(one.candidate().engine());
-			assertThat(one.inTurn()).isTrue();
-			last.put("bob/pc", one.candidate().engine());
-		}
-
-		assertThat(taken).containsExactly("sf", "lc0", "berserk", "sf");
+		assertThat(rounds(three, 4, round -> ALL_FIT)).containsExactly("sf", "lc0", "berserk", "sf");
 	}
 
 	@Test
-	void roundRobinSkipsAnEngineThatDoesNotFitAndKeepsItFirstInLine() {
+	void roundRobinSkipsAnEngineThatDoesNotFitAndGivesItTheNextTurn() {
 		List<Candidate> three = List.of(candidate("bob", "pc", "sf"), candidate("bob", "pc", "lc0"),
 				candidate("bob", "pc", "berserk"));
-		Map<String, String> last = Map.of("bob/pc", "sf");
 
-		AutoJoins.Taken skipping = drawOne(three, (candidate, taken) -> !candidate.engine().equals("lc0"),
-				AutoJoinPick.ROUND_ROBIN, last);
+		// in the second tournament lc0 does not fit: berserk joins, nobody waits; lc0 comes first in the third
+		List<String> joined = rounds(three, 5,
+				round -> round == 1 ? (candidate, taken) -> !candidate.engine().equals("lc0") : ALL_FIT);
 
-		// lc0 was next but does not fit: berserk joins, nobody waits for lc0, and lc0 stays next
-		assertThat(skipping.candidate().engine()).isEqualTo("berserk");
-		assertThat(skipping.inTurn()).isFalse();
-		assertThat(drawOne(three, ALL_FIT, AutoJoinPick.ROUND_ROBIN, last).candidate().engine()).isEqualTo("lc0");
+		assertThat(joined).containsExactly("sf", "berserk", "lc0", "sf", "lc0");
+	}
+
+	@Test
+	void roundRobinShutsNoEngineOutWhenOneNeverFits() {
+		List<Candidate> three = List.of(candidate("bob", "pc", "sf"), candidate("bob", "pc", "lc0"),
+				candidate("bob", "pc", "berserk"));
+
+		List<String> joined = rounds(three, 6, round -> (candidate, taken) -> !candidate.engine().equals("lc0"));
+
+		assertThat(joined).containsExactly("sf", "berserk", "sf", "berserk", "sf", "berserk");
 		// an engine that joined last but no longer matches does not stop the turn
-		assertThat(drawOne(three.subList(1, 3), ALL_FIT, AutoJoinPick.ROUND_ROBIN, Map.of("bob/pc", "gone"))
-			.candidate()
-			.engine()).isEqualTo("lc0");
+		assertThat(drawOne(three.subList(1, 3), ALL_FIT, AutoJoinPick.ROUND_ROBIN,
+				Map.of("bob/pc", new AutoJoins.Turn("gone", List.of()))).candidate().engine()).isEqualTo("lc0");
+	}
+
+	/** Draws {@code count} tournaments one after another with round robin, each with its own fits. */
+	private static List<String> rounds(List<Candidate> candidates, int count,
+			java.util.function.IntFunction<BiPredicate<Candidate, List<AutoJoins.Taken>>> fits) {
+		Map<String, AutoJoins.Turn> turns = new HashMap<>();
+		List<String> joined = new ArrayList<>();
+		for (int round = 0; round < count; round++) {
+			AutoJoins.Taken one = drawOne(candidates, fits.apply(round), AutoJoinPick.ROUND_ROBIN, turns);
+			joined.add(one.candidate().engine());
+			turns.put(one.candidate().client(), one.turn());
+		}
+		return joined;
 	}
 
 	@Test
@@ -241,18 +250,26 @@ class AutoJoinsTests {
 		// a client none of whose engines fits is not drawn
 		assertThat(draw(candidates, List.of(), 1, Set.of(), (candidate, taken) -> candidate.client().equals("bob/pc"),
 				AutoJoinPick.FIRST, Map.of(), 5).getFirst().candidate().entrant()).isEqualTo("bob/pc/berserk");
+		// each client keeps its own round robin
+		Map<String, AutoJoins.Turn> turns = Map.of("bob/box", new AutoJoins.Turn("sf", List.of()), "bob/pc",
+				new AutoJoins.Turn("berserk", List.of()));
+		Set<String> next = IntStream.range(0, 100)
+			.mapToObj(seed -> draw(candidates, List.of(), 1, Set.of(), ALL_FIT, AutoJoinPick.ROUND_ROBIN, turns,
+					seed * 0x9E3779B97F4A7C15L).getFirst().candidate().entrant())
+			.collect(Collectors.toSet());
+		assertThat(next).containsExactlyInAnyOrder("bob/box/lc0", "bob/pc/obsidian");
 	}
 
 	private static final BiPredicate<Candidate, List<AutoJoins.Taken>> ALL_FIT = (candidate, taken) -> true;
 
 	private static AutoJoins.Taken drawOne(List<Candidate> candidates, BiPredicate<Candidate, List<AutoJoins.Taken>> fits,
-			AutoJoinPick pick, Map<String, String> last) {
+			AutoJoinPick pick, Map<String, AutoJoins.Turn> last) {
 		return draw(candidates, List.of(), 1, Set.of(), fits, pick, last, 1).getFirst();
 	}
 
 	/** A draw in which every client picks the same way and orders its engines as the candidates come. */
 	private static List<AutoJoins.Taken> draw(List<Candidate> candidates, List<Slot> slots, int open, Set<String> users,
-			BiPredicate<Candidate, List<AutoJoins.Taken>> fits, AutoJoinPick pick, Map<String, String> last, long seed) {
+			BiPredicate<Candidate, List<AutoJoins.Taken>> fits, AutoJoinPick pick, Map<String, AutoJoins.Turn> last, long seed) {
 		Map<String, List<String>> order = new HashMap<>();
 		candidates.forEach(candidate -> order.computeIfAbsent(candidate.client(), client -> new ArrayList<>())
 			.add(candidate.engine()));

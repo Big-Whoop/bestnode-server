@@ -93,8 +93,9 @@ final class AutoJoins {
 	 * Draws who fills the slots: each empty user slot, in order, with one of its user's candidates; then the free open
 	 * slots with the remaining users who have no entry yet, in random order, each with one of their candidates. Of a
 	 * user's candidates, one client is drawn at random among those with a candidate that fits; of that client's, its
-	 * pick decides (F22): the first that fits in its order, the next that fits after the one that joined last in turn,
-	 * or one that fits at random. A candidate that does not fit is skipped; nobody waits for it.
+	 * pick decides (F22): the first that fits in its order; round robin, the engines skipped before because they did
+	 * not fit, then the next after the one that joined last, the first that fits; or one that fits at random. A
+	 * candidate that does not fit is skipped; nobody waits for it.
 	 *
 	 * @param candidates the matching engines, sorted by user, client and the engines' order on their client
 	 * @param emptyUserSlots the empty user slots in their order
@@ -103,15 +104,15 @@ final class AutoJoins {
 	 * @param fits whether a candidate may still join next to those taken so far (the client's limits)
 	 * @param pickOf the pick of a client
 	 * @param orderOf the engines of a client in its order
-	 * @param last per client, the engine that last joined in turn
+	 * @param turns per client, where its round robin stands
 	 * @param seed the seed of the draw, logged so that the draw can be repeated
 	 * @return the candidates taken, each with the slot it fills: a user slot's id or {@link Entry#OPEN}
 	 */
 	static List<Taken> draw(List<Candidate> candidates, List<Slot> emptyUserSlots, int freeOpenSlots,
 			Set<String> usersWithEntry, BiPredicate<Candidate, List<Taken>> fits, Function<String, AutoJoinPick> pickOf,
-			Function<String, List<String>> orderOf, Map<String, String> last, long seed) {
+			Function<String, List<String>> orderOf, Map<String, Turn> turns, long seed) {
 		var random = new Random(seed);
-		var picker = new Picker(fits, pickOf, orderOf, new HashMap<>(last), random);
+		var picker = new Picker(fits, pickOf, orderOf, new HashMap<>(turns), random);
 		Map<String, List<Candidate>> byUser = new LinkedHashMap<>();
 		candidates.forEach(candidate -> byUser.computeIfAbsent(candidate.user(), user -> new ArrayList<>()).add(candidate));
 		List<Taken> taken = new ArrayList<>();
@@ -136,9 +137,9 @@ final class AutoJoins {
 		return taken;
 	}
 
-	/** Picks one candidate of a user, keeping round robin's last engine per client for the rest of the draw. */
+	/** Picks one candidate of a user, keeping each client's round robin for the rest of the draw. */
 	private record Picker(BiPredicate<Candidate, List<Taken>> fits, Function<String, AutoJoinPick> pickOf,
-			Function<String, List<String>> orderOf, Map<String, String> last, Random random) {
+			Function<String, List<String>> orderOf, Map<String, Turn> turns, Random random) {
 
 		Optional<Taken> pick(List<Candidate> own, List<Taken> taken, String slot) {
 			if (own == null) {
@@ -158,39 +159,56 @@ final class AutoJoins {
 			}
 			String client = clients.size() == 1 ? clients.getFirst() : clients.get(random.nextInt(clients.size()));
 			List<Candidate> ordered = byClient.get(client);
-			Taken picked = switch (pickOf.apply(client)) {
-				case FIRST -> inTurn(ordered, taken, slot);
-				case RANDOM -> {
-					List<Candidate> fitting = ordered.stream().filter(candidate -> fits.test(candidate, taken)).toList();
-					yield new Taken(fitting.get(random.nextInt(fitting.size())), slot, true);
-				}
-				case ROUND_ROBIN -> inTurn(afterLast(client, ordered), taken, slot);
-			};
-			if (picked.inTurn()) {
-				last.put(client, picked.candidate().engine());
-			}
-			return Optional.of(picked);
+			List<Candidate> fitting = ordered.stream().filter(candidate -> fits.test(candidate, taken)).toList();
+			return Optional.of(switch (pickOf.apply(client)) {
+				case FIRST -> new Taken(fitting.getFirst(), slot, null);
+				case RANDOM -> new Taken(fitting.get(random.nextInt(fitting.size())), slot, null);
+				case ROUND_ROBIN -> roundRobin(client, ordered, taken, slot);
+			});
 		}
 
-		/** The first candidate that fits; in turn only if no candidate before it was skipped. */
-		private Taken inTurn(List<Candidate> ordered, List<Taken> taken, String slot) {
-			for (int index = 0; index < ordered.size(); index++) {
-				if (fits.test(ordered.get(index), taken)) {
-					return new Taken(ordered.get(index), slot, index == 0);
+		/**
+		 * Round robin: the engines owed a turn first, then those after the one that joined last; the first that fits
+		 * joins. Those skipped before it are owed a turn; one that joins in its turn becomes the last.
+		 */
+		private Taken roundRobin(String client, List<Candidate> ordered, List<Taken> taken, String slot) {
+			List<String> order = orderOf.apply(client);
+			Turn turn = turns.getOrDefault(client, Turn.START);
+			int lastAt = order.indexOf(turn.last());
+			int size = Math.max(order.size(), 1);
+			List<Candidate> line = ordered.stream()
+				.sorted(Comparator.comparing((Candidate candidate) -> !turn.owed().contains(candidate.engine()))
+					.thenComparingInt(candidate -> Math.floorMod(order.indexOf(candidate.engine()) - lastAt - 1, size)))
+				.toList();
+			List<String> owed = new ArrayList<>(turn.owed());
+			for (Candidate candidate : line) {
+				if (!fits.test(candidate, taken)) {
+					if (!owed.contains(candidate.engine())) {
+						owed.add(candidate.engine());
+					}
+					continue;
 				}
+				boolean wasOwed = owed.remove(candidate.engine());
+				owed.retainAll(order);
+				owed.sort(Comparator.comparingInt(order::indexOf));
+				var after = new Turn(wasOwed ? turn.last() : candidate.engine(), List.copyOf(owed));
+				turns.put(client, after);
+				return new Taken(candidate, slot, after);
 			}
 			throw new IllegalStateException("no candidate fits, although the client was drawn for one");
 		}
+	}
 
-		/** The candidates in the client's order, starting after the engine that joined last in turn. */
-		private List<Candidate> afterLast(String client, List<Candidate> ordered) {
-			List<String> order = orderOf.apply(client);
-			int lastAt = order.indexOf(last.get(client));
-			int size = Math.max(order.size(), 1);
-			return ordered.stream()
-				.sorted(Comparator.comparingInt(candidate -> Math.floorMod(order.indexOf(candidate.engine()) - lastAt - 1, size)))
-				.toList();
-		}
+	/**
+	 * Where a client's round robin stands (F22).
+	 *
+	 * @param last the engine that last joined in its turn, or {@code null} to start from the top
+	 * @param owed engines skipped because they did not fit, in the client's order: they come first next time
+	 */
+	record Turn(String last, List<String> owed) {
+
+		/** Before any engine joined. */
+		static final Turn START = new Turn(null, List.of());
 	}
 
 	/**
@@ -198,9 +216,8 @@ final class AutoJoins {
 	 *
 	 * @param candidate the engine
 	 * @param slot the slot it fills: a user slot's id or {@link Entry#OPEN}
-	 * @param inTurn whether it was the first of its client's candidates in the pick's order, none skipped before it;
-	 *        round robin goes on after an engine taken in turn and leaves a skipped one first in line otherwise
+	 * @param turn where its client's round robin stands after it, or {@code null} for the other picks
 	 */
-	record Taken(Candidate candidate, String slot, boolean inTurn) {
+	record Taken(Candidate candidate, String slot, Turn turn) {
 	}
 }

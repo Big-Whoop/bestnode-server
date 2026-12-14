@@ -68,10 +68,10 @@ final class Tournaments {
 	private final Map<UUID, List<Candidate>> shownCandidates = new HashMap<>();
 
 	/**
-	 * Per client, the engine that last joined a tournament by itself in turn, for round robin (F22); kept in memory
-	 * only, so that it starts from the top after a restart.
+	 * Per client, where its round robin of engines that join by themselves stands (F22); kept in memory only, so that
+	 * it starts from the top after a restart.
 	 */
-	private final Map<String, String> lastAutoJoined = new HashMap<>();
+	private final Map<String, AutoJoins.Turn> turns = new HashMap<>();
 
 	/** Whether the server is stopping: no game starts any more, and no entry is withdrawn (F06). */
 	private boolean stopping;
@@ -1056,7 +1056,7 @@ final class Tournaments {
 					return admission(client, tournament, seats).isEmpty();
 				}, client -> lobby.limits(client).map(Limits::pickOrDefault).orElse(Limits.AutoJoinPick.FIRST),
 				client -> lobby.players(client).stream().map(player -> player.engine().name()).toList(),
-				lastAutoJoined, seed);
+				turns, seed);
 	}
 
 	/**
@@ -1091,10 +1091,10 @@ final class Tournaments {
 		}
 		joining.forEach(taken -> addEntry(effects, tournament.id(), taken.candidate().client(), taken.candidate().engine(),
 				taken.slot(), now, true));
-		// round robin goes on after the engine taken in turn; one taken after skipping leaves the skipped first (F22)
+		// round robin goes on where the draw left it (F22)
 		joining.stream()
-			.filter(AutoJoins.Taken::inTurn)
-			.forEach(taken -> lastAutoJoined.put(taken.candidate().client(), taken.candidate().engine()));
+			.filter(taken -> taken.turn() != null)
+			.forEach(taken -> turns.put(taken.candidate().client(), taken.turn()));
 		Set<Candidate> taken = joining.stream().map(AutoJoins.Taken::candidate).collect(Collectors.toSet());
 		List<String> left = candidates(tournament).stream().filter(candidate -> !taken.contains(candidate))
 			.map(Candidate::entrant).toList();
@@ -1233,8 +1233,11 @@ final class Tournaments {
 	}
 
 	/**
-	 * Keeps the entries of a client in this tournament within its limits (F22): while one game's footprint per entry
-	 * does not fit them, the last entered goes; the first stays as long as one game of its own fits.
+	 * Keeps the entries of a client within its limits (F22), after it connected again or a tournament's settings
+	 * changed: one game's footprint per entry. Before the start, those of this tournament (the start checks them with
+	 * the running ones); after it, those of all running tournaments, so that no reservation can wait forever. While
+	 * they do not fit, the latest entry with a connected engine goes: before the start this tournament's, after it the
+	 * one of the running tournament that started last.
 	 */
 	private void fitLimits(Effects effects, UUID id, String client, Instant now) {
 		Optional<Limits> limits = lobby.limits(client);
@@ -1243,14 +1246,37 @@ final class Tournaments {
 		}
 		while (true) {
 			Tournament tournament = tournaments.get(id);
-			List<Entry> own = tournament.activeEntriesOf(client);
-			List<Usage.Seat> seats = own.stream().map(entry -> seat(tournament, entry)).flatMap(Optional::stream).toList();
+			boolean registering = tournament.status() == TournamentStatus.REGISTERING;
+			List<Usage.Seat> seats = registering
+					? tournament.activeEntriesOf(client).stream().map(entry -> seat(tournament, entry)).flatMap(Optional::stream).toList()
+					: reservations(client, null);
 			Optional<String> why = Usage.admission(client, limits.get(), seats);
-			if (why.isEmpty() || own.isEmpty()) {
+			if (why.isEmpty()) {
 				return;
 			}
-			drop(effects, id, own.getLast(), why.get(), now);
+			Optional<EntryKey> latest = registering ? latestPresent(tournament, client, false) : tournaments.values()
+				.stream()
+				.filter(each -> each.status() == TournamentStatus.RUNNING)
+				.sorted(Comparator.comparing(Tournament::startedAt).reversed())
+				.map(each -> latestPresent(each, client, true))
+				.flatMap(Optional::stream)
+				.findFirst();
+			if (latest.isEmpty()) {
+				return;
+			}
+			Tournament holding = tournaments.get(latest.get().tournamentId());
+			drop(effects, holding.id(), holding.entry(latest.get().entrant()).orElseThrow(), why.get(), now);
 		}
+	}
+
+	/** The latest active entry of a client whose engine is connected, with a game left if {@code open}. */
+	private Optional<EntryKey> latestPresent(Tournament tournament, String client, boolean open) {
+		return tournament.activeEntriesOf(client)
+			.reversed()
+			.stream()
+			.filter(entry -> player(entry).isPresent() && (!open || open(tournament, entry)))
+			.findFirst()
+			.map(entry -> new EntryKey(tournament.id(), entry.id()));
 	}
 
 	/** Removes an entry before the start, withdraws it after. */
