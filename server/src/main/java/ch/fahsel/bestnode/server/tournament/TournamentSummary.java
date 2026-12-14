@@ -20,8 +20,17 @@ import java.util.UUID;
  * @param invited whether the viewer has an empty user slot in it (F05)
  * @param challengers the challengers of a gauntlet (F17), entrants ({@link Entry#id()}) in entry order; empty
  *        otherwise
+ * @param challengerNames the challengers' shown names ({@link Entry#shownName()}, F23), in the same order
  */
 public record TournamentSummary(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
 		Instant startedAt, Instant endedAt, int entries, int gamesPlayed, int games, String owner, boolean invited,
-		List<String> challengers) {
+		List<String> challengers, List<String> challengerNames) {
+
+	/** A summary whose challengers are shown by their entrants, as before F23. */
+	public TournamentSummary(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
+			Instant startedAt, Instant endedAt, int entries, int gamesPlayed, int games, String owner, boolean invited,
+			List<String> challengers) {
+		this(id, settings, status, createdAt, startedAt, endedAt, entries, gamesPlayed, games, owner, invited,
+				challengers, challengers);
+	}
 }

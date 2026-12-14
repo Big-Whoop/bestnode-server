@@ -14,7 +14,7 @@ import { formatTimeControl } from '@/lib/clock';
 import { crossCell, gauntletText, inverted } from '@/lib/schedule';
 import { formatElo, formatError, formatPercent } from '@/lib/elo';
 import { navigate } from '@/lib/router';
-import { detailOf, partsOf, shortNames } from '@/lib/names';
+import { displayNames, ownerLine, partsOf } from '@/lib/names';
 import { manages, useSession } from '@/lib/session';
 import {
   allowedActions,
@@ -135,7 +135,7 @@ function EntryStandings({
   const { crosstable } = view.standings;
   const rows = entryRows(view);
   const scored = view.standings.standings.length > 0;
-  const name = shortNames(rows.map((row) => row.entrant));
+  const name = displayNames(view.entries);
   const gauntlet = view.settings.format === 'gauntlet';
   // the columns: every entry in a round robin; in a gauntlet the challengers, whom the field's rows are scored against
   const columns = crosstable.map((row) => row.entrant);
@@ -248,7 +248,7 @@ function EntryStandings({
                           className={`h-2 w-2 shrink-0 rounded-full ${entry?.connected ? 'bg-success' : 'bg-muted-foreground'}`}
                           title={entry?.connected ? 'connected' : 'not connected'}
                         />
-                        <span className={cn('min-w-0 truncate font-medium', standing?.withdrawn && 'text-muted-foreground line-through')} title={entrant}>
+                        <span className={cn('min-w-0 truncate font-medium', standing?.withdrawn && 'text-muted-foreground line-through')} title={entry?.engineIdName ? `UCI: ${entry.engineIdName}` : undefined}>
                           {name(entrant)}
                         </span>
                         {entry?.auto && (
@@ -270,7 +270,7 @@ function EntryStandings({
                         )}
                       </div>
                       <div className="text-muted-foreground text-xs wrap-anywhere">
-                        {detailOf(entry?.engineIdName, entry?.client ?? partsOf(entrant).client)}
+                        {ownerLine(entry?.client ?? partsOf(entrant).client)}
                         {entry && entryParallelText(entry, gamesRunning(view.games, entrant)) && (
                           <span className="ml-2">{entryParallelText(entry, gamesRunning(view.games, entrant))}</span>
                         )}
@@ -382,8 +382,7 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
                 const reason = whyNotEnter(client, engine, view) ?? (asked(client.name, engine.name) ? 'asked' : null);
                 return (
                   <div key={engine.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-4">
-                    <span>{engine.name}</span>
-                    <span className="text-muted-foreground">{engine.idName ?? ''}</span>
+                    <span title={engine.idName ? `UCI: ${engine.idName}` : undefined}>{engine.displayName ?? engine.idName ?? engine.name}</span>
                     <span className="text-muted-foreground text-xs">{engineDetailsText(engine)}</span>
                     <span className="flex-1" />
                     {reason ? (
@@ -434,10 +433,10 @@ function AutoJoinCandidates({ view }: { view: TournamentView }) {
           {candidates.map((candidate) => (
             <li key={`${candidate.client}/${candidate.engine}`} className="flex flex-wrap gap-x-3 py-1">
               <span className="font-medium text-foreground">{candidate.user}</span>
-              <span>{candidate.idName ?? candidate.engine}</span>
-              <span>
-                {candidate.client}/{candidate.engine}
+              <span title={candidate.idName ? `UCI: ${candidate.idName}` : undefined}>
+                {candidate.displayName ?? candidate.idName ?? candidate.engine}
               </span>
+              <span>{ownerLine(candidate.client)}</span>
             </li>
           ))}
         </ul>
@@ -464,9 +463,8 @@ function Requests({ view, act }: { view: TournamentView; act: (run: () => Promis
         {shown.map((request) => (
           <div key={request.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
             <span className="font-medium">{request.user}</span>
-            <span>
-              {request.client}/{request.engine}
-            </span>
+            <span>{request.displayName ?? request.engine}</span>
+            <span className="text-muted-foreground text-xs">{ownerLine(request.client)}</span>
             <span className="flex-1" />
             {owner ? (
               <>
@@ -623,7 +621,7 @@ export function TournamentDetail({
         )}
       </Card>
       {single && <Rounds view={view} current={current} single />}
-      <MatchBox view={view} name={shortNames(entryRows(view).map((row) => row.entrant))} />
+      <MatchBox view={view} name={displayNames(view.entries)} />
       <EntryStandings view={view} act={act} current={current} liveLinks={!single} />
       <Requests view={view} act={act} />
       {actions.includes('enter') && account && !(owner && wayIn(view, account).kind === 'none') && <Enter view={view} act={act} />}

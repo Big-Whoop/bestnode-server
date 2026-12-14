@@ -54,7 +54,8 @@ public class RankingController {
 	 * @param variant the variant
 	 * @param setup its row in the ranking, or {@code null} when it has no game in the window
 	 * @param history its daily ratings
-	 * @param idNames the engine's {@code id name}s in the window, with their first and last game
+	 * @param idNames the names the engine was shown under and its {@code id name}s in the window, with their first and
+	 *        last game (F23: one entry per pair of shown name and {@code id name})
 	 * @param tournaments the rated tournaments it played in the window that the viewer may see
 	 * @param otherTournaments how many more it played that the viewer may not see
 	 */
@@ -63,14 +64,15 @@ public class RankingController {
 	}
 
 	/**
-	 * An engine {@code id name} a setup played with.
+	 * A name a setup played under (F23) with its engine's {@code id name}.
 	 *
-	 * @param idName the name
+	 * @param displayName the name it was shown under
+	 * @param idName the engine's {@code id name}
 	 * @param first when its first game in the window ended
 	 * @param last when its last game ended
 	 * @param games how many games
 	 */
-	public record IdName(String idName, Instant first, Instant last, int games) {
+	public record IdName(String displayName, String idName, Instant first, Instant last, int games) {
 	}
 
 	/**
@@ -127,9 +129,10 @@ public class RankingController {
 		Map<UUID, TournamentPoints> tournaments = new LinkedHashMap<>();
 		for (Rankings.RatedGame game : games) {
 			String idName = setup.equals(game.white()) ? game.whiteIdName() : game.blackIdName();
-			String key = idName == null ? "" : idName;
-			idNames.merge(key, new IdName(idName, game.endedAt(), game.endedAt(), 1),
-					(a, b) -> new IdName(a.idName(), a.first(), b.last(), a.games() + 1));
+			String name = game.nameOf(setup);
+			String key = name + "\n" + (idName == null ? "" : idName);
+			idNames.merge(key, new IdName(name, idName, game.endedAt(), game.endedAt(), 1),
+					(a, b) -> new IdName(a.displayName(), a.idName(), a.first(), b.last(), a.games() + 1));
 			tournaments.merge(game.tournament(),
 					new TournamentPoints(game.tournament(), game.tournamentName(), 1, game.halves(setup) / 2.0),
 					(a, b) -> new TournamentPoints(a.id(), a.name(), a.games() + 1, a.points() + b.points()));

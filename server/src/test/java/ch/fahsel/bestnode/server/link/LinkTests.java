@@ -85,7 +85,7 @@ class LinkTests {
 
 		Lobby lobby = directory.lobby().filter(l -> l.reported("tester/two")).blockFirst(WAIT);
 		assertThat(lobby.player("tester/two", "fake").orElseThrow().engine().idName()).isEqualTo("Fake 1.0");
-		assertThat(lobby.player("tester/two", "fake").orElseThrow().displayName()).isEqualTo("tester/two/fake (Fake 1.0)");
+		assertThat(lobby.player("tester/two", "fake").orElseThrow().label()).isEqualTo("Fake 1.0 (tester/two)");
 		assertThat(lobby.limits("tester/two")).as("a client without limits plays one game at a time").contains(new Limits(1, 1));
 		assertThat(lobby.players("tester/one")).isEmpty();
 		assertThat(lobby.clients()).contains("tester/two");
@@ -168,6 +168,25 @@ class LinkTests {
 
 			assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4004);
 		}
+	}
+
+	@Test
+	void refusesDisplayNamesThatAreTooLongOrReportedTwice() {
+		for (List<EngineDescription> engines : List.of(
+				List.of(named("a", "x".repeat(41))),
+				List.of(named("a", "Stockfish 17"), named("b", "stockfish 17")))) {
+			try (var client = TestClient.connect(uri())) {
+				client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
+				client.next(Hello.class, WAIT);
+				client.send(new Engines(engines));
+
+				assertThat(client.closeStatus(WAIT).getCode()).isEqualTo(4004);
+			}
+		}
+	}
+
+	private static EngineDescription named(String key, String displayName) {
+		return new EngineDescription(key, "Fake", "tests", List.of(), null, null, null, null, displayName);
 	}
 
 	@Test

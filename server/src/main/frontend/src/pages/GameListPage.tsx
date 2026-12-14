@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, useGames, usePolled } from '@/lib/api';
 import { formatTimeControl } from '@/lib/clock';
+import { namedOf, ownerLine, shownNameOf } from '@/lib/names';
 import { openingLabel } from '@/lib/openings';
 import { navigate } from '@/lib/router';
 import type { GameListEntry } from '@/lib/types';
@@ -37,8 +38,8 @@ function Row({ game }: { game: GameListEntry }) {
             960
           </span>
         )}
-        {header.white.client} <span className="text-muted-foreground font-normal">({header.white.idName ?? header.white.engine})</span> –{' '}
-        {header.black.client} <span className="text-muted-foreground font-normal">({header.black.idName ?? header.black.engine})</span>
+        {shownNameOf(namedOf(header.white))} <span className="text-muted-foreground font-normal">({ownerLine(header.white.client)})</span> –{' '}
+        {shownNameOf(namedOf(header.black))} <span className="text-muted-foreground font-normal">({ownerLine(header.black.client)})</span>
       </span>
       <span className="text-muted-foreground text-right tabular-nums">
         {formatTimeControl(header.timeControl.initialMs, header.timeControl.incrementMs)}

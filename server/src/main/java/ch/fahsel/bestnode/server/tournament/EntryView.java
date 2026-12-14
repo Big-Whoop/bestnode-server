@@ -20,9 +20,19 @@ import java.time.Instant;
  * @param maxParallel how many games it may play at once in this tournament (F20): the smaller of the tournament's
  *        and its engine's own cap; 1 while its engine is away
  * @param auto whether the engine joined by itself at the start (F21)
+ * @param displayName the name to show ({@link Entry#shownName()}, F23)
  */
 public record EntryView(String id, String client, String engine, int number, String engineIdName, String status, String withdrawnReason,
-		Instant withdrawnAt, boolean connected, Instant absentSince, String slot, int maxParallel, boolean auto) {
+		Instant withdrawnAt, boolean connected, Instant absentSince, String slot, int maxParallel, boolean auto,
+		String displayName) {
+
+	/** An entry shown by its {@code id name}, else its engine's key, as before F23. */
+	public EntryView(String id, String client, String engine, int number, String engineIdName, String status,
+			String withdrawnReason, Instant withdrawnAt, boolean connected, Instant absentSince, String slot,
+			int maxParallel, boolean auto) {
+		this(id, client, engine, number, engineIdName, status, withdrawnReason, withdrawnAt, connected, absentSince,
+				slot, maxParallel, auto, engineIdName != null ? engineIdName : engine != null ? engine : client);
+	}
 
 	/** An entry made by hand that plays one game at a time. */
 	public EntryView(String id, String client, String engine, int number, String engineIdName, String status,

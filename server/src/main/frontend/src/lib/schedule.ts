@@ -1,4 +1,4 @@
-import { shortNames } from '@/lib/names';
+import { displayNames } from '@/lib/names';
 import type { Slot, TournamentSettings, TournamentView } from '@/lib/types';
 
 /** Who meets whom (F17). */
@@ -104,6 +104,6 @@ export function challengersOf(view: { settings: TournamentSettings; entries: { i
 export function gauntletText(view: Pick<TournamentView, 'settings' | 'entries'>): string {
   const active = view.entries.filter((entry) => entry.status === 'active');
   const challengers = challengersOf(view).filter((id) => active.some((entry) => entry.id === id));
-  const name = shortNames(view.entries.map((entry) => entry.id));
+  const name = displayNames(view.entries);
   return scheduleText(view.settings, challengers.map(name), active.length - challengers.length);
 }

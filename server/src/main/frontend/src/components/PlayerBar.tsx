@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { kinds } from '@/lib/arrows';
 import { formatClock, remaining } from '@/lib/clock';
 import { lineRows } from '@/lib/gameState';
-import { entrantOf } from '@/lib/names';
+import { formatElo, formatError } from '@/lib/elo';
+import { ownerLine } from '@/lib/names';
 import { loadTitle } from '@/lib/parallel';
 import { numberedLine } from '@/lib/positions';
 import { count, formatCp, formatScore, formatWdl } from '@/lib/score';
-import type { Analysis, Clocks, Color, Competitor, PonderView } from '@/lib/types';
+import type { Analysis, Clocks, Color, Competitor, PonderView, Standing } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 /** The height of a side's lines below the board: rows of 0.875rem, its padding and border. */
@@ -22,7 +23,8 @@ function shownOf(analysis: Analysis | null, ponder?: PonderView | null): Analysi
 /**
  * A side's bar in the colour of its pieces, half the board's width, above the board beside the other side's:
  * White's player on the left and clock on the right, Black's mirrored, so the clocks meet in the middle. The
- * player in three rows (short name, the engine's own name, the client), beside it behind a hairline the engine's
+ * player in three rows (F23: the name it is shown under, `user · client`, and its place and Elo estimate in the
+ * game's tournament as the standings are now; no colour dot, the bar's colour is the side), beside it behind a hairline the engine's
  * numbers for its best line in four small rows (cp, wdl, nps, depth); the clock as high as the bar leaves it above
  * the tolerance budget for moves its client reports late (F12), which sits under it, halfway between the clock
  * and the bar's edge, flush with the clock's outer edge (right for White, left for Black). Where the
@@ -41,6 +43,7 @@ export function PlayerBar({
   ponder,
   load,
   loadRunning = false,
+  standing,
 }: {
   color: Color;
   competitor: Competitor;
@@ -54,6 +57,8 @@ export function PlayerBar({
   load?: number | null;
   /** Whether `load` is the load now (the game runs) or the most there was. */
   loadRunning?: boolean;
+  /** The side's line in its tournament's standings now (F23); absent outside a tournament. */
+  standing?: Pick<Standing, 'place' | 'shared' | 'elo' | 'eloError'> | null;
 }) {
   const running = clocks.running === color;
   const [now, setNow] = useState(() => performance.now());
@@ -88,13 +93,7 @@ export function PlayerBar({
     >
       <div className={cn('flex min-w-0 shrink flex-col justify-between', mirrored && '@[30rem]:text-right')}>
         <div className={cn('flex min-w-0 items-center gap-2 font-medium', mirrored && '@[30rem]:flex-row-reverse')}>
-          <span
-            className={cn(
-              'inline-block h-3 w-3 shrink-0 rounded-full border border-border',
-              color === 'white' ? 'bg-[var(--bar-white-background)]' : 'bg-[var(--bar-black-background)]',
-            )}
-          />
-          <span className="[text-box:trim-both_cap_alphabetic] min-w-0 overflow-x-clip overflow-y-visible text-ellipsis whitespace-nowrap" title={entrantOf(competitor)}>
+          <span className="[text-box:trim-both_cap_alphabetic] min-w-0 overflow-x-clip overflow-y-visible text-ellipsis whitespace-nowrap" title={nameTitle(competitor)}>
             {name}
           </span>
           {load != null && (
@@ -103,11 +102,15 @@ export function PlayerBar({
             </span>
           )}
         </div>
-        <div className="[text-box:trim-both_cap_alphabetic] text-muted-foreground overflow-x-clip overflow-y-visible text-xs text-ellipsis whitespace-nowrap" title={competitor.idName ?? undefined}>
-          {competitor.idName || competitor.engine}
-        </div>
         <div className="[text-box:trim-both_cap_alphabetic] text-muted-foreground overflow-x-clip overflow-y-visible text-xs text-ellipsis whitespace-nowrap" title={competitor.client}>
-          {competitor.client}
+          {ownerLine(competitor.client)}
+        </div>
+        <div
+          className="[text-box:trim-both_cap_alphabetic] text-muted-foreground overflow-x-clip overflow-y-visible text-xs text-ellipsis whitespace-nowrap"
+          title={standing ? 'Place and Elo estimate in this tournament, standings now' : undefined}
+          data-standing={standing ? '' : undefined}
+        >
+          {standing ? standingText(standing) : '\u00a0'}
         </div>
       </div>
       <div
@@ -215,4 +218,18 @@ export function EngineLines({
       )}
     </div>
   );
+}
+
+/** The tooltip of a side's name: its UCI name and its engine's key (F23). */
+function nameTitle(competitor: Competitor): string {
+  return [competitor.idName && `UCI: ${competitor.idName}`, `key ${competitor.engine}`].filter(Boolean).join(' · ');
+}
+
+/** A side's place and Elo estimate in its tournament (F23): `#2 · Elo +35 ±45`, `#2=` for a shared place. */
+export function standingText(standing: Pick<Standing, 'place' | 'shared' | 'elo' | 'eloError'>): string {
+  const place = `#${standing.place}${standing.shared ? '=' : ''}`;
+  if (standing.elo == null) {
+    return place;
+  }
+  return `${place} · Elo ${formatElo(standing.elo)}${standing.eloError == null ? '' : ` ${formatError(standing.eloError)}`}`;
 }

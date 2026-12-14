@@ -12,11 +12,12 @@ package ch.fahsel.bestnode.server.tournament;
  * @param parallel how many games it may play at once, or {@code null} when its owner set no cap of its own (F20)
  * @param threads its {@code Threads} value, or {@code null} when unknown (F20)
  * @param hashMb its {@code Hash} value in MB, or {@code null} when unknown (F20)
+ * @param displayName the name it is shown under (F23)
  */
 public record EngineView(String name, String idName, Long multiPvMax, boolean ponder, boolean chess960,
-		Integer parallel, Long threads, Long hashMb) {
+		Integer parallel, Long threads, Long hashMb, String displayName) {
 
 	public EngineView(String name, String idName, Long multiPvMax, boolean ponder, boolean chess960) {
-		this(name, idName, multiPvMax, ponder, chess960, null, null, null);
+		this(name, idName, multiPvMax, ponder, chess960, null, null, null, idName != null ? idName : name);
 	}
 }

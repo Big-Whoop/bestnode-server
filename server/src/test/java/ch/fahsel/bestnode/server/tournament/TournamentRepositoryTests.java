@@ -136,7 +136,7 @@ class TournamentRepositoryTests {
 		// An entry from before F09 bound to its engine: the entry and its pairings get the new entrant.
 		var forfeit = new Pairing(2, 1, 1, "c", "a/sf", Notation.START_FEN, Pairing.Status.FORFEIT, Outcome.BLACK_WINS,
 				null, null);
-		repository.write(List.of(new Effects.SavePairings(id, List.of(forfeit)), new Effects.BindEntry(id, "c", c.bound("sf"))))
+		repository.write(List.of(new Effects.SavePairings(id, List.of(forfeit)), new Effects.BindEntry(id, "c", c.bound("sf", "Stockfish"))))
 			.block(Duration.ofSeconds(10));
 		assertThat(repository.load().block(Duration.ofSeconds(10)))
 			.filteredOn(candidate -> candidate.id().equals(id))

@@ -85,7 +85,7 @@ class InterruptedGamesStorageTests {
 		assertThat(leftBehind.fen()).isEqualTo(afterE4);
 		assertThat(leftBehind.whiteMs()).isEqualTo(58_000);
 		assertThat(leftBehind.moves()).containsExactly(e4);
-		assertThat(leftBehind.setup().white().displayName()).isEqualTo("a/engine (a 1.0)");
+		assertThat(leftBehind.setup().white().label()).isEqualTo("a 1.0 (a)");
 
 		var restart = new Effects();
 		var tournaments = new Tournaments(List.of(tournament), List.of(leftBehind),

@@ -38,9 +38,26 @@ final class Rankings {
 	 * @param endedAt when the game ended
 	 * @param whiteIdName white's engine {@code id name}, or {@code null}
 	 * @param blackIdName black's engine {@code id name}, or {@code null}
+	 * @param whiteName the name white's engine was shown under in the game (F23)
+	 * @param blackName the same for black
 	 */
 	record RatedGame(UUID tournament, String tournamentName, Visibility visibility, int round, int board, int game,
-			String white, String black, int whiteHalves, Instant endedAt, String whiteIdName, String blackIdName) {
+			String white, String black, int whiteHalves, Instant endedAt, String whiteIdName, String blackIdName,
+			String whiteName, String blackName) {
+
+		/** A game from before F23, shown by the {@code id name}s. */
+		RatedGame(UUID tournament, String tournamentName, Visibility visibility, int round, int board, int game,
+				String white, String black, int whiteHalves, Instant endedAt, String whiteIdName, String blackIdName) {
+			this(tournament, tournamentName, visibility, round, board, game, white, black, whiteHalves, endedAt,
+					whiteIdName, blackIdName, whiteIdName, blackIdName);
+		}
+
+		/** The name {@code setup} was shown under in this game, else its {@code id name}, else its key (F23). */
+		String nameOf(String setup) {
+			String name = setup.equals(white) ? whiteName : blackName;
+			String idName = setup.equals(white) ? whiteIdName : blackIdName;
+			return name != null ? name : idName != null ? idName : Parts.of(setup).engine();
+		}
 
 		private String encounter() {
 			return tournament + "/" + round + "/" + board;
@@ -91,10 +108,11 @@ final class Rankings {
 	 * @param provisional fewer than {@link #LISTED_GAMES} games
 	 * @param connected whether its games reach the largest group of setups that played each other
 	 * @param lastPlayed when its last game ended
+	 * @param displayName the name its engine was shown under in its last game (F23)
 	 */
 	record SetupRow(Integer place, String setup, String user, String client, String engine, String machine,
 			String lastIdName, Double elo, Double eloError, int games, double score, boolean provisional,
-			boolean connected, Instant lastPlayed) {
+			boolean connected, Instant lastPlayed, String displayName) {
 	}
 
 	/**
@@ -106,8 +124,10 @@ final class Rankings {
 	 * @param elo its rating
 	 * @param eloError half the width of its interval
 	 * @param provisional whether that setup is provisional (the user has no listed one)
+	 * @param displayName the best setup's shown name (F23)
 	 */
-	record UserRow(int place, String user, String setup, Double elo, Double eloError, boolean provisional) {
+	record UserRow(int place, String user, String setup, Double elo, Double eloError, boolean provisional,
+			String displayName) {
 	}
 
 	/** The ranking of {@code games}, which are the counted games of one variant from {@code from} to {@code to}. */
@@ -142,7 +162,7 @@ final class Rankings {
 			rows.add(new SetupRow(null, setup, parts.user(), parts.client(), parts.engine(),
 					machines.get(parts.client()), lastIdName, isConnected ? ratings.elo(setup) : null,
 					isConnected ? ratings.error(setup) : null, played, halves.get(setup) / 2.0 / played,
-					played < LISTED_GAMES, isConnected, lastGame.endedAt()));
+					played < LISTED_GAMES, isConnected, lastGame.endedAt(), lastGame.nameOf(setup)));
 		}
 		Comparator<SetupRow> order = Comparator.comparing((SetupRow row) -> !row.connected())
 			.thenComparing(SetupRow::provisional)
@@ -161,7 +181,7 @@ final class Rankings {
 	private static SetupRow withPlace(SetupRow row, int place) {
 		return new SetupRow(place, row.setup(), row.user(), row.client(), row.engine(), row.machine(),
 				row.lastIdName(), row.elo(), row.eloError(), row.games(), row.score(), row.provisional(),
-				row.connected(), row.lastPlayed());
+				row.connected(), row.lastPlayed(), row.displayName());
 	}
 
 	/** Each user once, with their best connected setup: a listed one before a provisional one. */
@@ -175,7 +195,7 @@ final class Rankings {
 		List<UserRow> users = new ArrayList<>();
 		for (SetupRow row : best.values()) {
 			users.add(new UserRow(users.size() + 1, row.user(), row.setup(), row.elo(), row.eloError(),
-					row.provisional()));
+					row.provisional(), row.displayName()));
 		}
 		return users;
 	}

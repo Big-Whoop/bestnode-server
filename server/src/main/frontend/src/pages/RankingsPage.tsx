@@ -5,6 +5,7 @@ import { rankingsApi, usePolled } from '@/lib/api';
 import { dayText, LISTED_GAMES, ratingText } from '@/lib/rankings';
 import { rankingsPath, setupPath } from '@/lib/router';
 import type { RankingView, SetupRow, UserRow, Variant } from '@/lib/types';
+import { ownerLine } from '@/lib/names';
 import { cn } from '@/lib/utils';
 
 const VARIANTS: [Variant, string][] = [
@@ -47,7 +48,7 @@ function SetupsTable({ variant, rows }: { variant: Variant; rows: SetupRow[] }) 
           <th className="px-3 py-1 text-left">#</th>
           <th className="px-2 py-1 text-left">Setup</th>
           <th className="hidden px-2 py-1 text-left md:table-cell">Machine</th>
-          <th className="hidden px-2 py-1 text-left lg:table-cell">Engine</th>
+          <th className="hidden px-2 py-1 text-left lg:table-cell">UCI name</th>
           <th className="px-2 py-1 text-right" title="Elo relative to the listed setups' mean, with its 95 % interval">
             Elo
           </th>
@@ -67,8 +68,9 @@ function SetupsTable({ variant, rows }: { variant: Variant; rows: SetupRow[] }) 
               <td className="px-3 py-1.5">{row.place ?? ''}</td>
               <td className="max-w-0 min-w-32 px-2 py-1.5 sm:max-w-none">
                 <Link href={setupPath(variant, row.setup)} className={cn('block truncate hover:underline', !row.provisional && 'font-medium')}>
-                  {row.setup}
+                  {row.displayName ?? row.lastIdName ?? row.engine}
                 </Link>
+                <span className="text-muted-foreground block truncate text-xs">{ownerLine(row.client)}</span>
                 <span className="text-muted-foreground block truncate text-xs md:hidden">
                   {[row.machine, row.lastIdName].filter(Boolean).join(' · ')}
                 </span>
@@ -106,7 +108,7 @@ function UsersTable({ variant, rows }: { variant: Variant; rows: UserRow[] }) {
             <td className={cn('px-2 py-1.5', !row.provisional && 'font-medium')}>{row.user}</td>
             <td className="max-w-0 px-2 py-1.5 sm:max-w-none">
               <Link href={setupPath(variant, row.setup)} className="block truncate hover:underline">
-                {row.setup.slice(row.user.length + 1)}
+                {row.displayName ?? row.setup.slice(row.user.length + 1)}
               </Link>
             </td>
             <td className="px-3 py-1.5 text-right whitespace-nowrap">{ratingText(row)}</td>
