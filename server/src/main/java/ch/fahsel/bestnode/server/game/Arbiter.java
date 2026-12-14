@@ -745,8 +745,9 @@ final class Arbiter {
 
 	/** The held game goes on if it may: not frozen, and both engines there and ready. */
 	private Step goOn(long now, List<GameEvent> before) {
-		if (phase != Phase.HELD || frozen || !absent.isEmpty() || !rejoining.isEmpty() || !released.isEmpty()
-				|| ready.size() < 2) {
+		// Both engines are there: no side away, being assigned again or released. A side that came back during play
+		// is not in ready, which only counts the start and returns while held.
+		if (phase != Phase.HELD || frozen || !absent.isEmpty() || !rejoining.isEmpty() || !released.isEmpty()) {
 			return new Step(List.of(), before, false, null, null);
 		}
 		phase = Phase.AWAITING_MOVE;
@@ -764,9 +765,14 @@ final class Arbiter {
 	private Step release(Color color, End end) {
 		ready.remove(color);
 		rejoining.remove(color);
-		released.add(color);
 		LOG.info("Game {}: {}'s held seat was ended by its client ({}); it gets a fresh engine when the game goes on",
 				setup.id(), color.name().toLowerCase(), printable(end.reason()));
+		if (!frozen && !absent.contains(color)) {
+			// already resumed, the game waits for the other side: the seat is assigned again at once
+			rejoining.add(color);
+			return new Step(List.of(new Outgoing(color, assign(color))), List.of(), false, null, null);
+		}
+		released.add(color);
 		return Step.NOTHING;
 	}
 

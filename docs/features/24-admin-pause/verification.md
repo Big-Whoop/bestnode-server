@@ -46,3 +46,20 @@ the release as no failure, and after the resume the side played on with a fresh 
 - After *Disconnect* → *After the running games* the client releases its held seats (they would never end), so
   the disconnect goes through; *Now* closes the connection and the engines quit without `end`, the game waits for the
   client as for any away client.
+- The pause is stored in its own table `pause` (scope `site` or a tournament id), and a held game's earlier pauses in
+  `running_game.pauses`; the PGN comment names the time zone: `{Paused 04:03–04:05 UTC}`.
+- A game frozen before its first `go` spends its follow wait (ADR 0025) while it is held; after the resume it starts
+  at once.
+- Known limits, as the spec has them: a held seat on the client waits for its `assign` without a time limit, so a
+  seat whose game was cancelled while its client was offline stays loaded until its owner releases it; an `end` from
+  the client that crosses the server's `go` after a resume counts as an abandoned game, as any `end` during play.
+
+## Review
+
+A second Claude agent reviewed both pull requests. Fixed: a held game whose side had come back during play did not
+go on after the resume (the side was not counted as ready: `goOn` now needs only that no side is away, being
+assigned again or released; `ArbiterPauseTests#aGameWhoseSideCameBackDuringPlayGoesOnAfterItsPause`); a seat
+released after the resume while the game still waited was never assigned again (now assigned at once;
+`#aSeatReleasedAfterTheResumeIsAssignedAgainAtOnce`); a late held signal of an ended game is ignored; the client
+releases a seat held while it drains, so *Disconnect after the running games* cannot hang. Left as listed above:
+the open-ended hold on the client and the release racing a resume.

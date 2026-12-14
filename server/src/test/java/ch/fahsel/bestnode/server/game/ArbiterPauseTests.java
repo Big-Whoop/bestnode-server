@@ -126,6 +126,42 @@ class ArbiterPauseTests {
 	}
 
 	@Test
+	void aGameWhoseSideCameBackDuringPlayGoesOnAfterItsPause() {
+		started();
+		on(new Input.GoSent());
+		on(new Input.Disconnected(Color.BLACK));
+		on(new Input.Returned(Color.BLACK));
+		seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+		on(new Input.Freeze(true));
+		now += 1_000;
+		seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 1_000));
+
+		Step resumed = on(new Input.Freeze(false));
+
+		assertThat(resumed.messages()).singleElement()
+			.satisfies(outgoing -> assertThat(outgoing.message()).isInstanceOf(Go.class));
+	}
+
+	@Test
+	void aSeatReleasedAfterTheResumeIsAssignedAgainAtOnce() {
+		heldAfterWhitesMove();
+		on(new Input.Disconnected(Color.WHITE));
+		on(new Input.Freeze(false));
+
+		Step released = seat(Color.BLACK, new End(GAME, Color.BLACK, null, null, "released by its owner"));
+
+		assertThat(released.messages()).singleElement().satisfies(outgoing -> {
+			assertThat(outgoing.to()).isEqualTo(Color.BLACK);
+			assertThat(outgoing.message()).isInstanceOf(Assign.class);
+		});
+		seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+		on(new Input.Returned(Color.WHITE));
+		Step go = seat(Color.WHITE, new Ready(GAME, Color.WHITE));
+		assertThat(go.messages()).singleElement()
+			.satisfies(outgoing -> assertThat(outgoing.message()).isInstanceOf(Go.class));
+	}
+
+	@Test
 	void aStopWhileHeldEndsTheGameSilentlyToContinueAsTheSameGame() {
 		heldAfterWhitesMove();
 

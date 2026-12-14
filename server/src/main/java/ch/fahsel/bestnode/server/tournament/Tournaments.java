@@ -968,7 +968,8 @@ final class Tournaments {
 
 	/** A running game is held by its pause, or goes on (F24). */
 	Effects held(UUID gameId, boolean held) {
-		if (held) {
+		// a game that ended meanwhile is no longer running: its late signal is ignored
+		if (held && frozenGames.containsKey(gameId)) {
 			heldGames.add(gameId);
 		}
 		else {
