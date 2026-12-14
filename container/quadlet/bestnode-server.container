@@ -19,7 +19,9 @@ Environment=BESTNODE_DATABASE_USERNAME=bestnode
 # Self-update into the volume (F28) at an update an admin schedules; with the next line the image is exactly what
 # runs and updates come only from `podman auto-update`.
 #Environment=BESTNODE_UPDATE_FOLDER=
-# Syzygy tables (F16): WDL files (*.rtbw), read-only
+# Syzygy tables (F16): an admin downloads them on Site settings (F32) into the volume, /var/lib/bestnode/syzygy
+# (3 to 5 pieces 378 MiB, the 6-piece WDL set about 70 GiB). Or tables kept elsewhere: WDL files (*.rtbw), read-only,
+# never the download folder or inside it
 #Volume=%h/syzygy:/syzygy:ro,z
 #Environment=BESTNODE_SYZYGY_PATHS=/syzygy
 Secret=bestnode-database-password,type=mount,target=BESTNODE_DATABASE_PASSWORD,uid=10001,mode=0400

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { FeaturedTournament } from '@/components/FeaturedTournament';
 import { Link } from '@/components/Link';
 import { LiveBoards } from '@/components/LiveBoards';
 import { Logo } from '@/components/Logo';
@@ -285,7 +286,7 @@ function LatestResults() {
 
 /**
  * The start page: the live games on top; below, on the left how to join and the tournaments, on the right the best
- * setups and the latest results (Peter 2026-12-14).
+ * setups and the latest results; at the bottom the largest running tournament with its standings (Peter 2026-12-14).
  */
 export function LandingPage() {
   return (
@@ -301,6 +302,7 @@ export function LandingPage() {
           <LatestResults />
         </div>
       </div>
+      <FeaturedTournament />
     </div>
   );
 }

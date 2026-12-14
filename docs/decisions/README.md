@@ -58,4 +58,5 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0047](0047-server-updates-itself.md) | The server updates itself at a scheduled update, signed, in its own JVM; migrations only expand | accepted (F28) |
 | [0048](0048-auto-join-shares-open-slots-evenly.md) | Free open slots are shared evenly among users, fillers before auto-join | accepted (F30) |
 | [0049](0049-container-images.md) | Container images from a Containerfile, signed, on ghcr.io, for server and client | accepted (F31) |
-| [0050](0050-server-downloads-tablebases.md) | The server downloads Syzygy tables itself, checked against checksums it ships | proposed (F32) |
+| [0050](0050-server-downloads-tablebases.md) | The server downloads Syzygy tables itself, checked against checksums it ships | accepted (F32) |
+| [0051](0051-queued-start-and-admins-run-several.md) | Queued start; admins may run several tournaments | proposed (F33) |

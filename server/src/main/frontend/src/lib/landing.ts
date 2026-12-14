@@ -60,3 +60,12 @@ export function ago(iso: string, now: number): string {
   const hours = Math.floor(minutes / 60);
   return hours < 24 ? `${hours} h ago` : `${Math.floor(hours / 24)} d ago`;
 }
+
+/** The largest running tournament: the most entries, then the most games. */
+export function largestRunning(tournaments: TournamentSummary[]): TournamentSummary | null {
+  return (
+    tournaments
+      .filter((t) => t.status === 'running')
+      .sort((a, b) => b.entries - a.entries || b.games - a.games)[0] ?? null
+  );
+}

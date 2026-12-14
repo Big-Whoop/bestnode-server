@@ -1,6 +1,6 @@
 # F32: Tablebase download
 
-- **Status:** draft
+- **Status:** built
 - **Repositories:** server only (the spec lives here). No protocol or client change.
 - **Builds on:** F16 (Syzygy WDL probing, available pieces, `tablebasePieces`, the read-only line on *Site settings*),
   F24 and F27 (the cards on *Site settings*), F28 (`Releases`: checked downloads over HTTPS, the app folder, the
@@ -245,15 +245,11 @@ The download of level 6 itself is not part of the build: Peter starts it on the 
 
 ## Open questions
 
-1. **Default folder when nothing is configured:** recommended `~/.bestnode-server/syzygy` (the home of the user
-   running the server), so `java -jar` works without settings; alternative: no default, downloads only with
-   `BESTNODE_TABLEBASE_FOLDER` set (clearer for services, but one more setting).
-2. **Second mirror in the defaults:** recommended only lichess, the others (for example sesse.net) added by the
-   operator; listing a second one by default makes the fallback work out of the box but adds a host the server talks
-   to.
-3. **Check of existing files at the first scan:** recommended full SHA-256 once (68 GiB take about 5 to 10 minutes on
-   the VPS's disk, in the background); alternative: size only, with **Check files** on demand.
-4. **Rate limit on play.bestnode.org:** recommended none (one stream; the VPS's line is far from full with games);
-   alternative: for example 50 MB/s.
-5. **Peter's instance:** recommended level 6 (you lean to it; 146 GB free leaves about 73 GB), started by you on the
-   card once the build is deployed. Should the building thread start it for you instead, when no tournament runs?
+None. Peter approved the spec by merging it on 2026-12-14 without answering the questions, so the recommendations
+hold:
+
+1. **Default folder:** `~/.bestnode-server/syzygy`.
+2. **Mirrors:** only tablebase.lichess.ovh by default; others are added by the operator.
+3. **Check of existing files:** a full SHA-256 once, remembered in the folder.
+4. **Rate limit on play.bestnode.org:** none.
+5. **Peter's instance:** Peter starts the download of 3 to 6 pieces on the card himself.

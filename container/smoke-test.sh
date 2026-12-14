@@ -86,6 +86,7 @@ if "$engine" exec "$server" touch /opt/bestnode/x 2> /dev/null; then echo "the i
 secret="$(cat secrets/database-password)"
 if "$engine" inspect "$server" "$database" | grep -q "$secret"; then echo "the password is in a container's configuration"; exit 1; fi
 "$engine" exec "$server" test -r /run/secrets/BESTNODE_DATABASE_PASSWORD
+"$engine" exec "$server" test -w /var/lib/bestnode/syzygy || { echo "the tablebase download folder is not writable"; exit 1; }
 
 echo "== the data survives down and up"
 "${compose[@]}" down > /dev/null 2>&1

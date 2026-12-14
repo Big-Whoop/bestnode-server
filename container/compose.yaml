@@ -34,7 +34,11 @@ services:
       # Self-update into the volume (F28), at an update an admin schedules. An empty value switches it off: then
       # the image is exactly what runs and an update is a new image.
       BESTNODE_UPDATE_FOLDER: ${BESTNODE_UPDATE_FOLDER-/var/lib/bestnode/app}
-      # Syzygy tables for adjudication (F16), with the volume below
+      # Syzygy tables (F16): an admin downloads them on Site settings (F32) into the volume, at
+      # /var/lib/bestnode/syzygy: 3 to 5 pieces need 378 MiB there, the 6-piece WDL set about 70 GiB. An empty value
+      # switches downloads off.
+      # BESTNODE_TABLEBASE_FOLDER: /var/lib/bestnode/syzygy
+      # Or tables you keep elsewhere, read-only, with the volume below; never the download folder or inside it
       # BESTNODE_SYZYGY_PATHS: /syzygy
     secrets:
       # the file's name in /run/secrets is the setting's name

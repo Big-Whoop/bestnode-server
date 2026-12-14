@@ -67,7 +67,8 @@ The site is then at `http://localhost:8080`, reachable from this machine only.
   password reaches both only as a file (`/run/secrets`), never as an environment variable; the file must be readable
   by others (`chmod 644`, the folder `secrets` stays `700`), because the containers' users are not yours.
 - **Settings:** the environment variables of the table below, in `compose.yaml` under `environment:`; SMTP and
-  the Syzygy tables are prepared there as comments.
+  the Syzygy tables are prepared there as comments. Tables an admin downloads on *Site settings* (F32) go to the
+  volume (`/var/lib/bestnode/syzygy`; the 6-piece WDL set needs about 70 GiB there).
 - **Podman as systemd services:** `quadlet/README.md` in the archive (rootless, started at boot, updated by
   `podman auto-update`).
 - **Check the image:** it is signed with [cosign](https://docs.sigstore.dev/cosign/) by the release workflow and
@@ -120,6 +121,7 @@ Configuration comes from environment variables, or from a file of your own passe
 | `bestnode.mail.log-only` | | `false` | mails go to the log, for local runs; refused on a public https site |
 | `bestnode.access.guest-spectating` | | `true` | `false`: guests see only the account pages and `/play` |
 | `bestnode.tablebases.syzygy-paths` | `BESTNODE_SYZYGY_PATHS` | none | directories with Syzygy WDL files (`*.rtbw`), comma-separated |
+| `bestnode.tablebases.download.folder` | `BESTNODE_TABLEBASE_FOLDER` | `~/.bestnode-server/syzygy` | where the server keeps the Syzygy tables an admin has it download on *Site settings* (3 to 5 pieces: 378 MiB, 3 to 6: 68.2 GiB); empty: downloads off |
 | `bestnode.client-download.url` | | the client's latest GitHub release | where `/play` links the installers |
 | `bestnode.client-download.setup-url` | | `http://localhost:8357/#/setup` | the client's setup on the visitor's computer, opened from `/play` |
 | `bestnode.client-download.source-url` | | the server's GitHub repository | where the start page's "Open source on GitHub" links |

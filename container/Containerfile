@@ -21,7 +21,7 @@ LABEL org.opencontainers.image.title="BestNode server" \
 # too (Docker and Podman copy the owner of the image's folder).
 RUN groupadd --gid 10001 bestnode \
     && useradd --uid 10001 --gid 10001 --home-dir /var/lib/bestnode --no-create-home --shell /usr/sbin/nologin bestnode \
-    && install -d -o 10001 -g 10001 -m 0750 /var/lib/bestnode /var/lib/bestnode/app \
+    && install -d -o 10001 -g 10001 -m 0750 /var/lib/bestnode /var/lib/bestnode/app /var/lib/bestnode/syzygy \
     && install -d -m 0755 /opt/bestnode
 
 COPY --chmod=0644 bestnode-server-${VERSION}.jar /opt/bestnode/bestnode-server.jar
@@ -29,8 +29,10 @@ COPY --chmod=0644 bestnode-server-launcher.jar /opt/bestnode/bestnode-server-lau
 
 # The app folder of the self-update (F28) is on the volume: an empty BESTNODE_UPDATE_FOLDER switches self-update off
 # and the image's own jar is what runs. Secrets come as files (Compose and Podman secrets), never in the environment:
-# a file /run/secrets/BESTNODE_DATABASE_PASSWORD is the setting of that name.
+# a file /run/secrets/BESTNODE_DATABASE_PASSWORD is the setting of that name. Syzygy tables an admin downloads on
+# Site settings (F32) go to the volume too.
 ENV BESTNODE_UPDATE_FOLDER=/var/lib/bestnode/app \
+    BESTNODE_TABLEBASE_FOLDER=/var/lib/bestnode/syzygy \
     SPRING_CONFIG_IMPORT=optional:configtree:/run/secrets/
 
 USER 10001:10001
