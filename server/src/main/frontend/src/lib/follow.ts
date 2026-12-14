@@ -43,7 +43,7 @@ export function targetOf(key: string): FollowTarget | null {
 
 /**
  * Whether the tournament has started but its games have not come yet: the start tells the status first and the
- * pairings after it, a moment later for a large tournament. A running tournament always has a game.
+ * pairings after it, a moment later for a large tournament. A running tournament always has pairings, byes included.
  */
 const unpaired = (view: TournamentView) => view.status === 'running' && view.games.length === 0;
 
