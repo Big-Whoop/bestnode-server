@@ -3,7 +3,10 @@ package ch.fahsel.bestnode.server.link;
 import ch.fahsel.bestnode.server.account.ClientRevocations;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.fahsel.bestnode.protocol.Maintenance;
 import ch.fahsel.bestnode.protocol.Message;
+import ch.fahsel.bestnode.protocol.Version;
+import java.time.Instant;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -38,6 +41,34 @@ class ClientRegistryTests {
 		registry.register(connection("a"));
 
 		assertThat(former.closeRequested().block(WAIT).getCode()).isEqualTo(4005);
+	}
+
+	@Test
+	void aScheduledUpdateIsToldOnlyToClientsThatKnowItAndTheStopForItSaysGoingAway() {
+		registry.start();
+		Sinks.Many<Message> newSent = Sinks.many().replay().all();
+		Sinks.Many<Message> oldSent = Sinks.many().replay().all();
+		Connection current = new Connection("new", null, newSent, new RoundTrips(5), registry, 8, Version.current());
+		Connection old = new Connection("old", null, oldSent, new RoundTrips(5), registry, 8, new Version(0, 14));
+		registry.register(current);
+		registry.register(old);
+		var update = new Maintenance(Maintenance.Phase.UPDATE, Instant.parse("2026-12-20T02:00:00Z"), "0.10.0",
+				Instant.parse("2026-12-20T02:02:00Z"));
+
+		registry.maintenance("new", new Maintenance(Maintenance.Phase.FREE, update.at(), null, update.reconnectAt()));
+		registry.maintenance("old", update);
+		registry.maintenance("gone", update);
+		registry.maintenanceToAll(update);
+		registry.goingAway();
+		registry.stop();
+
+		newSent.tryEmitComplete();
+		oldSent.tryEmitComplete();
+		assertThat(newSent.asFlux().collectList().block(WAIT)).extracting(message -> ((Maintenance) message).phase())
+			.containsExactly(Maintenance.Phase.FREE, Maintenance.Phase.UPDATE);
+		assertThat(oldSent.asFlux().collectList().block(WAIT)).isEmpty();
+		assertThat(current.closeRequested().block(WAIT).getCode()).isEqualTo(1001);
+		assertThat(old.closeRequested().block(WAIT).getCode()).isEqualTo(1001);
 	}
 
 	private Connection connection(String client) {

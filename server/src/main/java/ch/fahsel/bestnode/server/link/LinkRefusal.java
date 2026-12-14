@@ -18,6 +18,9 @@ final class LinkRefusal extends IllegalStateException {
 	 */
 	static final int REPLACED = 4005;
 
+	/** The server stops for a scheduled update (F27, RFC 6455 "going away"): the client reconnects from T + 2 min. */
+	static final int GOING_AWAY = 1001;
+
 	/** The server restarts and will be back: the client reconnects (RFC 6455 "service restart", F06). */
 	static final int SERVICE_RESTART = 1012;
 

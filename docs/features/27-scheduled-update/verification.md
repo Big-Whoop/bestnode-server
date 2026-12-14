@@ -1,0 +1,36 @@
+# F27: Verification
+
+- **Pull requests:** server (with protocol 0.15) first, then client, both from branch `claude/project-thread-k8xhen`
+  (links in the PR descriptions). The client PR needs protocol 0.15.0, which the server PR publishes when it merges.
+  This file is completed by the client PR (rows marked *client PR*) and the run by hand.
+- **Built by:** Claude (the F27/F28 spec thread), on main after F26 and #109; the migration is `V19__site_update.sql`.
+- **Reviewed by:** a second Claude agent (see the pull request).
+
+## Acceptance criteria
+
+| # | Criterion | Checked by | Result |
+|---|---|---|---|
+| 1 | Schedule, change and cancel only by admins (`401`/`403`); T at least a minute ahead; the schedule outlasts a restart before T | `ScheduledUpdateTournamentsTests#onlyAdminsScheduleAnUpdateAtLeastAMinuteAheadWithVersionsThatLookLikeVersions`, `#theStartAfterTheUpdateEndsItAndAScheduledOneKeepsItsTimer` | pass |
+| 2 | No new game from `T − (2 × initial + 120 × increment) − 5 min` on; games assigned before go on | `#aTournamentGetsNoNewGameFromItsCutoffOnAndAgainOnceTheUpdateIsCancelled`, `#aGameAssignedBeforeTheCutoffStartsAndOneAfterItWaits` | pass |
+| 3 | A client is told `free` once, gets no game and no auto-join candidate until the update; cancelling tells it and lets it play | `#everyClientHearsOfTheUpdateAndIsToldOnceItGetsNoMoreGame`, `#aFreeClientStaysFreeEvenIfAShortTournamentCouldStillFit`, `#aTournamentGetsNoNewGameFromItsCutoffOnAndAgainOnceTheUpdateIsCancelled` | pass |
+| 4 | A free 0.15 client with automatic installation installs at once | *client PR* | open |
+| 5 | At T: `update` with `reconnectAt` = T + 2 min to every client, close 1001, the running games interrupted for replacement games (F06) | `#atTTheClientsAreToldToUpdateAndNoGameStartsAnyMore`, `ClientRegistryTests#aScheduledUpdateIsToldOnlyToClientsThatKnowItAndTheStopForItSaysGoingAway`; the stop goes through the director's usual stop, which interrupts running games (F06, `RestartTests`) | pass |
+| 6 | Client installs or shows the notice; no reconnect before T + 2 min | *client PR* | open |
+| 7 | After the start the update is `done`, games are assigned again; an admin's own pause stays | `#theStartAfterTheUpdateEndsItAndAScheduledOneKeepsItsTimer` (the site pause is a separate row and is not touched) | pass |
+| 8 | A client below the minimum protocol is refused with a reason; a 0.14 client gets no `maintenance` | `LinkTests#refusesAClientOlderThanHardLimitsWithAnUpdateMessage`, `LinkPropertiesTests`, `ClientRegistryTests#aScheduledUpdateIsToldOnlyToClientsThatKnowItAndTheStopForItSaysGoingAway`; the client's notice: *client PR* | pass (server) |
+| 9 | Without F28 the server stops with exit code 0 at T | `TournamentDirector`: `updateNow` → `ApplicationExit.exit(0)` on the blocking edge, after the clients were told | pass (by code) |
+| 10 | Yellow notice top centre, cutoff line, Update card, existing palette names only | `update.test.ts`; `bg-warning`, `text-warning` only; `palette.test.ts` unchanged | pass (server) |
+| 11 | `./gradlew build` green; rules unchanged; no test disabled | server `./gradlew build` (2979 tests); client: *client PR* | pass (server) |
+| 12 | By hand with Stockfish | *client PR* | open |
+
+## Deviations from the spec
+
+- **Property name and default of the minimum protocol:** `bestnode.link.minimum-protocol`, default `0.13` (the hard
+  limit of F22), instead of `bestnode.clients.minimum-protocol` with the server's own minor. `bestnode.clients` is
+  already the list of known clients (`ClientsProperties`), and a default of the server's own minor would refuse every
+  0.14 client the moment 0.15 is deployed; a release that needs newer clients sets the property.
+- **Where the UI reads the update:** `GET /api/site/update` (public, polled every 60 s by the notice) instead
+  of a field of `GET /api/site` and its stream. The site settings are cached by the pages and admins only change
+  them; a separate small endpoint kept the site view unchanged.
+- **The client version** is a field the admin fills (or leaves empty) until F28 takes it from the server release's
+  manifest.

@@ -171,6 +171,44 @@ public class TournamentController {
 		return answer(tournaments -> tournaments.resume(null, account, Instant.now()), HttpStatus.OK);
 	}
 
+	/** The scheduled update (F27), for everyone: {@code {"update": null}} when there is none. */
+	@GetMapping("/site/update")
+	public Mono<ResponseEntity<Object>> siteUpdate() {
+		return answer(tournaments -> tournaments.siteUpdate(Instant.now()), HttpStatus.OK);
+	}
+
+	/** An admin schedules the update for T, or changes it (F27). */
+	@PutMapping("/site/update")
+	public Mono<ResponseEntity<Object>> scheduleUpdate(@AuthenticationPrincipal Account account,
+			@RequestBody UpdateRequest request) {
+		if (request == null) {
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("at", "missing")));
+		}
+		return answer(tournaments -> tournaments.scheduleUpdate(request.at(), request.serverVersion(),
+				request.clientVersion(), account, Instant.now()), HttpStatus.OK);
+	}
+
+	/** An admin cancels the scheduled update (F27). */
+	@DeleteMapping("/site/update")
+	public Mono<ResponseEntity<Object>> cancelUpdate(@AuthenticationPrincipal Account account) {
+		return answer(tournaments -> tournaments.cancelUpdate(account, Instant.now()), HttpStatus.OK);
+	}
+
+	/** For an admin, the cutoffs an update at {@code at} would give (F27). */
+	@GetMapping("/site/update/preview")
+	public Mono<ResponseEntity<Object>> updatePreview(@AuthenticationPrincipal Account account,
+			@RequestParam(required = false) Instant at) {
+		return answer(tournaments -> tournaments.updatePreview(at, account, Instant.now()), HttpStatus.OK);
+	}
+
+	/**
+	 * @param at T
+	 * @param serverVersion the server version it installs, or {@code null}
+	 * @param clientVersion the client version it needs, or {@code null}
+	 */
+	record UpdateRequest(Instant at, String serverVersion, String clientVersion) {
+	}
+
 	/** An admin pauses one tournament (F24). */
 	@PutMapping("/tournaments/{id}/pause")
 	public Mono<ResponseEntity<Object>> pause(@AuthenticationPrincipal Account account, @PathVariable UUID id,
