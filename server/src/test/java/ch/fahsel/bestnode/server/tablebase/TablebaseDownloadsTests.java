@@ -593,7 +593,12 @@ class TablebaseDownloadsTests {
 	}
 
 	private static TablebaseDownloadView await(TablebaseDownloads downloads, Predicate<TablebaseDownloadView> reached) {
-		return Flux.interval(Duration.ofMillis(20)).concatMap(tick -> downloads.view()).filter(reached).blockFirst(WAIT);
+		// a slow view (a busy CI runner) must not let the ticks pile up: interval fails with an overflow then
+		return Flux.interval(Duration.ofMillis(20))
+			.onBackpressureDrop()
+			.concatMap(tick -> downloads.view(), 1)
+			.filter(reached)
+			.blockFirst(WAIT);
 	}
 
 	private static String mirror(String path) {
