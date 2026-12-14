@@ -68,8 +68,13 @@ server="$("$engine" ps --format '{{.Names}}' | grep -E 'bestnode[-_]server' | he
 database="$("$engine" ps --format '{{.Names}}' | grep -E 'bestnode[-_]db' | head -n 1)"
 
 echo "== the initial admin signs in (F13)"
-password="$("$engine" logs "$server" 2>&1 | sed -n 's/^ *password: *//p' | tail -n 1)"
-[ -n "$password" ] || { echo "no initial password in the log"; exit 1; }
+# the server logs it once the database is migrated, which may be after liveness answers
+for attempt in $(seq 1 60); do
+  password="$("$engine" logs "$server" 2>&1 | sed -n 's/^ *password: *//p' | tail -n 1)"
+  [ -z "$password" ] || break
+  [ "$attempt" -lt 60 ] || { echo "no initial password in the log"; exit 1; }
+  sleep 2
+done
 jar_file="$work/cookies"
 curl -fsS --noproxy '*' -c "$jar_file" "http://127.0.0.1:$port/api/site" > /dev/null
 token="$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar_file")"
