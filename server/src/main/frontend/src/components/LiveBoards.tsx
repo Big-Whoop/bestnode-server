@@ -497,10 +497,16 @@ function useSettings(kind: PageKind): [BoardSettings, (change: Partial<BoardSett
 }
 
 /**
- * The width of the host and the height from its top to the bottom of the window, not counting the open filter panel
- * above it, so that opening the panel keeps the boards' size and pushes them down instead of shrinking them.
+ * The width of the host and the height it would have if the widget began right below the site's header: the
+ * widget sits below lists of varying length, and the boards' size depends only on the grid and the window. The open
+ * filter panel above the host is not counted, so that opening it pushes the boards down instead of shrinking them.
  */
-function useRoom(host: RefObject<HTMLDivElement | null>, above: RefObject<HTMLDivElement | null>, active: boolean): { width: number; height: number } {
+function useRoom(
+  host: RefObject<HTMLDivElement | null>,
+  widget: RefObject<HTMLElement | null>,
+  above: RefObject<HTMLDivElement | null>,
+  active: boolean,
+): { width: number; height: number } {
   const [room, setRoom] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     const element = host.current;
@@ -508,7 +514,9 @@ function useRoom(host: RefObject<HTMLDivElement | null>, above: RefObject<HTMLDi
       return;
     }
     const measure = () => {
-      const top = element.getBoundingClientRect().top + window.scrollY - (above.current?.offsetHeight ?? 0);
+      const page = element.closest('main')?.getBoundingClientRect().top ?? 0;
+      const inWidget = element.getBoundingClientRect().top - (widget.current?.getBoundingClientRect().top ?? 0);
+      const top = page + window.scrollY + inWidget - (above.current?.offsetHeight ?? 0);
       setRoom({ width: element.clientWidth, height: Math.max(0, window.innerHeight - top - 16) });
     };
     measure();
@@ -520,7 +528,7 @@ function useRoom(host: RefObject<HTMLDivElement | null>, above: RefObject<HTMLDi
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [host, above, active]);
+  }, [host, widget, above, active]);
   return room;
 }
 
@@ -567,7 +575,7 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
   settledBy.current = by;
 
   const cols = phone ? 1 : settings.cols;
-  const room = useRoom(host, panelHost, visible && !settings.folded);
+  const room = useRoom(host, card, panelHost, visible && !settings.folded);
   const width = room.width - 16;
   const height = fullscreen ? window.innerHeight - (host.current?.getBoundingClientRect().top ?? 0) - 16 : room.height - 16;
   const fitRows = phone ? Math.max(1, Math.min(3, Math.floor((height + GAP) / (width + TILE_CHROME + GAP)) || 1)) : settings.rows;

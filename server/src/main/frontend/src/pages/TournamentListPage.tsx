@@ -15,7 +15,7 @@ import { useSession } from '@/lib/session';
 import type { TournamentStatus, TournamentSummary } from '@/lib/types';
 
 
-export function TournamentRow({ tournament }: { tournament: TournamentSummary }) {
+function TournamentRow({ tournament }: { tournament: TournamentSummary }) {
   const { settings } = tournament;
   return (
     <Link

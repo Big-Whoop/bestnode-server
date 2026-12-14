@@ -51,8 +51,9 @@ Not in:
 | Tournaments | below the "Running" tournaments, above "Open for entries" | the same as on the games page | the same |
 | Tournament | below the tournament's header card, above the standings | the games of this tournament | the tournament runs |
 
-- The widget takes the height of the window below the header (`100dvh` minus what is above it), so its rows fit the
-  window and the page's lists follow below it when scrolled. Its header has a fold button (˄/˅) that folds it to its
+- The widget takes the height it would have right below the site's header (`100dvh` minus the header and its own
+  header line), wherever it sits on the page, so its rows fit the window and its size does not change when the lists
+  above it grow or shrink. Its header has a fold button (˄/˅) that folds it to its
   header line; folded or not is kept (see "Kept in the browser").
 - Every page uses the game page's width (`max-w-[2400px]`), so that wide windows get large boards (Peter
   2026-12-14; before, only the games and tournaments pages widened, and only while the widget showed).
@@ -162,8 +163,9 @@ desktop.
 
 ### Kept in the browser
 
-In `localStorage`, one key per page kind: `bestnode.boards.games`, `bestnode.boards.tournaments` and
-`bestnode.boards.tournament` (one for every tournament's page, which does not keep a tournament filter). Each holds
+In `localStorage`, one key per page kind: `bestnode.boards.v2.games`, `bestnode.boards.v2.tournaments` and
+`bestnode.boards.v2.tournament` (one for every tournament's page, which does not keep a tournament filter). While a
+`v2` key is missing, the settings under the first keys (`bestnode.boards.<kind>`) are taken over without their grid. Each holds
 `{ cols, rows, sort, reversed, filters, folded }`. A value that is no longer valid (an unknown sort, a grid beyond the
 limits) falls back to the default. The page number is not kept.
 
@@ -276,10 +278,12 @@ None. Peter took every recommendation (2026-12-14):
 2. One tiny muted caption line under each board with round, tournament and the sort value.
 3. With fewer games than cells the board size stays; empty rows collapse.
 4. A finished game stays 10 s; the order settles every 10 s.
-5. Default grids 4 × 3 on the games and tournaments pages, 3 × 2 on a tournament's page.
+5. Default grids 4 × 3 on the games and tournaments pages, 3 × 2 on a tournament's page. Superseded 2026-12-14:
+   4 × 1 everywhere.
 6. Settings in the browser, per page kind.
 7. No TV mode now.
-8. The games and tournaments pages widen to the game page's width while the widget is there.
+8. The games and tournaments pages widen to the game page's width while the widget is there. Superseded
+   2026-12-14: every page uses that width.
 
 ## Screenshots
 
