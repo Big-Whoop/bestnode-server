@@ -50,7 +50,7 @@ dependencies {
 // The web UI (ADR 0009): built with the Node version below, tested with Vitest in `check`, and served from the
 // jar's static resources.
 val frontend = layout.projectDirectory.dir("src/main/frontend")
-val frontendSources = listOf("src", "index.html", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts")
+val frontendSources = listOf("src", "public", "index.html", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts")
     .map { frontend.file(it) }
 
 node {
@@ -75,6 +75,8 @@ val testFrontend = tasks.register<NpmTask>("testFrontend") {
     dependsOn(tasks.npmInstall)
     args = listOf("run", "test")
     inputs.files(frontendSources)
+    inputs.dir(rootProject.layout.projectDirectory.dir("branding")) // palette.test.ts checks the logo files
+
     val marker = layout.buildDirectory.file("frontend-tests/passed")
     outputs.file(marker)
     doLast { marker.get().asFile.writeText("passed\n") }
