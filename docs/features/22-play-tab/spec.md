@@ -1,264 +1,294 @@
-# F22: Play tab
+# F22: Play tab and hard limits
 
 - **Status:** draft
-- **Repositories:** client, server (the spec lives here, in server). No protocol change.
+- **Repositories:** client, server, protocol (the spec lives here, in server)
 - **Builds on:** F09 (limits), F10 (client web UI), F20 (parallel games), F21 (auto-join).
-- **Decision record:** [ADR 0035](../../decisions/0035-games-at-once-set-in-the-client.md), which amends ADR 0032:
-  the tournament only lowers how many games an engine plays at once, and has no `auto` any more.
+- **Decision record:** [ADR 0035](../../decisions/0035-hard-limits-and-measured-footprints.md), which replaces the
+  limits of ADR 0019 (`loaded`/`busy`) and the parallel games caps of ADR 0032 (`parallel`, `maxParallel` with `auto`).
 
 ## Goal
 
-Two things became hard to follow in the client and the tournament settings (Peter, 2026-12-14):
+How many games a machine plays is set today in five places: the engine (`parallel`), the tournament form
+(`maxParallel`, default `auto`), the running tournament, auto-join (`maxTournaments`) and the General tab (`loaded`,
+`busy`). "Es ist unmöglich zu verstehen, wie das alles zusammenwirkt" (Peter, 2026-12-14). And `busy` counts engines,
+not what they cost: one Stockfish with 1 thread and one with 8 threads count the same.
 
-- Auto-join is set in each engine's dialog, one dialog after the other: "Das Autojoinen an jeder einzelnen Engine zu
-  konfigurieren ist unübersichtlich."
-- How many games run at once is set in five places: the engine (`parallel`), the tournament form (`maxParallel`,
-  default `auto`), the running tournament (`maxParallel` again), auto-join (`maxTournaments`) and the General tab
-  (`busy`, `loaded`). "Es ist unmöglich zu verstehen, wie das alles zusammenwirkt."
+Afterwards the owner of a machine sets **three hard limits** at the top of one client tab, **Play**:
 
-Afterwards the client has one tab **Play** where its owner sets everything about how much the machine plays: the
-machine's limits, each engine's games at once, and each engine's auto-join, all engines at once in a matrix. The
-page says in one sentence how the values work together. A tournament can only **lower** the games per engine at once,
-never raise them; without a limit set by its owner, the client decides.
+| Limit | Example | Meaning |
+|---|---|---|
+| Threads | 16 | search threads of all engine processes of the client together |
+| Memory | 64 GB | memory of all engine processes together |
+| Auto-join share | 25 % | of both limits, what games of auto-joined tournaments may use together |
+
+Below them, per engine, only whether it may join tournaments by itself and which kind (F21's criteria), all engines at
+once in a matrix. **The client measures** what one game of each engine costs (its footprint: threads and memory) by
+loading each engine once when the tab is saved, and from footprints and limits works out what it may start. While the
+client is connected, its configuration is **locked**; the Status tab shows the current load against the limits.
 
 ## Scope
 
 In:
 
-- Client web UI: a new tab Play with the machine's limits and a matrix of all engines (games at once and the auto-join
-  criteria); the limits leave the General tab, games at once and auto-join leave the engine dialog.
-- Client: every change on the tab reaches the connected server at once (today limits and `parallel` wait for the next
-  connect).
-- Client UI API: one endpoint that saves the tab in one go.
-- Server: the tournament setting `maxParallel` becomes an optional limit (default none), `auto` goes away, and it is
-  set only before the start.
+- Client: the three limits; footprint measurement; the Play tab with the limits and the engines matrix; the lock while
+  connected; the load on the Status tab; the guard against assignments beyond the limits.
+- Protocol 0.13: limits and footprints instead of `loaded`/`busy`/`parallel`.
+- Server: scheduling by footprints within each client's limits and auto-join share; the tournament's games per
+  engine at once as an optional limit, set before the start.
+
+Removed: `loaded`, `busy` (F09), the engine's `parallel` (F20), auto-join's `maxTournaments` (F21), the tournament's
+`auto` and its change while running (F20), the reconnect banner (F10). `announced` stays as a setting in the settings
+file.
 
 Not in:
 
-- **New criteria or limits:** the values are exactly F09's `busy`/`loaded`, F20's `parallel` and F21's criteria, with
-  their ranges, defaults and checks. The settings file keeps its keys.
-- `bestnode.limits.announced` stays a setting in the settings file only, shown on the General tab as today.
-- A preview of which registering tournaments an engine would join now (open question 8).
+- GPU memory or GPU load (Lc0 on a GPU): an engine on a GPU is measured by its CPU threads and main memory only. A GPU
+  limit is a later feature.
+- A preview of which registering tournaments an engine would join now.
 
-## How the values work together
+## How the client decides what it may start
 
-This is the rule the tab shows at its top, and the only rule there is:
+> A game starts only if its cost fits the client's remaining threads and memory. Games of tournaments an engine
+> joined by itself also have to fit the remaining auto-join share. A tournament can lower the games per engine at
+> once further, never raise them.
 
-> An engine plays at most as many games at once as the **smallest** of: its *Games at once*, the machine's *busy
-> engines*, and the tournament's limit, if its owner set one. A tournament can only lower this, never raise it.
+- **Footprint** of an engine = what one process of it uses: threads and memory, measured (below).
+- **Cost of a game on a client** = its seats on that client: memory is the sum of their footprints; threads are the
+  sum when the game ponders, and the larger of the two when it does not (the seats then take turns). A game against an
+  engine on another machine has one seat here and costs that engine's footprint.
+- **In use** = the sum of the costs of the running games. **Auto-join share** = share × threads and share × memory,
+  rounded down to whole threads and 0.1 GB; a seat of an auto-joined entry counts against both its part of the share
+  and the whole limits.
+- The server schedules by this rule (it receives limits and footprints in `engines`); the client checks it again on
+  every `assign` and answers one that does not fit with `end` ("over the client's limits"), as F09's guard does today.
+- What is idle costs nothing: an engine process is started for a game and quits after it (F09, F10).
 
-| Value | Where | Default | Counts |
-|---|---|---|---|
-| Busy engines (`busy`) | Play, machine | physical cores / 2, 1 to 4 (F20) | engines searching or pondering on this machine, all games of all engines |
-| Loaded engines (`loaded`) | Play, machine | busy + 1 | engine processes on this machine, waiting ones too |
-| Games at once (`parallel`) | Play, per engine | none of its own: up to busy | games of this engine, all tournaments together |
-| Tournaments at once (`maxTournaments`) | Play, per engine, auto-join | 1 | running tournaments the engine joined **by auto-join** |
-| Games per engine at once (`maxParallel`) | tournament form, before the start | no limit | games of each entry in this tournament |
-
-Example: busy 4, stockfish's Games at once empty, a tournament without a limit: stockfish plays up to 4 games. The same
-tournament with limit 1: one game at a time. Stockfish set to 2: at most 2, whatever the tournament allows.
+Example: limits 16 threads, 64 GB, 25 %. Stockfish (1 thread, 290 MB) fits 16 games at once, 4 of them auto-joined;
+Obsidian (4 threads, 4.1 GB) fits 4, 1 auto-joined. With 2 Obsidian games running (8 threads, 8.2 GB), 8 Stockfish
+games still fit.
 
 ## Behaviour
 
-### The tab
+### Limits
 
-The navigation becomes Status · Engines · **Play** · Servers · General; the tab's address is `#/play`. The page has
-two cards and one Save for both.
+```yaml
+bestnode:
+  limits:
+    threads: 16            # empty: the physical cores (logical CPUs where unknown); 1 to the logical CPUs
+    memory-gb: 64          # empty: 75 % of the memory, rounded down; 1 to the machine's memory
+    auto-join-percent: 25  # empty: 50; 0 to 100 (0: auto-join never starts a game)
+```
 
-**Card "How many games at once"**, header right "This machine: 16 cores / 32 threads":
+- Ranges are checked at startup (the client stops naming the property) and on save (400).
+- A settings file with F09's `loaded`/`busy` is read once and ignored, with a WARN naming them; `parallel` per engine
+  likewise. The web UI shows the new limits with their automatic values.
 
-- The rule above, in one paragraph, ending with "Every change on this page reaches the connected server at once."
-- Busy engines and Loaded engines with their hints and "auto: …" placeholders (moved from the General tab, same
-  checks: loaded ≥ busy ≥ 1). The placeholders follow what is typed: with busy 6 typed and loaded empty, loaded shows
-  "auto: 7" (busy + 1). A loaded value typed below busy is shown in the danger colour under the field ("At least as
-  many as busy engines (6).") and disables Save.
-- F20's budget line, computed from the values as typed, its warnings (threads over the logical CPUs refuse the save;
-  hash over 75 % of memory, `parallel` above busy as notes), and F20's heat notice, always shown.
+### Footprint measurement
 
-**Card "Engines"**, header right "3 of 5 engines join tournaments by themselves", a short intro ("Games at once applies
-in every tournament. With Auto-join on, the server enters the engine by itself when a tournament with auto-join starts
-with a free slot and fits its row; Tournaments at once counts only those. Empty cells mean any. The row All engines
-sets a column for every engine."), then the matrix, a hint line on time per side, the list of problems, and **Save** /
-**Discard changes** with "Saved; the client tells connected servers at once." or "3 changes in 2 engines not saved".
+When the Play tab is saved, the client measures **every enabled engine, one after another**:
 
-With no engine configured, the Engines card says "No engine yet. Add engines on the Engines tab first." with a link.
+1. Start it with its configured options (as for a game), `uci`, `isready`, `ucinewgame`, `position startpos`.
+2. `go movetime 3000` with MultiPV 1 and pondering off; wait for `bestmove`; `quit`.
+3. **Threads** = the larger of the configured (or default) `Threads`, 1 without the option, and the CPU time the
+   process used during the search divided by the wall time, rounded up (`ProcessHandle.Info.totalCpuDuration`).
+4. **Memory** = the process's peak resident memory (`VmHWM` in `/proc/<pid>/status` on Linux), plus 10 %, rounded up
+   to 10 MB. Where the peak cannot be read (not Linux), the configured `Hash` plus 64 MB, shown as "estimated".
 
-![The tab, light](screenshots/01-matrix-light.png)
-![The tab, dark](screenshots/02-matrix-dark.png)
+- Blocking reads (`/proc`) run on the virtual-thread scheduler at the edge, as F20's hardware reading; the measurement
+  is a `Flux` over the engines with `concatMap`, so they never run at once.
+- The footprint is stored in the settings file with the engine (`footprint: {threads, memory-mb, measured-at,
+  binary: <size and modification time of the command>}`), so a restart does not measure again.
+- A footprint is **stale** when the engine's command, arguments, options or binary (size, modification time) changed
+  since. A stale or missing footprint shows "not measured", and the engine is **not announced** to a server until it
+  is measured. Saving an engine on the Engines page measures that engine.
+- A measurement that fails (no `bestmove` within 10 s, the engine exits) keeps the save but marks the engine "measuring
+  failed: …" in red; it is not announced.
+- One game whose cost alone exceeds a limit: the engine's "At once" shows 0 in red with the tooltip "One game of this
+  engine does not fit the limits"; it is announced, and the server never schedules it (it never fits).
 
-### The matrix
+### The Play tab
 
-One row per engine, in the order of the Engines page, including engines disabled there ("disabled: never joins",
-greyed). Columns:
+The navigation becomes Status · Engines · **Play** · Servers · General, at `#/play`. Two cards and one Save.
 
-| Column | Header | Cell | Empty means |
-|---|---|---|---|
-| Engine | Engine | name, below it `id name` (or "not read yet") | |
-| `parallel` | Games at once | number 1 to 64 | no cap of its own; the placeholder says "up to 4" with the current busy |
-| `autoJoin.enabled` | Auto-join | switch | |
-| `variants` | Variant: Std, 960 | a check box each; 960 disabled with a tooltip without `UCI_Chess960` | any variant |
-| `min/maxSecondsPerSide` | Time per side: from, up to | `m:ss` or `h:mm:ss`; header tooltip: base + 40 × increment | no limit |
-| `maxMultiPv` | MultiPV up to | number | whatever the engine supports |
-| `ponder` | Pondering | Any / With / Without | Any |
-| `formats` | Format: RR, Gauntlet | a check box each; Gauntlet's tooltip: auto-join never fills challenger slots | any format |
-| `maxGames` | Games per tournament | number | no limit |
-| `maxTournaments` | Tournaments at once | number | 1 |
-| `owners` | Only tournaments of | user names, comma separated | anyone's |
+**Card "Limits"**, header right "This machine: 16 cores / 32 threads, 64 GB":
 
-- Games at once is separated from the auto-join columns by a vertical line: it applies to every tournament, entered by
-  hand or by itself.
-- A row whose auto-join is off shows its criteria dimmed but editable, so that a row can be prepared before it is
-  switched on; the criteria are kept, as in F21.
-- Values, labels and parsing are F20's and F21's (`lib/budget.ts`, `lib/autoJoin.ts`): a new layout of the same model.
+- One sentence: "Hard limits for all engine processes of this client together. The client starts a game only if the
+  engine's measured footprint still fits; games of tournaments an engine joined by itself use at most the auto-join
+  share."
+- Threads, Memory (GB), Auto-join share (%) with hints and "auto: …" placeholders. A value above the machine shows in
+  red under the field ("More than this machine has (64 GB).") and disables Save.
+- A summary that follows what is typed: "All games: up to **16 threads** and **64 GB**. Of that, auto-joined games: up
+  to **4 threads** and **16 GB**."
+- F20's heat notice, always shown.
 
-### The row "All engines"
+**Card "Engines"**, header right "3 of 5 engines join tournaments by themselves", a short intro, then the matrix:
 
-The first row, on the muted background, sets a column for every engine:
+| Column | Cell | Empty means |
+|---|---|---|
+| Engine | name, `id name` below; disabled engines greyed, "disabled: never joins" | |
+| Footprint per game | "1 thread · 290 MB", tooltip with the time of the measurement; "not measured", "measuring…" (running blue) or "measuring failed" (red) | |
+| At once: all · auto | how many games of this engine alone fit the limits and the auto-join share, as typed above, e.g. "16 · 4"; "–" for auto when auto-join is off | |
+| Auto-join | switch | |
+| Variant: Std, 960 | check boxes; 960 disabled without `UCI_Chess960` | any |
+| Time per side: from, up to | `m:ss` | no limit |
+| MultiPV up to | number | what the engine supports |
+| Pondering | Any / With / Without | Any |
+| Format: RR, Gauntlet | check boxes | any |
+| Games per tournament | number | no limit |
+| Only tournaments of | user names | anyone's |
 
-- A check box column shows ticked when every engine has it, empty when none has, and indeterminate otherwise; a click
-  sets it for every engine.
-- A text column shows the common value, or an empty field with the italic placeholder "mixed". What is typed there
-  applies to every engine when the field is left or Enter is pressed.
-- The Pondering select shows the common value or "mixed".
-- "Every engine" includes engines with auto-join off and engines disabled on the Engines page; 960 is never ticked for
-  an engine without `UCI_Chess960`.
-- The All row only changes rows; nothing is saved until Save.
+- Footprint and At once are computed, not edited; they sit left of a vertical line, the auto-join columns right of it.
+- The row **All engines** (first, muted background) sets an editable column for every engine: check boxes ticked /
+  empty / indeterminate, text fields with the common value or "mixed", applied when the field is left. It saves
+  nothing by itself.
+- Changed fields and cells are tinted (`bg-primary/10`); wrong values are framed red and listed under the matrix
+  ("integral-8 · Time per side up to: At least the shortest time."), and Save is disabled.
+- **Save and measure engines** writes limits and criteria, then measures the engines one after another; the status
+  text says "Measuring the engines one after another: obsidian-16 (4 of 4)…", the row being measured shows
+  "measuring…". The tab stays readable; Save and Discard are disabled until the measurement ends.
+  **Discard changes** returns everything to the saved values. Leaving with unsaved changes asks first.
 
-### Editing and saving
+![The tab, offline, light](screenshots/01-play-light.png)
+![The tab, offline, dark](screenshots/02-play-dark.png)
+![Editing: memory, berserk switched on, a wrong value](screenshots/03-editing-light.png)
+![Measuring after Save](screenshots/04-measuring-dark.png)
 
-- Every changed field or cell, the machine's included, is tinted with the accent (`bg-primary/10`, a named token, no
-  new colour); the status text counts the changes.
-- A wrong value frames its cell in the danger colour (tooltip with the message) and is listed under the matrix as
-  "integral-8 · Time per side up to: At least the shortest time."; Save is disabled meanwhile.
-- **Save** sends the machine's limits and the changed engines in one request; **Discard changes** returns everything to
-  the saved values. Leaving the tab with unsaved changes asks "Discard the changes on Play?" first.
-- When the settings change underneath (an engine added, renamed or removed elsewhere): new rows appear, removed rows go
-  with their unsaved changes, other unsaved changes stay.
+### Locked while connected
 
-![Editing: busy raised, games at once and an All-row value changed, a wrong value](screenshots/03-editing-light.png)
-![Editing, dark](screenshots/04-editing-dark.png)
+From the moment the client starts connecting until it is offline again (every phase but `OFFLINE` and `REFUSED`),
+the configuration is locked:
 
-### Applied at once
+- The Play and Engines tabs show their values with every field and button disabled, under a banner with the running
+  blue outline: "**Locked while connected.** dev uses these limits and engines. Disconnect on the Servers tab to change
+  them; the current load is on the Status tab."
+- The client UI API refuses every change of engines, limits and criteria with 409 "Disconnect first: the
+  configuration is locked while connected." Servers (add, change, remove) and connect/disconnect stay available.
+- So the server always has exactly what the client measured and announced; nothing is re-sent while connected, and
+  F10's reconnect banner and F21's re-sending of `engines` go away.
 
-After a save the client sends `engines` to the connected server once, with every enabled engine's current `parallel`,
-`autoJoin` and the current `limits` (F21 already re-sends `engines` for auto-join; the server replaces a client's
-players and limits on every `engines`). The client's own guard (F09, F20) uses the new values at once.
+![Locked while connected](screenshots/05-locked-light.png)
 
-- Running games go on; a lowered value starts no new game beyond it and stops none.
-- The banner "Engines or limits changed since the client connected … Reconnect" (F10) no longer counts limits and
-  `parallel`; it stays for what still needs a reconnect: an engine's command, arguments, working directory, options,
-  and enabling or disabling an engine.
+### Status tab
 
-### Narrow screens
+The card "Engines in use" becomes **Load**, with a link "Limits" to Play:
 
-On phones the machine's fields stack, and the matrix scrolls sideways inside its card with the engine column fixed at
-the left edge (`position: sticky`). The page itself does not scroll sideways.
+- Threads "8 of 16", Memory "5.8 GB of 46.0 GB", each as a bar in the running blue, and below each, indented and
+  smaller, "of which auto-joined" against the share ("4 of 4", "4.1 GB of 11.5 GB").
+- "From the engines' measured footprints. A game starts only if its footprint still fits; auto-joined games also
+  within the auto-join share."
+- The games table gets a column **Footprint** per game and an "auto" badge (muted text, no new colour) after the
+  tournament of an auto-joined entry.
 
-![Phone](screenshots/05-phone-dark.png)
-![Phone, scrolled sideways: the engine column stays](screenshots/07-phone-scrolled-dark.png)
-![Phone, light](screenshots/06-phone-light.png)
+![Status with load, light](screenshots/06-status-light.png)
+![Status with load, dark](screenshots/07-status-dark.png)
 
 ### Engines page and General tab
 
-- **Engine dialog:** the fields "Games at once" and the section "Auto-join" go. In their place one line: "Up to 4
-  games at once · Auto-join: Standard · 1:00–10:04 per side · …" (F20's and F21's summaries) and the link "Set on the
-  Play tab".
-- **Engines list:** the same summary line per engine, linked to the tab. F20's budget line, warnings and heat notice
-  move to the Play tab.
-- **General tab:** the card "Engines at once" goes; "This client" stays (settings file, web UI address, announced
-  engines).
+- Engine dialog: "Games at once" and the auto-join section go; one line shows "Footprint: 1 thread · 290 MB · up to 16
+  games at once · Auto-join: …" with the link "Set on the Play tab".
+- General tab: the limits card goes; "This client" stays (settings file, web UI address, announced engines).
+
+### Narrow screens
+
+The limit fields stack; the matrix scrolls sideways with the engine column fixed (`position: sticky`); the page does
+not scroll sideways.
+
+![Phone](screenshots/08-phone-dark.png)
+![Phone, scrolled sideways](screenshots/09-phone-scrolled-dark.png)
 
 ### Client UI API
 
 | Method and path | Body | Answer |
 |---|---|---|
-| `PUT /api/play` | `{"limits": {"loaded", "busy"}, "engines": {"<name>": {"parallel", "autoJoin"}, …}}`, changed engines only | 200 with the settings view (F10) |
+| `PUT /api/play` | `{"limits": {"threads", "memoryGb", "autoJoinPercent"}, "autoJoin": {"<engine>": <criteria>, …}}` | 202; the measurement follows, its progress and result come as `settings` events (each engine's `footprint` with `state`: `measured`, `measuring`, `stale`, `failed`) |
 
-- All or nothing: limits, every engine's `parallel` (1 to 64, threads within the logical CPUs) and auto-join criteria
-  (F21's ranges, `UCI_Chess960`) are checked first; one problem refuses the whole request with 400 naming the property,
-  e.g. `engines.integral-8.auto-join.maxSecondsPerSide`. An unknown engine is 400. The settings file is written once.
-- F21's `PUT /api/engines/{name}/auto-join` and F09's `PUT /api/limits` are removed; `parallel` leaves the engine body
-  of `POST`/`PUT /api/engines` (a body that still has it is refused with 400). The UI is their only user.
+- All or nothing: every value is checked first (ranges above, F21's ranges, `UCI_Chess960`); one problem refuses
+  everything with 400 naming the property. 409 while connected or while a measurement runs.
+- Removed: `PUT /api/limits`, `PUT /api/engines/{name}/auto-join`, `parallel` in the engine body.
 
-### Tournament: a limit, not a setting that adds
+### Protocol 0.13
 
-| Setting | Values | Default |
-|---|---|---|
-| `maxParallel` | none (no limit), or 1 to `bestnode.tournament.max-parallel` (default 32) | none |
+- `Limits` becomes `{threads, memoryMb, autoJoinPercent}`; `loaded`, `busy` and `cores` are no longer sent.
+- `EngineDescription` gains `footprint: {threads, memoryMb}` (required from 0.13); `parallel` goes; `threads` and
+  `hashMb` stay as information. `AutoJoin` loses `maxTournaments`.
+- The server closes a client with 4004 when a limit or footprint is out of range (threads 1 to 1024, memory 1 MB to
+  16 TB, share 0 to 100).
+- 0.13 is the next free minor on `main` today; if another feature takes it first, this one takes the next.
+- A client older than 0.13 is refused with 4000 "update the client: this server needs protocol 0.13" (open question
+  6), so the server has one scheduling rule only.
 
-- The form shows it as "Limit games per engine at once" with the choices "No limit (the engines' owners decide)", 1, 2,
-  3, … and the hint "Engines play as many games at once as their owners allow on their machines. Set a limit to lower
-  that, e.g. 1 for one game at a time."
-- It is set while `registering` only. A running tournament shows it in the settings line ("up to 2 games per engine
-  at once" or "games at once: as the owners allow") and no longer has the select to change it; its
-  `PUT /api/tournaments/{id}/max-parallel` is removed.
-- `auto` goes away, with the server's use of `cores` from `limits`: the client's automatic busy (physical cores / 2,
-  1 to 4) gives the same default on the engine's own machine. `cores` stays in the protocol and is ignored.
-- Stored settings: `auto` (stored as 0) reads as none; a number stays as stored, so tournaments with 1 keep one game
-  at a time. No migration of the database: the reading changes.
-- The entries list shows each entry's resulting cap as today ("up to 4 games at once"): the smallest of the
-  tournament's limit, the engine's `parallel` and its client's `busy`.
-- Scheduling (F20) is unchanged except that a missing limit counts as no limit.
-- F20's round-by-round hint on the form shows when the limit is none or above 1.
+### Server
+
+- **Scheduling** (replaces F09's loaded/busy rule and F20's per-engine `parallel` rule): a game starts when, for each
+  client with a seat in it, in use + the game's cost (as defined above) fits the client's threads and memory, and, for
+  a seat of an auto-joined entry, auto-joined in use + its cost fits the share. Everything else stays (F11, F12, F17,
+  F20: order, round modes, away engines).
+- **Tournament limit:** `maxParallel` becomes optional, "Limit games per engine at once": "No limit (the engines'
+  owners decide)" (default) or 1 to `bestnode.tournament.max-parallel`; set while `registering` only; the running
+  tournament's select and `PUT /api/tournaments/{id}/max-parallel` go. Stored `auto` (0) reads as no limit; stored
+  numbers stay. The form's hint: "Engines play as many games at once as their owners' limits allow. Set a limit to
+  lower that, e.g. 1 for one game at a time."
+- **Entries list:** each entry's cap "up to 4 games at once" = the smaller of the tournament limit and how many of its
+  engine's games fit its client's limits (share for auto-joined entries).
+- **Auto-join:** `maxTournaments` goes; an engine matches only if at least one game of it fits its client's auto-join
+  share when the tournament starts (otherwise it is left out, logged with the draw).
+- **Machine load** (F20, "×n" on the game page): the peak number of games its client ran at once during the game.
 
 ## Acceptance criteria
 
-1. The tab Play sits between Engines and Servers at `#/play`, with the machine card (rule, busy, loaded, budget line,
-   heat notice) and the engines matrix, one row per configured engine (disabled ones included); with no engine a hint
-   and a link.
-2. The matrix shows each engine's saved `parallel` and auto-join criteria; empty values show their placeholder
-   ("up to 4" follows the busy value as typed); Chess960 is disabled without `UCI_Chess960`.
-3. All row: check boxes show ticked / empty / indeterminate and set every row; typed text applies when the field is
-   left; "mixed" where rows differ; nothing is saved by the All row itself.
-4. Changes are tinted and counted; Discard restores the saved values; a wrong value frames its cell, is listed with
-   engine and column, and disables Save; F09's, F20's and F21's ranges and messages.
-5. Save sends limits and only the changed engines in one `PUT /api/play`; the settings file is written once; one
-   invalid value changes nothing and answers 400 naming the property; an unknown engine is 400.
-6. After a save the connected server receives `engines` once with the new `limits`, `parallel` and `autoJoin`; a
-   test on the server shows a lowered busy and a lowered `parallel` taking effect for the next scheduled game without
-   a reconnect, and running games going on.
-7. The reconnect banner appears for command, arguments, working directory, options and enabling, but not for limits,
-   `parallel` or auto-join.
-8. Leaving the tab with unsaved changes asks first; engines added or removed meanwhile appear or disappear while the
-   other unsaved changes stay.
-9. At 390 px the matrix scrolls sideways with the engine column fixed; the page does not scroll sideways.
-10. The engine dialog no longer edits games at once or auto-join, the General tab no longer edits limits; both show
-    or link as described; the removed endpoints answer 404 (or 405).
-11. Tournament: the form offers "No limit" (the default for a new tournament) and 1 to the maximum; a running
-    tournament cannot change it; stored `auto` reads as no limit and stored numbers stay; the entries list shows the
-    smallest of the three values; the scheduler never gives an entry more games at once than its engine's `parallel`
-    or its client's `busy`, with or without a tournament limit.
-12. Only named palette colours in both web UIs (`palette.test.ts` passes, no new colour).
-13. `verification.md` has screenshots: the tab light and dark, editing with a wrong value, the phone view, the engine
-    dialog with the link, the tournament form's limit and a running tournament's settings line.
+1. Limits: defaults from the machine; ranges checked at startup and on save; values above the machine refused; old
+   `loaded`/`busy`/`parallel` ignored with a WARN.
+2. Measurement: a test engine with known threads and memory is measured within 10 %; engines are measured one after
+   another, never at once; a failed measurement marks the engine and keeps it from being announced; a stale footprint
+   (options, command, binary changed) is "not measured" and not announced.
+3. The cost rule: unit tests for one seat, two seats with and without pondering, and the auto-join share, at the
+   boundaries (exactly fitting starts, one MB or one thread more does not).
+4. Scheduling on the server follows the cost rule with two clients and mixed footprints; an auto-joined entry never
+   exceeds its client's share; a manual entry may use what the share leaves.
+5. The client's guard answers an assignment beyond its limits with `end`.
+6. The Play tab shows limits, summary, heat notice and the matrix with footprint and "at once" following the typed
+   limits; the All row works for every editable column; Save measures with visible progress.
+7. While connected, the Play and Engines tabs are locked with the banner and the API answers 409; servers and
+   connect/disconnect stay usable.
+8. The Status tab shows threads and memory in use against the limits and the auto-join share, and each game's footprint
+   and auto badge, updated as games start and end.
+9. Tournament: "No limit" by default, 1 to the maximum, set before the start only; stored `auto` reads as no limit,
+   numbers stay; entries show their cap.
+10. Protocol 0.13: limits and footprints in `engines`; out-of-range values close with 4004; an older client is refused
+    with 4000 and the message.
+11. At 390 px the matrix scrolls sideways with the engine column fixed.
+12. Only named palette colours in both web UIs (`palette.test.ts`), no new colour.
+13. `verification.md` has screenshots: the tab offline (light, dark), editing, measuring, locked, the Status tab with
+    load, the phone, the tournament form's limit.
 
 ## Decisions
 
-- **One place in the client** for how much a machine plays: the machine's limits, each engine's games at once and its
-  auto-join are on one tab, saved together (Peter, 2026-12-14).
-- **The tournament only lowers** (Peter, 2026-12-14): its owner can ask for fewer games at once, e.g. one game at a
-  time for clean conditions, but the engine's owner alone decides how much their machine carries. ADR 0035.
-- **Engines as rows, criteria as columns:** engines are what grows and is compared; the eleven columns are fixed and
-  fit on a desktop (1440 px shows the whole matrix).
-- **One Save, applied at once:** a change across engines reaches the server as one `engines` message; half-typed
-  values are never sent; nothing on the tab needs a reconnect.
+- **Hard limits in threads and memory**, not in engines (Peter, 2026-12-14): what the machine carries is threads and
+  memory; an engine with 8 threads costs eight times one with 1.
+- **Measured, not declared:** the client measures each engine's footprint; owners do not have to know what their
+  engine allocates.
+- **One share for auto-join** (Peter, 2026-12-14) instead of tournaments at once per engine: the owner keeps the rest
+  of the machine for tournaments they enter by hand.
+- **Locked while connected** (Peter, 2026-12-14): the server always works with what was measured and announced.
+- **The tournament only lowers** (Peter, 2026-12-14).
+- ADR 0035.
 
 ## Open questions
 
 Each with a recommendation; the prototype in the screenshots follows the recommendations.
 
-1. **Tab name:** "Play" (recommended: what the engines play and how much), "Load", or "Auto-join"?
-2. **Limits off the General tab:** move busy and loaded to Play entirely (recommended: one place), or show them on
-   both?
-3. **Running tournament:** its limit fixed at the start (recommended: one place less, the conditions stay as entered),
-   or still lowerable while running?
-4. **Orientation:** engines as rows and criteria as columns (recommended), or transposed (suits two or three engines,
-   not ten)?
-5. **Phones:** sideways scroll with the engine column fixed (recommended), or one card per engine with the values
-   stacked (not a matrix any more)?
-6. **Saving:** one Save for the tab (recommended), or each field saved on its own when left?
-7. **All row and disabled engines:** the All row sets every engine, also those with auto-join off and those disabled,
-   and disabled engines are shown greyed and editable (recommended), or only rows that are on, and disabled engines
-   left out?
-8. **Matching preview:** a column "Would join now" with the registering tournaments each engine matches.
-   *Recommendation: a separate small feature later; it needs a server endpoint.*
+1. **Auto-join share:** is 25 % a share of both limits for all auto-joined games together (recommended), or a share
+   per engine?
+2. **Defaults:** threads = physical cores, memory = 75 % of the memory, share = 50 % (recommended)? Or threads = half
+   the cores, as F20's busy default, for a quieter machine out of the box?
+3. **What is measured:** a 3 s search from the start position, threads from CPU time, memory from the peak resident
+   memory plus 10 % (recommended). Hash is often allocated lazily; a longer search (10 s) gets closer to the real peak
+   but makes saving slower (5 engines ≈ 50 s).
+4. **Measure on every save:** all enabled engines on every save of the Play tab, as you wrote (recommended), or only
+   engines whose footprint is stale (faster)?
+5. **Pondering:** count a pondering game's seats as running at the same time (recommended, they do), or ignore
+   pondering and keep the cost simple?
+6. **Older clients:** refuse clients older than 0.13 (recommended: one scheduling rule, all clients are yours today),
+   or keep F09's rule for them?
+7. **Lock scope:** lock Engines and Play while connected, keep Servers editable (recommended), or lock everything?
+8. **Tab name:** "Play" (recommended), "Limits" or "Load"?
