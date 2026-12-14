@@ -194,7 +194,7 @@ body {
  * (data-wide), the other narrow. The board takes the height the window leaves after the header, the bars and
  * the lines (--board-chrome) and the width the other columns leave; they are as high as the board column
  * (--stack-h, measured). --board-chrome is the page's padding above and below (2 x 0.75rem), the header and its
- * margin (1.75rem + 0.75rem), the players' bars (4.125rem), the gaps (2 x 0.5rem) and the lines, as high as
+ * margin (2.75rem, what the logo takes in it, + 0.75rem), the players' bars (4.125rem), the gaps (2 x 0.5rem) and the lines, as high as
  * their rows need (--lines-h, set by the page): any less and the page is taller than the window and scrolls too.
  * Below 1440px (FOLDED in GamePage.tsx) the other columns leave the board column more room, so that the bars
  * keep space for the names (--column; the board, limited by the window's height, sits centred under them): by
@@ -203,7 +203,7 @@ body {
  * edge, 'right'), and the other is wide.
  */
 .game-layout {
-  --board-chrome: calc(9.125rem + var(--lines-h, 1.5rem));
+  --board-chrome: calc(10.125rem + var(--lines-h, 1.5rem));
   --strip: 13rem;
   --wide-min: 22rem;
 }
