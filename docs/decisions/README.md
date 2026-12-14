@@ -50,4 +50,5 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0039](0039-engine-catalogue-in-the-client.md) | A curated engine catalogue ships with the client, which downloads engines from their projects | proposed (F25) |
 | [0040](0040-live-boards-over-one-board-stream.md) | Live boards come over one throttled board stream, filtered and sorted in the browser | proposed (F26) |
 | [0041](0041-client-updates-itself.md) | The client updates itself, signed, between games, in its own JVM | proposed (F25) |
-| [0042](0042-earliest-waiting-game-holds-room.md) | The earliest game that waits for room on its machines holds that room | accepted |
+| [0042](0042-earliest-waiting-game-holds-room.md) | The earliest game that waits for room on its machines holds that room | accepted, amended by 0043 |
+| [0043](0043-every-waiting-game-holds-room.md) | Every game that waits for room holds it within its tournament | accepted |
