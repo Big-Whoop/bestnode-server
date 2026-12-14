@@ -3,7 +3,7 @@
 - **Status:** draft
 - **Repositories:** client, server (the spec lives here, in server). No protocol change.
 - **Builds on:** F09 (limits), F10 (client web UI), F20 (parallel games), F21 (auto-join).
-- **Decision record:** [ADR 0034](../../decisions/0034-games-at-once-set-in-the-client.md), which amends ADR 0032:
+- **Decision record:** [ADR 0035](../../decisions/0035-games-at-once-set-in-the-client.md), which amends ADR 0032:
   the tournament only lowers how many games an engine plays at once, and has no `auto` any more.
 
 ## Goal
@@ -235,7 +235,7 @@ the left edge (`position: sticky`). The page itself does not scroll sideways.
 - **One place in the client** for how much a machine plays: the machine's limits, each engine's games at once and its
   auto-join are on one tab, saved together (Peter, 2026-12-14).
 - **The tournament only lowers** (Peter, 2026-12-14): its owner can ask for fewer games at once, e.g. one game at a
-  time for clean conditions, but the engine's owner alone decides how much their machine carries. ADR 0034.
+  time for clean conditions, but the engine's owner alone decides how much their machine carries. ADR 0035.
 - **Engines as rows, criteria as columns:** engines are what grows and is compared; the eleven columns are fixed and
   fit on a desktop (1440 px shows the whole matrix).
 - **One Save, applied at once:** a change across engines reaches the server as one `engines` message; half-typed

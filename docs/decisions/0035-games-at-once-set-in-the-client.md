@@ -1,4 +1,4 @@
-# 0034: Games at once are set in the client; a tournament only lowers them
+# 0035: Games at once are set in the client; a tournament only lowers them
 
 - **Status:** proposed (F22 spec)
 - **Date:** 2026-12-14
