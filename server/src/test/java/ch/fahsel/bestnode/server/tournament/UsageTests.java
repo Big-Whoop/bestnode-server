@@ -42,6 +42,22 @@ class UsageTests {
 	}
 
 	@Test
+	void aLaterHeldGameKeepsItsEntriesReservationsForOtherTournaments() {
+		UUID other = UUID.randomUUID();
+		for (int game = 0; game < 13; game++) {
+			usage.add(List.of(seat("a", "sf" + game, SF)), false);
+		}
+		usage.reserve(seat("a", "idle", SF));
+		usage.hold(TOURNAMENT, List.of(seat("a", "first", SF), seat("b", "busy", SF)), false);
+		usage.hold(TOURNAMENT, List.of(seat("a", "idle", SF), seat("b", "busy", SF)), false);
+
+		assertThat(usage.fits(List.of(seat(other, "a", "later", new Footprint(2, 290))), false))
+			.as("the idle entry's thread stays its own")
+			.isFalse();
+		assertThat(usage.fits(List.of(seat(other, "a", "later", SF)), false)).isTrue();
+	}
+
+	@Test
 	void aHeldGameTakesThePlaceOfItsEntriesReservations() {
 		for (int game = 0; game < 14; game++) {
 			usage.add(List.of(seat("a", "sf" + game, SF)), false);

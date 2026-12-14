@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Limits;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -24,7 +25,7 @@ import java.util.function.Function;
  * so that the games of other entries never take what it needs for its next game: a game starts only if it fits next
  * to all reservations but those of its own entries.
  * <p>
- * A game whose engines are free but that waits for room on its clients holds that room (ADR 0042): its cost
+ * A game whose engines are free but that waits for room on its clients holds that room (ADR 0042, 0043): its cost
  * counts as if it ran, so that no later game of its tournament takes a thread it waits for, not even with the room
  * an idle entry keeps. The earliest such game of each tournament holds its room against every later game, also of
  * tournaments started after it. A game between two clients thus gets its turn once both have room, instead of
@@ -53,6 +54,12 @@ final class Usage {
 
 	/** What the other held games' auto-joined seats would use, per tournament and client. */
 	private final Map<UUID, Map<String, Footprint>> autoHeldIn = new HashMap<>();
+
+	/**
+	 * The entries of the other held games, per tournament: their reservations stay for other tournaments and are left
+	 * out only for their own, where the held games count instead.
+	 */
+	private final Map<UUID, Set<EntryKey>> heldEntries = new HashMap<>();
 
 	/** The tournaments that hold room for a game in this pass. */
 	private final Set<UUID> holding = new HashSet<>();
@@ -109,7 +116,10 @@ final class Usage {
 			if (limit.isEmpty()) {
 				return false;
 			}
-			List<EntryKey> own = seats.stream().map(Seat::entry).toList();
+			List<EntryKey> own = new ArrayList<>(seats.stream().map(Seat::entry).toList());
+			if (!seats.isEmpty()) {
+				own.addAll(heldEntries.getOrDefault(seats.getFirst().entry().tournamentId(), Set.of()));
+			}
 			Footprint others = reservedExcept(client, own, false);
 			Footprint autoOthers = reservedExcept(client, own, true);
 			Footprint heldThere = held(held, heldIn, seats, client);
@@ -149,7 +159,7 @@ final class Usage {
 	}
 
 	/**
-	 * Holds room for a game whose engines are free but that waits for room on its clients (ADR 0042): its cost counts
+	 * Holds room for a game whose engines are free but that waits for room on its clients (ADR 0043): its cost counts
 	 * as if it ran, in place of its entries' reservations, so that no later game of its tournament takes what it waits
 	 * for; the earliest of each tournament also against the games of other tournaments.
 	 */
@@ -165,7 +175,12 @@ final class Usage {
 		cost(seats, ponder).forEach((client, cost) -> all.merge(client, cost, Footprint::plus));
 		cost(seats.stream().filter(Seat::auto).toList(), ponder).forEach((client, cost) -> auto.merge(client, cost,
 				Footprint::plus));
-		seats.forEach(seat -> Optional.ofNullable(reserved.get(seat.client())).ifPresent(own -> own.remove(seat.entry())));
+		if (earliest) {
+			seats.forEach(seat -> Optional.ofNullable(reserved.get(seat.client())).ifPresent(own -> own.remove(seat.entry())));
+		}
+		else {
+			seats.forEach(seat -> heldEntries.computeIfAbsent(tournamentId, id -> new HashSet<>()).add(seat.entry()));
+		}
 	}
 
 	/** What the client's running games use. */

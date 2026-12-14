@@ -259,7 +259,7 @@ class RoundModesTests {
 	/**
 	 * Asserts that every pending game before a game just started, in playing order, waits for an engine that plays a
 	 * game that ran before or started ahead of it, or for an engine whose machine keeps room for an earlier game that
-	 * waits (ADR 0042): no later game took an engine the earlier one could have had. Holds for one tournament
+	 * waits (ADR 0043): no later game took an engine the earlier one could have had. Holds for one tournament
 	 * without replacement games or away engines, on machines with room for one game each.
 	 */
 	private void assertEarliestFirst(UUID id, Effects effects) {
@@ -277,7 +277,7 @@ class RoundModesTests {
 				.filter(pairing -> pairing.status() == Pairing.Status.PENDING
 						&& Tournament.PLAYING_ORDER.compare(pairing, started) < 0)
 				.forEach(earlier -> assertThat(busy.test(earlier) || games.stream()
-					.anyMatch(held -> held.status() == Pairing.Status.PENDING
+					.anyMatch(held -> held.status() == Pairing.Status.PENDING && !busy.test(held)
 							&& Tournament.PLAYING_ORDER.compare(held, earlier) < 0
 							&& (held.involves(earlier.white()) || held.involves(earlier.black()))))
 					.as("%s waits for an engine, yet %s started", earlier.label(), started.label())
