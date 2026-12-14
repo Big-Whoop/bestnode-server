@@ -49,9 +49,6 @@ public class Books {
 
 	private static final Logger LOG = LoggerFactory.getLogger(Books.class);
 
-	/** How many openings are written in one statement. */
-	static final int BATCH = 500;
-
 	/** The most openings one page of a book's preview has. */
 	static final int MAX_PAGE = 200;
 
@@ -191,7 +188,7 @@ public class Books {
 		Mono<Upload> stored = Mono.defer(() -> {
 			var tally = new Tally(properties.maxOpenings());
 			return repository.insert(book)
-				.thenMany(reads.handle(tally::count).buffer(BATCH).concatMap(batch -> repository.insert(book.id(), batch)))
+				.thenMany(reads.handle(tally::count).buffer(BookRepository.CHUNK).concatMap(batch -> repository.insert(book.id(), batch)))
 				.then(Mono.defer(() -> {
 					if (tally.openings == 0) {
 						return Mono.error(BookException.invalid("file", "no opening in the file"

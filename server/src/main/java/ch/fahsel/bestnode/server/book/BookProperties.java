@@ -12,7 +12,7 @@ import org.springframework.util.unit.DataSize;
  * @param maxBooks the most books a user may have
  */
 @ConfigurationProperties("bestnode.books")
-public record BookProperties(@DefaultValue("100MB") DataSize maxUploadBytes, @DefaultValue("1000000") int maxOpenings,
+public record BookProperties(@DefaultValue("256MB") DataSize maxUploadBytes, @DefaultValue("4000000") int maxOpenings,
 		@DefaultValue("50") int maxBooks) {
 
 	public BookProperties {

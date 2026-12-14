@@ -10,7 +10,7 @@ spring:
   webflux:
     multipart:
       max-parts: 8
-      max-disk-usage-per-part: ${bestnode.books.max-upload-bytes:100MB}
+      max-disk-usage-per-part: ${bestnode.books.max-upload-bytes:256MB}
   # The database; host names belong to the deployment, so these are placeholders to override.
   r2dbc:
     url: ${BESTNODE_DATABASE_R2DBC_URL:r2dbc:postgresql://localhost:5432/bestnode}
