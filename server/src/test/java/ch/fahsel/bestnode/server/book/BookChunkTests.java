@@ -67,6 +67,8 @@ class BookChunkTests {
 			.jsonPath("$[9].fen").isEqualTo(fen(1004));
 		owner.get().uri("/api/books/{id}/openings?from=2499&limit=10", id).exchange().expectStatus().isOk().expectBody()
 			.jsonPath("$.length()").isEqualTo(2);
+		owner.get().uri("/api/books/{id}/openings?from=2147483647&limit=200", id).exchange().expectStatus().isOk()
+			.expectBody().jsonPath("$.length()").isEqualTo(0);
 		assertThat(books.openings(id, List.of(2500, 1, 1001, 1000, 1)).block())
 			.extracting(opening -> opening.number() + ":" + opening.fen())
 			.containsExactly("2500:" + fen(2500), "1:" + fen(1), "1001:" + fen(1001), "1000:" + fen(1000),

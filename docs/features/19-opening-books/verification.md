@@ -63,8 +63,8 @@ muted and italic, "No analysis", graph from move 5).
 
 | Criterion | Test | Observation |
 |---|---|---|
-| defaults 256 MB and 4 000 000 openings | `BookProperties` | `bestnode.books.*` defaults; the multipart part limit follows `max-upload-bytes` |
-| openings stored in chunks of 1 000, numbers kept across chunks | `BookChunkTests.storesABookInChunksAndReadsItsOpeningsByNumberAcrossThem` | 2 500 openings give chunks 1, 1001, 2001 (1000, 1000, 500); preview from 995 crosses a chunk; openings by number in the order asked, a number twice twice, an unknown number empty |
+| defaults 256 MB and 4 000 000 openings | not tested, configuration only | `BookProperties` defaults; the multipart part limit follows `max-upload-bytes` in `application.yml`; the UHO run below used them |
+| openings stored in chunks of 1 000, numbers kept across chunks | `BookChunkTests.storesABookInChunksAndReadsItsOpeningsByNumberAcrossThem` | 2 500 openings give chunks 1, 1001, 2001 (1000, 1000, 500); preview from 995 crosses a chunk; openings by number in the order asked, a number twice twice, an unknown number empty; a preview from 2 147 483 647 is empty, not an overflow |
 | over the opening limit refused, nothing kept | `BookChunkTests.refusesABookOfMoreOpeningsThanTheLimitAndKeepsNothingOfIt` | 400 naming the limit; no book and no chunk left |
 | books from before move into chunks | `BookChunkMigrationTests` | `V17` on a database at `V16`: 1 001 openings give two chunks, names and moves in place, `book_opening` dropped |
 

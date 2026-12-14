@@ -188,7 +188,9 @@ public class Books {
 		Mono<Upload> stored = Mono.defer(() -> {
 			var tally = new Tally(properties.maxOpenings());
 			return repository.insert(book)
-				.thenMany(reads.handle(tally::count).buffer(BookRepository.CHUNK).concatMap(batch -> repository.insert(book.id(), batch)))
+				.thenMany(reads.handle(tally::count)
+					.buffer(BookRepository.CHUNK)
+					.concatMap(chunk -> repository.insert(book.id(), chunk)))
 				.then(Mono.defer(() -> {
 					if (tally.openings == 0) {
 						return Mono.error(BookException.invalid("file", "no opening in the file"

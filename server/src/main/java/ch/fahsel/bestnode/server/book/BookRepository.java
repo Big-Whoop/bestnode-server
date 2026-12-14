@@ -119,7 +119,7 @@ class BookRepository {
 	/** Up to {@code limit} openings from number {@code from} on. */
 	Flux<BookOpening> openings(UUID bookId, int from, int limit) {
 		return database.sql("select number, start_fen, moves, name from (" + UNNESTED + """
-				    where book_id = :bookId and first > :from - %d and first < :from + :limit
+				    where book_id = :bookId and first > cast(:from as bigint) - %d and first < cast(:from as bigint) + :limit
 				) as opening
 				where number >= :from order by number limit :limit
 				""".formatted(CHUNK))
