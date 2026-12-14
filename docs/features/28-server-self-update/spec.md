@@ -13,6 +13,10 @@ it is updated by whoever runs it, by building a ref or replacing an image. After
 installs a newer BestNode server release by itself at the time an admin scheduled, checks it, starts it in the same
 JVM, and goes back to the previous version when the new one does not come up.
 
+A server in **early access** mode (Peter, 2026-12-14: "Server nimmt jedes Release (GitHub Releases Page) und
+installiert es sobald alle Spiele ausgelaufen sind") needs no admin for that: it takes every new release, pre-releases
+included, lets the running games end and then installs it. Peter's instance runs in this mode.
+
 ## Scope
 
 In:
@@ -22,15 +26,16 @@ In:
 - A **launcher** that starts the newest verified server jar from a folder, in the same JVM, and falls back to the
   previous one.
 - **Installing** a release at the update of F27, and the **safety net** when it does not start.
+- **Early access** mode: every new release, installed once no game runs, without an admin's schedule.
 - A rule for **database migrations** so that the previous release still runs on the new schema.
 
 Not in:
 
 - When the server updates, and everything about clients and games: F27.
-- Installing without an admin's schedule ("auto-update"): never; a server only updates at a scheduled update.
 - The container image and the Compose proposal: F07, which will use the launcher as its entry point.
-- Peter's own instances: their volume and start command are a change in `nixos-infra` (ADR 0010), planned there with
-  Peter. The dev server, which builds a Git ref, keeps doing so and uses F27 with the operator replacing the server.
+- Manifests, Kubernetes files or a Compose file for Peter's instances in these repositories (ADR 0010). His instance's
+  change is made in `nixos-infra` as part of building this feature (§8), not here. The dev server, which builds a Git
+  ref, keeps doing so and uses F27 with the operator replacing the server.
 - Backups: a server starts no processes and cannot run `pg_dump`; backups stay the operator's (Peter's nightly
   `bestnode-pg-dump`).
 
@@ -65,8 +70,8 @@ Not in:
 - At start and every 24 hours (`Flux.interval`), and on **Check now** in the Update card, the server fetches
   `bestnode.update.url` (default the latest release's `update.json`; redirects only to
   `bestnode.update.allowed-hosts`). A manifest whose signature or `product` does not verify is ignored with a WARN.
-- The site settings card shows the running and the newest version with its notes. A newer release is never
-  installed by this: only an update scheduled in F27 installs.
+- The site settings card shows the running and the newest version with its notes. In the default mode a newer
+  release is never installed by this: only an update scheduled in F27 installs. In early access mode see §7.
 - `bestnode.update.check: false` switches checking off.
 
 ### 3. The folder and the launcher
@@ -115,12 +120,50 @@ When `runtime` is higher than the running JVM's, the release is not offered for 
 "0.12.0 needs Java 26: replace the server's image or runtime". F27 can still schedule it with the operator replacing
 the server.
 
+### 7. Early access mode
+
+`bestnode.update.mode`: `scheduled` (default: installs only at an update an admin scheduled in F27) or
+`early-access` (Peter's instance). Early access needs self-update (a folder, §3).
+
+- **What counts as a release:** every release on the server's GitHub Releases page, pre-releases included, not only
+  the one GitHub calls latest. The server lists them through the GitHub REST API
+  (`bestnode.update.releases`, default `https://api.github.com/repos/Big-Whoop/bestnode-server/releases`, no token,
+  with `If-None-Match`, so the hourly limit of 60 unauthenticated calls is far away), takes the highest version newer
+  than its own, and reads that release's `update.json`. Only a manifest that verifies (signature, `product`,
+  runtime) counts; a release without one is skipped with a WARN. Drafts are not listed by GitHub and so never count.
+- **Checking:** every 15 minutes (`bestnode.update.early-access-interval`) besides the checks of §2.
+- **Installing:** a release found this way starts an update in the sense of F27, without a T chosen by an admin:
+  1. the jar is downloaded and verified (§4.1); the update is stored as `scheduled` with `trigger: "early-access"`;
+  2. a site-wide F24 **`drain`** of its own (`by: "update"`): no new game anywhere, running games end as always
+     (Peter: "sobald alle Spiele ausgelaufen sind"). Clients get `maintenance {phase: "scheduled"}` and, as their
+     last game ends, `free` (F27 §3), so they may update early;
+  3. when the drain is reached (no game runs), F27's step 4 runs at once without a freeze (there is nothing to
+     hold): `maintenance {phase: "update", client, reconnectAt}`, connections closed, then §4.2 to §4.4;
+  4. after the start, F27's step 7: the drain is lifted, games are assigned again.
+- A newer release that appears while draining replaces the pending one (downloaded and verified first); the drain
+  goes on.
+- A version marked `broken` (§5) is not taken again; the server waits for the next release.
+- An admin can still schedule an update by hand (F27), for example to an older version; while one is scheduled, early
+  access does not start another. **Skip this version** on the card cancels a pending early-access update and lifts the
+  drain; that version is then left out until a newer one comes.
+- A drain can take as long as the longest running game. The card and the banner say "Early access: installing 0.11.0
+  once the 3 running games have ended".
+
+### 8. Peter's instance
+
+Building this feature includes switching play.bestnode.org to it (Peter, 2026-12-14: "Direkt machen"): a written plan
+in `nixos-infra` (its rules), then the change: the server started by the launcher from a release, a persistent app
+folder, `bestnode.update.mode: early-access`. The plan states the instance's current setup, the volume and the
+rollback; Peter's answer counts as the confirmation that `nixos-infra` asks for, and the change is not deployed while
+a tournament runs. The dev server stays on Git refs.
+
 ### Web UI (server)
 
 Inside F27's Update card: running version, newest release with **What's new** and **Check now**, last check, "Self-update:
 on (folder /var/lib/bestnode/app)" or "off: the operator replaces the server", the download state, and after an update
 **Use previous version** (schedules a return to the kept version through F27, so that clients and games go the same
-way). Existing palette names only.
+way); in early access mode "Mode: early access, every release", the pending version and **Skip this version**.
+Existing palette names only.
 
 ## Acceptance criteria
 
@@ -138,27 +181,30 @@ way). Existing palette names only.
 8. A release needing a newer Java is not offered for self-update.
 9. `./gradlew build` green; server rules unchanged except the launcher's own source set, as in the client; no test
    disabled.
-10. By hand: two releases built with a test key, a scheduled update from the first to the second with a running
+10. Early access: a new release (also a pre-release) found by the check sets a drain, no new game starts, running
+    games end, then clients get `update`, the server installs and continues assigning games; a release without a
+    verifying manifest is skipped; a `broken` version is not taken again; Skip lifts the drain.
+11. play.bestnode.org runs from the launcher in early access mode (plan and change in `nixos-infra`).
+12. By hand: two releases built with a test key, a scheduled update from the first to the second with a running
     tournament (F27 criterion 12), and one with a second release that throws at start, which is undone.
 
 ## Decisions
 
 - The server mirrors the client's update (ADR 0041, client ADR 1005): signed manifest, launcher, same JVM, rollback.
   One mechanism to understand and test, and it needs no platform that restarts processes.
-- The server never installs by itself; only an update an admin scheduled (F27) installs.
+- By default the server installs only an update an admin scheduled (F27); in early access mode it takes every
+  release with a verifying manifest by itself, after the running games (Peter, 2026-12-14).
 - Self-update is opt-in by configuring a folder; images and Compose (F07) set it, an operator who manages versions
   elsewhere leaves it out.
 - Migrations are expand-only per release, so that an undone update finds a schema it can run on.
 - ADR 0047 records this.
 
+## Answers
+
+Peter, 2026-12-14: questions 1 to 3 as recommended (same update key with `product`; in the same JVM with exit code 75
+as fallback; the server's own version line from `0.10.0`). Question 4: do it directly, his instance runs early access
+mode (§7, §8); early access added on his request.
+
 ## Open questions
 
-1. **Same update key as the client.** Recommended: yes, one key, `product` tells the manifests apart. Alternatively a
-   second key pair for the server.
-2. **In the same JVM or by exiting.** Recommended: same JVM like the client, with exit code 75 only as a fallback when
-   the old version leaves threads behind. Alternatively always end the JVM and let the platform (Kubernetes, Compose
-   `restart: unless-stopped`) start it again, which is simpler but needs such a platform.
-3. **Version numbers.** Recommended: the server's own line, first release `0.10.0` so that it does not look older than
-   the client's 0.9.x. Alternatively a common version for both.
-4. **Peter's instances.** Recommended: after this is built, a separate `nixos-infra` plan moves play.bestnode.org to the
-   released launcher with a persistent app folder; the dev server stays on Git refs and uses the operator path of F27.
+None.

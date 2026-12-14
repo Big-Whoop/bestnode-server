@@ -40,6 +40,8 @@ Not in:
   server at T (below); this feature works the same either way.
 - Several servers behind one name, rolling updates: BestNode runs one server instance (F06).
 - Updating engines (F25 §5 stays as it is).
+- Installing every release without a schedule: F28's early access mode, which reuses this feature's client steps
+  with a drain instead of a cutoff.
 - Recurring maintenance windows ("every Sunday 03:00"). One scheduled update at a time.
 
 ## Behaviour
