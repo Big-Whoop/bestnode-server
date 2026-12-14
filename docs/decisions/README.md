@@ -61,4 +61,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0050](0050-server-downloads-tablebases.md) | The server downloads Syzygy tables itself, checked against checksums it ships | accepted (F32) |
 | [0051](0051-queued-start-and-admins-run-several.md) | Queued start; admins may run several tournaments | proposed (F33) |
 | [0052](0052-recurring-tournaments-as-series.md) | Recurring tournaments are series that create and start ordinary tournaments | proposed (F34) |
-| [0053](0053-time-controls-as-stages-and-fixed-searches.md) | Time controls are stages or one fixed search, scaled per entry by odds | proposed (F35) |
+| [0053](0053-time-controls-as-stages-and-time-per-move.md) | Time controls are stages or a time per move, scaled per entry by odds | proposed (F35) |
