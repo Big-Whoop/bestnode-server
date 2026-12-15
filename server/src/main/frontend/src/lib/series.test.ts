@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdown, seriesChips, winnersOf, daysInWords, mayCreateSeries, templateOf, defaultRule, localClock, localDate, minutesInWords, parseTimes, ruleInWords, startLine, stateClass } from './series';
+import { countdown, seriesChips, winnersOf, daysInWords, mayCreateSeries, templateOf, defaultRule, localClock, localDate, minutesInWords, parseTimes, recurrenceFormOf, ruleInWords, ruleOfRecurrence, startLine, stateClass } from './series';
 import type { SeriesOccurrence, TournamentSettings, TournamentStatus } from './types';
 
 const time = (iso: string) => iso.slice(11, 16);
@@ -28,6 +28,23 @@ describe('series', () => {
     expect(ruleInWords({ ...rule, times: ['12:00', '20:00'], first: '2026-12-20', last: '2027-01-31' }, 0, '2026-12-14')).toBe(
       'Every day at 12:00 and 20:00, Europe/Zurich, from 2026-12-20, until 2027-01-31; opens at the start',
     );
+  });
+
+  it('puts a cron rule in words', () => {
+    const rule = { days: [], times: [], zone: 'Europe/Zurich', first: '2026-12-01', last: null, cron: '0 20 * * 1-5' };
+    expect(ruleInWords(rule, 60, '2026-12-14')).toBe('Cron 0 20 * * 1-5, Europe/Zurich; opens 1 h before');
+  });
+
+  it('sends the cron expression or the days and times, as the schedule chosen', () => {
+    const form = recurrenceFormOf({ days: [], times: [], zone: 'UTC', first: '2026-12-14', last: null, cron: '0 20 * * 1-5' }, 60, 30, true);
+    expect(form.mode).toBe('cron');
+    expect(form.days).toHaveLength(7);
+    expect(form.times).toMatch(/^\d{2}:00$/);
+    expect(ruleOfRecurrence({ ...form, cron: '  0  20 * * 1-5 ' })).toEqual({ days: [], times: [], zone: 'UTC', first: '2026-12-14', last: null, cron: '0 20 * * 1-5' });
+    const days = ruleOfRecurrence({ ...form, mode: 'days' });
+    expect(days.cron).toBeUndefined();
+    expect(days.days).toHaveLength(7);
+    expect(recurrenceFormOf({ days: ['mon'], times: ['20:00'], zone: 'UTC', first: '2026-12-14' }, 60, 30, true)).toMatchObject({ mode: 'days', cron: '', days: ['mon'], times: '20:00' });
   });
 
   it('colours the states with existing tokens only', () => {

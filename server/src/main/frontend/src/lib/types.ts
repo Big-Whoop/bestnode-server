@@ -605,13 +605,15 @@ export interface StartView {
   note?: string | null;
 }
 
-/** When a series has its occurrences (F34): weekdays and local times in an IANA zone. */
+/** When a series has its occurrences (F34): weekdays and local times, or a cron expression, in an IANA zone. */
 export interface SeriesRule {
   days: string[];
   times: string[];
   zone: string;
   first: string;
   last?: string | null;
+  /** Five cron fields or a macro such as `@daily`; when set, days and times are empty. */
+  cron?: string | null;
 }
 
 export type SeriesState = 'active' | 'paused' | 'ended';

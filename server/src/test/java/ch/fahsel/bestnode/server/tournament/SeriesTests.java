@@ -179,6 +179,27 @@ class SeriesTests {
 	}
 
 	@Test
+	void aCronSeriesOpensAndNamesItsOccurrencesWithTheirTime() {
+		// at 20:00 and 22:00 in Zurich on weekdays: 19:00 and 21:00 UTC in December
+		var rule = new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "0 20,22 * * mon-fri");
+		assertRefused(tournaments.createSeries(new SeriesRequest("Cron", settings("x", 2), rule, 120, null, null), ADMIN,
+				0, T0, null), 400);
+		assertRefused(tournaments.createSeries(new SeriesRequest("Cron", settings("x", 2),
+				new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "0 20 * *"), 60, null, null), ADMIN, 0, T0,
+				null), 400);
+		SeriesView series = series(ADMIN, new SeriesRequest("Cron", settings("x", 2), rule, 60, 30, false));
+		assertThat(series.rule().cron()).isEqualTo("0 20,22 * * mon-fri");
+		assertThat(series.nextStart()).isEqualTo(DUE);
+		assertThat(series.upcoming()).extracting(SeriesView.Upcoming::due).startsWith(DUE, DUE.plus(Duration.ofHours(2)));
+
+		SeriesWork work = work(DUE.minus(Duration.ofMinutes(60)));
+
+		assertThat(work.opens()).containsExactly(new SeriesWork.Open(series.id(), DUE, ADMIN.id(), null));
+		assertThat(open(work.opens().getFirst(), ADMIN, DUE.minus(Duration.ofMinutes(60))).settings().name())
+			.isEqualTo("Cron 2026-12-14 20:00");
+	}
+
+	@Test
 	void anOccurrenceOpensBeforeItsStartAndStartsAtIt() {
 		connect("bob/pc", "carol/pc");
 		SeriesView series = series(ADMIN, request("Daily Blitz"));

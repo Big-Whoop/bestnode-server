@@ -64,3 +64,13 @@ Screenshots, light and dark, rendered from the built web UI with the API answers
   a countdown to the next start with Enter once its tournament is open; "Coming up" with Skip/Unskip; "Winners", the
   tournaments won by shown name (from `winner`, so two setups with the same shown name count together); the
   tournaments as a list with badges (missed red, as the server was down). The provisional page is gone.
+- **Cron expressions** (2026-12-15, Peter asked for them): a rule may give `cron` instead of `days` and `times`,
+  `{cron: "0 20 * * 1-5", zone: "Europe/Zurich", first, last}`: five fields (minute, hour, day of month, month, day of
+  week) or a macro such as `@daily`, read by Spring's `CronExpression` (so day of month and day of week must both
+  match, unlike classic cron, which takes either). It is matched against local times in the zone exactly like days and
+  times: a time in the spring gap moves forward by the gap, one that exists twice in autumn is due once. The shortest
+  gap (for `opensBeforeMinutes`) is measured by the local clock over its starts within a year of the first date; it
+  must be at least 60 minutes (at most once an hour, like the 24 times a day of days and times), and an expression
+  that never matches between the first and last date is a 400 on `rule.cron`. An occurrence's name carries its time when the
+  expression can start twice a day. Stored in the rule's JSON, no migration. The form has a choice "Days and times" or
+  "Cron expression".

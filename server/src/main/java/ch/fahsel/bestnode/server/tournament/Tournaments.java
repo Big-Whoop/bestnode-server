@@ -2460,7 +2460,7 @@ final class Tournaments {
 	/** "Daily Blitz 2026-12-15", with the time when the series starts more than once a day. */
 	private static String occurrenceName(Series each, Instant due) {
 		String name = each.name() + " " + each.rule().localDate(due);
-		return each.rule().times().size() > 1 ? name + " " + each.rule().localTime(due) : name;
+		return each.rule().severalPerDay() ? name + " " + each.rule().localTime(due) : name;
 	}
 
 	/** Why a start time cannot be set now, if it cannot. */
@@ -2740,7 +2740,7 @@ final class Tournaments {
 			return Optional.of(Failure.invalid("settings", "the settings of each tournament"));
 		}
 		if (request.rule() == null) {
-			return Optional.of(Failure.invalid("rule", "days, times, zone and first date"));
+			return Optional.of(Failure.invalid("rule", "days and times or a cron expression, zone and first date"));
 		}
 		Optional<Failure> rule = request.rule().problem();
 		if (rule.isPresent()) {
