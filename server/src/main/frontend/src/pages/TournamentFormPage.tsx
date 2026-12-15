@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ordinal } from '../lib/queue';
+import { ordinal } from '@/lib/queue';
 import { Field, input, Redirect } from '@/components/Form';
 import { FormatIcon } from '@/components/FormatIcon';
 import { Link } from '@/components/Link';
@@ -330,7 +330,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
       <Contents back={back} lines={lines} bySection={bySection} />
       <div className="flex min-w-0 flex-col gap-3">
         <Link href={back} className="text-muted-foreground text-xs hover:underline lg:hidden">
-          {mode.kind === 'new' ? '← Tournaments' : '← Back'}
+          {back === '/tournaments' ? '← Tournaments' : '← Back'}
         </Link>
         <div id="tournament-name" className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -403,7 +403,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
           <Engines form={form} problems={problems} set={set} />
         </Section>
         <Section id="adjudication" line={lines.adjudication} problem={bySection.adjudication}>
-          <Adjudication form={form} problems={problems} set={set} setForm={setForm} serverPieces={serverPieces} />
+          <Adjudication key={replaced} form={form} problems={problems} set={set} setForm={setForm} serverPieces={serverPieces} />
         </Section>
         <Section id="standings" line={lines.standings} problem={bySection.standings}>
           <div className="flex flex-col gap-1">

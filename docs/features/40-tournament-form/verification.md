@@ -56,5 +56,5 @@ A second agent reviewed the pull request. Fixed after it: server errors for fiel
 `maxParallel`, `gamesPerEncounter`, `followWaitSeconds`) now land at their field or in the summary; server errors clear
 when the form changes; the name error is in the summary and the phone bar count; on a phone the sheet holds Cancel and
 Delete and the bar says Save when changing; "Chess960 numbers" falls back to the initial position in standard chess and
-a template or pick resets the openings choice; Custom stays chosen in the adjudication presets; the queue status reads
+a template or pick resets the openings and adjudication choices; Custom stays chosen in the adjudication presets; the queue status reads
 "Queued (2nd)"; the old hints of the form and the series form are back; the templates test uses an owner of its own.
