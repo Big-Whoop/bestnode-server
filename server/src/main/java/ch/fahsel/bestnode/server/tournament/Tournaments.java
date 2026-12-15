@@ -3226,7 +3226,7 @@ final class Tournaments {
 	 * tournament resumes (F24). Whether the tournament goes on: {@code false} once its last round is played or fewer
 	 * than two entries are left.
 	 */
-	private boolean nextSwissRound(Effects effects, Tournament tournament) {
+	private boolean nextSwissRound(Effects effects, Tournament tournament, Instant now) {
 		UUID id = tournament.id();
 		int played = tournament.pairings().stream().mapToInt(Pairing::round).max().orElse(0);
 		int rounds = tournament.settings().swiss().roundsFor(tournament.entries().size());
@@ -3245,6 +3245,10 @@ final class Tournaments {
 		event(effects, id, TournamentEvent.PAIRING, shown(paired, paired.pairings()));
 		event(effects, id, TournamentEvent.STANDINGS, Standings.of(paired));
 		LOG.info("Tournament {}: round {} of {} paired", paired.settings().name(), played + 1, rounds);
+		// an engine that left while it waited for the round, or had the bye, is shown away now that it has a game (F12)
+		for (Entry entry : paired.activeEntries()) {
+			checkPresence(effects, paired, entry, now);
+		}
 		return true;
 	}
 
@@ -3268,6 +3272,10 @@ final class Tournaments {
 			}
 			case RANKING -> {
 				Map<String, Double> rated = ratings.apply(tournament.settings().variant());
+				if (rated.isEmpty()) {
+					LOG.warn("Tournament {}: no ranking of {} known yet, seeding by ranking falls back to a random order",
+							tournament.settings().name(), tournament.settings().variant());
+				}
 				List<Entry> unrated = new ArrayList<>(entries.stream().filter(entry -> !rated.containsKey(entry.id())).toList());
 				Collections.shuffle(unrated, random);
 				order = new ArrayList<>(entries.stream()
@@ -3294,7 +3302,7 @@ final class Tournaments {
 		if (tournament.status() != TournamentStatus.RUNNING || !tournament.complete()) {
 			return;
 		}
-		if (tournament.settings().swissFormat() && nextSwissRound(effects, tournament)) {
+		if (tournament.settings().swissFormat() && nextSwissRound(effects, tournament, now)) {
 			return;
 		}
 		Tournament finished = tournament.withStatus(TournamentStatus.FINISHED, tournament.startedAt(), now);

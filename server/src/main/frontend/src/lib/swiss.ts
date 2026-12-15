@@ -44,13 +44,17 @@ export function swissCells(games: Pairing[], entrant: string, seedOf: (entrant: 
   }
   let total = 0;
   let behind = false;
+  let hadBye = false;
   return [...byRound.entries()]
     .sort(([a], [b]) => a - b)
     .map(([round, list]) => {
       list.sort((a, b) => a.game - b.game);
       if (list.every((game) => game.status === 'bye')) {
-        total += 2 * list.length;
-        return { round, text: '+ bye', score: behind ? null : `(${formatPoints(total / 2)})`, opponent: null, open: false };
+        // only an entry's first bye scores, as the server counts it (F36); a later one, once all had one, scores nothing
+        const scores = !hadBye;
+        hadBye = true;
+        total += scores ? 2 * list.length : 0;
+        return { round, text: scores ? '+ bye' : '0 bye', score: behind ? null : `(${formatPoints(total / 2)})`, opponent: null, open: false };
       }
       const first = list[0];
       const opponent = (first.white === entrant ? first.black : first.white) ?? null;
@@ -59,7 +63,9 @@ export function swissCells(games: Pairing[], entrant: string, seedOf: (entrant: 
       const open = list.some((game) => !DONE.has(game.status) && game.status !== 'aborted');
       total += mine;
       behind = behind || open;
-      const sign = open ? '' : mine > theirs ? '+' : mine < theirs ? '−' : '=';
+      // a double forfeit (both withdrawn) is lost by both
+      const bothLost = !open && mine === 0 && theirs === 0 && list.every((game) => game.status === 'forfeit' && game.outcome === '0-0');
+      const sign = open ? '' : bothLost || mine < theirs ? '−' : mine > theirs ? '+' : '=';
       const seed = opponent ? seedOf(opponent) : null;
       return {
         round,

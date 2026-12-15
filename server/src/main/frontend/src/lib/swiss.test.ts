@@ -70,6 +70,16 @@ describe('the round-by-round table (F36)', () => {
     ]);
   });
 
+  it('scores only the first bye, as the server does, and a double forfeit as lost', () => {
+    const games = [game(1, 2, 'e', null, 'bye'), game(2, 1, 'e', 'a', 'played', '1-0'), game(3, 2, 'e', null, 'bye'), game(4, 1, 'e', 'b', 'forfeit', '0-0')];
+    expect(swissCells(games, 'e', (id) => seeds[id]).map(({ text, score }) => [text, score])).toEqual([
+      ['+ bye', '(1)'],
+      ['+1w', '(2)'],
+      ['0 bye', '(2)'],
+      ['−2w', '(2)'],
+    ]);
+  });
+
   it('scores an encounter of two games as a whole', () => {
     const games = [game(1, 1, 'a', 'b', 'played', '1-0', 1), game(1, 1, 'b', 'a', 'played', '1/2-1/2', 2)];
     expect(swissCells(games, 'b', (id) => seeds[id])[0]).toMatchObject({ text: '−1b', score: '(½)' });

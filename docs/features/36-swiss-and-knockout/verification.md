@@ -46,3 +46,13 @@ Deviations:
 - **Opponents in the round table are named by their seed** ("+4w" = won against seed 4 with White), which stays
   fixed while places change.
 - The Swiss pictogram in the form shows three rounds of four entries each paired anew.
+- **The spec's sentence on score groups** ("a pair one point apart is preferred to two pairs half a point apart")
+  contradicts its own formula: with squared differences one pair a point apart costs 4, two pairs half a point apart
+  cost 2. The code follows the formula, the usual choice; the sentence is the slip.
+- **Weights are doubles**: the largest weight stays below 2^53 up to the default 64 entries (about 3·10^13); fields
+  of several hundred entries over 30 rounds could lose precision in the lowest criteria. Not reachable with the
+  default `max-entrants`.
+
+Review (second agent): no must-fix finding. Fixed from it: the round table scored every bye (the server scores only
+an entry's first), a double forfeit read as a draw, an engine away between rounds was not shown away once paired,
+and seeding by ranking right after a server start (no ranking computed yet) now warns that it falls back to random.
