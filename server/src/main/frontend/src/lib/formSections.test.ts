@@ -47,7 +47,7 @@ describe('form sections (F40)', () => {
       openings: 'Chess960, drawn at the start, all boards of a round the same',
       engines: 'MultiPV 3 · ponder',
       adjudication: 'None',
-      standings: 'Not rated',
+      standings: 'Not rated · SB, DE, W',
       start: 'When you press Start · signed-in users',
     });
   });

@@ -1,6 +1,7 @@
 import { MAX_GAMES, preset, type TournamentForm } from './tournamentForm';
 import { totalGames } from './schedule';
 import { estimateMs } from './update';
+import { defaultTiebreaks, tiebreakLabels } from './tiebreaks';
 import type { BookView } from './types';
 
 /** The form's sections in order (F40). */
@@ -204,7 +205,7 @@ export function summaryOf(form: TournamentForm, context: SummaryContext): Record
       .filter(Boolean)
       .join(' · '),
     adjudication: preset === 'custom' ? `Custom: ${custom}` : preset === 'tcec' ? `TCEC${pieces}` : preset === 'fishtest' ? `Fishtest${pieces}` : PRESET_NAMES.none,
-    standings: form.rated ? 'Rated' : 'Not rated',
+    standings: `${form.rated ? 'Rated' : 'Not rated'} · ${tiebreakLabels(form.tiebreaks ?? defaultTiebreaks(form.format))}`,
     start: `${start} · ${VISIBILITY[form.visibility]}`,
   };
 }

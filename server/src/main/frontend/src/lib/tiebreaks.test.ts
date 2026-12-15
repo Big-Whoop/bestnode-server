@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decidingTiebreaks, formatTiebreak } from './tiebreaks';
+import { decidingTiebreaks, defaultTiebreaks, formatTiebreak, tiebreakLabels, TIEBREAKS } from './tiebreaks';
 import type { Standing, StandingsColumn } from './types';
 
 const columns: StandingsColumn[] = [
@@ -39,5 +39,14 @@ describe('decidingTiebreaks', () => {
     expect(decidingTiebreaks(shared, columns)).toEqual([-1, -1]);
     const tables = [{ ...row('a', 1, 2, [1, null, 1]), group: 'challenger' as const }, { ...row('b', 1, 2, [0, null, 0]), group: 'field' as const }];
     expect(decidingTiebreaks(tables, columns)).toEqual([-1, -1]);
+  });
+});
+
+describe('the tiebreaks to choose (F38)', () => {
+  it('names them in short and gives each format its default', () => {
+    expect(tiebreakLabels(defaultTiebreaks('round-robin'))).toBe('SB, DE, W');
+    expect(tiebreakLabels(defaultTiebreaks('gauntlet'))).toBe('SB, W');
+    expect(tiebreakLabels([])).toBe('points only');
+    expect(TIEBREAKS).toHaveLength(10);
   });
 });

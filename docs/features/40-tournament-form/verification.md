@@ -30,8 +30,14 @@
   with F35. They only fill today's two fields.
 - **Start positions** are offered as Initial position (in Chess960: Drawn at the start), Chess960 numbers, FEN list and
   Opening book; DFRC pairs come with F39.
-- **Seeding, hardware class, tiebreaks, time odds, stages** are not shown: their backends come with F35 to F39, as the
+- **Seeding, hardware class, time odds, stages** are not shown: their backends come with F35 to F37 and F39, as the
   spec says.
+- **Tiebreaks (F38)** came in a follow-up pull request after F38 was built: ordered chips in Standings with move left,
+  remove and "+ add", the format's default named until the owner changes it, and "Back to the default"
+  (`screenshots/tiebreaks-light.png`). The form always sends the list, since a change without it keeps the ones chosen
+  before; a stored default reads as the default again, so that it follows a change of format; a clone keeps a choice.
+  Checked by `tournamentForm.test.ts`, `tiebreaks.test.ts`, `TournamentTemplatesTests` and a Playwright run (chosen
+  SB, BH, W stored, kept in a clone, "Back to the default" stored SB, DE, W).
 - **Series pages:** `/tournaments/{id}/recurring` and `/series/{id}/edit` now open this form with the start section
   fixed on "Repeat as a series" (answer 5); F34's separate recurrence form is gone, its fields live in
   `RecurrenceFields`.
