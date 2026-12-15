@@ -24,6 +24,7 @@ import { formatElo, formatError, formatPercent } from '@/lib/elo';
 import { navigate } from '@/lib/router';
 import { displayNames, ownerLine, partsOf } from '@/lib/names';
 import { manages, useSession } from '@/lib/session';
+import { decidingTiebreaks, formatTiebreak } from '@/lib/tiebreaks';
 import {
   allowedActions,
   deleteQuestion,
@@ -168,6 +169,10 @@ export function EntryStandings({
   const { crosstable } = view.standings;
   const rows = entryRows(view);
   const scored = view.standings.standings.length > 0;
+  // one column per tiebreak, in the tournament's order; the one that decided between a row and the row above in the
+  // normal text colour, the others muted (F38)
+  const tiebreaks = view.standings.tiebreaks ?? [];
+  const deciding = decidingTiebreaks(view.standings.standings, tiebreaks);
   const name = displayNames(view.entries);
   const gauntlet = view.settings.format === 'gauntlet';
   // the columns: every entry in a round robin; in a gauntlet the challengers, whom the field's rows are scored against
@@ -221,10 +226,15 @@ export function EntryStandings({
                   <th className="hidden px-2 py-1 text-right @xl:table-cell" title="Likelihood of being stronger than the entry below">
                     LOS
                   </th>
-                  <th className="hidden px-2 py-1 text-right @xl:table-cell" title="Sonneborn-Berger">
-                    SB
-                  </th>
-                  <th className="px-2 py-1 text-right">Wins</th>
+                  {tiebreaks.map((tiebreak, index) => (
+                    <th
+                      key={tiebreak.key}
+                      className={cn('px-2 py-1 text-right', index > 0 && 'hidden @xl:table-cell')}
+                      title={tiebreak.name}
+                    >
+                      {tiebreak.label}
+                    </th>
+                  ))}
                   <th className="px-2 py-1 text-right">Games</th>
                   <th className="hidden px-2 py-1 text-right @xl:table-cell" title="Points in per cent of the games">
                     %
@@ -340,8 +350,18 @@ export function EntryStandings({
                         <td className="hidden px-2 py-1.5 text-right align-top whitespace-nowrap @xl:table-cell">
                           {standing?.losNext != null ? formatPercent(standing.losNext) : ''}
                         </td>
-                        <td className="hidden px-2 py-1.5 text-right align-top @xl:table-cell">{standing?.sonnebornBerger.toFixed(2) ?? ''}</td>
-                        <td className="px-2 py-1.5 text-right align-top">{standing?.wins ?? ''}</td>
+                        {tiebreaks.map((tiebreak, index) => (
+                          <td
+                            key={tiebreak.key}
+                            className={cn(
+                              'px-2 py-1.5 text-right align-top',
+                              index > 0 && 'hidden @xl:table-cell',
+                              standing && deciding[at] !== index && 'text-muted-foreground',
+                            )}
+                          >
+                            {standing ? formatTiebreak(standing.tiebreaks?.[index]) : ''}
+                          </td>
+                        ))}
                         <td className="px-2 py-1.5 text-right align-top">{standing?.played ?? ''}</td>
                         <td className="hidden px-2 py-1.5 text-right align-top @xl:table-cell">
                           {standing && standing.played > 0 ? `${Math.round(standing.percentage ?? 0)}%` : ''}

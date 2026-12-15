@@ -238,6 +238,113 @@ class StandingsTests {
 		assertThat(standing(standings, "a").elo()).isPositive();
 	}
 
+	@Test
+	void showsTheDefaultTiebreaksOfARoundRobinAsColumnsWithTheirValues() {
+		Standings standings = Standings.of(tournament(List.of("a", "b", "c"), game("a", "b", Outcome.WHITE_WINS),
+				game("b", "c", Outcome.DRAW)));
+
+		assertThat(standings.tiebreaks()).extracting(Standings.Column::key)
+			.containsExactly("sonneborn-berger", "direct-encounter", "wins");
+		assertThat(standings.tiebreaks().getFirst().label()).isEqualTo("SB");
+		Standings.Standing a = standing(standings, "a");
+		assertThat(a.tiebreaks()).containsExactly(a.sonnebornBerger(), a.directEncounter(), (double) a.wins());
+	}
+
+	@Test
+	void ordersByTheChosenTiebreaksInTheirOrder() {
+		// a beats c, loses to d, draws b; b draws a, c and d; c beats d: everyone has 1.5 points and 2.25 SB
+		Pairing[] games = { game("a", "c", Outcome.WHITE_WINS), game("d", "a", Outcome.WHITE_WINS),
+				game("a", "b", Outcome.DRAW), game("b", "c", Outcome.DRAW), game("b", "d", Outcome.DRAW),
+				game("c", "d", Outcome.WHITE_WINS) };
+		List<String> entrants = List.of("a", "b", "c", "d");
+		Standings bySb = Standings.of(tournament(List.of(Tiebreak.SONNEBORN_BERGER), entrants, games));
+		Standings byWins = Standings.of(tournament(List.of(Tiebreak.WINS), entrants, games));
+
+		// on Sonneborn-Berger all are tied
+		assertThat(standing(bySb, "a").points()).isEqualTo(standing(bySb, "b").points());
+		assertThat(standing(bySb, "a").place()).isEqualTo(standing(bySb, "b").place());
+		// on wins a (1) is above b (0)
+		assertThat(standing(byWins, "a").place()).isLessThan(standing(byWins, "b").place());
+		assertThat(byWins.tiebreaks()).extracting(Standings.Column::key).containsExactly("wins");
+		assertThat(standing(byWins, "a").tiebreaks()).containsExactly(1.0);
+	}
+
+	@Test
+	void anEmptyListSharesEveryTieOnPoints() {
+		Standings standings = Standings.of(tournament(List.of(), List.of("a", "b", "c"), game("a", "b", Outcome.WHITE_WINS),
+				game("b", "c", Outcome.WHITE_WINS), game("c", "a", Outcome.WHITE_WINS)));
+
+		assertThat(standings.tiebreaks()).isEmpty();
+		assertThat(standings.standings()).allSatisfy(standing -> {
+			assertThat(standing.place()).isEqualTo(1);
+			assertThat(standing.shared()).isTrue();
+			assertThat(standing.tiebreaks()).isEmpty();
+		});
+	}
+
+	@Test
+	void computesEveryTiebreakWithAByeAForfeitAndBlackGames() {
+		// rounds 1 to 5: a beats b; c and d draw; a wins against c by forfeit; d has a bye; b beats d.
+		// Points: a 2, b 1, c 0.5, d 0.5.
+		List<Tiebreak> all = List.of(Tiebreak.BUCHHOLZ, Tiebreak.BUCHHOLZ_CUT_1, Tiebreak.MEDIAN_BUCHHOLZ,
+				Tiebreak.PROGRESSIVE, Tiebreak.KOYA);
+		Pairing[] games = { game("a", "b", Outcome.WHITE_WINS), game("c", "d", Outcome.DRAW),
+				game("a", "c", Outcome.WHITE_WINS, true), game("d", null, null), game("b", "d", Outcome.WHITE_WINS) };
+		List<String> entrants = List.of("a", "b", "c", "d");
+		Standings standings = Standings.of(tournament(all, entrants, games));
+
+		// a: terms b 1 and its forfeit win as its own 2: BH 3, cut 1 drops the forfeit term: 1, median drops both ends: 0
+		assertThat(standing(standings, "a").tiebreaks()).containsExactly(3.0, 1.0, 0.0, 8.0, 1.0);
+		// b: terms a 2 and d 0.5: BH 2.5, cut 1: 2, median: 0; running 0, 0, 0, 0, 1: 1; Koya: lost to a: 0
+		assertThat(standing(standings, "b").tiebreaks()).containsExactly(2.5, 2.0, 0.0, 1.0, 0.0);
+		// d: terms c 0.5, its bye as its own 0.5, b 1: BH 2, cut 1 drops the bye: 1.5, median: 0.5;
+		// running 0, 0.5, 0.5, 0.5, 0.5: 2; Koya: lost to b, who scored half: 0
+		assertThat(standing(standings, "d").tiebreaks()).containsExactly(2.0, 1.5, 0.5, 2.0, 0.0);
+
+		Standings black = Standings.of(tournament(List.of(Tiebreak.WINS_BLACK, Tiebreak.GAMES_BLACK), entrants, games));
+		assertThat(standing(black, "d").tiebreaks()).containsExactly(0.0, 2.0);
+		// c's black game was a forfeit, which is no game on the board
+		assertThat(standing(black, "c").tiebreaks()).containsExactly(0.0, 0.0);
+	}
+
+	@Test
+	void theDirectEncounterTakesTheEntriesTiedOnEveryTiebreakBeforeIt() {
+		// a and b have 1.5 points and 1 win each, a beat b; c has 1 point, d 2
+		Pairing[] games = { game("a", "b", Outcome.WHITE_WINS), game("c", "a", Outcome.WHITE_WINS),
+				game("a", "d", Outcome.DRAW), game("b", "c", Outcome.WHITE_WINS), game("b", "d", Outcome.DRAW),
+				game("d", "c", Outcome.WHITE_WINS) };
+		Standings standings = Standings.of(tournament(List.of(Tiebreak.WINS, Tiebreak.DIRECT_ENCOUNTER),
+				List.of("a", "b", "c", "d"), games));
+
+		assertThat(standing(standings, "a").tiebreaks()).containsExactly(1.0, 1.0);
+		assertThat(standing(standings, "b").tiebreaks()).containsExactly(1.0, 0.0);
+		assertThat(standing(standings, "a").place()).isLessThan(standing(standings, "b").place());
+	}
+
+	@Test
+	void refusesMoreThanFiveOrRepeatedTiebreaks() {
+		TournamentSettings settings = BergerTests.settings(Format.ROUND_ROBIN, List.of());
+		TournamentProperties properties = new TournamentProperties(64, 10_000);
+		List<Tiebreak> six = List.of(Tiebreak.SONNEBORN_BERGER, Tiebreak.WINS, Tiebreak.BUCHHOLZ, Tiebreak.KOYA,
+				Tiebreak.PROGRESSIVE, Tiebreak.GAMES_BLACK);
+
+		assertThat(settings.withTiebreaks(six).problem(properties)).hasValueSatisfying(
+				failure -> assertThat(failure.field()).isEqualTo("tiebreaks"));
+		assertThat(settings.withTiebreaks(List.of(Tiebreak.WINS, Tiebreak.WINS)).problem(properties)).hasValueSatisfying(
+				failure -> assertThat(failure.field()).isEqualTo("tiebreaks"));
+		assertThat(settings.withTiebreaks(List.of()).problem(properties)).isEmpty();
+		assertThat(settings.withTiebreaks(six.subList(0, 5)).problem(properties)).isEmpty();
+	}
+
+	@Test
+	void settingsWithoutTiebreaksTakeTheirFormatsDefault() {
+		TournamentSettings stored = BergerTests.settings(Format.GAUNTLET, List.of()).withTiebreaks(null);
+
+		assertThat(stored.tiebreakOrder()).containsExactly(Tiebreak.SONNEBORN_BERGER, Tiebreak.WINS);
+		assertThat(BergerTests.settings(Format.ROUND_ROBIN, List.of()).tiebreaks())
+			.containsExactly(Tiebreak.SONNEBORN_BERGER, Tiebreak.DIRECT_ENCOUNTER, Tiebreak.WINS);
+	}
+
 	private static Standings.Standing standing(Standings standings, String client) {
 		return standings.standings().stream().filter(standing -> standing.entrant().equals(client)).findFirst().orElseThrow();
 	}
@@ -253,6 +360,14 @@ class StandingsTests {
 	}
 
 	private static Tournament tournament(List<String> entrants, Pairing... games) {
+		return tournament(BergerTests.settings(Format.ROUND_ROBIN, List.of()), entrants, games);
+	}
+
+	private static Tournament tournament(List<Tiebreak> tiebreaks, List<String> entrants, Pairing... games) {
+		return tournament(BergerTests.settings(Format.ROUND_ROBIN, List.of()).withTiebreaks(tiebreaks), entrants, games);
+	}
+
+	private static Tournament tournament(TournamentSettings settings, List<String> entrants, Pairing... games) {
 		List<Entry> entries = new ArrayList<>();
 		for (int i = 0; i < entrants.size(); i++) {
 			String[] parts = entrants.get(i).split("/", 2);
@@ -265,7 +380,7 @@ class StandingsTests {
 			numbered.add(new Pairing(i + 1, 1, 1, game.white(), game.black(), game.startFen(), game.status(),
 					game.outcome(), game.termination(), null));
 		}
-		return new Tournament(java.util.UUID.randomUUID(), BergerTests.settings(Format.ROUND_ROBIN, List.of()),
+		return new Tournament(java.util.UUID.randomUUID(), settings,
 				TournamentStatus.RUNNING, T0, T0, null, entries, numbered);
 	}
 }
