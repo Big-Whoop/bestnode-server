@@ -9,6 +9,7 @@ import {
   storageKey,
   storedSettings,
   formatEval,
+  heldOrder,
   kept,
   matches,
   moveNumber,
@@ -210,6 +211,24 @@ describe('the order on screen', () => {
     expect(nextOrder(['a', 'b', 'c'], ['c'], new Set(['a', 'c']), false)).toEqual(['a', 'c']);
   });
 
+  it('holding, a game keeps its tile until it has left, and the next game in sort order takes that tile', () => {
+    // three tiles; the sort changed but nothing on them moves, and d and e wait in sort order
+    let order = heldOrder(['a', 'b', 'c'], ['e', 'd', 'c', 'b', 'a'], 3, false);
+    expect(order).toEqual(['a', 'b', 'c', 'e', 'd']);
+    // b has ended and left: the first waiting game takes its tile, the others stay where they are
+    order = heldOrder(order, ['e', 'd', 'c', 'a'], 3, false);
+    expect(order).toEqual(['a', 'e', 'c', 'd']);
+    // f arrives and sorts first: it waits ahead of d, and takes the tile c leaves later
+    order = heldOrder(order, ['f', 'e', 'd', 'c', 'a'], 3, false);
+    expect(order).toEqual(['a', 'e', 'c', 'f', 'd']);
+    order = heldOrder(order, ['f', 'e', 'd', 'a'], 3, false);
+    expect(order).toEqual(['a', 'e', 'f', 'd']);
+    // a game that no longer matches the filter frees its tile too; with nobody waiting the tile goes
+    expect(heldOrder(['a', 'e', 'f'], ['a', 'f'], 3, false)).toEqual(['a', 'f']);
+    // a changed filter or sort starts again from the sort
+    expect(heldOrder(['a', 'b'], ['b', 'a'], 3, true)).toEqual(['b', 'a']);
+  });
+
   it('keeps an ended game for 10 s', () => {
     expect(kept(entry(board('a'), 0, null), 1e9)).toBe(true);
     expect(kept(entry(board('a'), 0, 1_000), 1_000 + ENDED_KEPT_MS - 1)).toBe(true);
@@ -219,7 +238,7 @@ describe('the order on screen', () => {
 
 describe('kept settings', () => {
   it('reads back what was stored', () => {
-    const stored = { cols: 3, rows: 4, sort: 'time', reversed: true, filters: { ...NO_FILTERS, engines: ['Integral 8'], moveFrom: 20 }, folded: true };
+    const stored = { cols: 3, rows: 4, sort: 'time', reversed: true, filters: { ...NO_FILTERS, engines: ['Integral 8'], moveFrom: 20 }, folded: true, hold: true };
     const settings = parseSettings('games', JSON.stringify(stored));
     expect(settings).toEqual(stored);
   });

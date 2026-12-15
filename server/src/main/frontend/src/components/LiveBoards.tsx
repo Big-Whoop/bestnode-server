@@ -16,6 +16,7 @@ import {
   allowed,
   chipsOf,
   choicesOf,
+  heldOrder,
   kept,
   matches,
   nameOf,
@@ -574,10 +575,6 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
   const filters = settings.filters;
   const matching = entries.filter((entry) => matches(entry.board, filters, entry.receivedAt, now));
   const sorted = sortBoards(matching, settings.sort, settings.reversed, now).map((entry) => entry.board.id);
-  const by = `${JSON.stringify([filters, settings.sort, settings.reversed])}|${settleTick}`;
-  order.current = nextOrder(order.current, sorted, new Set(entries.map((entry) => entry.board.id)), settledBy.current !== by);
-  settledBy.current = by;
-
   const cols = phone ? 1 : settings.cols;
   const room = useRoom(host, card, panelHost, visible && !settings.folded);
   const width = room.width - 16;
@@ -589,6 +586,13 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
   const stacked = fit(TILE_CHROME) < STACK_BELOW;
   const board = Math.max(MIN_BOARD, fit(stacked ? STACKED_CHROME : TILE_CHROME));
   const perPage = cols * rows;
+  // holding, games move only when the filter or the sort changes; otherwise the order settles every 10 s. Turning Hold
+  // on keeps the order on screen. The tiles held are those of the pages up to the one shown.
+  const by = `${JSON.stringify([filters, settings.sort, settings.reversed])}|${settings.hold ? '' : settleTick}`;
+  order.current = settings.hold
+    ? heldOrder(order.current, sorted, perPage * (page + 1), settledBy.current !== by)
+    : nextOrder(order.current, sorted, new Set(entries.map((entry) => entry.board.id)), settledBy.current !== by);
+  settledBy.current = by;
   const pages = Math.max(1, Math.ceil(order.current.length / perPage));
   const current = Math.min(page, pages - 1);
   const byId = new Map(entries.map((entry) => [entry.board.id, entry]));
@@ -689,6 +693,15 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
               title="Reverse the order"
             >
               ⇅
+            </Button>
+            <Button
+              variant={settings.hold ? 'default' : 'outline'}
+              onClick={() => update({ hold: !settings.hold })}
+              aria-pressed={settings.hold}
+              title={settings.hold ? 'Games keep their place until they end; an ended game\'s board goes to the next one' : 'Hold: games keep their place until they end'}
+              data-hold
+            >
+              Hold
             </Button>
             {!phone && (
               <>

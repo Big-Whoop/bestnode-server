@@ -513,6 +513,30 @@ export function nextOrder(current: string[], sortedMatching: string[], present: 
   return order;
 }
 
+/**
+ * The order on screen when games hold their tiles (Peter 2026-12-15). The first `tiles` places are tiles: a game on
+ * one keeps it until it has ended and left, or no longer matches the filter, and the freed tile goes to the first
+ * waiting game in sort order, so the other boards never move. The games after the tiles wait in sort order. A changed
+ * filter or sort (`resort`) starts again from the sort.
+ */
+export function heldOrder(current: string[], sortedMatching: string[], tiles: number, resort: boolean): string[] {
+  if (resort) {
+    return sortedMatching;
+  }
+  const matching = new Set(sortedMatching);
+  const held = current.slice(0, tiles);
+  const onTile = new Set(held.filter((id) => matching.has(id)));
+  const waiting = sortedMatching.filter((id) => !onTile.has(id));
+  const order: string[] = [];
+  for (const id of held) {
+    const next = onTile.has(id) ? id : waiting.shift();
+    if (next !== undefined) {
+      order.push(next);
+    }
+  }
+  return [...order, ...waiting];
+}
+
 // --- kept settings ---
 
 export type PageKind = 'games' | 'tournaments' | 'tournament';
@@ -524,11 +548,13 @@ export interface BoardSettings {
   reversed: boolean;
   filters: BoardFilters;
   folded: boolean;
+  /** Games keep their tiles until they end instead of following the sort every 10 s (Peter 2026-12-15). */
+  hold: boolean;
 }
 
 /** One row of four boards on every page (Peter 2026-12-14), so the lists below stay in reach. */
 export function defaultSettings(_kind: PageKind): BoardSettings {
-  return { cols: 4, rows: 1, sort: 'order', reversed: false, filters: NO_FILTERS, folded: false };
+  return { cols: 4, rows: 1, sort: 'order', reversed: false, filters: NO_FILTERS, folded: false, hold: false };
 }
 
 export function storageKey(kind: PageKind): string {
@@ -614,6 +640,7 @@ export function parseSettings(kind: PageKind, stored: string | null): BoardSetti
     reversed: raw.reversed === true,
     filters,
     folded: raw.folded === true,
+    hold: raw.hold === true,
   };
 }
 
