@@ -276,6 +276,9 @@ export interface GameListEntry {
 export type Format = 'round-robin' | 'gauntlet' | 'swiss';
 /** How a Swiss orders its entries before round 1 (F36): by the rankings, at random, or in slot order. */
 export type Seeding = 'ranking' | 'random' | 'slots';
+
+/** Whose engines may join a tournament (F41): the owner's from one client, from several, other users'. */
+export type EngineJoin = 'same-client' | 'other-clients' | 'other-users';
 /** The rules a tournament's games are played by (F14). */
 export type Variant = 'standard' | 'chess960';
 /** When the games of a round may start (F11). */
@@ -377,6 +380,8 @@ export interface TournamentSettings {
   seeding?: Seeding | null;
   /** A Swiss's rounds (F36): null rounds for the default, ceil(log2 n) + 2; null in other formats. */
   swiss?: { rounds?: number | null } | null;
+  /** Whose engines may join (F41); absent or null in settings stored before F41, which let everyone in. */
+  engineJoin?: EngineJoin[] | null;
 }
 
 export type PositionsPer = 'round' | 'encounter';

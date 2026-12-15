@@ -271,6 +271,7 @@ final class Tournaments {
 			.or(() -> startsAtProblem(settings.startsAt(), now))
 			.or(() -> bookProblem(settings, book, actor.id()))
 			.or(() -> nameTaken(settings.name(), null, actor.id()))
+			.or(() -> engineJoinProblem(null, actor.yolo() ? null : actor.username(), settings))
 			.or(() -> engineSlotProblem(null, settings, actor));
 		if (problem.isPresent()) {
 			return effects.fail(problem.get());
@@ -316,6 +317,7 @@ final class Tournaments {
 		TournamentSettings asked = started.tiebreaks() != null || !chosen ? started
 				: started.withTiebreaks(stored.tiebreaks());
 		TournamentSettings settings = named(withSlotIds(asked.ratedAs(tournament.settings()).timedAs(tournament.settings())
+				.engineJoinAs(tournament.settings())
 				.withDefaults(properties),
 				tournament.settings().slots()),
 				book);
@@ -324,6 +326,7 @@ final class Tournaments {
 					: startsAtProblem(settings.startsAt(), now))
 			.or(() -> bookProblem(settings, book, tournament.ownerId()))
 			.or(() -> nameTaken(settings.name(), id, tournament.ownerId()))
+			.or(() -> engineJoinProblem(tournament, tournament.owner(), settings))
 			.or(() -> engineSlotProblem(tournament, settings, actor));
 		if (problem.isEmpty() && tournament.openEntries().size() > settings.openSlots()) {
 			problem = Optional.of(Failure.invalid("openSlots",
@@ -2122,6 +2125,8 @@ final class Tournaments {
 			.map(slot -> slot.withId(null))
 			.toList();
 		TournamentSettings template = each.settings().withSlots(slots, each.settings().openSlots());
+		// a series stored before F41 lets everyone in, as before
+		template = template.engineJoin() == null ? template.withEngineJoin(EngineJoin.ALL) : template;
 		TournamentSettings settings = named(withSlotIds(template.withName(name).withStartsAt(due).withDefaults(properties),
 				List.of()), book);
 		Optional<Failure> problem = settings.problem(properties).or(() -> bookProblem(settings, book, each.ownerId()));
@@ -2285,7 +2290,7 @@ final class Tournaments {
 		}
 		Instant first = request.rule().firstDay().minusSeconds(1);
 		var created = new Series(ids.get(), actor.yolo() ? null : actor.id(), actor.yolo() ? null : actor.username(),
-				request.name().strip(), template(request, book), request.rule(), opensBefore(request),
+				request.name().strip(), newTemplate(request, book), request.rule(), opensBefore(request),
 				lateStart(request), request.waitForPrevious() == null || request.waitForPrevious(), Series.State.ACTIVE,
 				first.isAfter(now) ? first : now, now, now);
 		series.put(created.id(), created);
@@ -2306,7 +2311,9 @@ final class Tournaments {
 		if (problem.isPresent()) {
 			return effects.fail(problem.get());
 		}
-		Series changed = each.changed(request.name().strip(), template(request, book), request.rule(),
+		// a change that says nothing on whose engines join keeps it (F41)
+		Series changed = each.changed(request.name().strip(), template(request, book).engineJoinAs(each.settings()),
+				request.rule(),
 				opensBefore(request), lateStart(request),
 				request.waitForPrevious() == null ? each.waitForPrevious() : request.waitForPrevious(), now);
 		// a changed rule takes effect from now on: what lay before is not made up as missed starts
@@ -2563,6 +2570,12 @@ final class Tournaments {
 	}
 
 	/** The template of a request: its settings without a start time, under the series' name (F34). */
+	/** A new series' settings: one that says nothing on whose engines join lets only other users' in (F41). */
+	private static TournamentSettings newTemplate(SeriesRequest request, Book book) {
+		TournamentSettings template = template(request, book);
+		return template.engineJoin() == null ? template.withEngineJoin(EngineJoin.DEFAULT) : template;
+	}
+
 	private static TournamentSettings template(SeriesRequest request, Book book) {
 		return named(request.settings().withStartsAt(null).withName(request.name().strip()), book);
 	}
@@ -2848,6 +2861,11 @@ final class Tournaments {
 	/** Whether an engine may still enter at the start next to those drawn before it on its client (F22, F30). */
 	private boolean fitsNext(Tournament tournament, Candidate candidate, boolean auto, List<AutoJoins.Taken> taken) {
 		String client = candidate.client();
+		// whose engines may join counts the engines drawn before it too (F41)
+		List<String> drawn = taken.stream().map(each -> each.candidate().client()).toList();
+		if (joinProblem(tournament, client, Entry.id(client, candidate.engine()), drawn).isPresent()) {
+			return false;
+		}
 		List<Usage.Seat> seats = new ArrayList<>();
 		taken.stream()
 			.filter(each -> each.candidate().client().equals(client))
@@ -2953,6 +2971,86 @@ final class Tournaments {
 		event(effects, id, TournamentEvent.REQUESTS, tournaments.get(id).requests());
 	}
 
+	/**
+	 * Why the engine {@code entrant} of {@code client} may not join next to the tournament's entries, fillers, engine
+	 * slots and the engines on {@code alsoClients} drawn to join with it (F41), or empty when it may.
+	 */
+	private static Optional<String> joinProblem(Tournament tournament, String client, String entrant,
+			List<String> alsoClients) {
+		String owner = tournament.owner();
+		if (owner == null) {
+			return Optional.empty();
+		}
+		List<EngineJoin> join = tournament.settings().engineJoins();
+		if (!owner.equals(Account.userOf(client))) {
+			return EngineJoin.otherUserProblem(join);
+		}
+		List<String> clients = new ArrayList<>(ownerEngines(tournament, owner, tournament.settings()).entrySet()
+			.stream()
+			.filter(each -> !each.getKey().equals(entrant))
+			.map(Map.Entry::getValue)
+			.toList());
+		alsoClients.stream().filter(each -> owner.equals(Account.userOf(each))).forEach(clients::add);
+		clients.add(client);
+		return EngineJoin.ownerProblem(join, clients);
+	}
+
+	/**
+	 * The owner's engines in or bound for a tournament (F41), by entrant with their client: its active entries, its
+	 * fillers and the engine slots of {@code settings}; {@code tournament} is {@code null} for one being created.
+	 */
+	private static Map<String, String> ownerEngines(Tournament tournament, String owner, TournamentSettings settings) {
+		Map<String, String> engines = new LinkedHashMap<>();
+		if (tournament != null) {
+			tournament.activeEntries()
+				.stream()
+				.filter(entry -> owner.equals(Account.userOf(entry.client())))
+				.forEach(entry -> engines.put(entry.id(), entry.client()));
+			tournament.fillers()
+				.stream()
+				.filter(filler -> owner.equals(Account.userOf(filler.client())))
+				.forEach(filler -> engines.put(filler.entrant(), filler.client()));
+		}
+		settings.slots()
+			.stream()
+			// an engine slot of another user's engine is refused for that itself (engineSlotProblem)
+			.filter(slot -> slot.forEngine() && owner.equals(Account.userOf(slot.engine().client())))
+			.forEach(slot -> engines.put(Entry.id(slot.engine().client(), slot.engine().engine()), slot.engine().client()));
+		return engines;
+	}
+
+	/**
+	 * Why settings cannot let in the engines a tournament already has or names in its engine slots (F41): the owner's
+	 * from more clients or more engines per client than they allow, or other users' when only the owner's may play.
+	 * {@code tournament} is {@code null} for one being created; {@code owner} is {@code null} in yolo mode.
+	 */
+	private static Optional<Failure> engineJoinProblem(Tournament tournament, String owner, TournamentSettings settings) {
+		if (owner == null) {
+			return Optional.empty();
+		}
+		List<EngineJoin> join = settings.engineJoins();
+		Map<String, String> own = ownerEngines(tournament, owner, settings);
+		Optional<String> problem = EngineJoin.ownerProblem(join, List.copyOf(own.values()));
+		if (problem.isPresent()) {
+			return Optional.of(Failure.refused("engineJoin", problem.get() + ": " + String.join(", ", own.keySet())));
+		}
+		if (tournament == null || EngineJoin.otherUserProblem(join).isEmpty()) {
+			return Optional.empty();
+		}
+		List<String> others = new ArrayList<>();
+		tournament.activeEntries()
+			.stream()
+			.filter(entry -> !owner.equals(Account.userOf(entry.client())))
+			.forEach(entry -> others.add(entry.id()));
+		tournament.fillers()
+			.stream()
+			.filter(filler -> !owner.equals(Account.userOf(filler.client())))
+			.forEach(filler -> others.add(filler.entrant()));
+		return others.isEmpty() ? Optional.empty()
+				: Optional.of(Failure.refused("engineJoin",
+						EngineJoin.otherUserProblem(join).get() + ": " + String.join(", ", others)));
+	}
+
 	private Optional<String> whyNot(Tournament tournament, String client, String engine) {
 		if (!lobby.connected(client)) {
 			return Optional.of(client + " is not connected");
@@ -2967,6 +3065,10 @@ final class Tournaments {
 		String entrant = Entry.id(client, engine);
 		if (tournament.entry(entrant).isPresent()) {
 			return Optional.of(entrant + " has already entered");
+		}
+		Optional<String> join = joinProblem(tournament, client, entrant, List.of());
+		if (join.isPresent()) {
+			return join;
 		}
 		if (tournament.entries().size() >= properties.maxEntrants()) {
 			return Optional.of("the tournament is full (" + properties.maxEntrants() + " entries)");

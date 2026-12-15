@@ -16,6 +16,9 @@
     "slots": [],
     "openSlots": 4,
     "autoJoin": true,
+    "engineJoin": [
+      "other-users"
+    ],
     "startFens": [],
     "variant": "standard",
     "chess960Positions": [],
@@ -43,6 +46,9 @@
     "slots": [],
     "openSlots": 4,
     "autoJoin": true,
+    "engineJoin": [
+      "other-users"
+    ],
     "startFens": [],
     "variant": "standard",
     "chess960Positions": [],
@@ -83,6 +89,9 @@
     "slots": [],
     "openSlots": 4,
     "autoJoin": true,
+    "engineJoin": [
+      "other-users"
+    ],
     "startFens": [],
     "variant": "chess960",
     "chess960Positions": [],
@@ -123,6 +132,9 @@
     "slots": [],
     "openSlots": 4,
     "autoJoin": true,
+    "engineJoin": [
+      "other-users"
+    ],
     "startFens": [],
     "variant": "standard",
     "chess960Positions": [],
@@ -173,6 +185,9 @@
     "slots": [],
     "openSlots": 4,
     "autoJoin": true,
+    "engineJoin": [
+      "other-users"
+    ],
     "startFens": [],
     "variant": "standard",
     "chess960Positions": [],
@@ -203,6 +218,9 @@
     "slots": [],
     "openSlots": 4,
     "autoJoin": true,
+    "engineJoin": [
+      "other-users"
+    ],
     "startFens": [],
     "variant": "standard",
     "chess960Positions": [],

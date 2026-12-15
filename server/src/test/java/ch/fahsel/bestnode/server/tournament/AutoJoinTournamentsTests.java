@@ -335,7 +335,7 @@ class AutoJoinTournamentsTests {
 	}
 
 	private UUID create(Account owner, TournamentSettings settings) {
-		Effects created = tournaments.create(settings, owner, T0);
+		Effects created = tournaments.create(ownEnginesToo(settings), owner, T0);
 		assertOk(created);
 		return view(created).id();
 	}
@@ -358,4 +358,10 @@ class AutoJoinTournamentsTests {
 		assertThat(effects.failure()).as("a failure").isNotNull();
 		assertThat(effects.failure().status()).as(effects.failure().reason()).isEqualTo(status);
 	}
+
+	/** The owner's engines play in the owner's own tournaments here, as before F41. */
+	private static TournamentSettings ownEnginesToo(TournamentSettings settings) {
+		return settings.engineJoin() == null ? settings.withEngineJoin(EngineJoin.ALL) : settings;
+	}
+
 }

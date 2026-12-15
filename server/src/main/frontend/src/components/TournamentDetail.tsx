@@ -20,6 +20,7 @@ import { openingsText, positionsPerText } from '@/lib/openings';
 import { engineDetailsText, entryParallelShort, entryParallelText, gamesRunning, maxParallelText } from '@/lib/parallel';
 import { controlOf, hasTimeOdds, oddsBadge, settingsShortForm } from '@/lib/clock';
 import { durationLine } from '@/lib/duration';
+import { engineJoinText } from '@/lib/formSections';
 import { useNow } from '@/lib/useNow';
 import { crossCell, gauntletText, inverted } from '@/lib/schedule';
 import { swissCells, swissRoundsNote } from '@/lib/swiss';
@@ -91,7 +92,13 @@ export function Settings({ view }: { view: TournamentView }) {
     row('Time', settingsShortForm(settings)),
     row('Engines', `MultiPV ${settings.multiPv}`, settings.ponder ? 'Ponder on' : 'Ponder off', maxParallelText(settings)),
     row('Openings', settings.openings ? openingsText(settings.openings) : positionsText(settings), positionsPerText(settings)),
-    row('Entries', slotsText(settings.slots.length, settings.openSlots ?? 0), settings.autoJoin ? 'Auto-join on' : 'Auto-join off'),
+    row(
+      'Entries',
+      slotsText(settings.slots.length, settings.openSlots ?? 0),
+      settings.autoJoin ? 'Auto-join on' : 'Auto-join off',
+      // whose engines may join (F41); in yolo mode there is no owner
+      view.owner != null && `Engines: ${engineJoinText(settings.engineJoin)}`,
+    ),
     row(
       'Watching',
       VISIBILITIES[settings.visibility ?? 'public'],

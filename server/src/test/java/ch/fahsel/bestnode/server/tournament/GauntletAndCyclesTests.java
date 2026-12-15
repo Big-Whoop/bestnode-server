@@ -327,8 +327,8 @@ class GauntletAndCyclesTests {
 	}
 
 	private static TournamentSettings gauntlet(String name, List<Slot> slots, int openSlots, int games, int cycles) {
-		return new TournamentSettings(name, Format.GAUNTLET, null, null, null, null, null, slots, openSlots, null, null,
-				null, null, null, null, null, null, games, cycles);
+		return ownEnginesToo(new TournamentSettings(name, Format.GAUNTLET, null, null, null, null, null, slots, openSlots,
+				null, null, null, null, null, null, null, null, games, cycles));
 	}
 
 	private static String problem(TournamentSettings settings) {
@@ -348,7 +348,7 @@ class GauntletAndCyclesTests {
 	}
 
 	private UUID create(Account owner, TournamentSettings settings) {
-		return view(tournaments.create(settings, owner, T0)).id();
+		return view(tournaments.create(ownEnginesToo(settings), owner, T0)).id();
 	}
 
 	private void enter(UUID id, Account account, String slot, String client) {
@@ -375,4 +375,10 @@ class GauntletAndCyclesTests {
 		assertThat(effects.failure()).isNull();
 		return (TournamentView) effects.reply();
 	}
+
+	/** The owner's engines play in the owner's own tournaments here, as before F41. */
+	private static TournamentSettings ownEnginesToo(TournamentSettings settings) {
+		return settings.engineJoin() == null ? settings.withEngineJoin(EngineJoin.ALL) : settings;
+	}
+
 }

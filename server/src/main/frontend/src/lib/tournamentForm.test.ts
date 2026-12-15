@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choosableBooks, emptyForm, engineLack, formField, lackLabel, formOf, preset, settingsOf, slotLacks, tablebasesOn } from './tournamentForm';
+import { choosableBooks, emptyForm, ENGINE_JOIN, engineJoinProblems, engineLack, formField, lackLabel, formOf, preset, settingsOf, slotLacks, tablebasesOn } from './tournamentForm';
 import type { ClientView, EngineView, TournamentSettings } from './types';
 
 describe('tournament form', () => {
@@ -13,6 +13,7 @@ describe('tournament form', () => {
       visibility: 'participants',
       slots: [{ id: 's1', engine: { client: 'alice/box', engine: 'sf' } }, { user: ' bob ' }, { user: '' }],
       openSlots: '2',
+      engineJoin: ['other-users', 'same-client'],
       startFens: '\nrnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1\n',
     });
     expect(problems).toEqual({});
@@ -24,6 +25,8 @@ describe('tournament form', () => {
       visibility: 'participants',
       slots: [{ id: 's1', engine: { client: 'alice/box', engine: 'sf' } }, { user: 'bob' }],
       openSlots: 2,
+      // in the order of the checkboxes (F41)
+      engineJoin: ['same-client', 'other-users'],
     });
     expect(settings).not.toHaveProperty('maxEntrants');
     expect(settings).not.toHaveProperty('access');
@@ -373,5 +376,26 @@ describe('tiebreaks in the tournament form (F38)', () => {
     const chosen = { ...stored, tiebreaks: ['buchholz', 'wins'] };
     expect(formOf(chosen).tiebreaks).toEqual(['buchholz', 'wins']);
     expect(formOf(chosen, { owner: 'alice' }).tiebreaks).toEqual(['buchholz', 'wins']);
+  });
+
+  it("keeps the owner's engines out by default and checks engine slots against the choice (F41)", () => {
+    expect(emptyForm.engineJoin).toEqual(['other-users']);
+    const pc = (engine: string) => ({ engine: { client: 'alice/pc', engine } });
+    const laptop = { engine: { client: 'alice/laptop', engine: 'sf' } };
+    expect(engineJoinProblems({ ...emptyForm, engineJoin: [] })).toEqual({ engineJoin: 'choose whose engines join' });
+    expect(engineJoinProblems({ ...emptyForm, slots: [pc('sf')] }).engineJoin).toContain('kept out');
+    expect(engineJoinProblems({ ...emptyForm, engineJoin: ['same-client', 'other-users'], slots: [pc('sf'), pc('lc0')] })).toEqual({});
+    expect(engineJoinProblems({ ...emptyForm, engineJoin: ['same-client', 'other-users'], slots: [pc('sf'), laptop] }).engineJoin).toContain('only one client');
+    expect(engineJoinProblems({ ...emptyForm, engineJoin: ['other-clients', 'other-users'], slots: [pc('sf'), laptop] })).toEqual({});
+    expect(engineJoinProblems({ ...emptyForm, engineJoin: ['other-clients', 'other-users'], slots: [pc('sf'), pc('lc0')] }).engineJoin).toContain('one engine per client');
+    expect(engineJoinProblems({ ...emptyForm, engineJoin: ['same-client'], openSlots: '2', slots: [pc('sf'), { user: 'bob' }] })).toEqual({
+      openSlots: 'only your own engines play: no open slots',
+      slots: 'only your own engines play: no invited users',
+    });
+    // settings stored before F41 let everyone in, and the form keeps that
+    const { settings } = settingsOf({ ...emptyForm, name: 'Old' });
+    const { engineJoin, ...old } = settings!;
+    expect(engineJoin).toEqual(['other-users']);
+    expect(formOf(old).engineJoin).toEqual([...ENGINE_JOIN]);
   });
 });

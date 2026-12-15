@@ -1,7 +1,7 @@
 import { isMoveTime, scaled, stagesOf } from './clock';
 import { defaultTiebreaks } from './tiebreaks';
 import { MAX_SWISS_ROUNDS } from './schedule';
-import type { Adjudication, BookView, ClientView, EngineView, Openings, PositionsPer, Seeding, Slot, TimeControl, TournamentSettings, Variant } from './types';
+import type { Adjudication, BookView, ClientView, EngineJoin, EngineView, Openings, PositionsPer, Seeding, Slot, TimeControl, TournamentSettings, Variant } from './types';
 
 /** The most cycles a tournament may play (F17). */
 export const MAX_CYCLES = 100;
@@ -60,6 +60,8 @@ export interface TournamentForm {
   openSlots: string;
   /** Whether free open slots and invited users' empty slots are filled with auto-join engines at the start (F21). */
   autoJoin: boolean;
+  /** Whose engines may join (F41): the owner's from one client, from several, other users'. */
+  engineJoin: EngineJoin[];
   variant: Variant;
   /** FENs one per line; in Chess960 also position numbers, separated by commas or one per line. */
   startFens: string;
@@ -231,6 +233,7 @@ export const emptyForm: TournamentForm = {
   slots: [],
   openSlots: '0',
   autoJoin: true,
+  engineJoin: ['other-users'],
   variant: 'standard',
   startFens: '',
   ...booksOff,
@@ -277,6 +280,8 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     slots,
     openSlots: String(settings.openSlots ?? 0),
     autoJoin: settings.autoJoin ?? false,
+    // settings stored before F41 let everyone in
+    engineJoin: settings.engineJoin ?? [...ENGINE_JOIN],
     variant: settings.variant ?? 'standard',
     startFens: settings.chess960Positions?.length ? settings.chess960Positions.join(', ') : settings.startFens.join('\n'),
     ...booksForm(settings.openings),
@@ -334,6 +339,8 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
   } else if (form.slots.length + openSlots > 64) {
     problems.openSlots = `at most 64 slots in all, ${form.slots.length} listed`;
   }
+  const join = engineJoinProblems(form);
+  Object.assign(problems, join);
   const gauntlet = form.format === 'gauntlet';
   const slots = form.slots
     .map((slot) => (slot.user != null ? { ...slot, user: slot.user.trim() } : slot))
@@ -390,6 +397,7 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       slots,
       openSlots,
       autoJoin: form.autoJoin,
+      engineJoin: ENGINE_JOIN.filter((choice) => form.engineJoin.includes(choice)),
       startFens,
       variant: form.variant,
       chess960Positions,
@@ -400,6 +408,43 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       ...(form.dfrc && form.variant === 'chess960' && !openings && startFens.length === 0 && chess960Positions.length === 0 && form.dfrc),
     },
   };
+}
+
+/** The three choices of whose engines join, in their order (F41). */
+export const ENGINE_JOIN: readonly EngineJoin[] = ['same-client', 'other-clients', 'other-users'];
+
+/**
+ * What the choice of whose engines join does not allow in the form (F41): nothing chosen, open or invited slots
+ * without other users, or engine slots of the owner beyond what the owner's choices allow. Engine slots hold only the
+ * owner's own engines.
+ */
+export function engineJoinProblems(form: TournamentForm): Record<string, string> {
+  const join = form.engineJoin;
+  if (join.length === 0) {
+    return { engineJoin: 'choose whose engines join' };
+  }
+  const problems: Record<string, string> = {};
+  if (!join.includes('other-users')) {
+    if (Number(form.openSlots) > 0) {
+      problems.openSlots = 'only your own engines play: no open slots';
+    }
+    if (form.slots.some((slot) => slot.user != null && slot.user.trim() !== '')) {
+      problems.slots = 'only your own engines play: no invited users';
+    }
+  }
+  const clients = form.slots.flatMap((slot) => (slot.engine ? [slot.engine.client] : []));
+  if (clients.length > 0) {
+    const sameClient = join.includes('same-client');
+    const otherClients = join.includes('other-clients');
+    if (!sameClient && !otherClients) {
+      problems.engineJoin = 'your engines are kept out: tick Same client or My other clients, or remove your engine slots';
+    } else if (!otherClients && new Set(clients).size > 1) {
+      problems.engineJoin = 'your engines from only one client: tick My other clients, or keep the slots of one client';
+    } else if (!sameClient && new Set(clients).size < clients.length) {
+      problems.engineJoin = 'one engine per client of yours: tick Same client, or keep one slot per client';
+    }
+  }
+  return problems;
 }
 
 /** Whether the form has slots that auto-join could fill at the start: open slots or invited users (F21). */

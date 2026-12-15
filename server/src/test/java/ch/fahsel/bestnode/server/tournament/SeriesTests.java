@@ -358,6 +358,26 @@ class SeriesTests {
 	}
 
 	@Test
+	void aNewSeriesKeepsItsOwnersEnginesOutOfItsOccurrencesUnlessItSaysOtherwise() {
+		SeriesView series = series(ADMIN, request("Daily"));
+		assertThat(series.settings().engineJoin()).containsExactlyElementsOf(EngineJoin.DEFAULT);
+
+		Effects opened = tournaments.openOccurrence(series.id(), DUE, ADMIN, null, DUE.minus(Duration.ofHours(1)));
+
+		assertThat(opened.writes).filteredOn(Effects.SaveTournament.class::isInstance)
+			.map(write -> ((Effects.SaveTournament) write).tournament().settings().engineJoins())
+			.isNotEmpty()
+			.allSatisfy(join -> assertThat(join).containsExactlyElementsOf(EngineJoin.DEFAULT));
+		// a change that says nothing on it keeps it (F41)
+		List<EngineJoin> mine = List.of(EngineJoin.OTHER_CLIENTS, EngineJoin.OTHER_USERS);
+		assertOk(tournaments.updateSeries(series.id(), new SeriesRequest("Daily",
+				settings("x", 2).withEngineJoin(mine), daily(), 60, 30, null), ADMIN, T0, null));
+		Effects kept = tournaments.updateSeries(series.id(),
+				new SeriesRequest("Daily", settings("x", 3), daily(), 60, 30, null), ADMIN, T0, null);
+		assertThat(((SeriesView) kept.reply()).settings().engineJoin()).containsExactlyElementsOf(mine);
+	}
+
+	@Test
 	void afterADowntimeOldStartsAreMissedAndARestartNeverOpensOneTwice() {
 		SeriesView series = series(ADMIN, request("Daily"));
 		Effects opened = tournaments.openOccurrence(series.id(), DUE, ADMIN, null, DUE.minus(Duration.ofHours(1)));

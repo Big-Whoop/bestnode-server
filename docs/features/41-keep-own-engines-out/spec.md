@@ -1,6 +1,6 @@
 # F41: Keep one's own engines out of one's own tournaments
 
-- **Status:** draft
+- **Status:** built
 - **Repositories:** server only. The protocol and the client do not change.
 - **Builds on:** F05 (owners, slots, withdrawing), F09 (engines per client), F21 (auto-join), F30 (fillers, open
   slots shared per user), F34 (series), F40 (tournament form).
