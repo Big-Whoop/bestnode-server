@@ -1,4 +1,31 @@
-import type { Standing, StandingsColumn } from './types';
+import type { Format, Standing, StandingsColumn } from './types';
+
+/** The tiebreaks an owner may choose (F38), as the server's `Tiebreak` names them. */
+export const TIEBREAKS: StandingsColumn[] = [
+  { key: 'sonneborn-berger', label: 'SB', name: 'Sonneborn-Berger' },
+  { key: 'direct-encounter', label: 'DE', name: 'Direct encounter' },
+  { key: 'wins', label: 'W', name: 'Wins' },
+  { key: 'wins-black', label: 'WB', name: 'Wins with Black' },
+  { key: 'games-black', label: 'GB', name: 'Games with Black' },
+  { key: 'buchholz', label: 'BH', name: 'Buchholz' },
+  { key: 'buchholz-cut-1', label: 'BH-C1', name: 'Buchholz cut 1' },
+  { key: 'median-buchholz', label: 'MBH', name: 'Median Buchholz' },
+  { key: 'progressive', label: 'PS', name: 'Progressive score' },
+  { key: 'koya', label: 'KS', name: 'Koya score' },
+];
+
+/** The most tiebreaks a tournament may have (F38). */
+export const MAX_TIEBREAKS = 5;
+
+/** A format's tiebreaks when the owner chose none (F38). */
+export function defaultTiebreaks(format: Format): string[] {
+  return format === 'gauntlet' ? ['sonneborn-berger', 'wins'] : ['sonneborn-berger', 'direct-encounter', 'wins'];
+}
+
+/** The short labels of tiebreaks, "SB, DE, W"; "points only" for none. */
+export function tiebreakLabels(keys: string[]): string {
+  return keys.length === 0 ? 'points only' : keys.map((key) => TIEBREAKS.find((each) => each.key === key)?.label ?? key).join(', ');
+}
 
 /**
  * A tiebreak value as the standings show it (F38): halves as ½, quarters with two decimals, whole numbers plain;

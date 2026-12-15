@@ -285,3 +285,20 @@ describe('opening books in the tournament form (F19)', () => {
     expect(choosableBooks(books, 'chess960').map((each) => each.id)).toEqual(['c']);
   });
 });
+
+describe('tiebreaks in the tournament form (F38)', () => {
+  it('sends the format default while none is chosen, so that it follows the format', () => {
+    expect(settingsOf({ ...emptyForm, name: 'x' }).settings!.tiebreaks).toEqual(['sonneborn-berger', 'direct-encounter', 'wins']);
+    expect(settingsOf({ ...emptyForm, name: 'x', format: 'gauntlet', openSlots: '4' }).settings!.tiebreaks).toEqual(['sonneborn-berger', 'wins']);
+    expect(settingsOf({ ...emptyForm, name: 'x', tiebreaks: [] }).settings!.tiebreaks).toEqual([]);
+  });
+
+  it('reads a default as the default and keeps a choice, also in a clone', () => {
+    const stored = settingsOf({ ...emptyForm, name: 'x' }).settings!;
+    expect(formOf(stored).tiebreaks).toBeNull();
+    expect(formOf({ ...stored, tiebreaks: undefined }).tiebreaks).toBeNull();
+    const chosen = { ...stored, tiebreaks: ['buchholz', 'wins'] };
+    expect(formOf(chosen).tiebreaks).toEqual(['buchholz', 'wins']);
+    expect(formOf(chosen, { owner: 'alice' }).tiebreaks).toEqual(['buchholz', 'wins']);
+  });
+});

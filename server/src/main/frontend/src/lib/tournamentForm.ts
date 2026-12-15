@@ -1,3 +1,4 @@
+import { defaultTiebreaks } from './tiebreaks';
 import type { Adjudication, BookView, ClientView, EngineView, Openings, PositionsPer, Slot, TournamentSettings, Variant } from './types';
 
 /** The most cycles a tournament may play (F17). */
@@ -21,6 +22,8 @@ export interface TournamentForm {
   ponder: boolean;
   /** Whether its games count for the rankings (F18). */
   rated: boolean;
+  /** The tiebreaks after points, in order (F38); null for the format's default, which follows the format. */
+  tiebreaks: string[] | null;
   /** Seconds a game waits for its followers: 0, or 10 to 30. */
   followWaitSeconds: number;
   /** Games per engine at once (F20): 0 for automatic, or a number. */
@@ -184,6 +187,7 @@ export const emptyForm: TournamentForm = {
   multiPv: '1',
   ponder: false,
   rated: true,
+  tiebreaks: null,
   followWaitSeconds: 20,
   maxParallel: 0,
   visibility: 'public',
@@ -219,6 +223,9 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     ponder: settings.ponder,
     // a clone is a new tournament: rated unless the original said no; an edit keeps what was stored
     rated: clone ? settings.rated !== false : settings.rated === true,
+    // the format's default stays the default, so that it follows a change of format
+    tiebreaks:
+      settings.tiebreaks == null || JSON.stringify(settings.tiebreaks) === JSON.stringify(defaultTiebreaks(settings.format)) ? null : settings.tiebreaks,
     followWaitSeconds: settings.followWaitSeconds ?? 20,
     maxParallel: settings.maxParallel ?? 1,
     visibility: settings.visibility ?? 'public',
@@ -321,6 +328,8 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       multiPv,
       ponder: form.ponder,
       rated: form.rated,
+      // always sent: a change that leaves them out keeps the ones chosen before (F38)
+      tiebreaks: form.tiebreaks ?? defaultTiebreaks(form.format),
       followWaitSeconds: form.followWaitSeconds,
       maxParallel: form.maxParallel,
       visibility: form.visibility,
