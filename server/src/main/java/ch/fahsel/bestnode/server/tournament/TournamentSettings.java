@@ -75,7 +75,8 @@ import java.util.stream.IntStream;
  * @param timeOdds the time odds of entrants in percent, by entrant, 25 to 400 (F35); one not named has 100
  * @param seeding how a Swiss orders its entries at the start (F36); {@code null} in every other format
  * @param swiss the rounds of a Swiss (F36); {@code null} in every other format
- * @param engineJoin whose engines may join (F41): the owner's from one client, from several, other users'; at least one;
+ * @param engineJoin whose engines may join by auto-join (F41): the owner's from the same client, from other clients,
+ *        other users'; at least one; it never binds engines entered by hand, engine slots, requests or fillers;
  *        {@code null} in a request, which a new tournament reads as only other users' and an edit as "keep it", and in
  *        settings stored before F41, which let everyone in
  *        <p>
@@ -675,15 +676,6 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		}
 		if (engineJoin != null && engineJoin.isEmpty()) {
 			problems.add(Failure.invalid("engineJoin", "choose whose engines join"));
-		}
-		else if (!engineJoins().contains(EngineJoin.OTHER_USERS)) {
-			// only the owner's engines play: nobody else may be invited or take an open slot (F41)
-			if (openSlots > 0) {
-				problems.add(Failure.invalid("openSlots", "only the owner's engines play; no open slots"));
-			}
-			if (slots.stream().anyMatch(Slot::forUser)) {
-				problems.add(Failure.invalid("slots", "only the owner's engines play; no user slots"));
-			}
 		}
 		maxParallelProblem(maxParallel, properties).ifPresent(problems::add);
 		if (adjudication != null) {

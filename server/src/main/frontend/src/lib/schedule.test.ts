@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { crossCell, cycleOf, inverted, roundInCycle, scheduleText, sizeText, totalGames } from './schedule';
-import { emptyForm, ENGINE_JOIN, settingsOf } from './tournamentForm';
+import { emptyForm, settingsOf } from './tournamentForm';
 import { rounds } from './tournamentState';
 import type { Pairing } from './types';
 
@@ -49,12 +49,11 @@ describe('schedule (F17)', () => {
 
   it('checks cycles and drops challenger marks in a round robin', () => {
     const slots = [{ engine: { client: 'a/pc', engine: 'sf' }, challenger: true }];
-    const mine = { ...emptyForm, engineJoin: [...ENGINE_JOIN] };
     expect(settingsOf({ ...emptyForm, name: 'x', cycles: '0' }).problems.cycles).toBe('between 1 and 100');
     expect(settingsOf({ ...emptyForm, name: 'x', format: 'gauntlet', slots }).problems.slots).toContain('field');
-    const gauntlet = settingsOf({ ...mine, name: 'x', format: 'gauntlet', gamesPerEncounter: 2, cycles: '5', slots, openSlots: '3' });
+    const gauntlet = settingsOf({ ...emptyForm, name: 'x', format: 'gauntlet', gamesPerEncounter: 2, cycles: '5', slots, openSlots: '3' });
     expect(gauntlet.settings).toMatchObject({ format: 'gauntlet', gamesPerEncounter: 2, cycles: 5, slots: [{ challenger: true }] });
-    const roundRobin = settingsOf({ ...mine, name: 'x', slots, openSlots: '3' });
+    const roundRobin = settingsOf({ ...emptyForm, name: 'x', slots, openSlots: '3' });
     expect(roundRobin.settings!.slots[0]).not.toHaveProperty('challenger');
   });
 });

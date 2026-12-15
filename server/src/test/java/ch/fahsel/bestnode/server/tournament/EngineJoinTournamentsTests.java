@@ -12,7 +12,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
-/** Whose engines may join a tournament (F41): the owner's from one client, from several, other users'. */
+/** Whose engines may join a tournament by auto-join (F41): the owner's from the same client, from others, other users'. */
 class EngineJoinTournamentsTests {
 
 	private static final TournamentProperties PROPERTIES = new TournamentProperties(64);
@@ -52,22 +52,17 @@ class EngineJoinTournamentsTests {
 	}
 
 	@Test
-	void byDefaultTheOwnersEnginesStayOutAndOtherUsersJoinAsBefore() {
+	void byDefaultAutoJoinLeavesTheOwnersEnginesOutButTheOwnerAddsThemByHand() {
 		clients.connect("alice/pc", Fakes.limits(2, 2), auto("sf"), auto("lc0"));
-		clients.connect("alice/laptop", Fakes.ONE_GAME, auto("sf"));
+		clients.connect("alice/laptop", Fakes.limits(2, 2), auto("sf"), auto("lc0"));
 		clients.connect("bob/pc", Fakes.limits(2, 2), auto("sf"), auto("lc0"));
 		clients.connect("carol/box", Fakes.ONE_GAME, auto("sf"));
 		lobby();
 
-		Effects slot = tournaments.create(settings("Mine", List.of(engine("alice/pc", "sf")), 2, null), ALICE, T0);
-		assertRefused(slot, 422);
-		assertThat(slot.failure().field()).isEqualTo("engineJoin");
-		assertThat(slot.failure().reason()).isEqualTo("this tournament takes no engines of its owner: alice/pc/sf");
-
-		UUID id = create(ALICE, settings("Open", List.of(), 4, null));
-		Effects entered = tournaments.enter(id, ALICE, "open", "alice/pc", "sf", T0);
-		assertRefused(entered, 422);
-		assertThat(entered.failure().reason()).isEqualTo("this tournament takes no engines of its owner");
+		// an engine slot, an entry and a filler of the owner are never refused for the choice
+		UUID id = create(ALICE, settings("Mine", List.of(engine("alice/pc", "sf")), 5, null));
+		assertOk(tournaments.enter(id, ALICE, "open", "alice/laptop", "sf", T0));
+		assertOk(tournaments.addFiller(id, ALICE, "alice/laptop", "lc0", T0));
 		assertThat(view(tournaments.view(id)).autoJoinCandidates()).extracting(Candidate::client)
 			.containsOnly("bob/pc", "carol/box");
 		assertOk(tournaments.enter(id, BOB, "open", "bob/pc", "sf", T0));
@@ -77,110 +72,86 @@ class EngineJoinTournamentsTests {
 		TournamentView started = view(tournaments.start(id, ALICE, T0));
 
 		assertThat(started.entries()).extracting(EntryView::id)
-			.containsExactlyInAnyOrder("bob/pc/sf", "bob/pc/lc0", "carol/box/sf");
+			.containsExactlyInAnyOrder("alice/pc/sf", "alice/laptop/sf", "alice/laptop/lc0", "bob/pc/sf", "bob/pc/lc0",
+					"carol/box/sf");
 	}
 
 	@Test
-	void sameClientLetsInSeveralOfTheOwnersEnginesFromOneClientOnly() {
+	void sameClientLetsAutoJoinAddTheOwnersEnginesOnlyFromTheClientAlreadyIn() {
 		clients.connect("alice/pc", Fakes.limits(3, 3), auto("sf"), auto("lc0"), auto("komodo"));
 		clients.connect("alice/laptop", Fakes.ONE_GAME, auto("sf"));
 		clients.connect("bob/pc", Fakes.ONE_GAME, auto("sf"));
 		lobby();
-		assertRefused(tournaments.create(settings("Two machines",
-				List.of(engine("alice/pc", "sf"), engine("alice/laptop", "sf")), 0, SAME_CLIENT), ALICE, T0), 422);
 
-		UUID id = create(ALICE, settings("One machine", List.of(engine("alice/pc", "sf"), engine("alice/pc", "lc0")), 3,
-				SAME_CLIENT));
+		UUID id = create(ALICE, settings("One machine", List.of(engine("alice/pc", "sf")), 3, SAME_CLIENT));
 
-		Effects laptop = tournaments.enter(id, ALICE, "open", "alice/laptop", "sf", T0);
-		assertRefused(laptop, 422);
-		assertThat(laptop.failure().reason()).isEqualTo("this tournament takes the owner's engines from only one client");
-		// auto-join may still add the third engine of the same client, but none of the laptop's
+		assertThat(view(tournaments.view(id)).autoJoinCandidates()).extracting(Candidate::client)
+			.containsOnly("alice/pc", "bob/pc");
 		TournamentView started = view(tournaments.start(id, ALICE, T0));
-		assertThat(started.entries()).extracting(EntryView::id).contains("alice/pc/sf", "alice/pc/lc0", "bob/pc/sf")
-			.doesNotContain("alice/laptop/sf");
+		assertThat(started.entries()).extracting(EntryView::id)
+			.containsExactlyInAnyOrder("alice/pc/sf", "alice/pc/lc0", "alice/pc/komodo", "bob/pc/sf");
 	}
 
 	@Test
-	void otherClientsLetsInOneOfTheOwnersEnginesPerClient() {
+	void otherClientsLetsAutoJoinAddOneOfTheOwnersEnginesPerFurtherClient() {
 		clients.connect("alice/pc", Fakes.limits(2, 2), auto("sf"), auto("lc0"));
 		clients.connect("alice/laptop", Fakes.ONE_GAME, auto("sf"));
 		clients.connect("alice/pi", Fakes.limits(2, 2), auto("sf"), auto("lc0"));
 		clients.connect("bob/pc", Fakes.ONE_GAME, auto("sf"));
 		lobby();
-		Effects twoOnOne = tournaments.create(settings("Twice",
-				List.of(engine("alice/pc", "sf"), engine("alice/pc", "lc0")), 0, OTHER_CLIENTS), ALICE, T0);
-		assertRefused(twoOnOne, 422);
-		assertThat(twoOnOne.failure().reason())
-			.isEqualTo("this tournament takes one engine per client of the owner: alice/pc/sf, alice/pc/lc0");
 
-		UUID id = create(ALICE, settings("Machines", List.of(engine("alice/pc", "sf")), 4, OTHER_CLIENTS));
+		UUID id = create(ALICE, settings("Machines", List.of(engine("alice/pc", "sf")), 5, OTHER_CLIENTS));
 		assertOk(tournaments.enter(id, ALICE, "open", "alice/laptop", "sf", T0));
-		Effects second = tournaments.addFiller(id, ALICE, "alice/pc", "lc0", T0);
-		assertRefused(second, 422);
-		assertThat(second.failure().reason()).isEqualTo("this tournament takes one engine per client of the owner");
+		// a second engine of a client by hand is the owner's choice
+		assertOk(tournaments.addFiller(id, ALICE, "alice/pc", "lc0", T0));
 		assertThat(view(tournaments.view(id)).autoJoinCandidates()).extracting(Candidate::client)
 			.containsOnly("alice/pi", "bob/pc");
 
 		TournamentView started = view(tournaments.start(id, ALICE, T0));
 
-		// the draw takes at most one of alice/pi's two engines
+		// the draw takes only one of alice/pi's two engines and leaves the last open slot free
 		assertThat(started.entries()).extracting(EntryView::client)
-			.containsExactlyInAnyOrder("alice/pc", "alice/laptop", "alice/pi", "bob/pc");
+			.containsExactlyInAnyOrder("alice/pc", "alice/pc", "alice/laptop", "alice/pi", "bob/pc");
 	}
 
 	@Test
-	void theOwnersFillersOnSeveralClientsAllEnterWithOneEnginePerClient() {
+	void theOwnersFillersAllEnterWhateverTheChoice() {
 		clients.connect("alice/pc", Fakes.ONE_GAME, auto("sf"));
 		clients.connect("alice/laptop", Fakes.ONE_GAME, Fakes.engine("sf", "sf 1", 8, true));
 		clients.connect("alice/pi", Fakes.ONE_GAME, Fakes.engine("sf", "sf 1", 8, true));
 		lobby();
-		UUID id = create(ALICE, settings("Fillers", List.of(engine("alice/pc", "sf")), 4, OTHER_CLIENTS));
+		UUID id = create(ALICE, settings("Fillers", List.of(engine("alice/pc", "sf")), 4, null));
 		assertOk(tournaments.addFiller(id, ALICE, "alice/laptop", "sf", T0));
 		assertOk(tournaments.addFiller(id, ALICE, "alice/pi", "sf", T0));
 
 		TournamentView started = view(tournaments.start(id, ALICE, T0));
 
-		// a filler drawn at the start counts once, not as a filler and again as drawn
 		assertThat(started.entries()).extracting(EntryView::client)
 			.containsExactlyInAnyOrder("alice/pc", "alice/laptop", "alice/pi");
 	}
 
 	@Test
-	void bothOwnerChoicesLetInAnyOfTheOwnersEngines() {
+	void withoutOtherUsersAutoJoinTakesOnlyTheOwnersEnginesAndOthersStillEnterByHand() {
 		clients.connect("alice/pc", Fakes.limits(2, 2), auto("sf"), auto("lc0"));
 		clients.connect("alice/laptop", Fakes.ONE_GAME, auto("sf"));
+		clients.connect("bob/pc", Fakes.limits(2, 2), auto("sf"), auto("lc0"));
+		clients.connect("carol/box", Fakes.ONE_GAME, auto("sf"));
 		lobby();
+		List<EngineJoin> mine = List.of(EngineJoin.SAME_CLIENT, EngineJoin.OTHER_CLIENTS);
 
-		UUID id = create(ALICE, settings("All mine",
-				List.of(engine("alice/pc", "sf"), engine("alice/pc", "lc0"), engine("alice/laptop", "sf")), 0,
-				List.of(EngineJoin.SAME_CLIENT, EngineJoin.OTHER_CLIENTS)));
-
-		assertThat(view(tournaments.view(id)).entries()).hasSize(3);
-	}
-
-	@Test
-	void withoutOtherUsersOnlyTheOwnersEnginesPlay() {
-		clients.connect("alice/pc", Fakes.limits(2, 2), auto("sf"), auto("lc0"));
-		clients.connect("bob/pc", Fakes.ONE_GAME, auto("sf"));
-		lobby();
-		List<EngineJoin> mine = List.of(EngineJoin.SAME_CLIENT);
-		Effects open = tournaments.create(settings("Open", List.of(engine("alice/pc", "sf")), 2, mine), ALICE, T0);
-		assertRefused(open, 400);
-		assertThat(open.failure().field()).isEqualTo("openSlots");
-		Effects invited = tournaments.create(settings("Invited", List.of(engine("alice/pc", "sf"), user("bob")), 0, mine),
-				ALICE, T0);
-		assertRefused(invited, 400);
-		assertThat(invited.failure().field()).isEqualTo("slots");
-
-		UUID id = create(ALICE, settings("Test", List.of(engine("alice/pc", "sf"), engine("alice/pc", "lc0")), 0, mine));
+		// open and invited slots stay possible: the choice binds only auto-join
+		assertOk(tournaments.create(settings("Invited", List.of(user("bob")), 2, mine), ALICE, T0));
+		UUID id = create(ALICE, settings("Test", List.of(), 4, mine));
+		assertOk(tournaments.enter(id, BOB, "open", "bob/pc", "sf", T0));
+		assertThat(view(tournaments.view(id)).autoJoinCandidates()).extracting(Candidate::client)
+			.containsOnly("alice/pc", "alice/laptop");
 
 		assertThat(view(tournaments.start(id, ALICE, T0)).entries()).extracting(EntryView::id)
-			.containsExactly("alice/pc/sf", "alice/pc/lc0");
+			.containsExactlyInAnyOrder("bob/pc/sf", "alice/pc/sf", "alice/pc/lc0", "alice/laptop/sf");
 	}
 
 	@Test
-	void aChangeTheEntriesBreakIsRefusedAndAChangeWithoutTheChoiceKeepsIt() {
+	void aChangeIsNeverRefusedForTheEntriesAndAChangeWithoutTheChoiceKeepsIt() {
 		clients.connect("alice/pc", Fakes.ONE_GAME, auto("sf"));
 		clients.connect("bob/pc", Fakes.ONE_GAME, auto("sf"));
 		lobby();
@@ -188,16 +159,13 @@ class EngineJoinTournamentsTests {
 		assertOk(tournaments.enter(id, ALICE, "open", "alice/pc", "sf", T0));
 		assertOk(tournaments.enter(id, BOB, "open", "bob/pc", "sf", T0));
 
-		Effects keepOut = tournaments.update(id, settings("Mixed", List.of(), 2, EngineJoin.DEFAULT), ALICE, T0);
-		assertRefused(keepOut, 422);
-		assertThat(keepOut.failure().reason()).isEqualTo("this tournament takes no engines of its owner: alice/pc/sf");
-		Effects onlyMine = tournaments.update(id, settings("Mixed", List.of(), 0, List.of(EngineJoin.SAME_CLIENT)), ALICE,
-				T0);
-		assertRefused(onlyMine, 422);
-		assertThat(onlyMine.failure().reason()).isEqualTo("this tournament takes only its owner's engines: bob/pc/sf");
+		assertOk(tournaments.update(id, settings("Mixed", List.of(), 2, EngineJoin.DEFAULT), ALICE, T0));
+		Effects onlyMine = tournaments.update(id, settings("Mixed", List.of(), 2, List.of(EngineJoin.SAME_CLIENT)),
+				ALICE, T0);
+		assertThat(view(onlyMine).entries()).hasSize(2);
 
 		Effects renamed = tournaments.update(id, settings("Mixed cup", List.of(), 2, null), ALICE, T0);
-		assertThat(view(renamed).settings().engineJoin()).containsExactlyElementsOf(EngineJoin.ALL);
+		assertThat(view(renamed).settings().engineJoin()).containsExactly(EngineJoin.SAME_CLIENT);
 		assertThat(view(renamed).entries()).hasSize(2);
 	}
 
