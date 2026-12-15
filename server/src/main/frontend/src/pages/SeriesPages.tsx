@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { seriesApi, tournamentsApi, usePolled } from '@/lib/api';
+import { durationShort } from '@/lib/duration';
 import { clockTime } from '@/lib/pause';
 import { navigate } from '@/lib/router';
 import {
@@ -21,6 +22,7 @@ import {
 } from '@/lib/series';
 import { useSession } from '@/lib/session';
 import { when } from '@/lib/update';
+import { useNow } from '@/lib/useNow';
 import type { SeriesRequest, SeriesRule, SeriesUpcoming, SeriesView, TournamentSettings } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -90,6 +92,7 @@ export function SeriesPage({ id }: { id: string }) {
   const [version, setVersion] = useState(0);
   const { data: series, error } = usePolled(() => seriesApi.get(id), 30_000, [id, account?.username, version]);
   const submit = useSubmit();
+  const now = useNow(30_000, series?.occurrences.some((occurrence) => occurrence.status === 'running') ?? false);
   const act = (run: () => Promise<unknown>, confirmation?: string) => {
     if (confirmation && !window.confirm(confirmation)) {
       return;
@@ -211,6 +214,7 @@ export function SeriesPage({ id }: { id: string }) {
                   <th className="px-3 py-1 font-medium">Date</th>
                   <th className="px-3 py-1 font-medium">Status</th>
                   <th className="px-3 py-1 text-right font-medium">Entries</th>
+                  <th className="px-3 py-1 text-right font-medium">Duration</th>
                   <th className="px-3 py-1 font-medium">Winner</th>
                   <th className="px-3 py-1 font-medium">Note</th>
                 </tr>
@@ -229,6 +233,9 @@ export function SeriesPage({ id }: { id: string }) {
                     </td>
                     <td className="px-3 py-1.5">{occurrence.state === 'opened' ? occurrence.status ?? 'deleted' : occurrence.state}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{occurrence.state === 'opened' ? occurrence.entries : ''}</td>
+                    <td className={cn('px-3 py-1.5 text-right tabular-nums', occurrence.status === 'running' && 'text-info')} data-duration>
+                      {(occurrence.state === 'opened' && durationShort(occurrence, now)) || ''}
+                    </td>
                     <td className="px-3 py-1.5">{occurrence.winner ?? ''}</td>
                     <td className="px-3 py-1.5 text-danger">{occurrence.note ?? ''}</td>
                   </tr>

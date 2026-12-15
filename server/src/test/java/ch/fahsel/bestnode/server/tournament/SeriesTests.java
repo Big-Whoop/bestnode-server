@@ -211,6 +211,9 @@ class SeriesTests {
 			.containsExactly(new SeriesWork.Open(series.id(), NEXT_DUE, ADMIN.id(), null));
 		SeriesView page = seriesView(series.id());
 		assertThat(page.occurrences()).extracting(SeriesView.Occurrence::tournamentId).containsExactly(occurrence.id());
+		// its start and end, so that the series page shows how long it took
+		assertThat(page.occurrences().getFirst().startedAt()).isEqualTo(DUE);
+		assertThat(page.occurrences().getFirst().endedAt()).isNull();
 	}
 
 	@Test

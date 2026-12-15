@@ -19,6 +19,8 @@ import { positionsText } from '@/lib/chess960';
 import { openingsText, positionsPerText } from '@/lib/openings';
 import { engineDetailsText, entryParallelShort, entryParallelText, gamesRunning, maxParallelText } from '@/lib/parallel';
 import { formatTimeControl } from '@/lib/clock';
+import { durationLine } from '@/lib/duration';
+import { useNow } from '@/lib/useNow';
 import { crossCell, gauntletText, inverted } from '@/lib/schedule';
 import { formatElo, formatError, formatPercent } from '@/lib/elo';
 import { navigate } from '@/lib/router';
@@ -98,9 +100,18 @@ export function Settings({ view }: { view: TournamentView }) {
   });
   const { site } = useSession();
   const warning = tablebaseWarning(settings.adjudication, site?.tablebasePieces);
+  const running = view.status === 'running';
+  const now = useNow(30_000, running);
+  const duration = durationLine(view, now);
   return (
     <>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs" data-settings>
+        {duration && (
+          <div className="contents" data-duration>
+            <dt className="text-muted-foreground">Duration</dt>
+            <dd className={running ? 'text-info' : undefined}>{duration}</dd>
+          </div>
+        )}
         {rows.map(({ label, value }) => (
           <div key={label} className="contents">
             <dt className="text-muted-foreground">{label}</dt>

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { pauseApi, tournamentsApi, usePolled } from '@/lib/api';
 import { formatTimeControl } from '@/lib/clock';
+import { durationShort } from '@/lib/duration';
 import { openingsText } from '@/lib/openings';
 import { pauseLine } from '@/lib/pause';
 import { scheduleText } from '@/lib/schedule';
@@ -14,11 +15,13 @@ import { navigate } from '@/lib/router';
 import { queueBadge } from '@/lib/queue';
 import { startsColumn } from '@/lib/series';
 import { useSession } from '@/lib/session';
+import { useNow } from '@/lib/useNow';
 import type { TournamentStatus, TournamentSummary } from '@/lib/types';
 
 
-function TournamentRow({ tournament }: { tournament: TournamentSummary }) {
+function TournamentRow({ tournament, now }: { tournament: TournamentSummary; now: number }) {
   const { settings } = tournament;
+  const duration = durationShort(tournament, now);
   return (
     <Link
       href={`/tournaments/${encodeURIComponent(tournament.id)}`}
@@ -61,12 +64,21 @@ function TournamentRow({ tournament }: { tournament: TournamentSummary }) {
         )}
         {tournament.entries} entries
         {tournament.status !== 'registering' && ` · ${tournament.gamesPlayed}/${tournament.games} games`}
+        {duration && (
+          <>
+            {' · '}
+            <span className={tournament.status === 'running' ? 'text-info' : 'text-muted-foreground'} data-duration>
+              {duration}
+            </span>
+          </>
+        )}
       </span>
     </Link>
   );
 }
 
 function Section({ title, tournaments }: { title: string; tournaments: TournamentSummary[] }) {
+  const now = useNow(30_000, tournaments.some((tournament) => tournament.status === 'running'));
   if (tournaments.length === 0) {
     return null;
   }
@@ -78,7 +90,7 @@ function Section({ title, tournaments }: { title: string; tournaments: Tournamen
       </CardHeader>
       <div className="divide-y divide-border text-sm">
         {tournaments.map((tournament) => (
-          <TournamentRow key={tournament.id} tournament={tournament} />
+          <TournamentRow key={tournament.id} tournament={tournament} now={now} />
         ))}
       </div>
     </Card>
