@@ -108,6 +108,9 @@ final class Tournaments {
 	/** Why a tournament due at its start time has not started yet, by tournament; in memory only (F34). */
 	private final Map<UUID, StartAttempt> startAttempts = new HashMap<>();
 
+	/** The owners who are blocked (F42): their tournaments do not start at their start time until they are unblocked. */
+	private final Set<UUID> blockedOwners = new HashSet<>();
+
 	/** Whether the server is stopping: no game starts any more, and no entry is withdrawn (F06). */
 	private boolean stopping;
 
@@ -1282,6 +1285,12 @@ final class Tournaments {
 		var effects = new Effects();
 		var footprint = (UserTournaments.UserFootprint) userFootprint(userId, username).reply();
 		String reason = closing ? "account closed" : "blocked";
+		if (closing) {
+			blockedOwners.remove(userId);
+		}
+		else {
+			blockedOwners.add(userId);
+		}
 		for (UUID id : List.copyOf(tournaments.keySet())) {
 			Tournament tournament = tournaments.get(id);
 			boolean owned = userId.equals(tournament.ownerId());
@@ -1367,6 +1376,17 @@ final class Tournaments {
 		changeSlots(effects, id, kept, settings.openSlots() + freed);
 	}
 
+
+	/** The users who are blocked now (F42), at the start: their tournaments wait for them to be unblocked. */
+	void restoreBlocked(Set<UUID> owners) {
+		blockedOwners.addAll(owners);
+	}
+
+	/** An unblocked user's tournaments start at their start time again (F42). */
+	Effects unblocked(UUID userId) {
+		blockedOwners.remove(userId);
+		return new Effects();
+	}
 	/** A renamed user's tournaments and series show the new username (F42). */
 	Effects userRenamed(UUID userId, String username) {
 		var effects = new Effects();
@@ -2202,6 +2222,10 @@ final class Tournaments {
 			}
 			if (tournament.queued()) {
 				// F33 starts it when the owner's running tournament ends
+				continue;
+			}
+			if (tournament.ownerId() != null && blockedOwners.contains(tournament.ownerId())) {
+				noteAttempt(effects, tournament, new StartAttempt(now, "the owner is blocked"));
 				continue;
 			}
 			Optional<Tournament> previous = previousRunning(tournament);

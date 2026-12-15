@@ -235,6 +235,11 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 	}
 
 	@Override
+	public Mono<Void> unblocked(UUID userId) {
+		return ask(tournaments -> tournaments.unblocked(userId)).then();
+	}
+
+	@Override
 	public Mono<Boolean> involved(String username) {
 		return ask(tournaments -> tournaments.involved(username)).map(effects -> Boolean.TRUE.equals(effects.reply()));
 	}
@@ -320,7 +325,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 				}))
 				.orElse(Mono.just(Optional.empty())));
 			return Mono.zip(repository.load(), repository.leftBehind(), repository.pauses(), latest, undone,
-					repository.series(), repository.dues())
+					repository.series(), repository.dues(), repository.blockedOwners())
 				.flatMapMany(loaded -> {
 				var restart = new Effects();
 				var tournaments = new Tournaments(loaded.getT1(), loaded.getT2(), loaded.getT3(), properties,
@@ -328,6 +333,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 				tournaments.updateProperties(update);
 				tournaments.ratings(rankings::ratings);
 				tournaments.restoreSeries(loaded.getT6(), loaded.getT7());
+				tournaments.restoreBlocked(loaded.getT8());
 				tournaments.restoreUpdate(loaded.getT4().orElse(null), Instant.now(), restart, loaded.getT5().orElse(null));
 				LOG.info("{} tournaments loaded, {} games left behind by the last run", loaded.getT1().size(),
 						loaded.getT2().size());

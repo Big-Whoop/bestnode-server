@@ -89,7 +89,10 @@ class RankingStore {
 
 	/** The usernames of closed accounts, whose setups the rankings leave out (F42). */
 	Flux<String> closedUsers() {
-		return database.sql("select username from app_user where closed_at is not null")
+		return database.sql("""
+				select username from app_user where closed_at is not null
+				union select r.name from retired_username r join app_user u on u.id = r.user_id where u.closed_at is not null
+				""")
 			.map(row -> row.get("username", String.class))
 			.all();
 	}

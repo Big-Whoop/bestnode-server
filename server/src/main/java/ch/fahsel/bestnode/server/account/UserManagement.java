@@ -179,8 +179,8 @@ class UserManagement {
 				return Mono.error(Refusal.conflict(null, user.username() + " is blocked already"));
 			}
 			Instant now = Instant.now();
-			return notMe(admin, user, "block").then(keepsAnAdmin(user))
-				.then(store.block(user.id(), admin.id(), text, now))
+			return notMe(admin, user, "block")
+				.then(guarded(user, store.block(user.id(), admin.id(), text, now)))
 				.then(store.deleteSessions(user.id(), null))
 				.then(revokeClients(user))
 				.then(tournaments.leave(user.id(), user.username(), false, now))
@@ -200,6 +200,7 @@ class UserManagement {
 				return Mono.error(Refusal.conflict(null, user.username() + " is not blocked"));
 			}
 			return store.unblock(user.id())
+				.then(tournaments.unblocked(user.id()))
 				.then(mail(user, "your account is open again", """
 						An admin unblocked your account %s. You can sign in again, and your clients connect again."""
 					.formatted(user.username())))
@@ -226,15 +227,16 @@ class UserManagement {
 			return Mono.error(Refusal.conflict(null, "the initial admin is set up first"));
 		}
 		Instant now = Instant.now();
-		return keepsAnAdmin(user)
-			.then(Mono.zip(store.hasHistory(user.id(), user.username()), books.books(user.id())))
-			.flatMap(before -> {
-				boolean history = before.getT1() || before.getT2().kept() > 0;
-				return store.disable(user.id())
+		return store.hasHistory(user.id(), user.username())
+			.flatMap(played -> {
+				return guarded(user, store.disable(user.id()))
 					.then(revokeClients(user))
 					.then(tournaments.leave(user.id(), user.username(), true, now))
 					.flatMap(left -> books.release(user.id())
-						.flatMap(released -> mail(user, subject, text)
+						.flatMap(released -> {
+							// a book kept for others makes history; one used only by the user's own deleted tournaments does not
+							boolean history = played || released.kept() > 0;
+							return mail(user, subject, text)
 							.then((history ? store.tombstone(user.id(), admin == null ? null : admin.id(), now)
 									: store.deleteUser(user.id())).as(transaction::transactional))
 							.doOnSuccess(done -> LOG.info("{} {} {}{}: {} running entries withdrawn, {} tournaments "
@@ -242,7 +244,8 @@ class UserManagement {
 									admin == null ? user.username() : admin.username(),
 									admin == null ? "closed the account" : "deleted the account", user.username(),
 									history ? "" : " without history, removed entirely", left.entriesRunning(),
-									left.ownedUnstarted(), left.ownedRunning(), released.deleted(), released.kept()))));
+									left.ownedUnstarted(), left.ownedRunning(), released.deleted(), released.kept()));
+						}));
 			});
 	}
 
@@ -282,9 +285,11 @@ class UserManagement {
 				boolean wasAdmin = sessions.account(user).admin();
 				var changed = new AccountStore.StoredUser(user.id(), user.username(), email, user.passwordHash(),
 						user.confirmedAt(), user.disabled(), user.createdAt(), user.admin(), user.mustSetUp());
-				return wasAdmin && !sessions.account(changed).admin() ? keepsAnAdmin(user) : Mono.<Void>empty();
+				// mail tokens sent to the old address no longer work
+				Mono<Void> write = store.setEmail(user.id(), email).then(store.deleteMailTokens(user.id()));
+				return wasAdmin && !sessions.account(changed).admin() ? guarded(user, write)
+						: write.as(transaction::transactional);
 			}))
-			.then(store.setEmail(user.id(), email))
 			.onErrorMap(DataIntegrityViolationException.class,
 					error -> Refusal.conflict("email", "this e-mail address has an account"))
 			.then(user.email() == null ? Mono.<Void>empty() : mail(user, "your e-mail address was changed", """
@@ -302,8 +307,9 @@ class UserManagement {
 		if (flag == user.admin()) {
 			return Mono.empty();
 		}
-		Mono<Void> guard = flag ? Mono.empty() : notMe(admin, user, "demote").then(keepsAnAdmin(user));
-		return guard.then(store.setAdmin(user.id(), flag))
+		Mono<Void> change = flag ? store.setAdmin(user.id(), true)
+				: notMe(admin, user, "demote").then(guarded(user, store.setAdmin(user.id(), false)));
+		return change
 			.doOnSuccess(done -> LOG.info("{} {} {}", admin.username(), flag ? "made an admin of" : "took the admin flag of",
 					user.username()));
 	}
@@ -316,6 +322,14 @@ class UserManagement {
 			.switchIfEmpty(Mono.error(Refusal.notFound("no such user")))
 			.flatMap(row -> row.closedAt() != null ? Mono.error(Refusal.conflict(null, "the account is closed"))
 					: store.userById(id));
+	}
+
+	/**
+	 * Runs a change that can take an admin away under the admins' lock, after {@link #keepsAnAdmin}, in one
+	 * transaction: two such changes at the same time cannot both pass the guard.
+	 */
+	private Mono<Void> guarded(AccountStore.StoredUser user, Mono<Void> change) {
+		return store.lockAdmins().then(keepsAnAdmin(user)).then(change).as(transaction::transactional);
 	}
 
 	/** Refuses to leave BestNode without an admin who can still act: the user would be the last. */

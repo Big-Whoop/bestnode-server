@@ -10,7 +10,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.ReactiveTransactionManager;
@@ -289,6 +291,14 @@ class TournamentRepository {
 				: spec.bind("seriesId", tournament.seriesId());
 		spec = text(spec, "note", tournament.note());
 		return spec.then();
+	}
+
+	/** The users who are blocked and not closed (F42). */
+	Mono<Set<UUID>> blockedOwners() {
+		return database.sql("select id from app_user where disabled and closed_at is null")
+			.map(row -> row.get("id", UUID.class))
+			.all()
+			.collect(Collectors.toSet());
 	}
 
 	/** Every series (F34). */

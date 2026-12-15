@@ -229,7 +229,7 @@ export function UserPage({ id }: { id: string }) {
           </div>
         </CardHeader>
       </Card>
-      {!closed && <EditUser detail={detail} reload={reload} />}
+      {!closed && <EditUser detail={detail} reload={reload} self={account.username === user.username} />}
       {!closed && <UserActions detail={detail} reload={reload} self={account.username === user.username} />}
       <Card>
         <CardHeader>
@@ -290,7 +290,7 @@ export function UserPage({ id }: { id: string }) {
 }
 
 /** Username, e-mail address, the admin flag and confirming by hand. */
-function EditUser({ detail, reload }: { detail: UserDetail; reload: (next?: UserDetail) => void }) {
+function EditUser({ detail, reload, self }: { detail: UserDetail; reload: (next?: UserDetail) => void; self: boolean }) {
   const user = detail.user;
   const [username, setUsername] = useState(user.username);
   const [email, setEmail] = useState(user.email ?? '');
@@ -328,6 +328,8 @@ function EditUser({ detail, reload }: { detail: UserDetail; reload: (next?: User
         <div className="flex flex-wrap gap-2">
           {user.configuredAdmin ? (
             <span className="text-muted-foreground">An admin by the configuration (bestnode.account.admins).</span>
+          ) : user.adminFlag && self ? (
+            <span className="text-muted-foreground">You are an admin; another admin can take the role.</span>
           ) : user.adminFlag ? (
             <Button variant="outline" disabled={submit.busy} onClick={() => save({ admin: false })}>
               Take the admin role

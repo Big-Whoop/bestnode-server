@@ -123,6 +123,23 @@ class UsersLeaveTests {
 	}
 
 	@Test
+	void aBlockedOwnersTournamentWaitsAtItsStartTimeUntilTheOwnerIsUnblocked() {
+		connect("alice/pc", "bob/pc");
+		Instant at = T0.plusSeconds(3600);
+		UUID dated = create(ALICE, settings("Dated", 2).withStartsAt(at));
+		enter(dated, BOB, "open", "bob/pc");
+
+		assertOk(tournaments.leave(ALICE.id(), "alice", false, T0.plusSeconds(10)));
+		Effects blocked = tournaments.seriesWork(at);
+		assertThat(((SeriesWork) blocked.reply()).starts()).isEmpty();
+		assertThat(view(tournaments.view(dated)).start().waitingReason()).isEqualTo("the owner is blocked");
+
+		assertOk(tournaments.unblocked(ALICE.id()));
+		Effects open = tournaments.seriesWork(at.plusSeconds(60));
+		assertThat(((SeriesWork) open.reply()).starts()).containsExactly(new SeriesWork.Start(dated, ALICE.id()));
+	}
+
+	@Test
 	void closingEndsTheSeriesWithoutOwner() {
 		connect("alice/pc", "bob/pc");
 		Effects own = tournaments.createSeries(new SeriesRequest("Alice's daily", settings("ignored", 2), daily(), null,

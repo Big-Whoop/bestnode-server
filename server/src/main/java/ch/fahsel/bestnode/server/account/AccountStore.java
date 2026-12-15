@@ -182,10 +182,12 @@ class AccountStore {
 	 */
 	Mono<Boolean> hasHistory(UUID id, String username) {
 		return database.sql("""
+				with names as (select cast(:name as text) as name union select name from retired_username where user_id = :id)
 				select exists (select 1 from game g
-				        where split_part(g.white_client, '/', 1) = :name or split_part(g.black_client, '/', 1) = :name)
+				        where split_part(g.white_client, '/', 1) in (select name from names)
+				            or split_part(g.black_client, '/', 1) in (select name from names))
 				    or exists (select 1 from tournament_entry e join tournament t on t.id = e.tournament_id
-				        where t.started_at is not null and split_part(e.client, '/', 1) = :name)
+				        where t.started_at is not null and split_part(e.client, '/', 1) in (select name from names))
 				    or exists (select 1 from tournament t where t.owner_id = :id and t.started_at is not null) as history
 				""").bind("id", id).bind("name", username)
 			.map(row -> Boolean.TRUE.equals(row.get("history", Boolean.class)))
@@ -214,6 +216,19 @@ class AccountStore {
 	}
 
 	/** Disables a user at once, before the rest of closing it, so that no session or client starts meanwhile. */
+	/**
+	 * Takes the lock that serializes the changes which could leave BestNode without an admin (F42): held until the
+	 * transaction ends, so that two admins who close, block or demote at the same time see each other's change.
+	 */
+	Mono<Void> lockAdmins() {
+		return database.sql("select pg_advisory_xact_lock(4257)").then();
+	}
+
+	/** Deletes the user's confirmation and reset links, as when their address changes. */
+	Mono<Void> deleteMailTokens(UUID id) {
+		return database.sql("delete from user_token where user_id = :id").bind("id", id).then();
+	}
+
 	Mono<Void> disable(UUID id) {
 		return database.sql("update app_user set disabled = true where id = :id").bind("id", id).then()
 			.then(database.sql("delete from user_session where user_id = :id").bind("id", id).then());

@@ -12,7 +12,7 @@ public enum UserState {
 	ACTIVE("active", "u.closed_at is null and not u.disabled and u.confirmed_at is not null and not u.must_set_up"),
 
 	/** The e-mail address is not confirmed yet. */
-	UNCONFIRMED("unconfirmed", "u.closed_at is null and not u.must_set_up and u.confirmed_at is null"),
+	UNCONFIRMED("unconfirmed", "u.closed_at is null and not u.must_set_up and not u.disabled and u.confirmed_at is null"),
 
 	/** The initial admin before its setup (F13). */
 	SETTING_UP("setting-up", "u.closed_at is null and u.must_set_up"),

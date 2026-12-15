@@ -22,6 +22,9 @@ public interface UserTournaments {
 	 */
 	Mono<UserFootprint> leave(UUID userId, String username, boolean closing, Instant now);
 
+	/** An unblocked user's tournaments may start at their start time again. */
+	Mono<Void> unblocked(UUID userId);
+
 	/** Whether the user has an entry, a slot, a request or a filler in a tournament that is not finished. */
 	Mono<Boolean> involved(String username);
 
