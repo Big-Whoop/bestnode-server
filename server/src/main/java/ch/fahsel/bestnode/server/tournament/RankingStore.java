@@ -117,6 +117,34 @@ class RankingStore {
 			.then();
 	}
 
+	/**
+	 * The listed setups' ratings on the last day with snapshots on or before {@code day}, best first; none before the
+	 * first snapshot.
+	 */
+	Flux<PastRating> ratingsOn(Variant variant, LocalDate day) {
+		return database.sql("""
+				select day, setup, elo from rating_snapshot
+				where variant = :variant
+				  and day = (select max(day) from rating_snapshot where variant = :variant and day <= :day)
+				order by elo desc, setup
+				""")
+			.bind("variant", variant == Variant.CHESS960 ? "chess960" : "standard")
+			.bind("day", day)
+			.map(row -> new PastRating(row.get("day", LocalDate.class), row.get("setup", String.class),
+					row.get("elo", Double.class)))
+			.all();
+	}
+
+	/**
+	 * A listed setup's rating on an earlier day.
+	 *
+	 * @param day the day of the snapshot
+	 * @param setup the setup, {@code <user>/<client>/<engine>}
+	 * @param elo its rating relative to that day's listed setups' mean
+	 */
+	record PastRating(LocalDate day, String setup, double elo) {
+	}
+
 	/** A setup's daily ratings, oldest first. */
 	Flux<HistoryPoint> history(Variant variant, String setup) {
 		return database.sql("""

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dayText, historySeries, idNameMarks, pointsText, ratingText } from './rankings';
+import { axisOf, climberOf, dayText, historySeries, idNameMarks, pointsText, ratingText, weekChanges } from './rankings';
+import type { SetupRow } from './types';
 
 describe('rankings', () => {
   it('shows a rating with its interval, provisional ones with ?, none as —', () => {
@@ -33,5 +34,26 @@ describe('rankings', () => {
     expect(pointsText(7.5)).toBe('7½');
     expect(pointsText(0.5)).toBe('½');
     expect(dayText('2026-12-13')).toBe('13 Dec 2026');
+  });
+
+  it('counts the places gained and the Elo won in a week, and finds the climber', () => {
+    const row = (setup: string, elo: number, place: number, provisional = false) => ({ setup, elo, place, provisional, eloError: 20 }) as SetupRow;
+    const ranking = {
+      setups: [row('a', 100, 1), row('b', 60, 2), row('c', 10, 3), row('new', 5, 4), row('p', 0, 5, true)],
+      weekAgo: [
+        { day: '2026-12-08', setup: 'b', elo: 80 },
+        { day: '2026-12-08', setup: 'c', elo: -20 },
+        { day: '2026-12-08', setup: 'a', elo: -30 },
+        { day: '2026-12-08', setup: 'gone', elo: -40 },
+      ],
+    };
+    expect(Object.fromEntries(weekChanges(ranking))).toEqual({ a: { places: 2, elo: 130 }, b: { places: -1, elo: -20 }, c: { places: -1, elo: 30 } });
+    expect(climberOf(ranking)?.row.setup).toBe('a');
+    expect(climberOf({ setups: ranking.setups, weekAgo: [] })).toBeNull();
+  });
+
+  it('scales the interval chart to the widest interval', () => {
+    expect(axisOf([{ elo: 142, eloError: 18 }, { elo: -60, eloError: 70 }])).toBe(200);
+    expect(axisOf([{ elo: 10, eloError: 5 }, { elo: null, eloError: null }])).toBe(100);
   });
 });

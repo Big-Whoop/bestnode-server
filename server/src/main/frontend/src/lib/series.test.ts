@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { daysInWords, mayCreateSeries, templateOf, defaultRule, localClock, localDate, minutesInWords, parseTimes, ruleInWords, startLine, stateClass } from './series';
+import { countdown, seriesChips, winnersOf, daysInWords, mayCreateSeries, templateOf, defaultRule, localClock, localDate, minutesInWords, parseTimes, ruleInWords, startLine, stateClass } from './series';
+import type { SeriesOccurrence, TournamentSettings, TournamentStatus } from './types';
 
 const time = (iso: string) => iso.slice(11, 16);
 
@@ -90,5 +91,27 @@ describe('series', () => {
     expect(templateOf({ ...settings, name: 'Daily 2026-12-15 20:00' }, 'peter', true).name).toBe('Daily');
     expect(templateOf({ ...settings, name: 'Match 2026-12-15' }, 'peter').name).toBe('Match 2026-12-15');
     expect(template.slots).toEqual([{ engine: engine('peter/home') }, { user: 'anna', challenger: true }]);
+  });
+
+  it("shows a series' settings as chips, its winners and the time to its next start", () => {
+    const settings = { format: 'round-robin', initialMs: 60_000, incrementMs: 1_000, slots: [], openSlots: 8, rated: true, autoJoin: true } as unknown as TournamentSettings;
+    expect(seriesChips({ settings, waitForPrevious: true })).toEqual([
+      'Round robin',
+      '60+1',
+      '8 slots',
+      'Rated',
+      'Auto-join',
+      'waits for the one before',
+    ]);
+    const occurrence = (winner: string | null, status: TournamentStatus = 'finished') => ({ due: '', state: 'opened', entries: 4, winner, status }) as SeriesOccurrence;
+    // newest first: B won last, A first; on a tie the first winner stays ahead
+    expect(winnersOf([occurrence('B'), occurrence(null, 'cancelled'), occurrence('A'), occurrence('B'), occurrence('A')])).toEqual([
+      { name: 'A', wins: 2 },
+      { name: 'B', wins: 2 },
+    ]);
+    const now = Date.parse('2026-12-15T18:00:00Z');
+    expect(countdown('2026-12-15T19:12:00Z', now)).toEqual({ value: '1:12', unit: 'h : min' });
+    expect(countdown('2026-12-18T19:00:00Z', now)).toEqual({ value: '3', unit: 'days' });
+    expect(countdown('2026-12-15T17:00:00Z', now)).toBeNull();
   });
 });

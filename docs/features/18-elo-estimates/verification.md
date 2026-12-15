@@ -110,3 +110,10 @@ Part 2:
 - `Ratings.Game.unit` is an `Object`; the rankings use a key of tournament, round and board, so pairs never span
   tournaments.
 - Auto-join (F21) and a user ranking per time control (seasons, later) can build on `Rankings.of`, which is pure.
+
+## Later changes
+
+- **Rankings page redesign** (2026-12-15, Peter picked the mockups): each rating is a dot with its 95 % interval on
+  one shared axis; tiles for the best setup and the climber of the week; ▲▼ places gained or lost in 7 days. For
+  them `GET /api/rankings/{variant}` also returns `weekAgo`: the listed setups of the last snapshot on or before
+  7 days before `to`, best first (`RankingStore.ratingsOn`). The places a week ago are their order there.

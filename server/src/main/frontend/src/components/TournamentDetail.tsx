@@ -6,6 +6,7 @@ import { PauseBadge, PauseButtons } from '@/components/Pause';
 import { useCurrentSiteUpdate } from '@/components/UpdateNotice';
 import { RoundProgress } from '@/components/RoundProgress';
 import { SharedList, SharedLists, useStoredFlag } from '@/components/SharedList';
+import { FormBoxes, MoveMark, PlaceNumber, Podium, TournamentBanner, TournamentResults } from '@/components/TournamentStory';
 import { Rounds } from '@/components/TournamentParts';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -22,7 +23,7 @@ import { controlOf, hasTimeOdds, oddsBadge, settingsShortForm } from '@/lib/cloc
 import { durationLine } from '@/lib/duration';
 import { engineJoinText } from '@/lib/formSections';
 import { useNow } from '@/lib/useNow';
-import { crossCell, gauntletText, inverted } from '@/lib/schedule';
+import { crossCell, crossShare, gauntletText, inverted } from '@/lib/schedule';
 import { swissCells, swissRoundsNote } from '@/lib/swiss';
 import { formatElo, formatError, formatPercent } from '@/lib/elo';
 import { navigate } from '@/lib/router';
@@ -42,6 +43,7 @@ import {
   wayIn,
   whyNotEnter,
 } from '@/lib/tournamentState';
+import { formOf, latestPairings, movementOf } from '@/lib/tournamentStory';
 import type { EntryView, Standing, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -146,6 +148,12 @@ export function Settings({ view }: { view: TournamentView }) {
   );
 }
 
+/** A crosstable cell's tint on the tournament's page: greener the more of the points the row's entry won (no red: it means errors). */
+function heat(results: string[] | null): string | undefined {
+  const share = results ? crossShare(results) : null;
+  return share == null ? undefined : share >= 0.75 ? 'bg-success/40' : share > 0.5 ? 'bg-success/20' : undefined;
+}
+
 /** Entries in standings order once there are standings, in entry order before; `entrant` is `<client>/<engine>`. */
 export function entryRows(view: TournamentView): { entry: EntryView | null; standing: Standing | null; entrant: string }[] {
   type Row = { entry: EntryView | null; standing: Standing | null; entrant: string };
@@ -215,7 +223,11 @@ export function EntryStandings({
     }
     return inverted(challenger.results[entrant] ?? []);
   };
-  const width = 8 + (scored ? 1 : 0) + columns.length + (seeded ? 1 : 0) + swissRounds;
+  // on the tournament's page: places gained with the latest round and each entry's last results (Peter 2026-12-15)
+  const movement = single ? null : movementOf(view);
+  const moved = movement != null && movement.moves.size > 0;
+  const withForm = !single && scored;
+  const width = 8 + (scored ? 1 : 0) + columns.length + (seeded ? 1 : 0) + swissRounds + (moved ? 1 : 0) + (withForm ? 1 : 0);
   const [pair, setPair] = useState<[string, string] | null>(null);
   const summary = summaryText(view.standings.summary);
   const title = (
@@ -246,6 +258,11 @@ export function EntryStandings({
               <thead className={cn('text-muted-foreground text-xs whitespace-nowrap', single && 'bg-card sticky top-0 z-10')}>
                 <tr className="border-b border-border">
                   <th className="px-3 py-1 text-left">#</th>
+                  {moved && (
+                    <th className="px-1 py-1 text-center" title={`Places gained or lost by points with round ${movement.round}`}>
+                      ±
+                    </th>
+                  )}
                   {seeded && (
                     <th className="px-1 py-1 text-right" title="Seed: the entry's place in the order at the start, 1 the highest">
                       Seed
@@ -272,6 +289,11 @@ export function EntryStandings({
                   <th className="hidden px-2 py-1 text-right @xl:table-cell" title="Points in per cent of the games">
                     %
                   </th>
+                  {withForm && (
+                    <th className="hidden px-2 py-1 text-left @xl:table-cell" title="The last six results, oldest first">
+                      Form
+                    </th>
+                  )}
                   {columns.map((column, index) => (
                     <th key={column} className="hidden px-2 py-1 text-center @3xl:table-cell" title={column}>
                       {gauntlet ? name(column) : index + 1}
@@ -323,8 +345,15 @@ export function EntryStandings({
                   heading,
                   <tr key={entrant} className={cn('border-b border-border last:border-0', playing && playing.gameId === current && 'bg-primary/10')}>
                     <td className="px-3 py-1.5 align-top whitespace-nowrap">
-                      {standing ? (standing.shared ? `${standing.place}=` : standing.place) : entry?.number ?? ''}
+                      {standing && !single ? (
+                        <PlaceNumber place={standing.place} shared={standing.shared} />
+                      ) : standing ? (
+                        standing.shared ? `${standing.place}=` : standing.place
+                      ) : (
+                        entry?.number ?? ''
+                      )}
                     </td>
+                    {moved && <td className="px-1 py-1.5 text-center align-top whitespace-nowrap">{standing && <MoveMark move={movement.moves.get(entrant)} round={movement.round} />}</td>}
                     {seeded && scored && <td className="text-muted-foreground px-1 py-1.5 text-right align-top">{entry?.seed ?? ''}</td>}
                     {/* on narrow screens it takes the room left and cuts a long name (max-w-0 lets the cell shrink below its text) */}
                     <td className="w-full max-w-0 min-w-32 px-2 py-1.5 @3xl:max-w-none">
@@ -410,6 +439,11 @@ export function EntryStandings({
                         <td className="hidden px-2 py-1.5 text-right align-top @xl:table-cell">
                           {standing && standing.played > 0 ? `${Math.round(standing.percentage ?? 0)}%` : ''}
                         </td>
+                        {withForm && (
+                          <td className="hidden px-2 py-1.5 align-top @xl:table-cell">
+                            <FormBoxes form={formOf(view, entrant)} />
+                          </td>
+                        )}
                         {columns.map((column) => {
                           const results = column === entrant ? null : resultsOf(entrant, column);
                           const cell = results && results.length > 0 ? crossCell(results) : null;
@@ -420,7 +454,7 @@ export function EntryStandings({
                               ) : cell ? (
                                 <button
                                   type="button"
-                                  className="rounded px-1 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  className={cn('rounded px-1 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', !single && heat(results))}
                                   title={`Head-to-head: ${name(entrant)} vs ${name(column)}`}
                                   onClick={() => setPair([entrant, column])}
                                 >
@@ -779,36 +813,46 @@ export function TournamentDetail({
   const queued = view.queue?.position ?? 0;
   const waitLine = queued > 0 || starting === 'queue' ? queueLine(view.queue) : '';
   const refused = owner ? refusalLine(view.queue) : '';
+  const [settingsOpen, setSettingsOpen] = useStoredFlag('bestnode.tournament.settings', false);
+  const badges = (
+    <>
+      <span
+        className={cn(
+          'inline-flex h-6 shrink-0 items-center rounded-md px-2 text-xs font-semibold',
+          view.status === 'running' ? 'bg-info-strong text-info-foreground' : 'bg-muted text-muted-foreground',
+        )}
+        data-status
+      >
+        {view.status}
+      </span>
+      {queued > 0 && (
+        <span
+          className="inline-flex h-6 shrink-0 items-center rounded-md bg-muted px-2 text-xs font-semibold text-muted-foreground"
+          data-queued
+        >
+          {queueBadge(queued)}
+        </span>
+      )}
+      {view.pause && <PauseBadge pause={view.pause} />}
+    </>
+  );
   return (
     <div className={cn('flex flex-col', single ? 'shared-host gap-3' : 'gap-4')}>
       <Card>
         <CardHeader className="flex-col items-stretch gap-3">
-          <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="min-w-0 truncate text-lg font-semibold" title={view.settings.name}>
-                {view.settings.name}
-              </h1>
-              <span
-                className={cn(
-                  'inline-flex h-6 shrink-0 items-center rounded-md px-2 text-xs font-semibold',
-                  view.status === 'running' ? 'bg-info-strong text-info-foreground' : 'bg-muted text-muted-foreground',
-                )}
-                data-status
-              >
-                {view.status}
-              </span>
-              {queued > 0 && (
-                <span
-                  className="inline-flex h-6 shrink-0 items-center rounded-md bg-muted px-2 text-xs font-semibold text-muted-foreground"
-                  data-queued
-                >
-                  {queueBadge(queued)}
-                </span>
-              )}
-              {view.pause && <PauseBadge pause={view.pause} />}
+          {single ? (
+            <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <h1 className="min-w-0 truncate text-lg font-semibold" title={view.settings.name}>
+                  {view.settings.name}
+                </h1>
+                {badges}
+              </div>
+              <Settings view={view} />
             </div>
-            <Settings view={view} />
-          </div>
+          ) : (
+            <TournamentBanner view={view} badges={badges} settings={<Settings view={view} />} settingsOpen={settingsOpen} onSettings={setSettingsOpen} />
+          )}
           <div className="flex flex-wrap items-center gap-2">
             {account?.admin && (view.status === 'running' || view.status === 'registering') && (
               <PauseButtons
@@ -877,7 +921,8 @@ export function TournamentDetail({
             {follow}
           </div>
         </CardHeader>
-        {view.status !== 'registering' && view.games.length > 0 && (
+        {/* on the tournament's page the banner shows the games (Peter 2026-12-15) */}
+        {single && view.status !== 'registering' && view.games.length > 0 && (
           <CardContent>
             <RoundProgress view={view} />
           </CardContent>
@@ -934,6 +979,7 @@ export function TournamentDetail({
           </CardContent>
         )}
       </Card>
+      {!single && <Podium view={view} />}
       {!single && view.status === 'running' && <LiveBoards kind="tournament" tournament={view.id} title="Running games" />}
       <MatchBox view={view} name={displayNames(view.entries)} />
       {single && (
@@ -947,7 +993,16 @@ export function TournamentDetail({
       <Fillers view={view} act={act} />
       <Requests view={view} act={act} />
       {actions.includes('enter') && account && !(owner && wayIn(view, account).kind === 'none') && <Enter view={view} act={act} />}
-      {!single && <Rounds view={view} current={current} />}
+      {!single &&
+        (latestPairings(view).length > 0 ? (
+          // the latest results beside the rounds; the standings keep the full width for the crosstable
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <TournamentResults view={view} />
+            <Rounds view={view} current={current} />
+          </div>
+        ) : (
+          <Rounds view={view} current={current} />
+        ))}
     </div>
   );
 }

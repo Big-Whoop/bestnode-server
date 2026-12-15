@@ -104,6 +104,27 @@ class RankingStoreTests {
 	}
 
 	@Test
+	void readsTheListedSetupsOfTheLastSnapshotDayOnOrBeforeADay() {
+		// a variant of its own would need one; the days are far from the other tests' so that only these count
+		LocalDate day = LocalDate.parse("1990-06-10");
+		String best = "u8/pc/" + UUID.randomUUID();
+		String other = "u8/pc/" + UUID.randomUUID();
+		Flux.concat(store.snapshot(day.minusDays(3), Variant.CHESS960, row(best, 30.0, 50.0, 30)),
+				store.snapshot(day.minusDays(3), Variant.CHESS960, row(other, 40.0, 50.0, 30)),
+				store.snapshot(day.minusDays(1), Variant.CHESS960, row(best, 50.0, 50.0, 31)),
+				store.snapshot(day.minusDays(1), Variant.CHESS960, row(other, 20.0, 50.0, 31)),
+				store.snapshot(day.plusDays(1), Variant.CHESS960, row(other, 99.0, 50.0, 32)))
+			.then()
+			.block(Duration.ofSeconds(10));
+
+		assertThat(store.ratingsOn(Variant.CHESS960, day).collectList().block(Duration.ofSeconds(10)))
+			.containsExactly(new RankingStore.PastRating(day.minusDays(1), best, 50.0),
+					new RankingStore.PastRating(day.minusDays(1), other, 20.0));
+		assertThat(store.ratingsOn(Variant.CHESS960, day.minusDays(10)).collectList().block(Duration.ofSeconds(10)))
+			.isEmpty();
+	}
+
+	@Test
 	void readsTheMachinesClientsDescribe() {
 		UUID user = UUID.randomUUID();
 		String name = "m" + user.toString().substring(0, 8);
@@ -131,13 +152,15 @@ class RankingStoreTests {
 	void writesRankingsAndSetupPagesAsTheWebUiReadsThem() {
 		Rankings.SetupRow row = row("u9/pc/sf", 12.5, 70.0, 22);
 		var ranking = new RankingController.RankingView("standard", T0, T0, T0, List.of(row),
-				List.of(new Rankings.UserRow(1, "u9", "u9/pc/sf", 12.5, 70.0, false, "SF 18")));
+				List.of(new Rankings.UserRow(1, "u9", "u9/pc/sf", 12.5, 70.0, false, "SF 18")),
+				List.of(new RankingStore.PastRating(LocalDate.parse("2001-02-23"), "u9/pc/sf", 4.0)));
 		var page = new RankingController.SetupView("standard", row,
 				List.of(new RankingStore.HistoryPoint(LocalDate.parse("2001-03-02"), 12.5, 70.0, 22)),
 				List.of(new RankingController.IdName("SF 18", "SF 18", T0, T0, 22)), List.of(), 1);
 
 		assertThat(json.writeValueAsString(ranking)).contains("\"setup\":\"u9/pc/sf\"", "\"eloError\":70.0",
-				"\"provisional\":false", "\"users\":[{\"place\":1,\"user\":\"u9\"");
+				"\"provisional\":false", "\"users\":[{\"place\":1,\"user\":\"u9\"",
+				"\"weekAgo\":[{\"day\":\"2001-02-23\",\"setup\":\"u9/pc/sf\",\"elo\":4.0}]");
 		assertThat(json.writeValueAsString(page)).contains("\"history\":[{\"day\":\"2001-03-02\",\"elo\":12.5",
 				"\"idNames\":[{\"displayName\":\"SF 18\",\"idName\":\"SF 18\"", "\"otherTournaments\":1");
 	}
