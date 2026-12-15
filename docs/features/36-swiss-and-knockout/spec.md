@@ -1,6 +1,6 @@
 # F36: Swiss and knockout
 
-- **Status:** draft
+- **Status:** approved
 - **Repositories:** server (the spec lives here), client (two more values in the auto-join format list). The protocol
   does not change: `AutoJoin.formats` are strings that the server names.
 - **Builds on:** F04 (tournaments, standings), F05 (slots), F11 (round modes), F14 (Chess960 positions), F17 (format,
@@ -286,6 +286,8 @@ the same results; the matching is deterministic, so the outcome is the same.
   keeps the strongest setups apart until late.
 
 ## Open questions
+
+Peter answered them on 2026-12-15: every recommendation below is taken, and the build follows it.
 
 1. **Swiss pairing system.** Recommendation: our own weighted matching (above), documented as "BestNode Swiss",
    not FIDE Dutch. Alternative: port the Dutch rules, weeks of work for the same feel in an engine event.

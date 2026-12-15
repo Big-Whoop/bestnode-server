@@ -115,6 +115,28 @@ class TournamentApiTests {
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("gamesPerEncounter");
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Forever", "cycles", 101)).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("cycles");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Lots", "tiebreaks", List.of("lots"))).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("tiebreaks");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Twice", "tiebreaks", List.of("wins", "wins")))
+				.exchange().expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("tiebreaks");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Brave", "tiebreaks", List.of("wins", "buchholz")))
+				.exchange().expectStatus().isCreated().expectBody()
+				.jsonPath("$.settings.tiebreaks[0]").isEqualTo("wins")
+				.jsonPath("$.settings.tiebreaks[1]").isEqualTo("buchholz")
+				.jsonPath("$.standings.tiebreaks[0].label").isEqualTo("W");
+			String brave = (String) http.post().uri("/api/tournaments")
+				.bodyValue(Map.of("name", "Braver", "tiebreaks", List.of("wins", "buchholz"))).exchange()
+				.expectStatus().isCreated().expectBody(new ParameterizedTypeReference<Map<String, Object>>() {
+				}).returnResult().getResponseBody().get("id");
+			// the form does not send tiebreaks: an edit without them keeps the chosen ones
+			http.put().uri("/api/tournaments/{id}", brave).bodyValue(Map.of("name", "Braver", "initialMs", 30_000))
+				.exchange().expectStatus().isOk().expectBody()
+				.jsonPath("$.settings.tiebreaks[0]").isEqualTo("wins")
+				.jsonPath("$.settings.tiebreaks[1]").isEqualTo("buchholz");
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Classic")).exchange()
+				.expectStatus().isCreated().expectBody()
+				.jsonPath("$.settings.tiebreaks[0]").isEqualTo("sonneborn-berger")
+				.jsonPath("$.settings.tiebreaks[2]").isEqualTo("wins");
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Old client", "format", "double-round-robin"))
 				.exchange().expectStatus().isCreated().expectBody()
 				.jsonPath("$.settings.format").isEqualTo("round-robin")

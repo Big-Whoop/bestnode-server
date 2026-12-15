@@ -157,3 +157,36 @@ export function templateOf(settings: TournamentSettings, owner: string | null, o
 function list(items: string[]): string {
   return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
+
+/** The recurrence fields of a series form (F34), as typed. */
+export interface RecurrenceForm {
+  days: string[];
+  times: string;
+  zone: string;
+  first: string;
+  last: string;
+  opensBefore: string;
+  lateStart: string;
+  waitForPrevious: boolean;
+}
+
+/** The fields of a stored rule and its numbers. */
+export function recurrenceFormOf(rule: SeriesRule, opensBefore: number, lateStart: number, waitForPrevious: boolean): RecurrenceForm {
+  return {
+    days: rule.days,
+    times: rule.times.join(', '),
+    zone: rule.zone,
+    first: rule.first,
+    last: rule.last ?? '',
+    opensBefore: String(opensBefore),
+    lateStart: String(lateStart),
+    waitForPrevious,
+  };
+}
+
+/** The rule the fields describe. */
+export function ruleOfRecurrence(form: RecurrenceForm): SeriesRule {
+  return { days: form.days, times: parseTimes(form.times), zone: form.zone.trim(), first: form.first, last: form.last || null };
+}
+
+export const DAY_LABELS: Record<string, string> = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };

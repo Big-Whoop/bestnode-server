@@ -50,6 +50,22 @@ class TournamentRepositoryTests {
 	}
 
 	@Test
+	void settingsStoredBeforeF38UseTheirFormatsTiebreaks() {
+		String stored = """
+				{"name":"Old","format":"gauntlet","initialMs":60000,"incrementMs":1000,"multiPv":1,"ponder":false,
+				 "startFens":[],"roundMode":"round-by-round"}""";
+
+		TournamentSettings old = json.readValue(stored, TournamentSettings.class);
+
+		assertThat(old.tiebreaks()).isNull();
+		assertThat(old.tiebreakOrder()).containsExactly(Tiebreak.SONNEBORN_BERGER, Tiebreak.WINS);
+		TournamentSettings chosen = json.readValue(json.writeValueAsString(
+				old.withTiebreaks(List.of(Tiebreak.BUCHHOLZ_CUT_1, Tiebreak.KOYA))), TournamentSettings.class);
+		assertThat(chosen.tiebreakOrder()).containsExactly(Tiebreak.BUCHHOLZ_CUT_1, Tiebreak.KOYA);
+		assertThat(json.writeValueAsString(chosen)).contains("\"tiebreaks\":[\"buchholz-cut-1\",\"koya\"]");
+	}
+
+	@Test
 	void aDoubleRoundRobinStoredBeforeF17ReadsAsRoundRobinWithTwoGamesPerEncounter() {
 		String stored = """
 				{"name":"Old double","format":"double-round-robin","initialMs":60000,"incrementMs":1000,"multiPv":1,
