@@ -7,7 +7,7 @@ import { TournamentDetail } from '@/components/TournamentDetail';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { fetchGames, usePolled, useTournamentStream } from '@/lib/api';
-import { formatDuration, formatTimeControl } from '@/lib/clock';
+import { formatDuration, settingsShortForm } from '@/lib/clock';
 import { durationStart } from '@/lib/gameState';
 import { displayNames, ownerLine, partsOf } from '@/lib/names';
 import { gauntletText } from '@/lib/schedule';
@@ -25,7 +25,7 @@ function Title({ view }: { view: TournamentView }) {
       </Link>
       <p className="text-muted-foreground truncate text-xs">
         {gauntletText(view)}
-        {settings.variant === 'chess960' ? ' · Chess960' : ''} · {formatTimeControl(settings.initialMs, settings.incrementMs)}
+        {settings.variant === 'chess960' ? ' · Chess960' : ''} · {settingsShortForm(settings)}
       </p>
       <p className="text-muted-foreground truncate text-xs">
         MultiPV {settings.multiPv} · Ponder {settings.ponder ? 'on' : 'off'}

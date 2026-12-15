@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.game;
 
+import ch.fahsel.bestnode.protocol.TimeControl;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
@@ -63,6 +64,11 @@ public record ArbiterProperties(@DefaultValue("1s") Duration maxLagCompensation,
 		/** The gain per move for a time control. */
 		public long gainMs(long baseMs, long incrementMs) {
 			return (baseMs + moves * incrementMs) * percent / 100 / moves;
+		}
+
+		/** The gain per move for a time control (F35): its time for the estimated moves, as for base + increment. */
+		public long gainMs(TimeControl timeControl) {
+			return timeControl.timePerSide(moves) * percent / 100 / moves;
 		}
 	}
 }

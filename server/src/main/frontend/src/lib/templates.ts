@@ -23,6 +23,9 @@ const SET: (keyof TournamentForm)[] = [
   'roundMode',
   'seconds',
   'incrementMs',
+  'clockType',
+  'firstMoves',
+  'stages',
   'variant',
   'startFens',
   'source',
@@ -33,7 +36,7 @@ const SET: (keyof TournamentForm)[] = [
 
 /** The form with a template applied; tablebases join TCEC's rules when the server has them (`serverPieces`). */
 export function applyTemplate(form: TournamentForm, key: TemplateKey, serverPieces: number): TournamentForm {
-  const kept = { ...form, startFens: '', source: 'positions' as const, book: '', positionsPer: 'round' as const };
+  const kept = { ...form, startFens: '', source: 'positions' as const, book: '', positionsPer: 'round' as const, clockType: 'clock' as const, firstMoves: '', stages: [] };
   switch (key) {
     case 'blank':
       return { ...kept, ...pick(emptyForm, [...SET, ...ruleKeys(emptyForm)]) };
@@ -69,7 +72,7 @@ export function templateOf(form: TournamentForm, serverPieces: number): Template
   const keys = [...SET, ...ruleKeys(form)];
   return TEMPLATES.find(({ key }) => {
     const applied = applyTemplate(form, key, serverPieces);
-    return keys.every((field) => applied[field] === form[field]);
+    return keys.every((field) => JSON.stringify(applied[field]) === JSON.stringify(form[field]));
   })?.key ?? null;
 }
 

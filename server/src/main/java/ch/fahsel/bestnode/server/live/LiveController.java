@@ -149,10 +149,8 @@ public class LiveController {
 
 	static GameView view(StoredGame game) {
 		var summary = game.summary();
-		long whiteMs = summary.header().whiteStartMs() == null ? summary.header().timeControl().initialMs()
-				: summary.header().whiteStartMs();
-		long blackMs = summary.header().blackStartMs() == null ? summary.header().timeControl().initialMs()
-				: summary.header().blackStartMs();
+		long whiteMs = summary.header().startMs(Color.WHITE);
+		long blackMs = summary.header().startMs(Color.BLACK);
 		Color mover = LiveGame.sideToMove(summary.header().startFen());
 		List<MoveView> moves = new ArrayList<>();
 		int ply = 0;

@@ -73,6 +73,11 @@ final class Fakes {
 		public boolean knowsVariants() {
 			return false;
 		}
+
+		@Override
+		public boolean knowsTimeControls() {
+			return false;
+		}
 	}
 
 	/** A connected client with an engine; {@code connection} tells two connections of one client apart. */
