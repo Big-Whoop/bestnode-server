@@ -18,7 +18,7 @@ import { rulesText, tablebaseWarning } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
 import { openingsText, positionsPerText } from '@/lib/openings';
 import { engineDetailsText, entryParallelShort, entryParallelText, gamesRunning, maxParallelText } from '@/lib/parallel';
-import { controlOf, oddsBadge, settingsShortForm } from '@/lib/clock';
+import { controlOf, hasTimeOdds, oddsBadge, settingsShortForm } from '@/lib/clock';
 import { crossCell, gauntletText, inverted } from '@/lib/schedule';
 import { formatElo, formatError, formatPercent } from '@/lib/elo';
 import { navigate } from '@/lib/router';
@@ -78,7 +78,7 @@ export function Settings({ view }: { view: TournamentView }) {
       gauntletText(view),
       settings.variant === 'chess960' && 'Chess960',
       ROUND_MODES[settings.roundMode ?? 'available-opponents'],
-      settings.rated ? 'Rated' : 'Not rated',
+      settings.rated && hasTimeOdds(settings) ? 'Not rated (time odds)' : settings.rated ? 'Rated' : 'Not rated',
     ),
     row('Time', settingsShortForm(settings)),
     row('Engines', `MultiPV ${settings.multiPv}`, settings.ponder ? 'Ponder on' : 'Ponder off', maxParallelText(settings)),

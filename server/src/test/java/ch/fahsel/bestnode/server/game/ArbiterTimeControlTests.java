@@ -97,6 +97,21 @@ class ArbiterTimeControlTests {
 	}
 
 	@Test
+	void theBudgetPaysAnEngineThatOverrunsItsTimePerMoveByALittle() {
+		// 5 % of 1 s gains 50 ms a move; the budget starts with three gains, 150 ms
+		tolerance = ArbiterProperties.Tolerance.DEFAULT;
+		started(setup(TimeControl.moveTime(1_000)));
+		Go toBlack = move(Color.WHITE, "e2e4", 1_100);
+		assertThat(toBlack.whiteMs()).isEqualTo(1_000);
+		move(Color.BLACK, "e7e5", 500);
+		// 150 - 100 + 50 = 100 ms left: 120 ms over is too much
+		arbiter.on(new Input.GoSent(), now);
+		now += 1_120;
+		Step late = arbiter.on(new Input.FromSeat(Color.WHITE, new BestMove(GAME, Color.WHITE, "g1f3", 1_120)), now);
+		assertThat(late.finished().termination()).isEqualTo(Termination.TIME_FORFEIT);
+	}
+
+	@Test
 	void eachSideHasItsOwnClockWithTimeOdds() {
 		var setup = setup(new TimeControl(10_000, 100)).withBlackTimeControl(new TimeControl(10_000, 100).scaled(200));
 		arbiter = arbiter(setup);
@@ -151,8 +166,10 @@ class ArbiterTimeControlTests {
 				new TestPlayer("black-client", "black-engine"), Notation.START_FEN, control);
 	}
 
+	private ArbiterProperties.Tolerance tolerance = NO_TOLERANCE;
+
 	private Arbiter arbiter(GameSetup setup) {
-		return new Arbiter(setup, new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30), NO_TOLERANCE),
+		return new Arbiter(setup, new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30), tolerance),
 				color -> 0, Instant.now());
 	}
 

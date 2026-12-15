@@ -480,9 +480,13 @@ final class Arbiter {
 				maxLagCompensationMs));
 		// F12: the disagreement beyond the lag credit is paid from the budget as far as it reaches.
 		long budget = budgetMs.get(color);
-		long tolerance = Math.min(Math.max(0, measured - engineTime - credit), budget);
-		long charged = elapsed - credit - tolerance;
 		long remaining = remainingMs.get(color);
+		// F35: with time per move there is no time left over to absorb an engine that overruns its move time by a
+		// little, so the budget pays whatever goes beyond the move time, whoever is to blame for it.
+		long late = setup.timeControl(color).isMoveTime() ? Math.max(0, elapsed - credit - remaining)
+				: Math.max(0, measured - engineTime - credit);
+		long tolerance = Math.min(late, budget);
+		long charged = elapsed - credit - tolerance;
 		budgetMs.put(color, budget - tolerance);
 		if (charged > remaining) {
 			return flagFell(color, false);

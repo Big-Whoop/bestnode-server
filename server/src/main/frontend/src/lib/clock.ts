@@ -73,8 +73,12 @@ export function settingsShortForm(settings: {
   timeControl?: TimeControl | null;
   timeOdds?: Record<string, number> | null;
 }): string {
-  const odds = Object.values(settings.timeOdds ?? {}).some((percent) => percent !== 100);
-  return `${shortForm(controlOf(settings))}${odds ? ' · time odds' : ''}`;
+  return `${shortForm(controlOf(settings))}${hasTimeOdds(settings) ? ' · time odds' : ''}`;
+}
+
+/** Whether entries have time odds (F35): such a tournament is not rated. */
+export function hasTimeOdds(settings: { timeOdds?: Record<string, number> | null }): boolean {
+  return Object.values(settings.timeOdds ?? {}).some((percent) => percent !== 100);
 }
 
 /** A game's short form, both sides' when time odds make them differ (F35). */

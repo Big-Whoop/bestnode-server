@@ -4,7 +4,7 @@ import { PauseBadge } from '@/components/Pause';
 import { EntryStandings } from '@/components/TournamentDetail';
 import { Card } from '@/components/ui/card';
 import { tournamentsApi, usePolled, useTournamentStream } from '@/lib/api';
-import { settingsShortForm } from '@/lib/clock';
+import { hasTimeOdds, settingsShortForm } from '@/lib/clock';
 import { largestRunning } from '@/lib/landing';
 import { openingsText } from '@/lib/openings';
 import { gauntletText } from '@/lib/schedule';
@@ -24,7 +24,7 @@ function chipsOf(view: TournamentView): string[] {
     `${view.entries.filter((e) => e.status === 'active').length} engines`,
     s.variant === 'chess960' ? 'Chess960' : null,
     s.openings ? openingsText(s.openings) : null,
-    s.rated ? 'Rated' : null,
+    s.rated && !hasTimeOdds(s) ? 'Rated' : null,
     s.autoJoin ? 'Auto-join' : null,
   ].filter((chip): chip is string => chip != null);
 }

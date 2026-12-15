@@ -134,4 +134,13 @@ class TimeControlTests {
 		assertThat(not.fitsType(TCEC)).isTrue();
 		assertThat(AutoJoin.msPerSide(new TimeControl(60_000, 1_000))).isEqualTo(AutoJoin.msPerSide(60_000, 1_000));
 	}
+
+	@Test
+	void readsStagesAndATimePerMoveWithoutTheOldFields() {
+		assertThat(json.readValue("{\"type\":\"clock\",\"stages\":[{\"moves\":40,\"timeMs\":300000}]}",
+				TimeControl.class))
+			.isEqualTo(TimeControl.clock(List.of(new Stage(40, 300_000, 0))));
+		assertThat(json.readValue("{\"type\":\"movetime\",\"moveTimeMs\":5000}", TimeControl.class))
+			.isEqualTo(TimeControl.moveTime(5_000));
+	}
 }

@@ -102,11 +102,6 @@ export function PlayerBar({
           <span className="[text-box:trim-both_cap_alphabetic] min-w-0 overflow-x-clip overflow-y-visible text-ellipsis whitespace-nowrap" title={nameTitle(competitor)}>
             {name}
           </span>
-          {odds && (
-            <span className="text-muted-foreground shrink-0 text-xs tabular-nums" title="Time odds: this side's time control" data-odds>
-              {odds}
-            </span>
-          )}
           {load != null && (
             <span className="text-muted-foreground shrink-0 text-xs tabular-nums" title={loadTitle(load, loadRunning)} data-load>
               ×{load}
@@ -121,7 +116,13 @@ export function PlayerBar({
           title={standing ? 'Place and Elo estimate in this tournament, standings now' : undefined}
           data-standing={standing ? '' : undefined}
         >
-          {standing ? standingText(standing) : '\u00a0'}
+          {standing ? standingText(standing) : odds ? '' : '\u00a0'}
+          {odds && (
+            <span title="Time odds: this side's time control" data-odds>
+              {standing ? ' · ' : ''}
+              {odds}
+            </span>
+          )}
         </div>
       </div>
       <div

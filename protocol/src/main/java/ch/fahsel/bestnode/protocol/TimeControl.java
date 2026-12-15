@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.protocol;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -87,6 +88,13 @@ public record TimeControl(long initialMs, long incrementMs, Type type, List<Stag
 	 * @param incrementMs added after each move played in the stage
 	 */
 	public record Stage(Integer moves, long timeMs, long incrementMs) {
+
+		/** A stage as JSON carries it: a missing increment is 0. */
+		@JsonCreator
+		static Stage read(@JsonProperty("moves") Integer moves, @JsonProperty("timeMs") Long timeMs,
+				@JsonProperty("incrementMs") Long incrementMs) {
+			return new Stage(moves, timeMs == null ? 0 : timeMs, incrementMs == null ? 0 : incrementMs);
+		}
 	}
 
 	/**
@@ -96,6 +104,18 @@ public record TimeControl(long initialMs, long incrementMs, Type type, List<Stag
 	 * @param movesToGo the moves left in it including the next one, or {@code null} in an open stage
 	 */
 	public record At(int index, Integer movesToGo) {
+	}
+
+	/**
+	 * A time control as JSON carries it: since 0.16 {@code initialMs} and {@code incrementMs} may be left out when
+	 * {@code stages} or {@code moveTimeMs} give the time; they then follow from those.
+	 */
+	@JsonCreator
+	static TimeControl read(@JsonProperty("initialMs") Long initialMs, @JsonProperty("incrementMs") Long incrementMs,
+			@JsonProperty("type") Type type, @JsonProperty("stages") List<Stage> stages,
+			@JsonProperty("moveTimeMs") Long moveTimeMs) {
+		return new TimeControl(initialMs == null ? 0 : initialMs, incrementMs == null ? 0 : incrementMs, type, stages,
+				moveTimeMs);
 	}
 
 	public TimeControl {
