@@ -15,7 +15,8 @@ import java.util.stream.Collectors;
 /**
  * Standings and crosstable of a tournament. Points first; then Sonneborn-Berger; then the direct encounter
  * among the tied entries, if all of them met equally often; then games won on the board; otherwise the place
- * is shared. Forfeits count for points and Sonneborn-Berger, not as wins; byes count for nothing. Each entry also has
+ * is shared. Forfeits count for points and Sonneborn-Berger, not as wins; byes count for nothing, except an entry's
+ * first bye in a Swiss, which scores the points of a won encounter but is no game and no win (F36). Each entry also has
  * an Elo estimate with its 95 % interval and the likelihood of being stronger than the entry below (F18,
  * {@link Ratings}), from the counted games only. A gauntlet (F17) has two tables, the challengers first and then the
  * field, each ordered on its own, and its crosstable has the challengers as rows and the field as columns.
@@ -119,6 +120,32 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable, Sum
 	public record CrossRow(String entrant, Map<String, List<String>> results) {
 	}
 
+	/**
+	 * The byes of a Swiss that score (F36): each entry's first bye scores the points of a won encounter, as many games
+	 * as an encounter has; a later bye scores nothing. By entrant, the games won.
+	 */
+	static Map<String, Integer> swissByes(Tournament tournament) {
+		Map<String, Integer> firstRound = new HashMap<>();
+		for (Pairing pairing : tournament.pairings()) {
+			if (pairing.status() == Pairing.Status.BYE) {
+				String entrant = pairing.white() != null ? pairing.white() : pairing.black();
+				if (entrant != null) {
+					firstRound.merge(entrant, pairing.round(), Math::min);
+				}
+			}
+		}
+		Map<String, Integer> scored = new HashMap<>();
+		for (Pairing pairing : tournament.pairings()) {
+			if (pairing.status() == Pairing.Status.BYE) {
+				String entrant = pairing.white() != null ? pairing.white() : pairing.black();
+				if (entrant != null && firstRound.get(entrant) == pairing.round()) {
+					scored.merge(entrant, 1, Integer::sum);
+				}
+			}
+		}
+		return scored;
+	}
+
 	static Standings of(Tournament tournament) {
 		List<Scored> games = new ArrayList<>();
 		for (Pairing pairing : tournament.pairings()) {
@@ -143,6 +170,9 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable, Sum
 					wins.merge(client, 1, Integer::sum);
 				}
 			}
+		}
+		if (tournament.settings().swissFormat()) {
+			swissByes(tournament).forEach((entrant, won) -> halves.merge(entrant, 2 * won, Integer::sum));
 		}
 		Map<String, Integer> sbQuarters = new HashMap<>();
 		for (Entry entry : tournament.entries()) {

@@ -33,6 +33,11 @@ public record AutoJoinedPlayer(Player player) implements Player {
 	}
 
 	@Override
+	public boolean knowsTimeControls() {
+		return player.knowsTimeControls();
+	}
+
+	@Override
 	public boolean autoJoined() {
 		return true;
 	}

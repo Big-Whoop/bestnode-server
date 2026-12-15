@@ -13,6 +13,10 @@ public enum Format {
 	@JsonProperty("gauntlet")
 	GAUNTLET,
 
+	/** Rounds paired by score while the tournament runs, nobody meets twice (F36, ADR 0054). */
+	@JsonProperty("swiss")
+	SWISS,
+
 	/**
 	 * The format before F17 that played two games per encounter. It is still read, from stored settings and from
 	 * requests, and {@link TournamentSettings} turns it into {@link #ROUND_ROBIN} with two games per encounter at

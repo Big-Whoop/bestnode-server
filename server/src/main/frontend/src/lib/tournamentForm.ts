@@ -1,11 +1,20 @@
+import { isMoveTime, scaled, stagesOf } from './clock';
 import { defaultTiebreaks } from './tiebreaks';
-import type { Adjudication, BookView, ClientView, EngineView, Openings, PositionsPer, Slot, TournamentSettings, Variant } from './types';
+import { MAX_SWISS_ROUNDS } from './schedule';
+import type { Adjudication, BookView, ClientView, EngineView, Openings, PositionsPer, Seeding, Slot, TimeControl, TournamentSettings, Variant } from './types';
 
 /** The most cycles a tournament may play (F17). */
 export const MAX_CYCLES = 100;
 
 /** The most games a tournament may schedule by default (`bestnode.tournament.max-games`, F17). */
 export const MAX_GAMES = 10_000;
+
+/** A stage after the first as typed (F35): moves (empty for the rest of the game), time in seconds, increment in ms. */
+export interface StageForm {
+  moves: string;
+  seconds: string;
+  incrementMs: string;
+}
 
 /** The form's fields as typed: numbers as text, the time in seconds and the increment in milliseconds. */
 export interface TournamentForm {
@@ -16,8 +25,25 @@ export interface TournamentForm {
   /** How often the schedule is played, 1 to 100 (F17). */
   cycles: string;
   roundMode: NonNullable<TournamentSettings['roundMode']>;
+  /** A Swiss's rounds (F36); empty for the default, ceil(log2 n) + 2. */
+  swissRounds: string;
+  /** How a Swiss seeds its entries (F36). */
+  seeding: Seeding;
   seconds: string;
   incrementMs: string;
+  /** A clock of stages or a time per move (F35); with time per move `seconds` is the move time. */
+  clockType: 'clock' | 'movetime';
+  /** The moves of stage 1, whose time and increment are `seconds` and `incrementMs`; empty for the whole game. */
+  firstMoves: string;
+  /** The stages after stage 1 (F35), at most 4; the last may leave its moves empty for the rest of the game. */
+  stages: StageForm[];
+  /**
+   * Whether the stored clock had stages with moves or a time per move (F35): then the form always sends `timeControl`,
+   * so that turning it back into base plus increment is not read as "keep the stored one".
+   */
+  sendClock?: boolean;
+  /** Time odds in percent by entrant, as typed (F35); 100 or empty for none. */
+  timeOdds: Record<string, string>;
   multiPv: string;
   ponder: boolean;
   /** Whether its games count for the rankings (F18). */
@@ -187,8 +213,14 @@ export const emptyForm: TournamentForm = {
   gamesPerEncounter: 1,
   cycles: '1',
   roundMode: 'round-by-round',
+  swissRounds: '',
+  seeding: 'ranking',
   seconds: '60',
   incrementMs: '1000',
+  clockType: 'clock',
+  firstMoves: '',
+  stages: [],
+  timeOdds: {},
   multiPv: '1',
   ponder: false,
   rated: true,
@@ -222,8 +254,16 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     gamesPerEncounter: settings.gamesPerEncounter ?? 1,
     cycles: String(settings.cycles ?? 1),
     roundMode: settings.roundMode ?? 'available-opponents',
-    seconds: String(settings.initialMs / 1000),
-    incrementMs: String(settings.incrementMs),
+    swissRounds: settings.swiss?.rounds != null ? String(settings.swiss.rounds) : '',
+    seeding: settings.seeding ?? 'ranking',
+    ...clockFormOf(settings),
+    sendClock: settings.timeControl != null && (settings.timeControl.type === 'movetime' || (settings.timeControl.stages ?? []).some((stage) => stage.moves != null) || (settings.timeControl.stages ?? []).length > 1),
+    // a clone keeps the odds of the engine slots it keeps; an edit keeps every entry's (F35)
+    timeOdds: Object.fromEntries(
+      Object.entries(settings.timeOdds ?? {})
+        .filter(([entrant]) => !clone || slots.some((slot: Slot) => slot.engine != null && `${slot.engine.client}/${slot.engine.engine}` === entrant))
+        .map(([entrant, percent]) => [entrant, String(percent)]),
+    ),
     multiPv: String(settings.multiPv),
     ponder: settings.ponder,
     // a clone is a new tournament: rated unless the original said no; an edit keeps what was stored
@@ -282,14 +322,8 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
   if (name.length < 1 || name.length > 80) {
     problems.name = 'between 1 and 80 characters';
   }
-  const initialMs = Math.round(number(form.seconds) * 1000);
-  if (!(initialMs >= 1_000 && initialMs <= 6 * 3_600_000)) {
-    problems.seconds = 'between 1 and 21600 s';
-  }
-  const incrementMs = Math.round(number(form.incrementMs));
-  if (!(incrementMs >= 0 && incrementMs <= 60_000)) {
-    problems.incrementMs = 'between 0 and 60000 ms';
-  }
+  const { initialMs, incrementMs, timeControl } = clockOf(form, problems);
+  const timeOdds = oddsOf(form, problems);
   const multiPv = number(form.multiPv);
   if (!(Number.isInteger(multiPv) && multiPv >= 1 && multiPv <= 8)) {
     problems.multiPv = 'between 1 and 8';
@@ -309,9 +343,15 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
   if (gauntlet && openSlots === 0 && slots.length > 0 && slots.every((slot) => 'challenger' in slot)) {
     problems.slots = 'a gauntlet needs engines in the field: leave a slot unmarked, or open slots';
   }
-  const cycles = number(form.cycles);
+  const swiss = form.format === 'swiss';
+  // a Swiss plays one cycle, round by round (F36): its fields for them are hidden and sent as the server needs them
+  const cycles = swiss ? 1 : number(form.cycles);
   if (!(Number.isInteger(cycles) && cycles >= 1 && cycles <= MAX_CYCLES)) {
     problems.cycles = `between 1 and ${MAX_CYCLES}`;
+  }
+  const rounds = form.swissRounds.trim() === '' ? null : number(form.swissRounds);
+  if (swiss && rounds != null && !(Number.isInteger(rounds) && rounds >= 1 && rounds <= MAX_SWISS_ROUNDS)) {
+    problems.swissRounds = `between 1 and ${MAX_SWISS_ROUNDS}, or empty for the default`;
   }
   const fromBook = form.source === 'book';
   const { startFens, chess960Positions, problem } = fromBook ? { startFens: [], chess960Positions: [] } : positionsOf(form);
@@ -330,9 +370,15 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       format: form.format,
       gamesPerEncounter: form.gamesPerEncounter,
       cycles,
-      roundMode: form.roundMode,
+      roundMode: swiss ? 'round-by-round' : form.roundMode,
+      ...(swiss && { seeding: form.seeding, swiss: { rounds } }),
       initialMs,
       incrementMs,
+      ...((timeControl || form.sendClock) && {
+        timeControl: timeControl ?? { type: 'clock' as const, stages: [{ moves: null, timeMs: initialMs, incrementMs }], initialMs, incrementMs },
+      }),
+      // sent once odds were touched or stored, so that an emptied field removes them; otherwise left out (F35)
+      ...(Object.keys(form.timeOdds).length > 0 && { timeOdds }),
       multiPv,
       ponder: form.ponder,
       rated: form.rated,
@@ -501,13 +547,143 @@ export function formField(field: string | null | undefined): string | null {
     'adjudication.win.atLeastCp': 'winMargin',
     'adjudication.maxMoves': 'maxMoves',
     'adjudication.tablebase.maxPieces': 'tablebasePieces',
+    'swiss.rounds': 'swissRounds',
     openings: 'book',
     'openings.book': 'book',
     'openings.start': 'bookStart',
     'openings.plies': 'bookPlies',
   };
-  if (field?.startsWith('slots')) {
+  if (field?.startsWith('slots') || field === 'timeOdds') {
     return 'slots';
   }
+  if (field === 'timeControl' || field === 'timeControl.moveTimeMs') {
+    return 'seconds';
+  }
+  if (field?.startsWith('timeControl.')) {
+    return 'firstMoves';
+  }
   return field ? (fields[field] ?? field) : null;
+}
+
+/** The clock fields of stored settings (F35): stage 1 in `seconds` and `incrementMs`, the move time with time per move. */
+export function clockFormOf(settings: Pick<TournamentSettings, 'initialMs' | 'incrementMs' | 'timeControl'>): Pick<TournamentForm, 'seconds' | 'incrementMs' | 'clockType' | 'firstMoves' | 'stages'> {
+  const control = settings.timeControl;
+  if (control?.type === 'movetime') {
+    return { clockType: 'movetime', seconds: String((control.moveTimeMs ?? control.initialMs) / 1000), incrementMs: '0', firstMoves: '', stages: [] };
+  }
+  const [first, ...rest] = control?.stages?.length ? control.stages : [{ moves: null, timeMs: settings.initialMs, incrementMs: settings.incrementMs }];
+  return {
+    clockType: 'clock',
+    seconds: String(first.timeMs / 1000),
+    incrementMs: String(first.incrementMs),
+    firstMoves: first.moves == null ? '' : String(first.moves),
+    stages: rest.map((stage) => ({ moves: stage.moves == null ? '' : String(stage.moves), seconds: String(stage.timeMs / 1000), incrementMs: String(stage.incrementMs) })),
+  };
+}
+
+/** The most stages of a clock (F35, `TimeControl.MAX_STAGES`). */
+export const MAX_STAGES = 5;
+
+/**
+ * The clock of the form as settings carry it (F35), with its problems added: base and increment alone stay
+ * `initialMs`/`incrementMs`; stages with moves and time per move also send `timeControl`.
+ */
+export function clockOf(form: TournamentForm, problems: Record<string, string>): { initialMs: number; incrementMs: number; timeControl: TimeControl | null } {
+  const number = (text: string) => (text.trim() === '' ? NaN : Number(text));
+  const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) : NaN);
+  if (form.clockType === 'movetime') {
+    const moveTimeMs = Math.round(number(form.seconds) * 1000);
+    if (!(moveTimeMs >= 100 && moveTimeMs <= 600_000)) {
+      problems.seconds = 'between 0.1 and 600 s';
+    }
+    return { initialMs: moveTimeMs, incrementMs: 0, timeControl: { type: 'movetime', moveTimeMs, initialMs: moveTimeMs, incrementMs: 0 } };
+  }
+  const initialMs = Math.round(number(form.seconds) * 1000);
+  if (!(initialMs >= 1_000 && initialMs <= 6 * 3_600_000)) {
+    problems.seconds = 'between 1 and 21600 s';
+  }
+  const incrementMs = Math.round(number(form.incrementMs));
+  if (!(incrementMs >= 0 && incrementMs <= 60_000)) {
+    problems.incrementMs = 'between 0 and 60000 ms';
+  }
+  if (form.firstMoves.trim() === '' && form.stages.length === 0) {
+    return { initialMs, incrementMs, timeControl: null };
+  }
+  const moves = (text: string, field: string, last: boolean) => {
+    if (text.trim() === '') {
+      if (!last) {
+        problems[field] = 'moves are needed before another stage';
+      }
+      return null;
+    }
+    const value = whole(text);
+    if (!(value >= 1 && value <= 200)) {
+      problems[field] = 'between 1 and 200 moves';
+    }
+    return value;
+  };
+  const stages = [{ moves: moves(form.firstMoves, 'firstMoves', form.stages.length === 0), timeMs: initialMs, incrementMs }];
+  form.stages.forEach((stage, index) => {
+    const timeMs = Math.round(number(stage.seconds) * 1000);
+    if (!(timeMs >= 0 && timeMs <= 6 * 3_600_000)) {
+      problems[`stage${index}.seconds`] = 'between 0 and 21600 s';
+    }
+    const increment = Math.round(number(stage.incrementMs));
+    if (!(increment >= 0 && increment <= 60_000)) {
+      problems[`stage${index}.incrementMs`] = 'between 0 and 60000 ms';
+    }
+    stages.push({ moves: moves(stage.moves, `stage${index}.moves`, index === form.stages.length - 1), timeMs, incrementMs: increment });
+  });
+  if (stages.length > MAX_STAGES) {
+    problems.firstMoves = `at most ${MAX_STAGES} stages`;
+  }
+  return { initialMs, incrementMs, timeControl: { type: 'clock', stages, initialMs, incrementMs } };
+}
+
+/** The time odds the form sends (F35): every entrant with odds other than 100 %, with their problems added. */
+export function oddsOf(form: TournamentForm, problems: Record<string, string>): Record<string, number> {
+  const odds: Record<string, number> = {};
+  const { timeControl, initialMs, incrementMs } = clockOf(form, {});
+  const clock: TimeControl = timeControl ?? { initialMs, incrementMs };
+  for (const [entrant, text] of Object.entries(form.timeOdds)) {
+    if (text.trim() === '') {
+      continue;
+    }
+    const percent = /^\d+$/.test(text.trim()) ? Number(text) : NaN;
+    if (!(percent >= 25 && percent <= 400)) {
+      problems[`odds.${entrant}`] = 'between 25 and 400 %';
+      problems.slots ??= 'time odds between 25 and 400 %';
+    } else if (percent !== 100) {
+      odds[entrant] = percent;
+      const scaledProblem = clockProblem(scaled(clock, percent));
+      if (scaledProblem) {
+        problems[`odds.${entrant}`] = `with these odds ${scaledProblem}`;
+        problems.slots ??= `time odds: with these odds ${scaledProblem}`;
+      }
+    }
+  }
+  return odds;
+}
+
+/** The first limit a scaled clock breaks, as the server checks it (`TimeControl.problem` after odds), or null. */
+function clockProblem(control: TimeControl): string | null {
+  if (isMoveTime(control)) {
+    const move = control.moveTimeMs ?? control.initialMs;
+    return move < 100 ? 'the time per move is under 0.1 s' : move > 600_000 ? 'the time per move is over 600 s' : null;
+  }
+  for (const [index, stage] of stagesOf(control).entries()) {
+    if (Number.isNaN(stage.timeMs) || Number.isNaN(stage.incrementMs)) {
+      return null;
+    }
+    if (stage.timeMs > 6 * 3_600_000) {
+      return 'a stage is over 6 h';
+    }
+    if (index === 0 && stage.timeMs < 100) {
+      return 'the first stage is under 0.1 s';
+    }
+    if (stage.incrementMs > 60_000) {
+      return 'an increment is over 60 s';
+    }
+  }
+  return null;
 }

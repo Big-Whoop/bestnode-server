@@ -124,6 +124,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
   // once an engine failed, every count shows the failed games, so the counts line up
   const failures = progress.total.failed > 0;
   const gauntlet = view.settings.format === 'gauntlet';
+  const swiss = view.settings.format === 'swiss';
   const running = single && view.status === 'running';
   const groups = cyclesOf(view)
     .map((group) => ({ ...group, shown: running ? shownRounds(group.rounds, true, current, onlyRunning) : group.rounds }))
@@ -166,9 +167,13 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
                     <span />
                     <span
                       className="col-span-4 truncate pr-3"
-                      title={`${name(entrant)} sits this round out (${gauntlet ? 'no opponent in this round' : 'odd number of entries'})`}
+                      title={
+                        swiss
+                          ? `${name(entrant)} has the bye: it scores the points of a won encounter (F36)`
+                          : `${name(entrant)} sits this round out (${gauntlet ? 'no opponent in this round' : 'odd number of entries'})`
+                      }
                     >
-                      {name(entrant)} sits out
+                      {swiss ? `${name(entrant)} has the bye` : `${name(entrant)} sits out`}
                     </span>
                   </div>
                 ))}

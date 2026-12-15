@@ -23,12 +23,13 @@ import java.util.Optional;
  * @param formats the tournament formats as the server names them, such as {@code round-robin}, or {@code null} for all
  * @param maxGames the most games it plays in one tournament, or {@code null}
  * @param owners the users whose tournaments it joins, or {@code null} (or empty) for anyone's
+ * @param moveTime whether it joins tournaments with a fixed time per move; {@code null} means yes (since 0.16, F35)
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record AutoJoin(
 		@JsonFormat(with = JsonFormat.Feature.READ_UNKNOWN_ENUM_VALUES_AS_NULL) List<Variant> variants, Integer minSecondsPerSide, Integer maxSecondsPerSide, Integer maxMultiPv,
-		Ponder ponder, List<String> formats, Integer maxGames, List<String> owners) {
+		Ponder ponder, List<String> formats, Integer maxGames, List<String> owners, Boolean moveTime) {
 
 	/** The longest time per side, in seconds: one day. */
 	public static final int MAX_SECONDS = 86_400;
@@ -55,9 +56,25 @@ public record AutoJoin(
 		owners = owners == null ? null : Collections.unmodifiableList(new ArrayList<>(owners));
 	}
 
+	/** Criteria as before 0.16: tournaments with time per move too. */
+	public AutoJoin(List<Variant> variants, Integer minSecondsPerSide, Integer maxSecondsPerSide, Integer maxMultiPv,
+			Ponder ponder, List<String> formats, Integer maxGames, List<String> owners) {
+		this(variants, minSecondsPerSide, maxSecondsPerSide, maxMultiPv, ponder, formats, maxGames, owners, null);
+	}
+
 	/** The estimated time per side of a time control, in milliseconds: base + 40 × increment. */
 	public static long msPerSide(long initialMs, long incrementMs) {
 		return initialMs + MOVES_PER_GAME * incrementMs;
+	}
+
+	/** The estimated time per side of a time control, in milliseconds: its first 40 moves (F35). */
+	public static long msPerSide(TimeControl timeControl) {
+		return timeControl.timePerSide(MOVES_PER_GAME);
+	}
+
+	/** Whether a tournament with this time control fits the criterion on time per move (F35). */
+	public boolean fitsType(TimeControl timeControl) {
+		return !timeControl.isMoveTime() || !Boolean.FALSE.equals(moveTime);
 	}
 
 	/**

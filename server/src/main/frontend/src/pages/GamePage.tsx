@@ -8,6 +8,7 @@ import { MoveList } from '@/components/MoveList';
 import { MoveNavigation } from '@/components/MoveNavigation';
 import { type Fold, FoldSwitch, PanelSwitch } from '@/components/PanelSwitch';
 import { EngineLines, linesHeight, PlayerBar } from '@/components/PlayerBar';
+import { controlOf, oddsBadge, toControlText } from '@/lib/clock';
 import { Card, CardContent } from '@/components/ui/card';
 import { useGameStream } from '@/lib/api';
 import { type ArrowMode, arrowOptions, arrows, storedArrowMode } from '@/lib/arrows';
@@ -136,6 +137,13 @@ export function GamePage({ id }: { id: string }) {
     tournament && tournament.id === header.tournamentId
       ? tournament.standings.standings.find((standing) => standing.entrant === entrantOf(header[color])) ?? null
       : null;
+  // the side's time odds (F35): "×2: 120+2" from its tournament's settings; the game info shows both clocks
+  const oddsOf = (color: Color) => {
+    const percent = tournament && tournament.id === header.tournamentId
+      ? tournament.settings.timeOdds?.[entrantOf(header[color])]
+      : undefined;
+    return percent != null && tournament ? oddsBadge(controlOf(tournament.settings), percent) : null;
+  };
   const tournamentId = header.tournamentId;
   const shownWide = tournamentId ? wide : 'moves';
   const foldedHere = folded && tournamentId != null;
@@ -165,6 +173,8 @@ export function GamePage({ id }: { id: string }) {
       load={loadBadge(view, color)}
       loadRunning={view.status === 'running'}
       standing={standingOf(color)}
+      odds={oddsOf(color)}
+      toControl={toControlText(header, view.moves, color)}
     />
   );
   const engine = (color: Color) => (
