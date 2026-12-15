@@ -32,10 +32,13 @@ import java.util.UUID;
  * @param eval the side to move's best score from White's view, or {@code null}
  * @param state whether it is played, waits for a client, or has ended
  * @param end how it ended, or {@code null}
+ * @param dfrc White's and Black's Chess960 numbers of a DFRC start position, such as {@code 518/312} (F39);
+ *        {@code null} for any other start
  */
 public record BoardView(UUID id, UUID tournamentId, String tournament, String round, Variant variant, BoardOpening opening,
 		TimeControl timeControl, Instant startedAt, BoardSide white, BoardSide black, String fen, String lastMove,
-		int moves, Clocks clocks, List<BoardLine> lines, Score eval, BoardState state, BoardEnd end) {
+		int moves, Clocks clocks, List<BoardLine> lines, Score eval, BoardState state, BoardEnd end,
+		String dfrc) {
 
 	public BoardView {
 		lines = List.copyOf(lines);

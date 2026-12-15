@@ -42,4 +42,29 @@ class Chess960Tests {
 		assertThat(Chess960.number("nonsense")).isEmpty();
 		assertThatThrownBy(() -> Chess960.backRank(960)).isInstanceOf(IllegalArgumentException.class);
 	}
+
+	@Test
+	void dfrcStartFensAndNumberPairsAreInverseForAllPairs() {
+		for (int white = 0; white < Chess960.POSITIONS; white++) {
+			for (int black = 0; black < Chess960.POSITIONS; black++) {
+				assertThat(Chess960.dfrcNumbers(Chess960.dfrcStartFen(white, black)))
+					.contains(new Chess960.Dfrc(white, black));
+			}
+			assertThat(Chess960.dfrcStartFen(white, white)).isEqualTo(Chess960.startFen(white));
+		}
+	}
+
+	@Test
+	void readsDfrcPairsWithShredderRightsAndNothingLater() {
+		assertThat(Chess960.dfrcNumbers("bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"))
+			.contains(new Chess960.Dfrc(518, 0));
+		assertThat(Chess960.dfrcNumbers("bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w HAhf - 0 1"))
+			.contains(new Chess960.Dfrc(518, 0));
+		assertThat(Chess960.dfrcNumbers("bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w HAha - 0 1")).isEmpty();
+		assertThat(Chess960.dfrcNumbers("bbqnnrkr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1")).isEmpty();
+		assertThat(Chess960.dfrcNumbers("bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1")).isEmpty();
+		assertThat(Chess960.dfrcNumbers("bbqnnrkR/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")).isEmpty();
+		assertThat(Chess960.dfrcNumbers("nonsense")).isEmpty();
+		assertThat(new Chess960.Dfrc(518, 312)).hasToString("518/312");
+	}
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backRank, chess960Label, numberOf, POSITIONS, positionsText, startFen } from './chess960';
+import { backRank, chess960Label, dfrcLabelOf, dfrcOf, dfrcStartFen, numberOf, POSITIONS, positionShort, positionsText, startFen } from './chess960';
 import { positions } from './positions';
 
 describe('chess960', () => {
@@ -53,5 +53,34 @@ describe('chess960', () => {
     expect(positionsText({ startFens: ['a', 'b', 'c'] })).toBe('3 start positions');
     expect(positionsText({ variant: 'chess960', chess960Positions: [], startFens: [] })).toBe('positions picked at random at the start');
     expect(positionsText({ variant: 'chess960', chess960Positions: [12, 345, 700], startFens: [] })).toBe('positions 12, 345, 700');
+  });
+
+  it('names DFRC positions by their two numbers (F39)', () => {
+    for (const [white, black] of [
+      [518, 312],
+      [0, 959],
+      [959, 0],
+      [709, 518],
+    ]) {
+      expect(dfrcOf(dfrcStartFen(white, black))).toEqual({ white, black });
+    }
+    expect(dfrcStartFen(518, 0)).toBe('bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+    expect(dfrcOf('bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w HAhf - 0 1')).toEqual({ white: 518, black: 0 });
+    expect(dfrcOf('bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w HAha - 0 1')).toBeNull();
+    expect(dfrcStartFen(105, 105)).toBe(startFen(105));
+    expect(chess960Label(dfrcStartFen(518, 312))).toBe('DFRC 518/312');
+    expect(chess960Label(startFen(312))).toBe('Chess960 #312');
+    expect(dfrcLabelOf(startFen(312))).toBeNull();
+    expect(positionShort(dfrcStartFen(518, 312))).toBe('DFRC 518/312');
+    expect(positionShort(startFen(12))).toBe('#12');
+    expect(numberOf(dfrcStartFen(518, 312))).toBeNull();
+  });
+
+  it('describes DFRC settings and hints at one colour only (F39)', () => {
+    const base = { variant: 'chess960', startFens: [] };
+    expect(positionsText({ ...base, chess960Draw: 'dfrc', gamesPerEncounter: 2 })).toBe('DFRC drawn');
+    expect(positionsText({ ...base, dfrcPositions: [{ white: 1, black: 2 }], cycles: 2 })).toBe('1 DFRC position');
+    expect(positionsText({ ...base, chess960Draw: 'dfrc' })).toBe('DFRC drawn (DFRC positions are played with one colour only)');
+    expect(positionsText({ ...base, chess960Draw: 'chess960' })).toBe('positions picked at random at the start');
   });
 });

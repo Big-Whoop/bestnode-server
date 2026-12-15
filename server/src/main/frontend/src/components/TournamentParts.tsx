@@ -5,7 +5,7 @@ import { SharedList, useStoredFlag } from '@/components/SharedList';
 import { StartPosition } from '@/components/StartPosition';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
-import { chess960Label, numberOf } from '@/lib/chess960';
+import { chess960Label, positionShort } from '@/lib/chess960';
 import { afterBook, openingLabel, openingShort, perPairing } from '@/lib/openings';
 import { displayNames } from '@/lib/names';
 import { cycleCount, cycleOf } from '@/lib/schedule';
@@ -280,12 +280,12 @@ function PairingStart({ settings, game }: { settings: TournamentSettings; game: 
       </span>
     ) : null;
   }
-  const n = settings.variant === 'chess960' ? numberOf(game.startFen) : null;
+  const short = settings.variant === 'chess960' ? positionShort(game.startFen) : null;
   return (
     <StartPosition
       fen={game.startFen}
       orientation="white"
-      label={n == null ? 'FEN' : `#${n}`}
+      label={short ?? 'FEN'}
       title={settings.variant === 'chess960' ? chess960Label(game.startFen) : 'Start position'}
       bare
     />
@@ -321,11 +321,10 @@ function RoundPosition({ fen }: { fen: string | null }) {
   if (fen == null) {
     return <span title="Chess960 position picked at random, shown when the round's first game starts"> · #?</span>;
   }
-  const n = numberOf(fen);
   return (
     <>
       {' · '}
-      <StartPosition fen={fen} orientation="white" label={n == null ? 'FEN' : `#${n}`} title={chess960Label(fen)} bare />
+      <StartPosition fen={fen} orientation="white" label={positionShort(fen) ?? 'FEN'} title={chess960Label(fen)} bare />
     </>
   );
 }

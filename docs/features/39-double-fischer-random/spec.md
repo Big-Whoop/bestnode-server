@@ -1,6 +1,6 @@
 # F39: Double Fischer Random
 
-- **Status:** approved
+- **Status:** built
 - **Repositories:** server only (the spec lives here). The protocol and the client do not change: a DFRC game is a
   Chess960 game whose start FEN has different back ranks, and the client already sends such FENs to engines with
   `UCI_Chess960` and Shredder-FEN castling rights (F14).

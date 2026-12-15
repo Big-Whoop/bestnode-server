@@ -12,8 +12,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.List;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -64,6 +64,10 @@ import java.util.stream.IntStream;
  *        hand only
  * @param tiebreaks the tiebreaks after points, in order, at most {@value Tiebreak#MAX} (F38); {@code null} in a
  *        request and in settings stored before F38, which use their format's default; empty for points only
+ * @param dfrcPositions the Double Fischer Random start positions by position number, as White's and Black's Chess960
+ *        numbers (F39); empty unless listed
+ * @param chess960Draw which positions a Chess960 tournament without listed positions draws at the start (F39);
+ *        {@code null} in settings stored before F39, which draw Chess960 positions
  *        <p>
  *        Settings stored before F12 also carry {@code absentTimeoutMs} and {@code overtimeMs}; they are read and
  *        ignored, since being away costs an entry nothing but its clock. Settings stored before F05 carry
@@ -75,7 +79,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
 		Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Integer gamesPerEncounter,
 		Integer cycles, Integer maxParallel, Boolean rated, Boolean autoJoin, Instant startsAt,
-		List<Tiebreak> tiebreaks) {
+		List<Tiebreak> tiebreaks, List<Chess960.Dfrc> dfrcPositions, Chess960Draw chess960Draw) {
 
 	/** The most cycles a tournament may play (F17). */
 	static final int MAX_CYCLES = 100;
@@ -103,6 +107,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	public TournamentSettings {
 		slots = slots == null ? List.of() : slots.stream().filter(Objects::nonNull).toList();
 		tiebreaks = tiebreaks == null ? null : tiebreaks.stream().filter(Objects::nonNull).toList();
+		dfrcPositions = dfrcPositions == null ? List.of() : dfrcPositions.stream().filter(Objects::nonNull).toList();
 		startFens = startFens == null ? List.of() : List.copyOf(startFens);
 		variant = Variant.orStandard(variant);
 		chess960Positions = chess960Positions == null ? List.of()
@@ -156,7 +161,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				: new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 						openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds,
 						openings, positionsPer, gamesPerEncounter, cycles, maxParallel, before.countsForRankings(),
-						autoJoin, startsAt, tiebreaks);
+						autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw);
 	}
 
 	/** Settings without auto-join, as before F21. */
@@ -185,14 +190,14 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	TournamentSettings withStartsAt(Instant newStartsAt) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, newStartsAt, tiebreaks);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, newStartsAt, tiebreaks, dfrcPositions, chess960Draw);
 	}
 
 	/** The same settings under another name (F34: an occurrence of a series). */
 	TournamentSettings withName(String newName) {
 		return new TournamentSettings(newName, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw);
 	}
 
 	/** Settings without a choice of tiebreaks, as before F38: their format's default. */
@@ -203,7 +208,27 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 			Integer cycles, Integer maxParallel, Boolean rated, Boolean autoJoin, Instant startsAt) {
 		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
 				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, gamesPerEncounter,
-				cycles, maxParallel, rated, autoJoin, startsAt, null);
+				cycles, maxParallel, rated, autoJoin, startsAt, null, null, null);
+	}
+
+	/** Settings without Double Fischer Random, as before F39. */
+	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
+			Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
+			RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
+			Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Integer gamesPerEncounter,
+			Integer cycles, Integer maxParallel, Boolean rated, Boolean autoJoin, Instant startsAt,
+			List<Tiebreak> tiebreaks) {
+		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
+				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, gamesPerEncounter,
+				cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, null, null);
+	}
+
+	/** The same settings with other DFRC positions and draw (F39). */
+	TournamentSettings withDfrc(List<Chess960.Dfrc> newDfrcPositions, Chess960Draw newChess960Draw) {
+		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
+				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks,
+				newDfrcPositions, newChess960Draw);
 	}
 
 	/** The tiebreaks after points, in order (F38): the chosen ones, or the format's default. */
@@ -215,7 +240,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	TournamentSettings withTiebreaks(List<Tiebreak> newTiebreaks) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, newTiebreaks);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, newTiebreaks, dfrcPositions, chess960Draw);
 	}
 
 	/** Whether engines join by themselves at the start (F21). */
@@ -255,14 +280,14 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	TournamentSettings withMaxParallel(int newMaxParallel) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, newMaxParallel, rated, autoJoin, startsAt, tiebreaks);
+				positionsPer, gamesPerEncounter, cycles, newMaxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw);
 	}
 
 	/** The same settings with auto-join on or off (F21). */
 	TournamentSettings withAutoJoin(boolean newAutoJoin) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, newAutoJoin, startsAt, tiebreaks);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, newAutoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw);
 	}
 
 	/** How long a game waits for the spectators following into it (ADR 0025). */
@@ -288,7 +313,8 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 
 	/** Whether a Chess960 tournament's positions are drawn when it starts, and kept secret until their rounds start. */
 	boolean drawsPositions() {
-		return variant == Variant.CHESS960 && chess960Positions.isEmpty() && startFens.isEmpty() && openings == null;
+		return variant == Variant.CHESS960 && chess960Positions.isEmpty() && dfrcPositions.isEmpty()
+				&& startFens.isEmpty() && openings == null;
 	}
 
 	/**
@@ -342,20 +368,21 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				openings == null ? null : openings.withDefaults(), PositionsPer.orRound(positionsPer),
 				gamesPerEncounter == null ? 1 : gamesPerEncounter, cycles == null ? 1 : cycles,
 				maxParallel == null ? NO_LIMIT : maxParallel, rated == null || rated, autoJoin == null || autoJoin, startsAt,
-				tiebreaks == null ? Tiebreak.defaults(format == null ? Format.ROUND_ROBIN : format) : tiebreaks);
+				tiebreaks == null ? Tiebreak.defaults(format == null ? Format.ROUND_ROBIN : format) : tiebreaks, dfrcPositions,
+				chess960Draw == null ? Chess960Draw.CHESS960 : chess960Draw);
 	}
 
 	TournamentSettings withSlots(List<Slot> newSlots, int newOpenSlots) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, newSlots,
 				newOpenSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw);
 	}
 
 	/** The same settings with the book's name as it is now (F19). */
 	TournamentSettings withBookName(String bookName) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds,
-				openings == null ? null : openings.named(bookName), positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks);
+				openings == null ? null : openings.named(bookName), positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw);
 	}
 
 	/** The slot with this id. */
@@ -445,6 +472,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		if (variant == Variant.CHESS960 && !chess960Positions.isEmpty() && !startFens.isEmpty()) {
 			problems.add(Failure.invalid("startFens", "either Chess960 positions by number or start FENs, not both"));
 		}
+		dfrcProblem().ifPresent(problems::add);
 		if (followWaitSeconds != 0
 				&& (followWaitSeconds < MIN_FOLLOW_WAIT_SECONDS || followWaitSeconds > MAX_FOLLOW_WAIT_SECONDS)) {
 			problems.add(Failure.invalid("followWaitSeconds", "0 for no wait, or " + MIN_FOLLOW_WAIT_SECONDS + " to "
@@ -470,6 +498,39 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 					+ properties.maxParallel()));
 		}
 		return Optional.empty();
+	}
+
+	/** The first problem of the Double Fischer Random settings (F39), if any. */
+	private Optional<Failure> dfrcProblem() {
+		if (variant == Variant.STANDARD && !dfrcPositions.isEmpty()) {
+			return Optional.of(Failure.invalid("dfrcPositions", "DFRC positions need the variant chess960"));
+		}
+		if (variant == Variant.STANDARD && chess960Draw == Chess960Draw.DFRC) {
+			return Optional.of(Failure.invalid("chess960Draw", "drawn DFRC positions need the variant chess960"));
+		}
+		if (dfrcPositions.size() > MAX_START_FENS) {
+			return Optional.of(Failure.invalid("dfrcPositions", "at most " + MAX_START_FENS + " positions"));
+		}
+		if (dfrcPositions.stream().anyMatch(pair -> outside(pair.white()) || outside(pair.black()))) {
+			return Optional.of(Failure.invalid("dfrcPositions", "numbers from 0 to 959 for White and Black"));
+		}
+		if (dfrcPositions.isEmpty()) {
+			return Optional.empty();
+		}
+		if (!chess960Positions.isEmpty()) {
+			return Optional.of(Failure.invalid("dfrcPositions", "either Chess960 or DFRC positions by number, not both"));
+		}
+		if (!startFens.isEmpty()) {
+			return Optional.of(Failure.invalid("dfrcPositions", "either DFRC positions by number or start FENs, not both"));
+		}
+		if (openings != null) {
+			return Optional.of(Failure.invalid("dfrcPositions", "either DFRC positions or an opening book, not both"));
+		}
+		return Optional.empty();
+	}
+
+	private static boolean outside(int number) {
+		return number < 0 || number >= Chess960.POSITIONS;
 	}
 
 	/** The first problem of the openings (F19) that the settings alone show, if any; the book is checked apart. */
@@ -540,6 +601,9 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	 */
 	List<String> positionFens(int count, RandomGenerator random) {
 		List<String> fens = new ArrayList<>();
+		if (drawsPositions() && chess960Draw == Chess960Draw.DFRC) {
+			return drawnDfrc(count, random);
+		}
 		if (drawsPositions()) {
 			List<Integer> numbers = new ArrayList<>();
 			while (fens.size() < count) {
@@ -558,8 +622,32 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 			if (!chess960Positions.isEmpty()) {
 				fens.add(Chess960.startFen(chess960Positions.get(index % chess960Positions.size())));
 			}
+			else if (!dfrcPositions.isEmpty()) {
+				Chess960.Dfrc pair = dfrcPositions.get(index % dfrcPositions.size());
+				fens.add(Chess960.dfrcStartFen(pair.white(), pair.black()));
+			}
 			else {
 				fens.add(startFens.isEmpty() ? Notation.START_FEN : startFens.get(index % startFens.size()));
+			}
+		}
+		return fens;
+	}
+
+	/**
+	 * Drawn DFRC positions (F39): White's and Black's numbers drawn apart and uniformly, never both the same, and no
+	 * pair again while unused pairs are left (920 640 of them, so in practice never).
+	 */
+	private static List<String> drawnDfrc(int count, RandomGenerator random) {
+		List<String> fens = new ArrayList<>();
+		Set<Chess960.Dfrc> used = new HashSet<>();
+		long pairs = (long) Chess960.POSITIONS * (Chess960.POSITIONS - 1);
+		while (fens.size() < count) {
+			if (used.size() == pairs) {
+				used.clear();
+			}
+			var pair = new Chess960.Dfrc(random.nextInt(Chess960.POSITIONS), random.nextInt(Chess960.POSITIONS));
+			if (!pair.symmetric() && used.add(pair)) {
+				fens.add(Chess960.dfrcStartFen(pair.white(), pair.black()));
 			}
 		}
 		return fens;

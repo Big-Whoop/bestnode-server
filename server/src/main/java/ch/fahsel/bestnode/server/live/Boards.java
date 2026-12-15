@@ -2,7 +2,9 @@ package ch.fahsel.bestnode.server.live;
 
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.Score;
+import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.server.game.Analysis;
+import ch.fahsel.bestnode.server.game.Chess960;
 import ch.fahsel.bestnode.server.game.AnalysisLine;
 import ch.fahsel.bestnode.server.game.Competitor;
 import ch.fahsel.bestnode.server.game.GameEvent;
@@ -394,7 +396,16 @@ public class Boards implements SmartLifecycle {
 					BoardOpening.of(header.opening()), header.timeControl(), header.startedAt(),
 					side(header.white(), table, load.white()), side(header.black(), table, load.black()), fen, lastMove,
 					moves, new Clocks(white, black, running, now), lines, whiteView(best, held ? LiveGame.sideToMove(fen) : running), state,
-					end);
+					end, dfrc(header));
+		}
+
+		/** The number pair of a Chess960 game's start position when it is an asymmetric DFRC one (F39). */
+		private static String dfrc(GameHeader header) {
+			return header.variant() != Variant.CHESS960 ? null
+					: Chess960.dfrcNumbers(header.startFen())
+						.filter(pair -> !pair.symmetric())
+						.map(Chess960.Dfrc::toString)
+						.orElse(null);
 		}
 
 		private static BoardSide side(Competitor competitor, Map<String, Standings.Standing> table, Integer load) {

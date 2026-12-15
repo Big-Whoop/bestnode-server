@@ -322,6 +322,10 @@ export interface TournamentSettings {
   variant?: Variant | null;
   /** The Chess960 positions by number, one per round in turn; empty: drawn at the start (F14). */
   chess960Positions?: number[] | null;
+  /** The DFRC positions by White's and Black's Chess960 numbers, in turn (F39); absent or empty when not listed. */
+  dfrcPositions?: { white: number; black: number }[] | null;
+  /** What a Chess960 tournament without listed positions draws (F39); absent in settings stored before F39: chess960. */
+  chess960Draw?: 'chess960' | 'dfrc' | null;
   /** Round by round or available opponents (F11); null in settings stored before F11, which mean available opponents. */
   roundMode?: RoundMode | null;
   /** The adjudication rules (F15); absent when none is on. */
