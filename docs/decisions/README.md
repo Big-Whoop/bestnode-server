@@ -65,3 +65,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0054](0054-swiss-by-weighted-matching.md) | Swiss pairing by weighted matching; Swiss and knockout pairings made while the tournament runs | accepted (F36) |
 | [0055](0055-hardware-classes.md) | Hardware classes cap threads and hash per engine; the client lowers them per game | accepted (F37) |
 | [0056](0056-admins-delete-tournaments-in-every-state.md) | Owners delete tournaments before the start, admins in every state | accepted |
+| [0057](0057-closed-accounts-stay-as-tombstones.md) | Closed accounts stay as tombstones; their usernames are never reused | accepted (F42) |
