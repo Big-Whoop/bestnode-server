@@ -1,6 +1,6 @@
 # F38: Selectable tiebreaks
 
-- **Status:** draft
+- **Status:** approved
 - **Repositories:** server only. The protocol and the client do not change.
 - **Builds on:** F04 (standings: points, Sonneborn-Berger, direct encounter, wins, shared places), F17 (gauntlet
   groups, games and percentage), F36 (Swiss and knockout, specified with this one).
@@ -126,6 +126,8 @@ glance. A shared place shows the same number, as today.
   their special cases.
 
 ## Open questions
+
+Peter answered them on 2026-12-15: every recommendation below is taken, and the build follows it.
 
 1. **When tiebreaks can change.** Recommendation: only before the start, like every setting, so that the leader does
    not change by an edit. Alternative: until the tournament finishes, since the order is computed from the results
