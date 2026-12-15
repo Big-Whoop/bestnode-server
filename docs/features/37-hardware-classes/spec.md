@@ -1,6 +1,6 @@
 # F37: Hardware classes
 
-- **Status:** draft
+- **Status:** approved
 - **Repositories:** server (the spec lives here), protocol (next free minor, 0.17 if F35 takes 0.16: the caps in
   `assign`, the values set in `ready`, an auto-join criterion), client (sets `Threads` and `Hash` within the caps,
   the criterion on the Play tab).
@@ -185,6 +185,8 @@ them; the list keeps the last name.
   the same choice for the machine load.
 
 ## Open questions
+
+Peter answered them on 2026-12-15: every recommendation below is taken, and the build follows it.
 
 1. **Maximum or exact.** Recommendation: the caps are maxima (fewer threads allowed). Alternative: a class option
    "exactly", which sets `Threads` to the cap even for an engine configured lower, and refuses machines that cannot

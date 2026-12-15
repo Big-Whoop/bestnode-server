@@ -345,6 +345,8 @@ export interface TournamentSettings {
   autoJoin?: boolean | null;
   /** When the server starts it by itself, as its owner (F34); null for a start by hand only. */
   startsAt?: string | null;
+  /** The tiebreaks after points, in order (F38). */
+  tiebreaks?: string[];
 }
 
 export type PositionsPer = 'round' | 'encounter';
@@ -484,6 +486,17 @@ export interface Standing {
   percentage?: number;
   /** In a gauntlet, which table the entry is in (F17). */
   group?: 'challenger' | 'field' | null;
+  /** The value of each of the tournament's tiebreaks, in the order of `Standings.tiebreaks` (F38). */
+  tiebreaks?: (number | null)[];
+}
+
+/** One tiebreak column of the standings (F38). */
+export interface StandingsColumn {
+  key: string;
+  /** The short label, the column header. */
+  label: string;
+  /** The full name, the header's tooltip. */
+  name: string;
 }
 
 /** The counted games of a tournament by result (F18). */
@@ -503,6 +516,8 @@ export interface Standings {
   standings: Standing[];
   crosstable: CrossRow[];
   summary?: StandingsSummary | null;
+  /** The tiebreaks after points, in the tournament's order (F38). */
+  tiebreaks?: StandingsColumn[];
 }
 
 export interface TournamentView {

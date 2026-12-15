@@ -302,7 +302,12 @@ final class Tournaments {
 		TournamentSettings joined = parallel.autoJoin() != null ? parallel
 				: parallel.withAutoJoin(tournament.settings().autoJoins());
 		// and one that leaves out startsAt keeps it (F34): the form does not show it, and an occurrence needs it
-		TournamentSettings asked = joined.startsAt() != null ? joined : joined.withStartsAt(tournament.settings().startsAt());
+		TournamentSettings started = joined.startsAt() != null ? joined : joined.withStartsAt(tournament.settings().startsAt());
+		// and one that leaves out tiebreaks keeps those the owner chose (F38); a format's default follows the format
+		TournamentSettings stored = tournament.settings();
+		boolean chosen = stored.tiebreaks() != null && !stored.tiebreaks().equals(Tiebreak.defaults(stored.format()));
+		TournamentSettings asked = started.tiebreaks() != null || !chosen ? started
+				: started.withTiebreaks(stored.tiebreaks());
 		TournamentSettings settings = named(withSlotIds(asked.ratedAs(tournament.settings()).withDefaults(properties),
 				tournament.settings().slots()),
 				book);
