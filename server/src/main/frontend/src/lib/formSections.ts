@@ -254,7 +254,7 @@ export function summaryOf(form: TournamentForm, context: SummaryContext): Record
     invited > 0 ? `${invited} invited` : null,
     open > 0 ? `${open} open slot${open === 1 ? '' : 's'}` : null,
     form.autoJoin && (open > 0 || invited > 0) ? 'auto-join' : null,
-    ownEnginesWords(form.engineJoin),
+    form.autoJoin && (open > 0 || invited > 0) ? ownEnginesWords(form.engineJoin) : null,
     form.format === 'swiss' ? SEEDING_NAMES[form.seeding] : null,
   ].filter(Boolean);
   const preset = presetOf(form, context.serverPieces);
@@ -342,27 +342,25 @@ export function startsAtOf(local: string, now: number = Date.now()): { iso?: str
 }
 
 /**
- * The words of the summary line for whose engines join (F41), in the owner's view; nothing for the default, other
- * users only.
+ * The words of the summary line for whose engines auto-join adds (F41), in the owner's view; nothing for the default,
+ * other users only.
  */
 export function ownEnginesWords(join: readonly EngineJoin[]): string | null {
   const sameClient = join.includes('same-client');
   const otherClients = join.includes('other-clients');
+  const yours = sameClient && otherClients ? 'yours' : sameClient ? 'yours from the same client' : otherClients ? 'yours from other clients' : null;
   if (!join.includes('other-users')) {
-    return sameClient && otherClients ? 'only your engines' : sameClient ? 'only your engines, from one client' : 'only your engines, one per client';
+    return yours ? `auto-join only ${yours}` : null;
   }
-  if (sameClient && otherClients) {
-    return 'your engines';
-  }
-  return sameClient ? 'your engines on one client' : otherClients ? 'one engine per client of yours' : null;
+  return yours ? `auto-join also ${yours}` : null;
 }
 
-/** Whose engines may join (F41), as the tournament page names it; settings stored before F41 let everyone in. */
+/** Whose engines auto-join adds (F41), as the tournament page names it; settings stored before F41 let everyone in. */
 export function engineJoinText(join: readonly EngineJoin[] | null | undefined): string {
   const choices = join ?? ['same-client', 'other-clients', 'other-users'];
   const sameClient = choices.includes('same-client');
   const otherClients = choices.includes('other-clients');
-  const owners = sameClient && otherClients ? "the owner's" : sameClient ? "the owner's from one client" : otherClients ? "the owner's, one per client" : null;
+  const owners = sameClient && otherClients ? "the owner's" : sameClient ? "the owner's from clients already in" : otherClients ? "the owner's from further clients" : null;
   if (!choices.includes('other-users')) {
     return `only ${owners ?? "the owner's"}`;
   }

@@ -189,16 +189,16 @@ describe('the clock of F35 in the summary', () => {
   });
 });
 
-describe('whose engines join (F41)', () => {
+describe('whose engines auto-join adds (F41)', () => {
   it('names the choice in the summary line and on the tournament page', () => {
     expect(ownEnginesWords(['other-users'])).toBeNull();
-    expect(ownEnginesWords(['same-client', 'other-users'])).toBe('your engines on one client');
-    expect(ownEnginesWords(['other-clients', 'other-users'])).toBe('one engine per client of yours');
-    expect(ownEnginesWords(['same-client', 'other-clients', 'other-users'])).toBe('your engines');
-    expect(ownEnginesWords(['same-client'])).toBe('only your engines, from one client');
+    expect(ownEnginesWords(['same-client', 'other-users'])).toBe('auto-join also yours from the same client');
+    expect(ownEnginesWords(['other-clients', 'other-users'])).toBe('auto-join also yours from other clients');
+    expect(ownEnginesWords(['same-client', 'other-clients', 'other-users'])).toBe('auto-join also yours');
+    expect(ownEnginesWords(['same-client'])).toBe('auto-join only yours from the same client');
     expect(engineJoinText(['other-users'])).toBe("other users' only");
     expect(engineJoinText(null)).toBe("the owner's and other users'");
-    expect(engineJoinText(['other-clients', 'other-users'])).toBe("the owner's, one per client and other users'");
-    expect(engineJoinText(['same-client'])).toBe("only the owner's from one client");
+    expect(engineJoinText(['other-clients', 'other-users'])).toBe("the owner's from further clients and other users'");
+    expect(engineJoinText(['same-client'])).toBe("only the owner's from clients already in");
   });
 });

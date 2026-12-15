@@ -378,20 +378,18 @@ describe('tiebreaks in the tournament form (F38)', () => {
     expect(formOf(chosen, { owner: 'alice' }).tiebreaks).toEqual(['buchholz', 'wins']);
   });
 
-  it("keeps the owner's engines out by default and checks engine slots against the choice (F41)", () => {
+  it("keeps the owner's engines out of auto-join by default and never checks the slots against it (F41)", () => {
     expect(emptyForm.engineJoin).toEqual(['other-users']);
     const pc = (engine: string) => ({ engine: { client: 'alice/pc', engine } });
     const laptop = { engine: { client: 'alice/laptop', engine: 'sf' } };
-    expect(engineJoinProblems({ ...emptyForm, engineJoin: [] })).toEqual({ engineJoin: 'choose whose engines join' });
-    expect(engineJoinProblems({ ...emptyForm, slots: [pc('sf')] }).engineJoin).toContain('kept out');
-    expect(engineJoinProblems({ ...emptyForm, engineJoin: ['same-client', 'other-users'], slots: [pc('sf'), pc('lc0')] })).toEqual({});
-    expect(engineJoinProblems({ ...emptyForm, engineJoin: ['same-client', 'other-users'], slots: [pc('sf'), laptop] }).engineJoin).toContain('only one client');
-    expect(engineJoinProblems({ ...emptyForm, engineJoin: ['other-clients', 'other-users'], slots: [pc('sf'), laptop] })).toEqual({});
-    expect(engineJoinProblems({ ...emptyForm, engineJoin: ['other-clients', 'other-users'], slots: [pc('sf'), pc('lc0')] }).engineJoin).toContain('one engine per client');
-    expect(engineJoinProblems({ ...emptyForm, engineJoin: ['same-client'], openSlots: '2', slots: [pc('sf'), { user: 'bob' }] })).toEqual({
-      openSlots: 'only your own engines play: no open slots',
-      slots: 'only your own engines play: no invited users',
-    });
+    expect(engineJoinProblems({ ...emptyForm, engineJoin: [], openSlots: '2' })).toEqual({ engineJoin: 'choose whose engines auto-join adds' });
+    // with the checkboxes dimmed an empty choice blocks nothing and is sent as the default
+    expect(engineJoinProblems({ ...emptyForm, engineJoin: [], openSlots: '0' })).toEqual({});
+    expect(settingsOf({ ...emptyForm, name: 'x', engineJoin: [], openSlots: '0' }).settings!.engineJoin).toEqual(['other-users']);
+    // engines entered by hand always play, whatever auto-join adds
+    expect(engineJoinProblems({ ...emptyForm, slots: [pc('sf'), pc('lc0'), laptop] })).toEqual({});
+    expect(engineJoinProblems({ ...emptyForm, engineJoin: ['same-client'], openSlots: '2', slots: [pc('sf'), { user: 'bob' }] })).toEqual({});
+    expect(settingsOf({ ...emptyForm, name: 'Mine', openSlots: '2', slots: [pc('sf'), laptop] }).problems).toEqual({});
     // settings stored before F41 let everyone in, and the form keeps that
     const { settings } = settingsOf({ ...emptyForm, name: 'Old' });
     const { engineJoin, ...old } = settings!;

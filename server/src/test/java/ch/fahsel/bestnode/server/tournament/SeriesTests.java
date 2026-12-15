@@ -358,7 +358,7 @@ class SeriesTests {
 	}
 
 	@Test
-	void aNewSeriesKeepsItsOwnersEnginesOutOfItsOccurrencesUnlessItSaysOtherwise() {
+	void aNewSeriesGivesItsOccurrencesTheDefaultChoiceAndAChangeWithoutItKeepsIt() {
 		SeriesView series = series(ADMIN, request("Daily"));
 		assertThat(series.settings().engineJoin()).containsExactlyElementsOf(EngineJoin.DEFAULT);
 
@@ -375,15 +375,12 @@ class SeriesTests {
 		Effects kept = tournaments.updateSeries(series.id(),
 				new SeriesRequest("Daily", settings("x", 3), daily(), 60, 30, null), ADMIN, T0, null);
 		assertThat(((SeriesView) kept.reply()).settings().engineJoin()).containsExactlyElementsOf(mine);
-		// checked as it is stored: a series that keeps the owner's engines out takes no engine slot of theirs
+		// the choice binds only auto-join: an engine slot of the owner and open slots without other users stay possible
 		SeriesRequest withSlot = new SeriesRequest("Mine", new TournamentSettings("x", null, null, null, null, null, null,
 				List.of(new Slot(null, new Slot.EngineRef("root/pc", "sf"), null)), 2, null, null), daily(), 60, 30, null);
-		Effects refused = tournaments.createSeries(withSlot, ADMIN, 0, T0, null);
-		assertRefused(refused, 422);
-		assertThat(refused.failure().field()).isEqualTo("engineJoin");
-		Effects onlyMine = tournaments.updateSeries(series.id(), new SeriesRequest("Daily",
-				settings("x", 2).withEngineJoin(List.of(EngineJoin.SAME_CLIENT)), daily(), 60, 30, null), ADMIN, T0, null);
-		assertRefused(onlyMine, 400);
+		assertOk(tournaments.createSeries(withSlot, ADMIN, 0, T0, null));
+		assertOk(tournaments.updateSeries(series.id(), new SeriesRequest("Daily",
+				settings("x", 2).withEngineJoin(List.of(EngineJoin.SAME_CLIENT)), daily(), 60, 30, null), ADMIN, T0, null));
 	}
 
 	@Test

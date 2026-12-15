@@ -397,7 +397,8 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       slots,
       openSlots,
       autoJoin: form.autoJoin,
-      engineJoin: ENGINE_JOIN.filter((choice) => form.engineJoin.includes(choice)),
+      // an empty choice that auto-join cannot use is sent as the default (F41)
+      engineJoin: form.engineJoin.length === 0 ? ['other-users'] : ENGINE_JOIN.filter((choice) => form.engineJoin.includes(choice)),
       startFens,
       variant: form.variant,
       chess960Positions,
@@ -410,41 +411,15 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
   };
 }
 
-/** The three choices of whose engines join, in their order (F41). */
+/** The three choices of whose engines auto-join adds, in their order (F41). */
 export const ENGINE_JOIN: readonly EngineJoin[] = ['same-client', 'other-clients', 'other-users'];
 
 /**
- * What the choice of whose engines join does not allow in the form (F41): nothing chosen, open or invited slots
- * without other users, or engine slots of the owner beyond what the owner's choices allow. Engine slots hold only the
- * owner's own engines.
+ * What the choice of whose engines auto-join adds does not allow in the form (F41): only nothing chosen while auto-join
+ * can fill something, when the checkboxes can be used. It never binds the slots: engines entered by hand always play.
  */
 export function engineJoinProblems(form: TournamentForm): Record<string, string> {
-  const join = form.engineJoin;
-  if (join.length === 0) {
-    return { engineJoin: 'choose whose engines join' };
-  }
-  const problems: Record<string, string> = {};
-  if (!join.includes('other-users')) {
-    if (Number(form.openSlots) > 0) {
-      problems.openSlots = 'only your own engines play: no open slots';
-    }
-    if (form.slots.some((slot) => slot.user != null && slot.user.trim() !== '')) {
-      problems.slots = 'only your own engines play: no invited users';
-    }
-  }
-  const clients = form.slots.flatMap((slot) => (slot.engine ? [slot.engine.client] : []));
-  if (clients.length > 0) {
-    const sameClient = join.includes('same-client');
-    const otherClients = join.includes('other-clients');
-    if (!sameClient && !otherClients) {
-      problems.engineJoin = 'your engines are kept out: tick Same client or My other clients, or remove your engine slots';
-    } else if (!otherClients && new Set(clients).size > 1) {
-      problems.engineJoin = 'your engines from only one client: tick My other clients, or keep the slots of one client';
-    } else if (!sameClient && new Set(clients).size < clients.length) {
-      problems.engineJoin = 'one engine per client of yours: tick Same client, or keep one slot per client';
-    }
-  }
-  return problems;
+  return form.engineJoin.length === 0 && form.autoJoin && autoJoinFillable(form) ? { engineJoin: 'choose whose engines auto-join adds' } : {};
 }
 
 /** Whether the form has slots that auto-join could fill at the start: open slots or invited users (F21). */

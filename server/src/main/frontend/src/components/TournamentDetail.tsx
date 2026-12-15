@@ -98,8 +98,8 @@ export function Settings({ view }: { view: TournamentView }) {
       'Entries',
       slotsText(settings.slots.length, settings.openSlots ?? 0),
       settings.autoJoin ? 'Auto-join on' : 'Auto-join off',
-      // whose engines may join (F41); in yolo mode there is no owner
-      view.owner != null && `Engines: ${engineJoinText(settings.engineJoin)}`,
+      // whose engines auto-join adds (F41); in yolo mode there is no owner
+      settings.autoJoin && view.owner != null && `Auto-join adds: ${engineJoinText(settings.engineJoin)}`,
     ),
     row(
       'Watching',

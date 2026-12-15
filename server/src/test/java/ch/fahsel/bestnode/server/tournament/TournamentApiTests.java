@@ -216,11 +216,9 @@ class TournamentApiTests {
 			http.post().uri("/api/tournaments/{id}/start", id).exchange().expectStatus().isEqualTo(409);
 			// the owner's two engines are entries at once
 			http.put().uri("/api/tournaments/{id}", id)
-				// alice's two engines on one client play too (F41)
 				.bodyValue(Map.of("name", "API cup", "initialMs", 30_000, "incrementMs", 0, "openSlots", 2, "slots",
 						List.of(Map.of("engine", Map.of("client", "alice/c1", "engine", "engine1")),
-								Map.of("engine", Map.of("client", "alice/c1", "engine", "engine4"))),
-						"engineJoin", List.of("same-client", "other-users")))
+								Map.of("engine", Map.of("client", "alice/c1", "engine", "engine4")))))
 				.exchange().expectStatus().isOk().expectBody().jsonPath("$.entries.length()").isEqualTo(2);
 			bob.put().uri("/api/tournaments/{id}", id).bodyValue(Map.of("name", "Bob's cup")).exchange()
 				.expectStatus().isForbidden();
