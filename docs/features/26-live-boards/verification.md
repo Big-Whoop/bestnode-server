@@ -41,6 +41,9 @@
   view does not say which seat, and the bars show whose clock stands.
 - **The open filter panel pushes the boards down** instead of shrinking them to the remaining height.
 - `ARCHITECTURE.md` lists the board stream in "Live data".
+- **Hold** (added 2026-12-15, Peter): `heldOrder` in `lib/boards.ts`, tested over several renders in
+  `boards.test.ts` (a freed board goes to the first waiting game in sort order; a game that leaves the filter frees its
+  board).
 
 ## Notes for later features
 

@@ -514,19 +514,22 @@ export function nextOrder(current: string[], sortedMatching: string[], present: 
 }
 
 /**
- * The order on screen when games hold their tiles (Peter 2026-12-15): a game keeps its place until it has ended and
- * left; its tile goes to the first game in sort order that has none yet, so the others never move. Games that do not
- * fit in a tile wait at the end. A changed filter or sort (`resort`) starts again from the sort.
+ * The order on screen when games hold their tiles (Peter 2026-12-15). The first `tiles` places are tiles: a game on
+ * one keeps it until it has ended and left, or no longer matches the filter, and the freed tile goes to the first
+ * waiting game in sort order, so the other boards never move. The games after the tiles wait in sort order. A changed
+ * filter or sort (`resort`) starts again from the sort.
  */
-export function heldOrder(current: string[], sortedMatching: string[], present: Set<string>, resort: boolean): string[] {
+export function heldOrder(current: string[], sortedMatching: string[], tiles: number, resort: boolean): string[] {
   if (resort) {
     return sortedMatching;
   }
-  const kept = new Set(current.filter((id) => present.has(id)));
-  const waiting = sortedMatching.filter((id) => !kept.has(id));
+  const matching = new Set(sortedMatching);
+  const held = current.slice(0, tiles);
+  const onTile = new Set(held.filter((id) => matching.has(id)));
+  const waiting = sortedMatching.filter((id) => !onTile.has(id));
   const order: string[] = [];
-  for (const id of current) {
-    const next = kept.has(id) ? id : waiting.shift();
+  for (const id of held) {
+    const next = onTile.has(id) ? id : waiting.shift();
     if (next !== undefined) {
       order.push(next);
     }

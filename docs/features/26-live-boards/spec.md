@@ -154,6 +154,10 @@ Ties keep the default order.
   again every 10 s, not on every update, so that boards do not jump while the viewer looks at them. A new game takes
   the first empty place until the next sort; a game that no longer matches a filter leaves at the next sort.
 - A game that **ends** keeps its place with its result for 10 s, then leaves at the next sort.
+- **Hold** (a switch beside the sort, off by default; Peter 2026-12-15): the order no longer settles. A game keeps its
+  board until it has ended and left, or no longer matches the filter; the freed board goes to the first waiting game
+  in sort order, so the other boards never move. The boards held are those of the pages up to the one shown; the games
+  after them wait in sort order. Changing the sort or a filter sorts again; turning Hold on keeps the order on screen.
 
 ### Phone (under 1024 px)
 
@@ -166,7 +170,7 @@ desktop.
 In `localStorage`, one key per page kind: `bestnode.boards.v2.games`, `bestnode.boards.v2.tournaments` and
 `bestnode.boards.v2.tournament` (one for every tournament's page, which does not keep a tournament filter). While a
 `v2` key is missing, the settings under the first keys (`bestnode.boards.<kind>`) are taken over without their grid. Each holds
-`{ cols, rows, sort, reversed, filters, folded }`. A value that is no longer valid (an unknown sort, a grid beyond the
+`{ cols, rows, sort, reversed, filters, folded, hold }`. A value that is no longer valid (an unknown sort, a grid beyond the
 limits) falls back to the default. The page number is not kept.
 
 ### The board stream (server)

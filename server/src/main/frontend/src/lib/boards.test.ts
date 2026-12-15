@@ -9,10 +9,10 @@ import {
   storageKey,
   storedSettings,
   formatEval,
+  heldOrder,
   kept,
   matches,
   moveNumber,
-  heldOrder,
   nextOrder,
   parseSettings,
   reduceBoards,
@@ -212,15 +212,21 @@ describe('the order on screen', () => {
   });
 
   it('holding, a game keeps its tile until it has left, and the next game in sort order takes that tile', () => {
-    const all = new Set(['a', 'b', 'c', 'd', 'e']);
-    // the sort changed but nothing moves
-    expect(heldOrder(['a', 'b', 'c'], ['c', 'b', 'a'], all, false)).toEqual(['a', 'b', 'c']);
-    // b has ended and left: the first game without a tile in sort order takes its place, the others wait at the end
-    expect(heldOrder(['a', 'b', 'c'], ['e', 'd', 'c', 'a'], new Set(['a', 'c', 'd', 'e']), false)).toEqual(['a', 'e', 'c', 'd']);
-    // no game left to take the tile: the tile goes
-    expect(heldOrder(['a', 'b', 'c'], ['a', 'c'], new Set(['a', 'c']), false)).toEqual(['a', 'c']);
+    // three tiles; the sort changed but nothing on them moves, and d and e wait in sort order
+    let order = heldOrder(['a', 'b', 'c'], ['e', 'd', 'c', 'b', 'a'], 3, false);
+    expect(order).toEqual(['a', 'b', 'c', 'e', 'd']);
+    // b has ended and left: the first waiting game takes its tile, the others stay where they are
+    order = heldOrder(order, ['e', 'd', 'c', 'a'], 3, false);
+    expect(order).toEqual(['a', 'e', 'c', 'd']);
+    // f arrives and sorts first: it waits ahead of d, and takes the tile c leaves later
+    order = heldOrder(order, ['f', 'e', 'd', 'c', 'a'], 3, false);
+    expect(order).toEqual(['a', 'e', 'c', 'f', 'd']);
+    order = heldOrder(order, ['f', 'e', 'd', 'a'], 3, false);
+    expect(order).toEqual(['a', 'e', 'f', 'd']);
+    // a game that no longer matches the filter frees its tile too; with nobody waiting the tile goes
+    expect(heldOrder(['a', 'e', 'f'], ['a', 'f'], 3, false)).toEqual(['a', 'f']);
     // a changed filter or sort starts again from the sort
-    expect(heldOrder(['a', 'b'], ['b', 'a'], all, true)).toEqual(['b', 'a']);
+    expect(heldOrder(['a', 'b'], ['b', 'a'], 3, true)).toEqual(['b', 'a']);
   });
 
   it('keeps an ended game for 10 s', () => {
