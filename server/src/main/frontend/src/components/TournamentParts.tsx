@@ -275,7 +275,7 @@ function PairingStart({ settings, game }: { settings: TournamentSettings; game: 
   if (game.startFen == null) {
     return settings.variant === 'chess960' || settings.startFens.length > 0 ? (
       // "#?", not "drawn": next to a pending game "drawn" read as its result (Peter, 2026-12-14)
-      <span title={settings.variant === 'chess960' ? "Chess960 position picked at random, shown when the pairing's first game starts" : "Shown when the pairing's first game starts"}>
+      <span title={settings.variant === 'chess960' ? `${settings.chess960Draw === 'dfrc' ? 'DFRC' : 'Chess960'} position picked at random, shown when the pairing's first game starts` : "Shown when the pairing's first game starts"}>
         {settings.variant === 'chess960' ? '#?' : 'FEN'}
       </span>
     ) : null;

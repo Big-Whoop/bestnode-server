@@ -223,14 +223,6 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, null, null);
 	}
 
-	/** The same settings with other DFRC positions and draw (F39). */
-	TournamentSettings withDfrc(List<Chess960.Dfrc> newDfrcPositions, Chess960Draw newChess960Draw) {
-		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
-				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks,
-				newDfrcPositions, newChess960Draw);
-	}
-
 	/** The tiebreaks after points, in order (F38): the chosen ones, or the format's default. */
 	List<Tiebreak> tiebreakOrder() {
 		return tiebreaks == null ? Tiebreak.defaults(format) : tiebreaks;

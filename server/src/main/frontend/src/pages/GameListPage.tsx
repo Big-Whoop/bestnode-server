@@ -36,7 +36,7 @@ function Row({ game }: { game: GameListEntry }) {
       <span className="min-w-0 truncate font-medium">
         {header.variant === 'chess960' && (
           <span className="bg-muted text-muted-foreground mr-1.5 rounded px-1 align-[1px] text-[10px] font-semibold" title={chess960Label(header.startFen)}>
-            {dfrcLabelOf(header.startFen) ? `DFRC ${dfrcLabelOf(header.startFen)}` : '960'}
+            {dfrcLabelOf(header.startFen) == null ? '960' : chess960Label(header.startFen)}
           </span>
         )}
         {shownNameOf(namedOf(header.white))} <span className="text-muted-foreground font-normal">({ownerLine(header.white.client)})</span> –{' '}

@@ -28,7 +28,7 @@ function Mode({ fen, chess960, orientation }: { fen: string; chess960: boolean; 
     const label = chess960Label(fen);
     return (
       <span>
-        {label === 'Chess960' ? 'Chess960, FEN' : label} <StartPosition fen={fen} orientation={orientation} title={chess960Label(fen)} />
+        {label === 'Chess960' ? 'Chess960, FEN' : label} <StartPosition fen={fen} orientation={orientation} title={label} />
       </span>
     );
   }
