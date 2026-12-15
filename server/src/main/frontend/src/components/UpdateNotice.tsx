@@ -37,7 +37,11 @@ export function useSiteUpdate(): [SiteUpdate | null, (update: SiteUpdate | null)
   return [update, setUpdate];
 }
 
-/** The yellow notice at the top centre while an update is scheduled, under way or just done (F27, Peter's wish). */
+/**
+ * The yellow notice at the top centre while an update is scheduled, under way or just done (F27, Peter's wish).
+ * It sits in the header's navigation line, between the links and "Play with your engines" (Peter: below the header
+ * it sat too low); on narrower windows it takes a line of its own under the links.
+ */
 export function UpdateNotice({ update }: { update: SiteUpdate | null }) {
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -50,8 +54,8 @@ export function UpdateNotice({ update }: { update: SiteUpdate | null }) {
     return null;
   }
   return (
-    <div className="mb-3 flex justify-center" data-update-notice>
-      <div role="status" className="rounded-md bg-warning px-3 py-1.5 text-center text-sm font-medium text-card">
+    <div className="order-last flex basis-full justify-center lg:order-none lg:flex-1 lg:basis-auto" data-update-notice>
+      <div role="status" className="rounded-md bg-warning px-3 py-1 text-center text-sm font-medium text-card">
         {text}
       </div>
     </div>
