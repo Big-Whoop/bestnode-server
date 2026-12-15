@@ -31,6 +31,17 @@ describe('tournament form', () => {
     expect(formOf(settings!).seconds).toBe('30');
   });
 
+  it('keeps the DFRC settings of an edited tournament while it stays Chess960 without other positions (F39)', () => {
+    const { settings } = settingsOf({ ...emptyForm, name: 'Double', variant: 'chess960', startFens: '' });
+    const dfrc = { ...settings!, dfrcPositions: [{ white: 518, black: 312 }], chess960Draw: 'chess960' as const };
+    expect(settingsOf(formOf(dfrc)).settings).toMatchObject({ dfrcPositions: [{ white: 518, black: 312 }] });
+    const drawn = { ...settings!, chess960Draw: 'dfrc' as const };
+    expect(settingsOf(formOf(drawn)).settings?.chess960Draw).toBe('dfrc');
+    expect(settingsOf({ ...formOf(drawn), variant: 'standard' }).settings).not.toHaveProperty('chess960Draw');
+    expect(settingsOf({ ...formOf(dfrc), startFens: '12' }).settings).not.toHaveProperty('dfrcPositions');
+    expect(formOf(settings!)).not.toHaveProperty('dfrc');
+  });
+
   it('names every field that is out of range', () => {
     const { settings, problems } = settingsOf({
       ...emptyForm,
@@ -345,5 +356,22 @@ describe('time controls of F35 in the form', () => {
     const slots = [{ id: '1', engine: { client: 'me/c', engine: 'e' } }, { id: '2', engine: { client: 'other/c', engine: 'e' } }];
     const form = formOf({ ...stored, slots, timeOdds: { 'me/c/e': 150, 'other/c/e': 200 } }, { owner: 'me' });
     expect(form.timeOdds).toEqual({ 'me/c/e': '150' });
+  });
+});
+
+describe('tiebreaks in the tournament form (F38)', () => {
+  it('sends the format default while none is chosen, so that it follows the format', () => {
+    expect(settingsOf({ ...emptyForm, name: 'x' }).settings!.tiebreaks).toEqual(['sonneborn-berger', 'direct-encounter', 'wins']);
+    expect(settingsOf({ ...emptyForm, name: 'x', format: 'gauntlet', openSlots: '4' }).settings!.tiebreaks).toEqual(['sonneborn-berger', 'wins']);
+    expect(settingsOf({ ...emptyForm, name: 'x', tiebreaks: [] }).settings!.tiebreaks).toEqual([]);
+  });
+
+  it('reads a default as the default and keeps a choice, also in a clone', () => {
+    const stored = settingsOf({ ...emptyForm, name: 'x' }).settings!;
+    expect(formOf(stored).tiebreaks).toBeNull();
+    expect(formOf({ ...stored, tiebreaks: undefined }).tiebreaks).toBeNull();
+    const chosen = { ...stored, tiebreaks: ['buchholz', 'wins'] };
+    expect(formOf(chosen).tiebreaks).toEqual(['buchholz', 'wins']);
+    expect(formOf(chosen, { owner: 'alice' }).tiebreaks).toEqual(['buchholz', 'wins']);
   });
 });

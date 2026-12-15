@@ -19,7 +19,12 @@
     "startFens": [],
     "variant": "standard",
     "chess960Positions": [],
-    "positionsPer": "round"
+    "positionsPer": "round",
+    "tiebreaks": [
+      "sonneborn-berger",
+      "direct-encounter",
+      "wins"
+    ]
   },
   "blitz": {
     "name": "Template",
@@ -54,7 +59,12 @@
         "bothAgree": false
       }
     },
-    "positionsPer": "round"
+    "positionsPer": "round",
+    "tiebreaks": [
+      "sonneborn-berger",
+      "direct-encounter",
+      "wins"
+    ]
   },
   "chess960": {
     "name": "Template",
@@ -89,7 +99,12 @@
         "bothAgree": false
       }
     },
-    "positionsPer": "round"
+    "positionsPer": "round",
+    "tiebreaks": [
+      "sonneborn-berger",
+      "direct-encounter",
+      "wins"
+    ]
   },
   "gauntlet": {
     "name": "Template",
@@ -124,7 +139,11 @@
         "bothAgree": false
       }
     },
-    "positionsPer": "round"
+    "positionsPer": "round",
+    "tiebreaks": [
+      "sonneborn-berger",
+      "wins"
+    ]
   },
   "league": {
     "name": "Template",
@@ -154,6 +173,11 @@
         "quietOnly": true
       }
     },
-    "positionsPer": "round"
+    "positionsPer": "round",
+    "tiebreaks": [
+      "sonneborn-berger",
+      "direct-encounter",
+      "wins"
+    ]
   }
 }

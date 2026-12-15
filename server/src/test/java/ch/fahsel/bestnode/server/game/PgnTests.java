@@ -179,6 +179,18 @@ class PgnTests {
 	}
 
 	@Test
+	void namesTheNumberPairOfADfrcStartPosition() {
+		String fen = Chess960.dfrcStartFen(518, 312);
+		String pgn = Pgn.write(game(fen, List.of("e2e4"), java.util.Map.of(), Variant.CHESS960), "https://bestnode.test");
+
+		assertThat(pgn).contains("[Variant \"Chess960\"]", "[FEN \"" + fen + "\"]", "[DFRC \"518/312\"]");
+		// an ordinary Chess960 start position has no DFRC tag
+		assertThat(Pgn.write(game(Chess960.startFen(105), List.of("e2e4"), java.util.Map.of(), Variant.CHESS960),
+				"https://bestnode.test"))
+			.doesNotContain("[DFRC");
+	}
+
+	@Test
 	void writesTheVariantAlsoForTheStandardArrangementInAChess960Game() {
 		String pgn = Pgn.write(game(Chess960.startFen(518), List.of("e2e4"), java.util.Map.of(), Variant.CHESS960),
 				"BestNode test");

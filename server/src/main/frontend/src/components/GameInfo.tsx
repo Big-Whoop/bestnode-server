@@ -4,7 +4,7 @@ import { pliesOf, progress } from '@/lib/adjudication';
 import { Switch } from '@/components/ui/switch';
 import { ARROW_MODES, type ArrowMode } from '@/lib/arrows';
 import { formatDuration, headerShortForm } from '@/lib/clock';
-import { chess960Label, numberOf } from '@/lib/chess960';
+import { chess960Label } from '@/lib/chess960';
 import { afterBook, openingLabel } from '@/lib/openings';
 import { endReason, endText, gameDurationMs, isStandardStart, statusText } from '@/lib/gameState';
 import type { Color, GameView } from '@/lib/types';
@@ -19,15 +19,16 @@ export interface BoardOptions {
 }
 
 /**
- * The mode of a game: Standard, or FEN with its start position; Chess960 with its number, or "Chess960, FEN" from
+ * The mode of a game: Standard, or FEN with its start position; Chess960 with its number, DFRC with its two (F39), or
+ * "Chess960, FEN" from
  * another position such as a replacement game's (F14).
  */
 function Mode({ fen, chess960, orientation }: { fen: string; chess960: boolean; orientation: Color }) {
   if (chess960) {
-    const n = numberOf(fen);
+    const label = chess960Label(fen);
     return (
       <span>
-        {n == null ? 'Chess960, FEN' : `Chess960 #${n}`} <StartPosition fen={fen} orientation={orientation} title={chess960Label(fen)} />
+        {label === 'Chess960' ? 'Chess960, FEN' : label} <StartPosition fen={fen} orientation={orientation} title={label} />
       </span>
     );
   }

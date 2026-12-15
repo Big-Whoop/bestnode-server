@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import { LiveBoards } from '@/components/LiveBoards';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { useGames } from '@/lib/api';
+import { chess960Label, dfrcLabelOf } from '@/lib/chess960';
 import { headerShortForm } from '@/lib/clock';
 import { namedOf, ownerLine, shownNameOf } from '@/lib/names';
 import { openingLabel } from '@/lib/openings';
@@ -34,8 +35,8 @@ function Row({ game }: { game: GameListEntry }) {
     >
       <span className="min-w-0 truncate font-medium">
         {header.variant === 'chess960' && (
-          <span className="bg-muted text-muted-foreground mr-1.5 rounded px-1 align-[1px] text-[10px] font-semibold" title="Chess960">
-            960
+          <span className="bg-muted text-muted-foreground mr-1.5 rounded px-1 align-[1px] text-[10px] font-semibold" title={chess960Label(header.startFen)}>
+            {dfrcLabelOf(header.startFen) == null ? '960' : chess960Label(header.startFen)}
           </span>
         )}
         {shownNameOf(namedOf(header.white))} <span className="text-muted-foreground font-normal">({ownerLine(header.white.client)})</span> –{' '}

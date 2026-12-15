@@ -1,4 +1,5 @@
 import { isMoveTime, scaled, stagesOf } from './clock';
+import { defaultTiebreaks } from './tiebreaks';
 import type { Adjudication, BookView, ClientView, EngineView, Openings, PositionsPer, Slot, TimeControl, TournamentSettings, Variant } from './types';
 
 /** The most cycles a tournament may play (F17). */
@@ -42,6 +43,8 @@ export interface TournamentForm {
   ponder: boolean;
   /** Whether its games count for the rankings (F18). */
   rated: boolean;
+  /** The tiebreaks after points, in order (F38); null for the format's default, which follows the format. */
+  tiebreaks: string[] | null;
   /** Seconds a game waits for its followers: 0, or 10 to 30. */
   followWaitSeconds: number;
   /** Games per engine at once (F20): 0 for automatic, or a number. */
@@ -83,6 +86,11 @@ export interface TournamentForm {
   tablebasePieces: string;
   tablebaseResults: 'all' | 'decisive' | 'draws';
   tablebaseIgnore50: boolean;
+  /**
+   * The DFRC settings of an edited or cloned tournament (F39), kept as they are: the form has no fields for them yet
+   * (its redesign, F40, adds them).
+   */
+  dfrc?: Pick<TournamentSettings, 'dfrcPositions' | 'chess960Draw'>;
 }
 
 /** The rules' fields when they are off: the values a rule starts with when it is switched on by hand. */
@@ -209,6 +217,7 @@ export const emptyForm: TournamentForm = {
   multiPv: '1',
   ponder: false,
   rated: true,
+  tiebreaks: null,
   followWaitSeconds: 20,
   maxParallel: 0,
   visibility: 'public',
@@ -250,6 +259,9 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     ponder: settings.ponder,
     // a clone is a new tournament: rated unless the original said no; an edit keeps what was stored
     rated: clone ? settings.rated !== false : settings.rated === true,
+    // the format's default stays the default, so that it follows a change of format
+    tiebreaks:
+      settings.tiebreaks == null || JSON.stringify(settings.tiebreaks) === JSON.stringify(defaultTiebreaks(settings.format)) ? null : settings.tiebreaks,
     followWaitSeconds: settings.followWaitSeconds ?? 20,
     maxParallel: settings.maxParallel ?? 1,
     visibility: settings.visibility ?? 'public',
@@ -261,6 +273,9 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     ...booksForm(settings.openings),
     positionsPer: settings.positionsPer ?? 'round',
     ...rulesForm(settings.adjudication),
+    ...((settings.dfrcPositions?.length || settings.chess960Draw === 'dfrc') && {
+      dfrc: { dfrcPositions: settings.dfrcPositions ?? [], chess960Draw: settings.chess960Draw ?? 'chess960' },
+    }),
   };
 }
 
@@ -351,6 +366,8 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       multiPv,
       ponder: form.ponder,
       rated: form.rated,
+      // always sent: a change that leaves them out keeps the ones chosen before (F38)
+      tiebreaks: form.tiebreaks ?? defaultTiebreaks(form.format),
       followWaitSeconds: form.followWaitSeconds,
       maxParallel: form.maxParallel,
       visibility: form.visibility,
@@ -363,6 +380,8 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       ...(adjudication && { adjudication }),
       ...(openings && { openings }),
       positionsPer: form.positionsPer,
+      // kept while the tournament stays Chess960 without other positions; the server refuses mixed ones (F39)
+      ...(form.dfrc && form.variant === 'chess960' && !openings && startFens.length === 0 && chess960Positions.length === 0 && form.dfrc),
     },
   };
 }

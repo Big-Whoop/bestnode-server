@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ordinal } from '@/lib/queue';
+import { defaultTiebreaks, MAX_TIEBREAKS, TIEBREAKS } from '@/lib/tiebreaks';
 import { Field, input, Redirect } from '@/components/Form';
 import { FormatIcon } from '@/components/FormatIcon';
 import { Link } from '@/components/Link';
@@ -413,9 +414,12 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
           <Adjudication key={replaced} form={form} problems={problems} set={set} setForm={setForm} serverPieces={serverPieces} />
         </Section>
         <Section id="standings" line={lines.standings} problem={bySection.standings}>
-          <div className="flex flex-col gap-1">
-            <Switch checked={form.rated} onCheckedChange={(on) => set('rated', on)} label="Rated" />
-            <span className="text-muted-foreground text-xs">Its games count for the rankings of setups and users.</span>
+          <div className="flex flex-col gap-3">
+            <Tiebreaks form={form} set={set} />
+            <div className="flex flex-col gap-1">
+              <Switch checked={form.rated} onCheckedChange={(on) => set('rated', on)} label="Rated" />
+              <span className="text-muted-foreground text-xs">Its games count for the rankings of setups and users.</span>
+            </div>
           </div>
         </Section>
         <Section id="start" line={lines.start} problem={bySection.start}>
@@ -1464,5 +1468,80 @@ function Adjudication({
         ))}
       </div>
     </div>
+  );
+}
+
+/** The tiebreaks after points (F38): ordered chips, each with move left and remove, and "+ add" for the rest. */
+function Tiebreaks({ form, set }: { form: TournamentForm; set: Setter }) {
+  const chosen = form.tiebreaks ?? defaultTiebreaks(form.format);
+  const rest = TIEBREAKS.filter((each) => !chosen.includes(each.key));
+  const formatName = form.format === 'gauntlet' ? 'a gauntlet' : 'a round robin';
+  const change = (next: string[]) => set('tiebreaks', next);
+  return (
+    <Field
+      label="Tiebreaks"
+      hint={
+        <>
+          {form.tiebreaks == null ? `The default of ${formatName}. ` : ''}
+          Equal points are separated by each in turn; a place none of them separates is shared.
+          {form.tiebreaks != null && (
+            <>
+              {' '}
+              <button type="button" className="text-primary hover:underline" onClick={() => set('tiebreaks', null)} data-tiebreaks-default>
+                Back to the default
+              </button>
+            </>
+          )}
+        </>
+      }
+    >
+      <div className="flex flex-wrap items-center gap-1.5" data-tiebreaks>
+        {chosen.length === 0 && <span className="text-muted-foreground text-xs">Points only</span>}
+        {chosen.map((key, at) => {
+          const tiebreak = TIEBREAKS.find((each) => each.key === key);
+          return (
+            <span key={key} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs" title={tiebreak?.name} data-tiebreak={key}>
+              <span className="text-muted-foreground tabular-nums">{at + 1}.</span>
+              <span className="font-medium">{tiebreak?.label ?? key}</span>
+              <span className="text-muted-foreground max-sm:hidden">{tiebreak?.name}</span>
+              {at > 0 && (
+                <button
+                  type="button"
+                  className="text-muted-foreground hover:text-foreground"
+                  aria-label={`Move ${tiebreak?.name ?? key} up`}
+                  onClick={() => change([...chosen.slice(0, at - 1), key, chosen[at - 1], ...chosen.slice(at + 1)])}
+                >
+                  ←
+                </button>
+              )}
+              <button
+                type="button"
+                className="text-muted-foreground hover:text-foreground"
+                aria-label={`Remove ${tiebreak?.name ?? key}`}
+                onClick={() => change(chosen.filter((each) => each !== key))}
+              >
+                ×
+              </button>
+            </span>
+          );
+        })}
+        {chosen.length < MAX_TIEBREAKS && rest.length > 0 && (
+          <select
+            className="h-7 w-auto rounded-full border border-border bg-background px-2 text-xs"
+            value=""
+            aria-label="Add a tiebreak"
+            onChange={(e) => e.target.value && change([...chosen, e.target.value])}
+            data-tiebreak-add
+          >
+            <option value="">+ add</option>
+            {rest.map((each) => (
+              <option key={each.key} value={each.key}>
+                {each.label} · {each.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+    </Field>
   );
 }

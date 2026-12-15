@@ -45,6 +45,11 @@ final class Pgn {
 			tag(pgn, "SetUp", "1");
 			tag(pgn, "FEN", setup.startFen());
 		}
+		if (setup.variant() == Variant.CHESS960) {
+			Chess960.dfrcNumbers(setup.startFen())
+				.filter(pair -> !pair.symmetric())
+				.ifPresent(pair -> tag(pgn, "DFRC", pair.toString()));
+		}
 		if (setup.opening() != null && setup.opening().name() != null) {
 			tag(pgn, "Opening", setup.opening().name());
 		}

@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.live;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.Notation;
@@ -11,6 +12,7 @@ import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.server.game.Analysis;
 import ch.fahsel.bestnode.server.game.AnalysisLine;
+import ch.fahsel.bestnode.server.game.Chess960;
 import ch.fahsel.bestnode.server.game.Competitor;
 import ch.fahsel.bestnode.server.game.GameEvent;
 import ch.fahsel.bestnode.server.game.GameEvents;
@@ -112,6 +114,18 @@ class BoardsTests {
 		// analysis of the side not to move, its ponder search, is not the board's
 		publish(info(id, 1, Color.WHITE, 100, "d2d4"));
 		assertThat(boards.views(null).getFirst().lines()).extracting(BoardView.BoardLine::move).startsWith("e7e5");
+	}
+
+	@Test
+	void namesTheNumberPairOfADfrcStartPosition() {
+		UUID dfrc = UUID.randomUUID();
+		UUID chess960 = UUID.randomUUID();
+		publish(new GameEvent.GameStarted(dfrc, chess960(dfrc, Chess960.dfrcStartFen(518, 312)), 0));
+		publish(new GameEvent.GameStarted(chess960, chess960(chess960, Chess960.startFen(105)), 0));
+
+		assertThat(boards.views(null)).extracting(BoardView::id, BoardView::dfrc)
+			.containsExactlyInAnyOrder(tuple(dfrc, "518/312"),
+					tuple(chess960, null));
 	}
 
 	@Test
@@ -257,6 +271,12 @@ class BoardsTests {
 		return new GameHeader(id, tournament, tournament == null ? null : "Cup", "1.2",
 				new Competitor("w", "one", "one 1.0"), new Competitor("b", "two", "two 1.0"), Notation.START_FEN,
 				new TimeControl(60_000, 1_000), Instant.now(), null, null, null, Variant.STANDARD, null, null);
+	}
+
+	private static GameHeader chess960(UUID id, String startFen) {
+		return new GameHeader(id, null, null, "1.1", new Competitor("w", "one", "one 1.0"),
+				new Competitor("b", "two", "two 1.0"), startFen, new TimeControl(60_000, 1_000), Instant.now(), null, null,
+				null, Variant.CHESS960, null, null);
 	}
 
 	private static GameEvent.MoveMade move(UUID id, int ply, Color color, String uci, String fen) {

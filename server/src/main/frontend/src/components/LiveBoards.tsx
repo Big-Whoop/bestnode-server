@@ -188,7 +188,11 @@ function Tile({ entry, sort, now, showTournament, stacked }: { entry: Received; 
       {stacked && <MiniBar entry={entry} color="white" now={now} stacked />}
       <div className="text-muted-foreground flex min-w-0 justify-between gap-2 px-0.5 text-[10px] leading-tight tabular-nums">
         <span className="truncate">
-          {board.variant === 'chess960' && <span className="bg-muted mr-1 rounded px-0.5 font-semibold">960</span>}
+          {board.variant === 'chess960' && (
+            <span className="bg-muted mr-1 rounded px-0.5 font-semibold" title={board.dfrc ? `DFRC ${board.dfrc}` : 'Chess960'}>
+              {board.dfrc ? `DFRC ${board.dfrc}` : '960'}
+            </span>
+          )}
           {showTournament && board.tournament ? `${board.tournament} · ` : ''}
           {board.round}
         </span>
