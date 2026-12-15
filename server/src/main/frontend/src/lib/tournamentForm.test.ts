@@ -330,6 +330,17 @@ describe('time controls of F35 in the form', () => {
     expect(settingsOf({ ...emptyForm, name: 'x', timeOdds: { 'a/b/c': '500' } }).problems['odds.a/b/c']).toMatch(/25 and 400/);
   });
 
+  it('turns a stored clock with stages or a time per move back into base plus increment by sending it', () => {
+    const form = formOf({ ...stored, timeControl: stages });
+    const { settings } = settingsOf({ ...form, firstMoves: '', stages: [] });
+    expect(settings!.timeControl).toEqual({ type: 'clock', stages: [{ moves: null, timeMs: 7_200_000, incrementMs: 0 }], initialMs: 7_200_000, incrementMs: 0 });
+  });
+
+  it('checks the clock after odds as the server does', () => {
+    const form = { ...emptyForm, name: 'x', seconds: '60', incrementMs: '40000', timeOdds: { 'a/b/c': '200' } };
+    expect(settingsOf(form).problems['odds.a/b/c']).toMatch(/increment is over 60 s/);
+  });
+
   it('a clone keeps only the odds of the engine slots it keeps', () => {
     const slots = [{ id: '1', engine: { client: 'me/c', engine: 'e' } }, { id: '2', engine: { client: 'other/c', engine: 'e' } }];
     const form = formOf({ ...stored, slots, timeOdds: { 'me/c/e': 150, 'other/c/e': 200 } }, { owner: 'me' });

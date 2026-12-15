@@ -86,7 +86,7 @@ export function presetOf(form: TournamentForm, serverPieces: number): 'none' | '
 /** A clock in words: "3+2", "1+0.1", "90 s+0". */
 export function clockText(form: Pick<TournamentForm, 'seconds' | 'incrementMs'> & Partial<Pick<TournamentForm, 'clockType' | 'firstMoves' | 'stages'>>): string {
   if (form.clockType === 'movetime') {
-    const move = Number(form.seconds);
+    const move = form.seconds.trim() === '' ? NaN : Number(form.seconds);
     return Number.isFinite(move) ? `${Number(move.toFixed(3))} s per move` : '–';
   }
   if ((form.firstMoves ?? '').trim() !== '' || (form.stages ?? []).length > 0) {
@@ -96,7 +96,10 @@ export function clockText(form: Pick<TournamentForm, 'seconds' | 'incrementMs'> 
       return value % 60 === 0 ? `${value / 60}′` : `${value}″`;
     };
     const stage = (moves: string, seconds: string, incrementMs: string) => {
-      const increment = Number(incrementMs) / 1000;
+      const increment = incrementMs.trim() === '' ? NaN : Number(incrementMs) / 1000;
+      if (Number.isNaN(increment) || seconds.trim() === '') {
+        return 'NaN';
+      }
       return `${moves.trim() ? `${moves.trim()}/` : ''}${time(seconds)}${increment > 0 ? `+${Number(increment.toFixed(3))}″` : ''}`;
     };
     const all = [stage(form.firstMoves ?? '', form.seconds, form.incrementMs), ...(form.stages ?? []).map((each) => stage(each.moves, each.seconds, each.incrementMs))];

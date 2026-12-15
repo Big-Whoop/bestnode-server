@@ -109,9 +109,8 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	static final int MAX_START_FENS = 100;
 
 	public TournamentSettings {
-		if (timeControl == null && initialMs != null && incrementMs != null) {
-			timeControl = new TimeControl(initialMs, incrementMs);
-		}
+		// a null timeControl: a request that sends only initialMs and incrementMs, or none (F35); timeControl() reads
+		// it as base plus increment, and an edit keeps the stored one while those two stay its stage 1
 		// null: a request that says nothing on odds, which an edit reads as "keep them" (F35)
 		timeOdds = timeOdds == null ? null
 				: timeOdds.entrySet()
@@ -296,15 +295,17 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	}
 
 	/**
-	 * These settings with {@code before}'s time control and odds where an edit leaves them out (F35): a time control
-	 * that is only base and increment equal to the stored one's first stage keeps the stored one, and a request without
+	 * These settings with {@code before}'s time control and odds where an edit leaves them out (F35): a request without
+	 * {@code timeControl} whose base and increment are the stored one's first stage keeps the stored one (one that
+	 * sends {@code timeControl} replaces it, also by base plus increment), and a request without
 	 * {@code timeOdds} keeps the stored odds, so that a client that knows only base and increment loses neither; an
 	 * empty {@code timeOdds} removes them.
 	 */
 	TournamentSettings timedAs(TournamentSettings before) {
 		TimeControl stored = before.timeControl();
-		boolean keepControl = timeControl != null && timeControl.isFischer() && !stored.isFischer()
-				&& timeControl.initialMs() == stored.initialMs() && timeControl.incrementMs() == stored.incrementMs();
+		boolean keepControl = timeControl == null && !stored.isFischer()
+				&& (initialMs == null || initialMs == stored.initialMs())
+				&& (incrementMs == null || incrementMs == stored.incrementMs());
 		boolean keepOdds = timeOdds == null && !before.timeOdds().isEmpty();
 		if (!keepControl && !keepOdds) {
 			return this;

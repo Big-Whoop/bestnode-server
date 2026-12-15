@@ -121,6 +121,14 @@ class TimeControlSettingsTests {
 				null, null, Map.of());
 		assertThat(view(tournaments.update(id, cleared, YOLO, T0)).settings().timeOdds()).isEmpty();
 
+		// a request that sends base plus increment as timeControl replaces the stages, also with the same stage 1
+		var fischerSent = settings("Renamed", null, null, new TimeControl(TCEC.initialMs(), TCEC.incrementMs()));
+		assertThat(view(tournaments.update(id, fischerSent, YOLO, T0)).settings().timeControl())
+			.isEqualTo(new TimeControl(TCEC.initialMs(), TCEC.incrementMs()));
+		UUID perMove = view(create(settings("Per move", null, null, TimeControl.moveTime(60_000)))).id();
+		assertThat(view(tournaments.update(perMove, settings("Per move", null, null, new TimeControl(60_000, 0)), YOLO,
+				T0)).settings().timeControl()).isEqualTo(new TimeControl(60_000, 0));
+
 		// another base is another time control
 		TournamentSettings fischer = view(tournaments.update(id, settings("Renamed", 60_000L, 0L, null), YOLO, T0))
 			.settings();

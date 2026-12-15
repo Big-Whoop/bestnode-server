@@ -1,3 +1,4 @@
+import { isMoveTime, scaled, stagesOf } from './clock';
 import type { Adjudication, BookView, ClientView, EngineView, Openings, PositionsPer, Slot, TimeControl, TournamentSettings, Variant } from './types';
 
 /** The most cycles a tournament may play (F17). */
@@ -30,6 +31,11 @@ export interface TournamentForm {
   firstMoves: string;
   /** The stages after stage 1 (F35), at most 4; the last may leave its moves empty for the rest of the game. */
   stages: StageForm[];
+  /**
+   * Whether the stored clock had stages with moves or a time per move (F35): then the form always sends `timeControl`,
+   * so that turning it back into base plus increment is not read as "keep the stored one".
+   */
+  sendClock?: boolean;
   /** Time odds in percent by entrant, as typed (F35); 100 or empty for none. */
   timeOdds: Record<string, string>;
   multiPv: string;
@@ -233,6 +239,7 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     cycles: String(settings.cycles ?? 1),
     roundMode: settings.roundMode ?? 'available-opponents',
     ...clockFormOf(settings),
+    sendClock: settings.timeControl != null && (settings.timeControl.type === 'movetime' || (settings.timeControl.stages ?? []).some((stage) => stage.moves != null) || (settings.timeControl.stages ?? []).length > 1),
     // a clone keeps the odds of the engine slots it keeps; an edit keeps every entry's (F35)
     timeOdds: Object.fromEntries(
       Object.entries(settings.timeOdds ?? {})
@@ -336,7 +343,9 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       roundMode: form.roundMode,
       initialMs,
       incrementMs,
-      ...(timeControl && { timeControl }),
+      ...((timeControl || form.sendClock) && {
+        timeControl: timeControl ?? { type: 'clock' as const, stages: [{ moves: null, timeMs: initialMs, incrementMs }], initialMs, incrementMs },
+      }),
       // sent once odds were touched or stored, so that an emptied field removes them; otherwise left out (F35)
       ...(Object.keys(form.timeOdds).length > 0 && { timeOdds }),
       multiPv,
@@ -598,6 +607,8 @@ export function clockOf(form: TournamentForm, problems: Record<string, string>):
 /** The time odds the form sends (F35): every entrant with odds other than 100 %, with their problems added. */
 export function oddsOf(form: TournamentForm, problems: Record<string, string>): Record<string, number> {
   const odds: Record<string, number> = {};
+  const { timeControl, initialMs, incrementMs } = clockOf(form, {});
+  const clock: TimeControl = timeControl ?? { initialMs, incrementMs };
   for (const [entrant, text] of Object.entries(form.timeOdds)) {
     if (text.trim() === '') {
       continue;
@@ -608,7 +619,35 @@ export function oddsOf(form: TournamentForm, problems: Record<string, string>): 
       problems.slots ??= 'time odds between 25 and 400 %';
     } else if (percent !== 100) {
       odds[entrant] = percent;
+      const scaledProblem = clockProblem(scaled(clock, percent));
+      if (scaledProblem) {
+        problems[`odds.${entrant}`] = `with these odds ${scaledProblem}`;
+        problems.slots ??= `time odds: with these odds ${scaledProblem}`;
+      }
     }
   }
   return odds;
+}
+
+/** The first limit a scaled clock breaks, as the server checks it (`TimeControl.problem` after odds), or null. */
+function clockProblem(control: TimeControl): string | null {
+  if (isMoveTime(control)) {
+    const move = control.moveTimeMs ?? control.initialMs;
+    return move < 100 ? 'the time per move is under 0.1 s' : move > 600_000 ? 'the time per move is over 600 s' : null;
+  }
+  for (const [index, stage] of stagesOf(control).entries()) {
+    if (Number.isNaN(stage.timeMs) || Number.isNaN(stage.incrementMs)) {
+      return null;
+    }
+    if (stage.timeMs > 6 * 3_600_000) {
+      return 'a stage is over 6 h';
+    }
+    if (index === 0 && stage.timeMs < 100) {
+      return 'the first stage is under 0.1 s';
+    }
+    if (stage.incrementMs > 60_000) {
+      return 'an increment is over 60 s';
+    }
+  }
+  return null;
 }
