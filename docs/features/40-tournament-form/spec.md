@@ -50,7 +50,7 @@ Not in:
 
 The same routes as today: `/tournaments/new`, `/tournaments/{id}/edit`, `/tournaments/{id}/clone`. The series edit page
 `/series/{id}/edit` and `/tournaments/{id}/recurring` (F34's provisional form) show this form too, with the start
-section fixed on "Repeat as a series" (open question 5).
+section fixed on "Repeat as a series" (answer 5).
 
 ### Layout (desktop, 1024 px and wider)
 
@@ -199,16 +199,14 @@ so no blue. `palette.test.ts` stays unchanged.
   was used. No ADR; easy to move to the server when owners get their own templates.
 - No API change. The form still sends the whole `TournamentSettings`.
 
+## Answers
+
+Peter, 2026-12-15, took every recommendation: (1) a fixed set of templates (presets for the whole tournament) shipped
+with the web UI plus "From one of mine…", owners' own templates later; (2) time odds as a percentage on each entry's
+row in Entries; (3) the hardware class in Engines and hardware, a ruled-out engine shown on its Entries row and in the
+summary; (4) the duration line as a lower bound, "about … if every round's games run at once"; (5) the series edit page
+and F34's "make recurring" page use this form with the start section fixed on "Repeat as a series".
+
 ## Open questions
 
-1. **Templates.** Recommendation: the fixed set above plus "From one of mine…"; own templates later. Alternative: owners
-   save their own templates now (needs storage and an API).
-2. **Where time odds are set (F35).** Recommendation: a percentage on each entry's row in Entries, since odds belong to
-   an entry. Alternative: a separate odds list under the clock.
-3. **Hardware class placement (F37).** Recommendation: in Engines and hardware, with a ruled-out engine shown on its
-   Entries row and in the summary. Alternative: next to the entries list.
-4. **Duration line.** Recommendation: "about … if every round's games run at once", a lower bound from rounds × one
-   game's estimate. Alternative: no duration, only the game count.
-5. **Series in the same form.** Recommendation: the series edit page and F34's provisional "make recurring" page use this
-   form with the start section fixed on "Repeat as a series", so a series template has every setting. Alternative: keep
-   F34's separate pages and offer only "When I press Start" and "At a time" here.
+None.
