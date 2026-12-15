@@ -114,6 +114,12 @@ public record TimeControl(long initialMs, long incrementMs, Type type, List<Stag
 	static TimeControl read(@JsonProperty("initialMs") Long initialMs, @JsonProperty("incrementMs") Long incrementMs,
 			@JsonProperty("type") Type type, @JsonProperty("stages") List<Stage> stages,
 			@JsonProperty("moveTimeMs") Long moveTimeMs) {
+		if (type == Type.MOVETIME && stages != null) {
+			throw new IllegalArgumentException("timeControl.stages: only with type clock");
+		}
+		if (type != Type.MOVETIME && moveTimeMs != null) {
+			throw new IllegalArgumentException("timeControl.moveTimeMs: only with type movetime");
+		}
 		return new TimeControl(initialMs == null ? 0 : initialMs, incrementMs == null ? 0 : incrementMs, type, stages,
 				moveTimeMs);
 	}
@@ -159,7 +165,7 @@ public record TimeControl(long initialMs, long incrementMs, Type type, List<Stag
 	/** Whether it is one open stage, base plus increment: the only time control a client before 0.16 plays. */
 	@JsonIgnore
 	public boolean isFischer() {
-		return type == Type.CLOCK && stages.size() == 1 && stages.getFirst().moves() == null;
+		return type == Type.CLOCK && stages.size() == 1 && stages.getFirst() != null && stages.getFirst().moves() == null;
 	}
 
 	/** Whether it is a fixed time per move. */

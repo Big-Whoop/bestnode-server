@@ -10,7 +10,7 @@
 | # | Criterion | Checked by | Result |
 |---|---|---|---|
 | 1 | Settings from before F35 read as one open stage; only `initialMs`/`incrementMs` gives the same; both forms in the response | `TimeControlSettingsTests#settingsFromBeforeF35ReadAsOneOpenStageAndAnswerWithBothForms`, `TimeControlTests#aMessageFromBefore016ReadsAsOneOpenStage` | pass |
-| 2 | Each field out of range, a field of the other type, an open stage before the last, both forms: 400 naming the field | `TimeControlTests#namesEachValueOutOfRange`, `TimeControlSettingsTests#namesTheFieldOfEachProblem` | pass, see deviations |
+| 2 | Each field out of range, a field of the other type, an open stage before the last, both forms: 400 naming the field | `TimeControlTests#namesEachValueOutOfRange`, `TimeControlSettingsTests#namesTheFieldOfEachProblem`, `#aFieldOfTheOtherTypeIsRefused` (a request with one reads as a 400 on `timeControl`) | pass, see deviations |
 | 3 | Stages `40/120 min`, `rest/60 min + 15 s`: next stage with the 40th move, increment from the 41st, `movesToGo` counts down | `ArbiterTimeControlTests#theNextStageComesWithTheMoveThatCompletesAStageAndGoCountsTheMovesDown`, `TimeControlTests#theNextStagesTimeComesWithTheMoveThatCompletesAStage`; real run (below) | pass |
 | 4 | A repeating stage adds its time after every period, `movesToGo` restarts | `ArbiterTimeControlTests#aLastStageWithMovesRepeats`, `TimeControlTests#aLastStageWithMovesRepeats` | pass |
 | 5 | Book moves are no clock moves | `ArbiterTimeControlTests#aWrittenGameCountsItsClockMovesWithoutBookMoves`, `clock.test.ts` (`clockMoves`) | pass |
@@ -47,8 +47,15 @@ standings). Only existing palette tokens are used.
 ## Deviations from the spec
 
 - Sending both forms (`timeControl` and `initialMs`/`incrementMs`) gives a 400 only when they disagree. The views
-  carry both forms, and the web UI's Clone posts settings back as it read them; refusing every request with both would
-  break that.
+  carry both forms, so a client that sends back what it read would otherwise be refused.
+- An edit that sends only base and increment equal to the stored first stage keeps the stored time control, and one
+  without odds keeps the stored odds (`TimeControlSettingsTests#anEditWithOnlyBaseAndIncrementKeepsTheStagesAndTheOdds`):
+  the current form knows neither. The form also passes both through unchanged while base and increment stay
+  (`tournamentForm.test.ts`), so Clone and the series edit keep them. Odds are removed per entry (100 %).
+- `MoveMade` and the live game carry no `movesToGo` per side; the web UI counts the clock moves from the moves and
+  their book marks itself (`clock.ts`), with the same rule as the server.
+- With time per move `go` carries at least 1 ms: a side back after its move time may still move within its lag
+  allowance and budget, and UCI has no `movetime 0`.
 - With time per move the budget pays whatever goes beyond the move time, not only the gap between the server's and
   the engine's measured time as with a clock: an engine told `go movetime 2000` reports about 2000 ms, so with no
   clock left over any overrun would lose at once. Still within the spec's rule "beyond move time, lag allowance and

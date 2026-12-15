@@ -1,4 +1,4 @@
-import type { Adjudication, BookView, ClientView, EngineView, Openings, PositionsPer, Slot, TournamentSettings, Variant } from './types';
+import type { Adjudication, BookView, ClientView, EngineView, Openings, PositionsPer, Slot, TimeControl, TournamentSettings, Variant } from './types';
 
 /** The most cycles a tournament may play (F17). */
 export const MAX_CYCLES = 100;
@@ -17,6 +17,12 @@ export interface TournamentForm {
   roundMode: NonNullable<TournamentSettings['roundMode']>;
   seconds: string;
   incrementMs: string;
+  /**
+   * The stored time control and odds (F35), which this form does not show: kept as long as base and increment are
+   * left as stage 1, so that an edit or a clone does not lose them.
+   */
+  timeControl?: TimeControl | null;
+  timeOdds?: Record<string, number> | null;
   multiPv: string;
   ponder: boolean;
   /** Whether its games count for the rankings (F18). */
@@ -215,6 +221,8 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     roundMode: settings.roundMode ?? 'available-opponents',
     seconds: String(settings.initialMs / 1000),
     incrementMs: String(settings.incrementMs),
+    timeControl: settings.timeControl ?? null,
+    timeOdds: settings.timeOdds ?? null,
     multiPv: String(settings.multiPv),
     ponder: settings.ponder,
     // a clone is a new tournament: rated unless the original said no; an edit keeps what was stored
@@ -268,11 +276,15 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
     problems.name = 'between 1 and 80 characters';
   }
   const initialMs = Math.round(number(form.seconds) * 1000);
-  if (!(initialMs >= 1_000 && initialMs <= 6 * 3_600_000)) {
+  const incrementMs = Math.round(number(form.incrementMs));
+  // the stored time control stays while base and increment are its stage 1 (F35); the server checks it
+  const kept = form.timeControl && form.timeControl.initialMs === initialMs && form.timeControl.incrementMs === incrementMs
+    ? form.timeControl
+    : null;
+  if (!kept && !(initialMs >= 1_000 && initialMs <= 6 * 3_600_000)) {
     problems.seconds = 'between 1 and 21600 s';
   }
-  const incrementMs = Math.round(number(form.incrementMs));
-  if (!(incrementMs >= 0 && incrementMs <= 60_000)) {
+  if (!kept && !(incrementMs >= 0 && incrementMs <= 60_000)) {
     problems.incrementMs = 'between 0 and 60000 ms';
   }
   const multiPv = number(form.multiPv);
@@ -318,6 +330,8 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       roundMode: form.roundMode,
       initialMs,
       incrementMs,
+      ...(kept && { timeControl: kept }),
+      ...(form.timeOdds && Object.keys(form.timeOdds).length > 0 && { timeOdds: form.timeOdds }),
       multiPv,
       ponder: form.ponder,
       rated: form.rated,

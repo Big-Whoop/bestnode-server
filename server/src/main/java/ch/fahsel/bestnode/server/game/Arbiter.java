@@ -367,8 +367,10 @@ final class Arbiter {
 		List<String> played = moves.stream().map(PlayedMove::uci).toList();
 		TimeControl control = setup.timeControl(color);
 		if (control.isMoveTime()) {
-			// F35: the time left of this move; the clock fields mean nothing
-			return new Go(setup.id(), color, played, white, black, 0, 0, null, color == Color.WHITE ? white : black);
+			// F35: the time left of this move, at least 1 ms: a side back after its move time may still move within
+			// its lag allowance and budget, and UCI has no movetime 0; the clock fields mean nothing
+			return new Go(setup.id(), color, played, white, black, 0, 0, null,
+					Math.max(1, color == Color.WHITE ? white : black));
 		}
 		return new Go(setup.id(), color, played, white, black, increment(Color.WHITE), increment(Color.BLACK),
 				control.at(clockMoves.get(color)).movesToGo(), null);

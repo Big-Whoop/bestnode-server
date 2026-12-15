@@ -285,3 +285,32 @@ describe('opening books in the tournament form (F19)', () => {
     expect(choosableBooks(books, 'chess960').map((each) => each.id)).toEqual(['c']);
   });
 });
+
+describe('time controls of F35 in the form', () => {
+  const stages = {
+    initialMs: 7_200_000,
+    incrementMs: 0,
+    type: 'clock' as const,
+    stages: [
+      { moves: 40, timeMs: 7_200_000, incrementMs: 0 },
+      { moves: null, timeMs: 3_600_000, incrementMs: 15_000 },
+    ],
+  };
+  const stored = settingsOf({ ...emptyForm, name: 'x', seconds: '7200', incrementMs: '0' }).settings!;
+
+  it('keeps the stored time control and odds while base and increment are left alone', () => {
+    const form = formOf({ ...stored, timeControl: stages, timeOdds: { 'a/b/c': 200 } });
+    const { settings } = settingsOf(form);
+    expect(settings!.timeControl).toEqual(stages);
+    expect(settings!.timeOdds).toEqual({ 'a/b/c': 200 });
+  });
+
+  it('drops the stages when base or increment change, and keeps a short time per move', () => {
+    const form = formOf({ ...stored, timeControl: stages });
+    expect(settingsOf({ ...form, seconds: '60' }).settings!.timeControl).toBeUndefined();
+    const perMove = { initialMs: 500, incrementMs: 0, type: 'movetime' as const, moveTimeMs: 500 };
+    const { settings, problems } = settingsOf(formOf({ ...stored, initialMs: 500, incrementMs: 0, timeControl: perMove }));
+    expect(problems).toEqual({});
+    expect(settings!.timeControl).toEqual(perMove);
+  });
+});

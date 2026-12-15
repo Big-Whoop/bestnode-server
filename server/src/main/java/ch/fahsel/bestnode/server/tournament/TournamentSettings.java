@@ -211,7 +211,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		return rated != null ? this
 				: new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 						openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds,
-						openings, positionsPer, gamesPerEncounter, cycles, maxParallel, before.countsForRankings(),
+						openings, positionsPer, gamesPerEncounter, cycles, maxParallel, before.rated(),
 						autoJoin, startsAt, timeControl, timeOdds);
 	}
 
@@ -246,6 +246,26 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
 				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, gamesPerEncounter,
 				cycles, maxParallel, rated, autoJoin, startsAt, null, null);
+	}
+
+	/**
+	 * These settings with {@code before}'s time control and odds where an edit leaves them out (F35): a time control
+	 * that is only base and increment equal to the stored one's first stage keeps the stored one, and no odds keep the
+	 * stored odds, so that a client that knows only base and increment loses neither. Odds are removed through the
+	 * odds of each entry.
+	 */
+	TournamentSettings timedAs(TournamentSettings before) {
+		TimeControl stored = before.timeControl();
+		boolean keepControl = timeControl != null && timeControl.isFischer() && !stored.isFischer()
+				&& timeControl.initialMs() == stored.initialMs() && timeControl.incrementMs() == stored.incrementMs();
+		boolean keepOdds = timeOdds.isEmpty() && !before.timeOdds().isEmpty();
+		if (!keepControl && !keepOdds) {
+			return this;
+		}
+		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
+				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt,
+				keepControl ? stored : timeControl, keepOdds ? before.timeOdds() : timeOdds);
 	}
 
 	/** The same settings with another start time (F34), {@code null} for none. */

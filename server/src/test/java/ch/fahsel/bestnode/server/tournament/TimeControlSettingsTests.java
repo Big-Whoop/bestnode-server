@@ -3,6 +3,7 @@ package ch.fahsel.bestnode.server.tournament;
 import static ch.fahsel.bestnode.server.account.Account.YOLO;
 import static ch.fahsel.bestnode.server.tournament.Fakes.engine;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ch.fahsel.bestnode.protocol.AutoJoin;
 import ch.fahsel.bestnode.protocol.Color;
@@ -98,6 +99,36 @@ class TimeControlSettingsTests {
 		assertThat(setup.timeControl(Color.BLACK))
 			.isEqualTo(white.equals("b/engine") ? new TimeControl(60_000, 1_000) : doubled);
 		assertThat(tournaments.setOdds(id, "a/engine", 150, YOLO).failure().status()).isEqualTo(409);
+	}
+
+	@Test
+	void anEditWithOnlyBaseAndIncrementKeepsTheStagesAndTheOdds() {
+		tournaments.lobby(new Clients().connect("a", "b").lobby(), T0);
+		UUID id = view(create(settings("Classical", null, null, TCEC))).id();
+		tournaments.enter(id, YOLO, null, "a", "engine", T0);
+		view(tournaments.setOdds(id, "a/engine", 200, YOLO));
+
+		// what the form sends: stage 1 as base and increment, no odds
+		var renamed = settings("Renamed", TCEC.initialMs(), TCEC.incrementMs(), null);
+		TournamentSettings kept = view(tournaments.update(id, renamed, YOLO, T0)).settings();
+		assertThat(kept.name()).isEqualTo("Renamed");
+		assertThat(kept.timeControl()).isEqualTo(TCEC);
+		assertThat(kept.timeOdds()).containsExactly(Map.entry("a/engine", 200));
+
+		// another base is another time control
+		TournamentSettings fischer = view(tournaments.update(id, settings("Renamed", 60_000L, 0L, null), YOLO, T0))
+			.settings();
+		assertThat(fischer.timeControl()).isEqualTo(new TimeControl(60_000, 0));
+	}
+
+	@Test
+	void aFieldOfTheOtherTypeIsRefused() {
+		assertThatThrownBy(() -> json.readValue(
+				"{\"type\":\"movetime\",\"moveTimeMs\":5000,\"stages\":[{\"timeMs\":60000}]}", TimeControl.class))
+			.hasMessageContaining("timeControl.stages");
+		assertThatThrownBy(() -> json.readValue(
+				"{\"stages\":[{\"timeMs\":60000}],\"moveTimeMs\":5000}", TimeControl.class))
+			.hasMessageContaining("timeControl.moveTimeMs");
 	}
 
 	@Test

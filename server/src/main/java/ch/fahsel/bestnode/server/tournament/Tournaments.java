@@ -303,7 +303,8 @@ final class Tournaments {
 				: parallel.withAutoJoin(tournament.settings().autoJoins());
 		// and one that leaves out startsAt keeps it (F34): the form does not show it, and an occurrence needs it
 		TournamentSettings asked = joined.startsAt() != null ? joined : joined.withStartsAt(tournament.settings().startsAt());
-		TournamentSettings settings = named(withSlotIds(asked.ratedAs(tournament.settings()).withDefaults(properties),
+		TournamentSettings settings = named(withSlotIds(asked.ratedAs(tournament.settings()).timedAs(tournament.settings())
+				.withDefaults(properties),
 				tournament.settings().slots()),
 				book);
 		Optional<Failure> problem = settings.problem(properties)
