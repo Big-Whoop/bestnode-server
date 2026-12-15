@@ -66,7 +66,7 @@ export function RecurrenceFields({
         <Field label="Times" problem={problems['rule.times']} hint="Local times HH:MM, separated by commas.">
           <input className={input} value={form.times} onChange={(event) => set({ times: event.target.value })} />
         </Field>
-        <Field label="Time zone" problem={problems['rule.zone']} hint="An IANA zone such as Europe/Zurich.">
+        <Field label="Time zone" problem={problems['rule.zone']} hint="An IANA zone such as Europe/Zurich; 20:00 stays 20:00 there in summer and winter.">
           <input className={input} value={form.zone} onChange={(event) => set({ zone: event.target.value })} />
         </Field>
         <Field label="First start" problem={problems['rule.first']}>

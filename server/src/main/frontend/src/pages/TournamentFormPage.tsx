@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ordinal } from '../lib/queue';
 import { Field, input, Redirect } from '@/components/Form';
 import { FormatIcon } from '@/components/FormatIcon';
 import { Link } from '@/components/Link';
@@ -23,7 +24,6 @@ import {
   shownFields,
   startsAtOf,
   summaryOf,
-  tooManyGames,
   type PositionKind,
   type SectionId,
   type StartMode,
@@ -101,6 +101,8 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
+  // bumped when a template or one of the user's tournaments replaces the form, so that sections with choices of their own start over
+  const [replaced, setReplaced] = useState(0);
   const { data: clients } = usePolled(() => (account ? tournamentsApi.clients() : Promise.resolve([])), null, [account?.username]);
   const { data: books } = usePolled(() => (account ? booksApi.list() : Promise.resolve([])), null, [account?.username]);
   const form = state.form;
@@ -166,9 +168,16 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
     };
   }, [dirty]);
 
-  const setForm = (update: (previous: TournamentForm) => TournamentForm) => setState((previous) => ({ ...previous, form: update(previous.form) }));
+  // a server problem stands until the form changes again
+  const setForm = (update: (previous: TournamentForm) => TournamentForm) => {
+    setServerProblems({});
+    setState((previous) => ({ ...previous, form: update(previous.form) }));
+  };
   const set = <K extends keyof TournamentForm>(key: K, value: TournamentForm[K]) => setForm((previous) => ({ ...previous, [key]: value }));
-  const setStart = (change: Partial<State>) => setState((previous) => ({ ...previous, ...change }));
+  const setStart = (change: Partial<State>) => {
+    setServerProblems({});
+    setState((previous) => ({ ...previous, ...change }));
+  };
 
   // every check runs on every change (F40); the name and an empty start time wait for the first Create
   const checked = settingsOf(form);
@@ -195,7 +204,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
     setFailure(null);
     setServerProblems({});
     const blocking = { ...checked.problems, ...(lacks.size > 0 && { slots: 'x' }), ...(startsAt.problem && { startsAt: startsAt.problem }) };
-    if (!checked.settings || Object.keys(blocking).length > 0 || tooManyGames(form)) {
+    if (!checked.settings || Object.keys(blocking).length > 0) {
       const first = SECTIONS.find(({ id }) => Object.keys(blocking).some((field) => sectionOf(field) === id));
       document.getElementById(first ? `section-${first.id}` : 'tournament-name')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
@@ -228,7 +237,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
     } catch (error) {
       const field = error instanceof RequestFailed ? error.failure.field : null;
       const mapped = field?.startsWith('rule.') || field === 'opensBeforeMinutes' || field === 'lateStartMinutes' ? field : formField(field);
-      if (error instanceof RequestFailed && mapped) {
+      if (error instanceof RequestFailed && mapped && (mapped === 'name' || sectionOf(mapped) != null)) {
         setServerProblems({ [mapped]: error.failure.reason });
       } else {
         setFailure((error as Error).message);
@@ -287,17 +296,16 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
       bySection={bySection}
       lacks={lacks}
       failure={failure}
+      nameProblem={problems.name}
       warnings={[
         entriesOf(form).entrants < 2 ? 'Fewer than 2 entries so far: a tournament starts with at least 2.' : null,
         state.startMode === 'at' && startsAt.iso ? `Starts by itself in ${durationText(Date.parse(startsAt.iso) - Date.now())}; entries stay open until then.` : null,
       ]}
     />
   );
-  const actions = (
-    <div className="flex flex-col gap-2">
-      <Button type="button" disabled={busy} onClick={() => void submit()} data-submit>
-        {mode.kind === 'edit' || mode.kind === 'series' ? 'Save' : state.startMode === 'series' ? 'Create series' : 'Create'}
-      </Button>
+  const submitLabel = mode.kind === 'edit' || mode.kind === 'series' ? 'Save' : state.startMode === 'series' ? 'Create series' : 'Create';
+  const others = (
+    <>
       <Button type="button" variant="outline" onClick={() => navigate(back)}>
         Cancel
       </Button>
@@ -306,6 +314,14 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
           Delete tournament
         </Button>
       )}
+    </>
+  );
+  const actions = (
+    <div className="flex flex-col gap-2">
+      <Button type="button" disabled={busy} onClick={() => void submit()} data-submit>
+        {submitLabel}
+      </Button>
+      {others}
     </div>
   );
 
@@ -314,7 +330,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
       <Contents back={back} lines={lines} bySection={bySection} />
       <div className="flex min-w-0 flex-col gap-3">
         <Link href={back} className="text-muted-foreground text-xs hover:underline lg:hidden">
-          ← Back
+          {mode.kind === 'new' ? '← Tournaments' : '← Back'}
         </Link>
         <div id="tournament-name" className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -323,7 +339,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
             </label>
             {view && (
               <span className="text-muted-foreground text-xs" data-form-status>
-                {view.queue?.position ? `Queued (${view.queue.position})` : 'Registering'} · {view.entries.length} {view.entries.length === 1 ? 'entry' : 'entries'} in
+                {view.queue?.position ? `Queued (${ordinal(view.queue.position)})` : 'Registering'} · {view.entries.length} {view.entries.length === 1 ? 'entry' : 'entries'} in
               </span>
             )}
           </div>
@@ -336,6 +352,14 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
             onChange={(e) => set('name', e.target.value)}
           />
           {problems.name && <span className="text-xs text-danger">{problems.name}</span>}
+          {state.startMode === 'series' && (
+            <span className="text-muted-foreground text-xs">
+              Each tournament is named after it with its date, such as “Daily Blitz 2026-12-15”.{' '}
+              {mode.kind === 'series'
+                ? 'Changes apply to tournaments that have not opened yet.'
+                : 'Each tournament of the series gets these settings, its engines and its open slots.'}
+            </span>
+          )}
         </div>
         {templates && (
           <div className="flex flex-wrap items-center gap-1.5" data-templates>
@@ -344,7 +368,10 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
               <Chip
                 key={template.key}
                 active={templateOf(form, serverPieces) === template.key}
-                onClick={() => setForm((previous) => applyTemplate(previous, template.key as TemplateKey, serverPieces))}
+                onClick={() => {
+                  setReplaced((count) => count + 1);
+                  setForm((previous) => applyTemplate(previous, template.key as TemplateKey, serverPieces));
+                }}
               >
                 {template.name}
               </Chip>
@@ -370,7 +397,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
           <Clock form={form} problems={problems} setForm={setForm} />
         </Section>
         <Section id="openings" line={lines.openings} problem={bySection.openings}>
-          <Openings form={form} books={books ?? []} problems={problems} set={set} setForm={setForm} />
+          <Openings key={replaced} form={form} books={books ?? []} problems={problems} set={set} setForm={setForm} />
         </Section>
         <Section id="engines" line={lines.engines} problem={bySection.engines}>
           <Engines form={form} problems={problems} set={set} />
@@ -417,7 +444,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
                   <option value="participants">Participants only</option>
                 </select>
               </Field>
-              <Field label="Wait for followers" hint="How long a game waits before its first move for the spectators following into it">
+              <Field label="Wait for followers" problem={problems.followWaitSeconds} hint="How long a game waits before its first move for the spectators following into it">
                 <select className={input} value={form.followWaitSeconds} onChange={(e) => set('followWaitSeconds', Number(e.target.value))}>
                   <option value={0}>Off</option>
                   {[10, 15, 20, 25, 30].map((seconds) => (
@@ -439,13 +466,22 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
           </CardContent>
         </Card>
       </aside>
-      <PhoneBar form={form} errors={Object.keys(bySection).length} busy={busy} onSubmit={() => void submit()} summary={summary} />
+      <PhoneBar
+        form={form}
+        errors={Object.keys(bySection).length + (problems.name ? 1 : 0) + (failure ? 1 : 0)}
+        busy={busy}
+        label={submitLabel}
+        onSubmit={() => void submit()}
+        summary={summary}
+        others={others}
+      />
       {picking && account && (
         <PickOwn
           owner={account.username}
           onCancel={() => setPicking(false)}
           onPick={(picked) => {
             setPicking(false);
+            setReplaced((count) => count + 1);
             const cloned = formOf(picked.settings, { owner: account.username });
             setForm((previous) => ({ ...cloned, name: previous.name.trim() !== '' ? previous.name : `${cloned.name} (copy)` }));
           }}
@@ -480,7 +516,7 @@ function Contents({ back, lines, bySection }: { back: string; lines: Record<Sect
     <aside className="hidden lg:block">
       <nav className="sticky top-3 flex flex-col gap-0.5 text-sm" aria-label="Sections" data-contents>
         <Link href={back} className="text-muted-foreground mb-1 text-xs hover:underline">
-          ← Back
+          {back === '/tournaments' ? '← Tournaments' : '← Back'}
         </Link>
         {SECTIONS.map(({ id, title }) => (
           <a
@@ -524,6 +560,7 @@ function Summary({
   bySection,
   lacks,
   failure,
+  nameProblem,
   warnings,
 }: {
   form: TournamentForm;
@@ -531,12 +568,14 @@ function Summary({
   bySection: Partial<Record<SectionId, string>>;
   lacks: Map<string, string>;
   failure: string | null;
+  nameProblem?: string;
   warnings: (string | null)[];
 }) {
   const games = gameCount(form);
   const { entrants } = entriesOf(form);
   const duration = durationLine(form);
   const errors = [
+    ...(nameProblem ? [`Name: ${nameProblem}`] : []),
     ...SECTIONS.filter(({ id }) => bySection[id] && !(id === 'entries' && lacks.size > 0)).map(({ id, title }) => `${title}: ${bySection[id]}`),
     ...[...lacks].map(([engine, lack]) => `${engine.split('/').slice(-1)[0]}: ${lack}`),
     ...(games > MAX_GAMES ? [`More than the ${MAX_GAMES} games a tournament may have.`] : []),
@@ -578,12 +617,33 @@ function Summary({
 }
 
 /** On a phone (F40): a bar at the bottom with the game count, the number of problems and Create; the count opens the summary. */
-function PhoneBar({ form, errors, busy, onSubmit, summary }: { form: TournamentForm; errors: number; busy: boolean; onSubmit: () => void; summary: ReactNode }) {
+function PhoneBar({
+  form,
+  errors,
+  busy,
+  label,
+  onSubmit,
+  summary,
+  others,
+}: {
+  form: TournamentForm;
+  errors: number;
+  busy: boolean;
+  label: string;
+  onSubmit: () => void;
+  summary: ReactNode;
+  others: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const games = gameCount(form);
   return (
     <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-card sm:hidden" data-phone-bar>
-      {open && <div className="max-h-[60vh] overflow-y-auto border-b border-border p-3">{summary}</div>}
+      {open && (
+        <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto border-b border-border p-3">
+          {summary}
+          <div className="flex flex-col gap-2">{others}</div>
+        </div>
+      )}
       <div className="flex items-center gap-3 px-3 py-2">
         <button type="button" className="flex flex-col items-start text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
           <span className="font-semibold">
@@ -592,7 +652,7 @@ function PhoneBar({ form, errors, busy, onSubmit, summary }: { form: TournamentF
           {errors > 0 && <span className="text-xs text-danger">{errors === 1 ? '1 problem' : `${errors} problems`}</span>}
         </button>
         <Button type="button" className="ml-auto" disabled={busy} onClick={onSubmit} data-submit>
-          Create
+          {label}
         </Button>
       </div>
     </div>
@@ -676,6 +736,7 @@ function FormatSection({ form, problems, set, setForm }: { form: TournamentForm;
       <div className="grid gap-3 sm:grid-cols-3">
         <Field
           label="Games per encounter"
+          problem={problems.gamesPerEncounter}
           hint={form.variant === 'chess960' || form.source === 'book' ? '2 play every position with both colours.' : 'With 2, the second game swaps the colours from the same position.'}
         >
           <select className={input} value={form.gamesPerEncounter} onChange={(e) => set('gamesPerEncounter', Number(e.target.value))}>
@@ -683,12 +744,16 @@ function FormatSection({ form, problems, set, setForm }: { form: TournamentForm;
             <option value={2}>2, colours swapped</option>
           </select>
         </Field>
-        <Field label="Cycles" problem={problems.cycles} hint="Every second cycle swaps the colours">
+        <Field label="Cycles" problem={problems.cycles} hint="How often the whole schedule is played; every second cycle swaps the colours">
           <input className={input} type="number" min={1} max={MAX_CYCLES} value={form.cycles} onChange={(e) => set('cycles', e.target.value)} />
         </Field>
         <Field
           label="Rounds"
-          hint={form.roundMode === 'round-by-round' ? 'A round starts when the one before has ended.' : 'A game starts as soon as both engines are free.'}
+          hint={
+            form.roundMode === 'round-by-round'
+              ? 'Round by round: a round starts when every game of the round before has ended.'
+              : 'Available opponents: a game starts as soon as both engines are free.'
+          }
         >
           <select className={input} value={form.roundMode} onChange={(e) => set('roundMode', e.target.value as TournamentForm['roundMode'])}>
             <option value="round-by-round">Round by round</option>
@@ -730,7 +795,7 @@ function Entries({ form, clients, problems, set }: { form: TournamentForm; clien
         <Field
           label="Open slots"
           problem={problems.openSlots}
-          hint={form.format === 'gauntlet' ? 'Any signed-in user fills one with one engine, in the field.' : 'Any signed-in user fills one with one engine.'}
+          hint={form.format === 'gauntlet' ? 'Any signed-in user may fill one, with one engine, in the field; 0 keeps the tournament private for players.' : 'Any signed-in user may fill one, with one engine; 0 keeps the tournament private for players.'}
         >
           <input className={input} type="number" min={0} max={64} value={form.openSlots} onChange={(e) => set('openSlots', e.target.value)} />
         </Field>
@@ -739,7 +804,9 @@ function Entries({ form, clients, problems, set }: { form: TournamentForm; clien
             <Switch checked={form.autoJoin} onCheckedChange={(on) => fillable && set('autoJoin', on)} label="Fill free slots with auto-join engines" />
           </span>
           <span className="text-muted-foreground text-xs">
-            {fillable ? "At the start, engines that join matching tournaments by themselves take the free open slots and invited users' empty ones." : 'No open or invited slots.'}
+            {fillable
+              ? "Engines whose owners let them join matching tournaments by themselves take the open slots still free, and invited users' empty slots, when you start."
+              : 'No open or invited slots.'}
           </span>
         </div>
       </div>
@@ -791,6 +858,10 @@ function Slots({ form, clients, problem, onChange }: { form: TournamentForm; cli
   };
   return (
     <div className="flex flex-col gap-2 text-sm">
+      <p className="text-muted-foreground text-xs">
+        Each slot is one entry: one of your engines, entered at once, or a user who fills it with one of theirs. Empty slots are
+        dropped at the start.
+      </p>
       <div className="divide-y divide-border rounded-md border border-border" data-slots>
         {slots.length === 0 && <p className="text-muted-foreground px-2 py-1.5 text-xs">No slot yet: add one of your engines or invite a user.</p>}
         {slots.map((slot, index) => {
@@ -929,14 +1000,16 @@ function Openings({
   set: Setter;
   setForm: FormUpdate;
 }) {
-  const [kind, setKind] = useState<PositionKind>(() => positionKindOf(form));
+  const [chosenKind, setKind] = useState<PositionKind>(() => positionKindOf(form));
   // a template or a clone changes the positions from outside: follow it unless the text box was just chosen empty
   const derived = positionKindOf(form);
   useEffect(() => {
-    if (derived === 'book' || (derived !== 'initial' && derived !== kind) || (derived === 'initial' && kind === 'book')) {
+    if (derived === 'book' || (derived !== 'initial' && derived !== chosenKind) || (derived === 'initial' && chosenKind === 'book')) {
       setKind(derived);
     }
   }, [derived]);
+  // Chess960 numbers stay chosen only in Chess960
+  const kind = chosenKind === 'numbers' && form.variant !== 'chess960' ? 'initial' : chosenKind;
   const shown = shownFields(form, kind, 0, form.tablebaseOn);
   const choosable = choosableBooks(books, form.variant);
   const chosen = choosable.find((book) => book.id === form.book);
@@ -1063,6 +1136,7 @@ function Engines({ form, problems, set }: { form: TournamentForm; problems: Reco
       </Field>
       <Field
         label="Games per engine at once"
+        problem={problems.maxParallel}
         hint={roundByRoundHint(form.roundMode, form.maxParallel) ?? "As many as the owners' limits allow; set a limit to lower that."}
       >
         <select className={input} value={form.maxParallel} onChange={(e) => set('maxParallel', Number(e.target.value))}>
@@ -1106,8 +1180,11 @@ function Adjudication({
   serverPieces: number;
 }) {
   const [open, setOpen] = useState<string | null>(null);
-  const current = presetOf(form, serverPieces);
+  // Custom stays chosen while the rules still match a preset, until another preset is chosen
+  const [custom, setCustom] = useState(false);
+  const current = custom ? 'custom' : presetOf(form, serverPieces);
   const choose = (which: 'none' | 'fishtest' | 'tcec' | 'custom') => {
+    setCustom(which === 'custom');
     if (which === 'none') {
       setForm((previous) => ({ ...previous, drawOn: false, winOn: false, limitOn: false, tablebaseOn: false }));
     } else if (which === 'custom') {
@@ -1120,6 +1197,7 @@ function Adjudication({
     {
       key: 'draw',
       name: 'Draw rule',
+      explain: 'Both engines see a level position.',
       on: form.drawOn,
       toggle: (on: boolean) => set('drawOn', on),
       words: `from move ${form.drawFromMove}, ${form.drawMoves} moves within ±${form.drawWithin}${form.drawQuietOnly ? ', quiet moves only' : ''}`,
@@ -1144,6 +1222,7 @@ function Adjudication({
     {
       key: 'win',
       name: 'Win rule',
+      explain: 'An engine sees itself clearly lost.',
       on: form.winOn,
       toggle: (on: boolean) => set('winOn', on),
       words: `${form.winMoves} moves behind by ${form.winMargin}${form.winBothAgree ? ', both agree' : ''}`,
@@ -1165,6 +1244,7 @@ function Adjudication({
     {
       key: 'limit',
       name: 'Move limit',
+      explain: 'A draw after a number of moves.',
       on: form.limitOn,
       toggle: (on: boolean) => set('limitOn', on),
       words: `a draw after ${form.maxMoves} moves`,
@@ -1179,6 +1259,7 @@ function Adjudication({
           {
             key: 'tablebase',
             name: 'Tablebases',
+            explain: 'The Syzygy tables decide.',
             on: form.tablebaseOn,
             toggle: (on: boolean) => setForm((previous) => (on ? tablebasesOn(previous, serverPieces) : { ...previous, tablebaseOn: false })),
             words: `up to ${form.tablebasePieces} pieces, ${RESULTS[form.tablebaseResults]}${form.tablebaseIgnore50 ? ', 50-move rule ignored' : ''}`,
@@ -1236,13 +1317,20 @@ function Adjudication({
           <div key={row.key} className="px-2 py-1.5" data-rule={row.key}>
             <div className="flex items-center gap-3">
               <Switch checked={row.on} onCheckedChange={row.toggle} label="" small ariaLabel={row.name} />
-              <span className="w-24 shrink-0 font-medium">{row.name}</span>
+              <span className="w-24 shrink-0 font-medium" title={row.explain}>
+                {row.name}
+              </span>
               <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{row.on ? row.words : 'off'}</span>
               <button type="button" className="text-primary text-xs hover:underline" onClick={() => setOpen(open === row.key ? null : row.key)}>
                 {open === row.key ? 'Done' : 'Change'}
               </button>
             </div>
-            {open === row.key && <div className="mt-2 mb-1 grid grid-cols-2 gap-2 sm:grid-cols-4">{row.fields}</div>}
+            {open === row.key && (
+              <>
+                <p className="text-muted-foreground mt-1 text-xs">{row.explain}</p>
+                <div className="mt-2 mb-1 grid grid-cols-2 gap-2 sm:grid-cols-4">{row.fields}</div>
+              </>
+            )}
           </div>
         ))}
       </div>

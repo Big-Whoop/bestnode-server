@@ -20,6 +20,7 @@ export type SectionId = (typeof SECTIONS)[number]['id'];
 /** The section of each form field that can have a problem; the name sits above the sections. */
 const FIELD_SECTIONS: Record<string, SectionId> = {
   cycles: 'format',
+  gamesPerEncounter: 'format',
   slots: 'entries',
   openSlots: 'entries',
   seconds: 'clock',
@@ -29,6 +30,7 @@ const FIELD_SECTIONS: Record<string, SectionId> = {
   bookStart: 'openings',
   bookPlies: 'openings',
   multiPv: 'engines',
+  maxParallel: 'engines',
   drawFromMove: 'adjudication',
   drawMoves: 'adjudication',
   drawWithin: 'adjudication',
@@ -37,6 +39,8 @@ const FIELD_SECTIONS: Record<string, SectionId> = {
   maxMoves: 'adjudication',
   tablebasePieces: 'adjudication',
   startsAt: 'start',
+  followWaitSeconds: 'start',
+  rule: 'start',
 };
 
 /** The section a form field belongs to; null for the name and for fields the form does not know. */
@@ -98,7 +102,7 @@ export function gameCount(form: TournamentForm): number {
   return totalGames({ format: form.format, gamesPerEncounter: form.gamesPerEncounter, cycles: Number.isInteger(cycles) && cycles > 0 ? cycles : 1 }, entrants, challengers);
 }
 
-/** Whether the game count is above what a tournament may have (F17). */
+/** Whether the game count with every slot filled is above what a tournament may start with (F17); a warning only. */
 export function tooManyGames(form: TournamentForm): boolean {
   return gameCount(form) > MAX_GAMES;
 }

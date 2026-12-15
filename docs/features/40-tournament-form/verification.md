@@ -46,3 +46,15 @@
   `server/src/test/resources/tournament-templates.json` from `settingsOf(applyTemplate(…, 0))` so that the frontend
   test and `TournamentTemplatesTests` agree.
 - The duration line is a lower bound (rounds × `estimateMs`); F35 replaces `estimateMs` by `timePerSide`.
+- **`summaryOf`** lives in `lib/formSections.ts` with the other section helpers, not in `lib/tournamentForm.ts`.
+- **Too many games** shows in red in the summary but does not block Create, as in the old form: the server checks
+  its own (configurable) limit at the start, and open slots may never fill.
+
+## Review
+
+A second agent reviewed the pull request. Fixed after it: server errors for fields of no section (`rule`,
+`maxParallel`, `gamesPerEncounter`, `followWaitSeconds`) now land at their field or in the summary; server errors clear
+when the form changes; the name error is in the summary and the phone bar count; on a phone the sheet holds Cancel and
+Delete and the bar says Save when changing; "Chess960 numbers" falls back to the initial position in standard chess and
+a template or pick resets the openings choice; Custom stays chosen in the adjudication presets; the queue status reads
+"Queued (2nd)"; the old hints of the form and the series form are back; the templates test uses an owner of its own.

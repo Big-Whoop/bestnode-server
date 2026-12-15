@@ -41,9 +41,10 @@ class TournamentTemplatesTests {
 		EmbeddedDatabase.registerAccounts(registry);
 	}
 
+	// an owner of its own, so that the tournaments left behind are no other test's
 	@BeforeEach
 	void owner() {
-		TestAccounts.client(database, "alice", "c1", "templates-templates-templates-1");
+		TestAccounts.client(database, "templates", "c1", "templates-templates-templates-1");
 	}
 
 	static Stream<Arguments> templates() throws IOException {
@@ -61,7 +62,7 @@ class TournamentTemplatesTests {
 		Map<String, Object> request = new HashMap<>(settings);
 		request.put("name", "Template " + key);
 
-		Map<String, Object> created = TestAccounts.http(port, database, "alice")
+		Map<String, Object> created = TestAccounts.http(port, database, "templates")
 			.post()
 			.uri("/api/tournaments")
 			.bodyValue(request)

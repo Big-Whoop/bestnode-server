@@ -98,6 +98,11 @@ describe('form sections (F40)', () => {
     expect(sectionOf('seconds')).toBe('clock');
     expect(sectionOf('maxMoves')).toBe('adjudication');
     expect(sectionOf('rule.times')).toBe('start');
+    expect(sectionOf('rule')).toBe('start');
+    expect(sectionOf('maxParallel')).toBe('engines');
+    expect(sectionOf('gamesPerEncounter')).toBe('format');
+    expect(sectionOf('followWaitSeconds')).toBe('start');
+    expect(sectionOf('settings')).toBeNull();
     expect(sectionOf('name')).toBeNull();
     expect(sectionProblems({ multiPv: 'between 1 and 8', slots: 'no such user: anna', openSlots: 'too many' })).toEqual({
       engines: 'between 1 and 8',
