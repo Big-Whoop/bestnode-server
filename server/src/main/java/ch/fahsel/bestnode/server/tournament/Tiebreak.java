@@ -81,7 +81,10 @@ public enum Tiebreak {
 
 	/** The tiebreaks a tournament of this format uses unless it chooses others; today's order before F38. */
 	static List<Tiebreak> defaults(Format format) {
-		return format == Format.GAUNTLET ? List.of(SONNEBORN_BERGER, WINS)
-				: List.of(SONNEBORN_BERGER, DIRECT_ENCOUNTER, WINS);
+		return switch (format) {
+			case GAUNTLET -> List.of(SONNEBORN_BERGER, WINS);
+			case SWISS -> List.of(BUCHHOLZ_CUT_1, BUCHHOLZ, SONNEBORN_BERGER, DIRECT_ENCOUNTER, WINS);
+			case ROUND_ROBIN, DOUBLE_ROUND_ROBIN -> List.of(SONNEBORN_BERGER, DIRECT_ENCOUNTER, WINS);
+		};
 	}
 }

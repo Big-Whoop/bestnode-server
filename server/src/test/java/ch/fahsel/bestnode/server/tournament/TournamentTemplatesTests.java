@@ -78,7 +78,7 @@ class TournamentTemplatesTests {
 		@SuppressWarnings("unchecked")
 		Map<String, Object> stored = (Map<String, Object>) created.get("settings");
 		for (String field : new String[] { "format", "gamesPerEncounter", "cycles", "roundMode", "initialMs", "incrementMs",
-				"variant", "rated", "openSlots", "tiebreaks" }) {
+				"variant", "rated", "openSlots", "tiebreaks", "seeding" }) {
 			assertThat(stored.get(field)).as(field).isEqualTo(settings.get(field));
 		}
 		assertThat(stored.get("adjudication")).isEqualTo(settings.get("adjudication"));

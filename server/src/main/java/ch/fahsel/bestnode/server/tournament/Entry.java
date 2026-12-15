@@ -19,9 +19,17 @@ import java.time.Instant;
  * @param auto whether the engine joined by itself at the start (F21)
  * @param displayName the name its engine is shown under, as its client announced it last while the tournament was
  *        open or running (F23); {@code null} only for an entry from before F09 that is not bound yet
+ * @param seed its seed in a Swiss, 1 for the top (F36); {@code null} in other formats and before the start
  */
 public record Entry(String client, String engine, String engineIdName, int number, Status status, String withdrawnReason,
-		Instant withdrawnAt, Instant enteredAt, String slot, boolean auto, String displayName) {
+		Instant withdrawnAt, Instant enteredAt, String slot, boolean auto, String displayName, Integer seed) {
+
+	/** An entry without a seed, as before F36. */
+	public Entry(String client, String engine, String engineIdName, int number, Status status, String withdrawnReason,
+			Instant withdrawnAt, Instant enteredAt, String slot, boolean auto, String displayName) {
+		this(client, engine, engineIdName, number, status, withdrawnReason, withdrawnAt, enteredAt, slot, auto,
+				displayName, null);
+	}
 
 	/** An entry shown by its engine's {@code id name}, as before F23. */
 	public Entry(String client, String engine, String engineIdName, int number, Status status, String withdrawnReason,
@@ -79,18 +87,24 @@ public record Entry(String client, String engine, String engineIdName, int numbe
 
 	Entry withdrawn(String reason, Instant at) {
 		return new Entry(client, engine, engineIdName, number, Status.WITHDRAWN, reason, at, enteredAt, slot, auto,
-				displayName);
+				displayName, seed);
 	}
 
 	Entry bound(String boundEngine, String boundDisplayName) {
 		return new Entry(client, boundEngine, engineIdName, number, status, withdrawnReason, withdrawnAt, enteredAt, slot,
-				auto, boundDisplayName);
+				auto, boundDisplayName, seed);
 	}
 
 	/** The entry under the name its engine is now shown under (F23). */
 	Entry renamed(String newDisplayName) {
 		return new Entry(client, engine, engineIdName, number, status, withdrawnReason, withdrawnAt, enteredAt, slot,
-				auto, newDisplayName);
+				auto, newDisplayName, seed);
+	}
+
+	/** The entry with its seed (F36). */
+	Entry seeded(int newSeed) {
+		return new Entry(client, engine, engineIdName, number, status, withdrawnReason, withdrawnAt, enteredAt, slot,
+				auto, displayName, newSeed);
 	}
 
 	/** Whether the entry still plays. */

@@ -19,7 +19,14 @@ export const MAX_TIEBREAKS = 5;
 
 /** A format's tiebreaks when the owner chose none (F38). */
 export function defaultTiebreaks(format: Format): string[] {
-  return format === 'gauntlet' ? ['sonneborn-berger', 'wins'] : ['sonneborn-berger', 'direct-encounter', 'wins'];
+  switch (format) {
+    case 'gauntlet':
+      return ['sonneborn-berger', 'wins'];
+    case 'swiss':
+      return ['buchholz-cut-1', 'buchholz', 'sonneborn-berger', 'direct-encounter', 'wins'];
+    default:
+      return ['sonneborn-berger', 'direct-encounter', 'wins'];
+  }
 }
 
 /** The short labels of tiebreaks, "SB, DE, W"; "points only" for none. */

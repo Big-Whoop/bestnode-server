@@ -164,7 +164,8 @@ describe('templates (F40)', () => {
   });
 
   it('offer no template of a format not built yet', () => {
-    expect(TEMPLATES.map(({ name }) => name)).toEqual(['Blank', 'Blitz round robin', 'Chess960 evening', 'Gauntlet', 'TCEC-style league']);
+    // the Knockout cup joins with the knockout (F36 part 2)
+    expect(TEMPLATES.map(({ name }) => name)).toEqual(['Blank', 'Blitz round robin', 'Chess960 evening', 'Gauntlet', 'Swiss evening', 'TCEC-style league']);
   });
 });
 

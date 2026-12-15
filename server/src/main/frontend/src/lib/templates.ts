@@ -2,14 +2,15 @@ import { emptyForm, preset, type TournamentForm } from './tournamentForm';
 
 /**
  * The presets a new tournament can start from (F40, "templates" in the spec): each sets the settings it names and
- * leaves the name, the slots, the open slots, auto-join, who may watch and the start as they are. Templates of formats
- * not built yet (Swiss evening and Knockout cup, F36) join when they are.
+ * leaves the name, the slots, the open slots, auto-join, who may watch and the start as they are. The Knockout cup (F36
+ * part 2) joins when the knockout is built.
  */
 export const TEMPLATES = [
   { key: 'blank', name: 'Blank' },
   { key: 'blitz', name: 'Blitz round robin' },
   { key: 'chess960', name: 'Chess960 evening' },
   { key: 'gauntlet', name: 'Gauntlet' },
+  { key: 'swiss', name: 'Swiss evening' },
   { key: 'league', name: 'TCEC-style league' },
 ] as const;
 
@@ -21,6 +22,7 @@ const SET: (keyof TournamentForm)[] = [
   'gamesPerEncounter',
   'cycles',
   'roundMode',
+  'swissRounds',
   'seconds',
   'incrementMs',
   'clockType',
@@ -56,6 +58,13 @@ export function applyTemplate(form: TournamentForm, key: TemplateKey, serverPiec
       return preset(
         { ...kept, format: 'gauntlet', gamesPerEncounter: 2, cycles: '1', roundMode: 'available-opponents', seconds: '180', incrementMs: '2000', variant: 'standard', rated: false },
         'fishtest',
+        serverPieces,
+      );
+    case 'swiss':
+      // the default rounds; Swiss tiebreaks are the format's default (F36)
+      return preset(
+        { ...kept, format: 'swiss', gamesPerEncounter: 2, cycles: '1', roundMode: 'round-by-round', swissRounds: '', seconds: '180', incrementMs: '2000', variant: 'standard', rated: true },
+        'tcec',
         serverPieces,
       );
     case 'league':

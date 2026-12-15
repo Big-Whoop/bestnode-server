@@ -273,7 +273,9 @@ export interface GameListEntry {
 // Tournaments, as `tournament` writes them (see docs/features/04-tournaments/spec.md).
 
 /** Who meets whom (F17); the server reads the old `double-round-robin` as round robin with 2 games per encounter. */
-export type Format = 'round-robin' | 'gauntlet';
+export type Format = 'round-robin' | 'gauntlet' | 'swiss';
+/** How a Swiss orders its entries before round 1 (F36): by the rankings, at random, or in slot order. */
+export type Seeding = 'ranking' | 'random' | 'slots';
 /** The rules a tournament's games are played by (F14). */
 export type Variant = 'standard' | 'chess960';
 /** When the games of a round may start (F11). */
@@ -371,6 +373,10 @@ export interface TournamentSettings {
   startsAt?: string | null;
   /** The tiebreaks after points, in order (F38). */
   tiebreaks?: string[];
+  /** How a Swiss seeds its entries (F36); null in other formats. */
+  seeding?: Seeding | null;
+  /** A Swiss's rounds (F36): null rounds for the default, ceil(log2 n) + 2; null in other formats. */
+  swiss?: { rounds?: number | null } | null;
 }
 
 export type PositionsPer = 'round' | 'encounter';
@@ -445,6 +451,8 @@ export interface EntryView {
   auto?: boolean;
   /** The name its engine is shown under (F23). */
   displayName?: string | null;
+  /** Its seed in a Swiss (F36), 1 the highest, fixed at the start; null before the start and in other formats. */
+  seed?: number | null;
 }
 
 /** A connected engine that would join the tournament by itself if it started now (F21). */

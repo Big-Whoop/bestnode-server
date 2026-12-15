@@ -1,6 +1,6 @@
 import { scaled, timePerSide } from './clock';
 import { MAX_GAMES, clockOf, oddsOf, preset, type TournamentForm } from './tournamentForm';
-import { totalGames } from './schedule';
+import { defaultSwissRounds, swissRounds, totalGames } from './schedule';
 import { defaultTiebreaks, tiebreakLabels } from './tiebreaks';
 import type { BookView } from './types';
 
@@ -22,6 +22,9 @@ export type SectionId = (typeof SECTIONS)[number]['id'];
 const FIELD_SECTIONS: Record<string, SectionId> = {
   cycles: 'format',
   gamesPerEncounter: 'format',
+  swissRounds: 'format',
+  roundMode: 'format',
+  seeding: 'entries',
   slots: 'entries',
   openSlots: 'entries',
   seconds: 'clock',
@@ -127,7 +130,27 @@ export function entriesOf(form: TournamentForm): { entrants: number; challengers
 export function gameCount(form: TournamentForm): number {
   const { entrants, challengers } = entriesOf(form);
   const cycles = Number(form.cycles);
-  return totalGames({ format: form.format, gamesPerEncounter: form.gamesPerEncounter, cycles: Number.isInteger(cycles) && cycles > 0 ? cycles : 1 }, entrants, challengers);
+  return totalGames(
+    { format: form.format, gamesPerEncounter: form.gamesPerEncounter, cycles: Number.isInteger(cycles) && cycles > 0 ? cycles : 1, swiss: swissOf(form) },
+    entrants,
+    challengers,
+  );
+}
+
+/** The Swiss settings of a form (F36): the asked rounds, or null for the default. */
+function swissOf(form: TournamentForm): { rounds: number | null } {
+  const rounds = Number(form.swissRounds);
+  return { rounds: form.swissRounds.trim() !== '' && Number.isInteger(rounds) && rounds > 0 ? rounds : null };
+}
+
+/** A Swiss's default rounds in words for the form's entries (F36): "5 rounds for 8 entries". */
+export function swissDefaultText(form: TournamentForm): string {
+  const { entrants } = entriesOf(form);
+  if (entrants < 2) {
+    return 'the default: log2 of the entries, rounded up, plus 2 rounds';
+  }
+  const rounds = Math.min(defaultSwissRounds(entrants), entrants - 1);
+  return `the default, ${rounds} round${rounds === 1 ? '' : 's'} for ${entrants} entries`;
 }
 
 /** Whether the game count with every slot filled is above what a tournament may start with (F17); a warning only. */
@@ -143,6 +166,9 @@ export function tooManyGames(form: TournamentForm): boolean {
 export function roundCount(form: TournamentForm): number {
   const { entrants, challengers } = entriesOf(form);
   const cycles = Number(form.cycles);
+  if (form.format === 'swiss') {
+    return entrants < 2 ? 0 : swissRounds({ swiss: swissOf(form) }, entrants) * form.gamesPerEncounter;
+  }
   const perCycle =
     form.format === 'gauntlet' ? Math.max(challengers, entrants - challengers) : entrants % 2 === 0 ? entrants - 1 : entrants;
   return Math.max(perCycle, 0) * form.gamesPerEncounter * (Number.isInteger(cycles) && cycles > 0 ? cycles : 1);
@@ -184,6 +210,8 @@ export function gameEstimateMs(form: TournamentForm): number | null {
   return 2 * timePerSide(scaled(timeControl ?? { initialMs, incrementMs }, largest), 60);
 }
 
+const SEEDING_NAMES = { ranking: 'seeded by ranking', random: 'seeded at random', slots: 'seeded in slot order' } as const;
+
 const PRESET_NAMES = { none: 'None', fishtest: 'Fishtest', tcec: 'TCEC', custom: 'Custom' } as const;
 
 /** The start choice of the form (F40): by hand, at a time (F34 `startsAt`), or as a series (F34). */
@@ -210,9 +238,11 @@ export function summaryOf(form: TournamentForm, context: SummaryContext): Record
   const invited = form.slots.filter((slot) => slot.user != null).length;
   const open = Number(form.openSlots) || 0;
   const cycles = Number(form.cycles) || 1;
+  const swissRoundCount = form.format === 'swiss' ? roundCount({ ...form, gamesPerEncounter: 1 }) : 0;
   const format = [
-    form.format === 'gauntlet' ? 'Gauntlet' : 'Round robin',
-    cycles > 1 ? `${cycles} cycles` : null,
+    form.format === 'gauntlet' ? 'Gauntlet' : form.format === 'swiss' ? 'Swiss' : 'Round robin',
+    form.format === 'swiss' && swissRoundCount > 0 ? `${swissRoundCount} round${swissRoundCount === 1 ? '' : 's'}` : null,
+    form.format !== 'swiss' && cycles > 1 ? `${cycles} cycles` : null,
     form.gamesPerEncounter === 2 ? 'game pairs' : 'single games',
     form.variant === 'chess960' ? 'Chess960' : 'standard chess',
   ];
@@ -223,6 +253,7 @@ export function summaryOf(form: TournamentForm, context: SummaryContext): Record
     invited > 0 ? `${invited} invited` : null,
     open > 0 ? `${open} open slot${open === 1 ? '' : 's'}` : null,
     form.autoJoin && (open > 0 || invited > 0) ? 'auto-join' : null,
+    form.format === 'swiss' ? SEEDING_NAMES[form.seeding] : null,
   ].filter(Boolean);
   const preset = presetOf(form, context.serverPieces);
   const pieces = form.tablebaseOn ? `, tablebases up to ${form.tablebasePieces}` : '';
