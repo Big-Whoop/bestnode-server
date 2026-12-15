@@ -25,7 +25,7 @@ A feature that touches the client gets a pull request in each repository; the sp
 
 ## Backlog
 
-Built: F01 to F06, F09 to F34, F38 and F40. Open: F07 (operation), F08 (going public), F35 to F37 and F39. A spec's `Status` line says where it
+Built: F01 to F06, F09 to F34, F38 and F40. Open: F07 (operation), F08 (going public), F35 to F37, F39 and F42. A spec's `Status` line says where it
 stands.
 
 Tournaments (F04) come before accounts (F05), decided by Peter on 2026-12-12: tournaments are usable
@@ -76,3 +76,4 @@ numbers in merged specs stay valid.
 | F38 | Selectable tiebreaks | The owner picks and orders up to five tiebreaks (Sonneborn-Berger, direct encounter, wins, wins with Black, games with Black, Buchholz and its cuts, progressive score, Koya); defaults per format; one column per tiebreak. |
 | F39 | Double Fischer Random | Chess960 tournaments with DFRC positions: White and Black each one of the 960 arrangements, by number pair, as FENs or drawn and kept secret; castling proven by perft; shown as "DFRC 518/312". |
 | F40 | Tournament form | The create and change form on one page in eight sections (format, entries, clock, openings, engines and hardware, adjudication, standings, start and audience) with a contents list, a summary that stays in view (game count, duration, errors), one line in words per section, templates to start from, and Delete in change mode. |
+| F42 | Closing accounts and user administration | A user closes their own account; admins list, search, edit, block, unblock and delete users on a *Users* page; a closed account stays as a tombstone with its username on past games, its e-mail, secrets and clients erased, its entries withdrawn and its unstarted tournaments deleted. |
