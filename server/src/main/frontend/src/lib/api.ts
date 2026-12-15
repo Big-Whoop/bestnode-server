@@ -5,6 +5,11 @@ import { reduceBoards, type BoardStreamState, type BoardView } from './boards';
 import type {
   Account,
   AccountClient,
+  Closure,
+  UserDetail,
+  UserEdit,
+  UserPage,
+  UserState,
   Analysis,
   AwayView,
   Candidate,
@@ -371,7 +376,47 @@ export const accountApi = {
   /** Lets users who are no admins create series, or not (F34). */
   saveUsersMayCreateSeries: (usersMayCreateSeries: boolean) =>
     call<SiteSettings>('PUT', '/api/site-settings', { usersMayCreateSeries }),
+  /** What closing the signed-in user's account would do (F42). */
+  closure: () => call<Closure>('GET', '/api/account/closure'),
+  /** Closes the signed-in user's account (F42). */
+  close: (password: string) => call<void>('POST', '/api/account/closure', { password }),
 };
+
+/** The admins' users page (F42). */
+export const usersApi = {
+  list: (query: UserQuery) => {
+    const params = new URLSearchParams({
+      query: query.query,
+      state: query.state,
+      sort: query.sort,
+      descending: String(query.descending),
+      page: String(query.page),
+    });
+    if (query.adminsOnly) {
+      params.set('admin', 'true');
+    }
+    return call<UserPage>('GET', `/api/admin/users?${params.toString()}`);
+  },
+  get: (id: string) => call<UserDetail>('GET', `/api/admin/users/${encodeURIComponent(id)}`),
+  edit: (id: string, edit: UserEdit) => call<UserDetail>('PUT', `/api/admin/users/${encodeURIComponent(id)}`, edit),
+  sendReset: (id: string) => call<void>('POST', `/api/admin/users/${encodeURIComponent(id)}/password-reset`),
+  signOut: (id: string) => call<void>('DELETE', `/api/admin/users/${encodeURIComponent(id)}/sessions`),
+  block: (id: string, note: string) =>
+    call<UserDetail>('POST', `/api/admin/users/${encodeURIComponent(id)}/block`, { note }),
+  unblock: (id: string) => call<UserDetail>('POST', `/api/admin/users/${encodeURIComponent(id)}/unblock`),
+  remove: (id: string) => call<void>('DELETE', `/api/admin/users/${encodeURIComponent(id)}`),
+};
+
+/** The filters, order and page of the admins' list of users (F42). */
+export interface UserQuery {
+  query: string;
+  /** A state, or empty for every user who is not closed. */
+  state: '' | UserState;
+  adminsOnly: boolean;
+  sort: 'username' | 'registered' | 'lastActive';
+  descending: boolean;
+  page: number;
+}
 
 /** The admins' switches. */
 export interface SiteSettings {

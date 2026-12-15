@@ -982,3 +982,73 @@ export interface TablebaseDownload {
   /** Bytes per second. */
   rate: number;
 }
+
+/** A user's state on the admins' users page (F42). */
+export type UserState = 'active' | 'unconfirmed' | 'setting-up' | 'blocked' | 'closed';
+
+/** A user in the admins' list (F42). */
+export interface UserSummary {
+  id: string;
+  username: string;
+  /** Private: only admins see it here; null for a closed account. */
+  email: string | null;
+  state: UserState;
+  admin: boolean;
+  /** An admin by `bestnode.account.admins`, which the page cannot change. */
+  configuredAdmin: boolean;
+  /** An admin by the account's own flag. */
+  adminFlag: boolean;
+  registered: string;
+  lastActive: string | null;
+  clients: number;
+  connected: number;
+  owned: number;
+  closedAt: string | null;
+}
+
+/** A page of the admins' list of users (F42). */
+export interface UserPage {
+  users: UserSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** A user's part in the tournaments and series (F42). */
+export interface UserFootprint {
+  entriesBeforeStart: number;
+  entriesRunning: number;
+  gamesRunning: number;
+  ownedUnstarted: number;
+  ownedRunning: number;
+  ownedOver: number;
+  series: number;
+}
+
+/** What closing an account would do (F42). */
+export interface Closure {
+  tournaments: UserFootprint;
+  books: { deleted: number; kept: number };
+  clients: number;
+}
+
+/** One user for the admins (F42). */
+export interface UserDetail {
+  user: UserSummary;
+  blockedBy: string | null;
+  blockedAt: string | null;
+  blockNote: string | null;
+  closedBy: string | null;
+  clients: { name: string; machine: string | null; lastSeen: string | null; connected: boolean }[];
+  tournaments: { id: string; name: string; status: string; owned: boolean; activeEntries: number }[];
+  series: { id: string; name: string; state: string }[];
+  closure: Closure;
+}
+
+/** An admin's change of a user (F42); a field left out stays. */
+export interface UserEdit {
+  username?: string;
+  email?: string;
+  admin?: boolean;
+  confirmed?: boolean;
+}

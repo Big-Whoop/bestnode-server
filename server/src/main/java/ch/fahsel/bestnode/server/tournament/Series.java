@@ -50,6 +50,12 @@ public record Series(UUID id, UUID ownerId, String owner, String name, Tournamen
 		}
 	}
 
+	/** With another owner, or none ({@code null}) for a closed owner's series (F42). */
+	Series withOwner(UUID newOwnerId, String newOwner) {
+		return new Series(id, newOwnerId, newOwner, name, settings, rule, opensBeforeMinutes, lateStartMinutes,
+				waitForPrevious, state, after, createdAt, changedAt);
+	}
+
 	Series withState(State newState, Instant newAfter, Instant at) {
 		return new Series(id, ownerId, owner, name, settings, rule, opensBeforeMinutes, lateStartMinutes, waitForPrevious,
 				newState, newAfter, createdAt, at);

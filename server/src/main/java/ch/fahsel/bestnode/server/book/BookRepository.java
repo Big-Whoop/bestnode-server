@@ -163,6 +163,19 @@ class BookRepository {
 			.then();
 	}
 
+	/** The books a user owns (F42). */
+	Flux<Book> ownedBy(UUID ownerId) {
+		return database.sql("select " + BOOK_COLUMNS + " from opening_book where owner_id = :owner order by uploaded_at")
+			.bind("owner", ownerId)
+			.map(BookRepository::bookOf)
+			.all();
+	}
+
+	/** Takes a book's owner away (F42): the admins manage it from now on. */
+	Mono<Void> disown(UUID id) {
+		return database.sql("update opening_book set owner_id = null where id = :id").bind("id", id).then();
+	}
+
 	/** Deletes a book with its openings. */
 	Mono<Void> delete(UUID id) {
 		return database.sql("delete from opening_book where id = :id").bind("id", id).then();

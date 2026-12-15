@@ -3,6 +3,7 @@ package ch.fahsel.bestnode.server.tournament;
 import ch.fahsel.bestnode.protocol.AutoJoin;
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.server.account.Account;
+import ch.fahsel.bestnode.server.account.UserTournaments;
 import ch.fahsel.bestnode.server.book.Book;
 import ch.fahsel.bestnode.server.game.Opening;
 import ch.fahsel.bestnode.protocol.Footprint;
@@ -106,6 +107,9 @@ final class Tournaments {
 
 	/** Why a tournament due at its start time has not started yet, by tournament; in memory only (F34). */
 	private final Map<UUID, StartAttempt> startAttempts = new HashMap<>();
+
+	/** The owners who are blocked (F42): their tournaments do not start at their start time until they are unblocked. */
+	private final Set<UUID> blockedOwners = new HashSet<>();
 
 	/** Whether the server is stopping: no game starts any more, and no entry is withdrawn (F06). */
 	private boolean stopping;
@@ -1203,6 +1207,207 @@ final class Tournaments {
 		return new Effects().reply(used);
 	}
 
+	// Users who leave (F42)
+
+	/** Who closing or blocking an account acts as on the tournaments: an admin of the server's own. */
+	private static final Account ACCOUNTS = new Account(new UUID(0, 0), "the server", null, true);
+
+	/** What a user has in the tournaments and series now (F42). */
+	Effects userFootprint(UUID userId, String username) {
+		int before = 0;
+		int running = 0;
+		int games = 0;
+		int ownedUnstarted = 0;
+		int ownedRunning = 0;
+		int ownedOver = 0;
+		for (Tournament tournament : tournaments.values()) {
+			boolean owned = userId.equals(tournament.ownerId());
+			switch (tournament.status()) {
+				case REGISTERING -> {
+					before += involvement(tournament, username);
+					ownedUnstarted += owned ? 1 : 0;
+				}
+				case RUNNING -> {
+					List<Entry> entries = tournament.activeEntries().stream()
+						.filter(entry -> username.equals(entry.user()))
+						.toList();
+					running += entries.size();
+					games += (int) tournament.pairings().stream()
+						.filter(pairing -> pairing.status() == Pairing.Status.PLAYING)
+						.filter(pairing -> entries.stream().anyMatch(entry -> pairing.involves(entry.id())))
+						.count();
+					ownedRunning += owned ? 1 : 0;
+				}
+				default -> {
+					if (owned && tournament.startedAt() == null) {
+						ownedUnstarted++;
+					}
+					else if (owned) {
+						ownedOver++;
+					}
+				}
+			}
+		}
+		int ownedSeries = (int) series.values().stream()
+			.filter(each -> userId.equals(each.ownerId()) && each.state() != Series.State.ENDED)
+			.count();
+		return new Effects().reply(new UserTournaments.UserFootprint(before, running, games, ownedUnstarted, ownedRunning,
+				ownedOver, ownedSeries));
+	}
+
+	/** The user's entries, slots, requests and fillers in a tournament before its start. */
+	private static int involvement(Tournament tournament, String username) {
+		return (int) (tournament.entries().stream().filter(entry -> username.equals(entry.user())).count()
+				+ tournament.settings().slots().stream()
+					.filter(slot -> username.equals(slot.user()) && tournament.filling(slot.id()).isEmpty())
+					.count()
+				+ tournament.requests().stream().filter(request -> username.equals(request.user())).count()
+				+ tournament.fillers().stream().filter(filler -> username.equals(filler.user())).count());
+	}
+
+	/** Whether the user has an entry, a slot, a request or a filler in a tournament that is not finished (F42). */
+	Effects involved(String username) {
+		boolean involved = tournaments.values().stream().anyMatch(tournament -> switch (tournament.status()) {
+			case REGISTERING -> involvement(tournament, username) > 0;
+			case RUNNING -> tournament.activeEntries().stream().anyMatch(entry -> username.equals(entry.user()));
+			default -> false;
+		});
+		return new Effects().reply(involved);
+	}
+
+	/**
+	 * Takes a closed or blocked user out of the tournaments (F42): their entries, slots, requests and fillers before
+	 * the start go (an invited user's empty slots become open slots), their running entries are withdrawn. A closed
+	 * user's tournaments that have not started are deleted, the others play on without owner, and their series end
+	 * without owner; a blocked user's tournaments leave the queue and their series pause. Replies with what was there.
+	 */
+	Effects leave(UUID userId, String username, boolean closing, Instant now) {
+		var effects = new Effects();
+		var footprint = (UserTournaments.UserFootprint) userFootprint(userId, username).reply();
+		String reason = closing ? "account closed" : "blocked";
+		if (closing) {
+			blockedOwners.remove(userId);
+		}
+		else {
+			blockedOwners.add(userId);
+		}
+		for (UUID id : List.copyOf(tournaments.keySet())) {
+			Tournament tournament = tournaments.get(id);
+			boolean owned = userId.equals(tournament.ownerId());
+			if (closing && owned && tournament.startedAt() == null) {
+				effects.add(delete(id, ACCOUNTS));
+				continue;
+			}
+			switch (tournament.status()) {
+				case REGISTERING -> leaveBeforeStart(effects, tournament, username, reason);
+				case RUNNING -> {
+					List<Entry> entries = tournament.activeEntries().stream()
+						.filter(entry -> username.equals(entry.user()))
+						.toList();
+					entries.forEach(entry -> withdraw(effects, id, entry.id(), reason, now));
+					if (!entries.isEmpty()) {
+						schedule(effects, now);
+					}
+				}
+				default -> {
+				}
+			}
+			Tournament after = tournaments.get(id);
+			if (after == null || !owned) {
+				continue;
+			}
+			if (closing) {
+				Tournament ownerless = after.withOwner(null, null).withQueuedAt(null);
+				tournaments.put(id, ownerless);
+				effects.writes.add(new Effects.SaveTournament(ownerless));
+				event(effects, id, TournamentEvent.STATUS, status(ownerless));
+			}
+			else if (after.queued()) {
+				Tournament out = after.withQueuedAt(null);
+				tournaments.put(id, out);
+				effects.writes.add(new Effects.SaveTournament(out));
+				event(effects, id, TournamentEvent.STATUS, status(out));
+			}
+		}
+		for (Series each : List.copyOf(series.values())) {
+			if (!userId.equals(each.ownerId())) {
+				continue;
+			}
+			Series changed = closing
+					? (each.state() == Series.State.ENDED ? each : each.withState(Series.State.ENDED, each.after(), now))
+						.withOwner(null, null)
+					: each.state() == Series.State.ACTIVE ? each.withState(Series.State.PAUSED, each.after(), now) : each;
+			if (changed != each) {
+				series.put(each.id(), changed);
+				effects.writes.add(new Effects.SaveSeries(changed));
+			}
+		}
+		refreshCandidates(effects);
+		LOG.info("{} {}: {} entries before the start and {} running entries withdrawn, {} tournaments {}", username,
+				closing ? "closed" : "blocked", footprint.entriesBeforeStart(), footprint.entriesRunning(),
+				closing ? footprint.ownedUnstarted() : 0, closing ? "deleted" : "kept");
+		return effects.reply(footprint);
+	}
+
+	/** Takes a user's entries, slots, requests and fillers out of a tournament before its start. */
+	private void leaveBeforeStart(Effects effects, Tournament tournament, String username, String reason) {
+		UUID id = tournament.id();
+		tournament.requests().stream()
+			.filter(request -> username.equals(request.user()))
+			.forEach(request -> removeRequest(effects, id, request.id()));
+		tournament.fillers().stream()
+			.filter(filler -> username.equals(filler.user()))
+			.forEach(filler -> removeFiller(effects, id, filler.id()));
+		List<Entry> entries = tournament.entries().stream().filter(entry -> username.equals(entry.user())).toList();
+		entries.forEach(entry -> removeEntry(effects, id, entry, reason));
+		Set<String> emptied = new HashSet<>();
+		entries.forEach(entry -> {
+			if (entry.slot() != null) {
+				emptied.add(entry.slot());
+			}
+		});
+		TournamentSettings settings = tournaments.get(id).settings();
+		// the user's engine slots go with their entries; their user slots become open slots
+		List<Slot> kept = settings.slots().stream()
+			.filter(slot -> !(slot.forEngine() && emptied.contains(slot.id()))
+					&& !(username.equals(slot.user()) && slot.forUser()))
+			.toList();
+		int freed = (int) settings.slots().stream().filter(slot -> username.equals(slot.user()) && slot.forUser()).count();
+		changeSlots(effects, id, kept, settings.openSlots() + freed);
+	}
+
+
+	/** The users who are blocked now (F42), at the start: their tournaments wait for them to be unblocked. */
+	void restoreBlocked(Set<UUID> owners) {
+		blockedOwners.addAll(owners);
+	}
+
+	/** An unblocked user's tournaments start at their start time again (F42). */
+	Effects unblocked(UUID userId) {
+		blockedOwners.remove(userId);
+		return new Effects();
+	}
+	/** A renamed user's tournaments and series show the new username (F42). */
+	Effects userRenamed(UUID userId, String username) {
+		var effects = new Effects();
+		for (Tournament tournament : List.copyOf(tournaments.values())) {
+			if (userId.equals(tournament.ownerId())) {
+				tournaments.put(tournament.id(), tournament.withOwner(userId, username));
+			}
+		}
+		for (Series each : List.copyOf(series.values())) {
+			if (userId.equals(each.ownerId())) {
+				series.put(each.id(), each.withOwner(userId, username));
+			}
+		}
+		return effects;
+	}
+
+	/** The clients connected now (F42: the users page). */
+	Effects connectedClients() {
+		return new Effects().reply(lobby.clients().stream().filter(lobby::connected).collect(Collectors.toSet()));
+	}
+
 	/** The viewer's own connected clients with their engines, for entering and engine slots. */
 	Effects clients(Account viewer) {
 		if (viewer == null) {
@@ -2017,6 +2222,10 @@ final class Tournaments {
 			}
 			if (tournament.queued()) {
 				// F33 starts it when the owner's running tournament ends
+				continue;
+			}
+			if (tournament.ownerId() != null && blockedOwners.contains(tournament.ownerId())) {
+				noteAttempt(effects, tournament, new StartAttempt(now, "the owner is blocked"));
 				continue;
 			}
 			Optional<Tournament> previous = previousRunning(tournament);

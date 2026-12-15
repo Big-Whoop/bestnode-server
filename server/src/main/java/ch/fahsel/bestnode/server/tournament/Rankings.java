@@ -132,6 +132,14 @@ final class Rankings {
 
 	/** The ranking of {@code games}, which are the counted games of one variant from {@code from} to {@code to}. */
 	static Ranking of(List<RatedGame> games, Map<String, String> machines, Instant from, Instant to) {
+		return of(games, machines, Set.of(), from, to);
+	}
+
+	/**
+	 * The ranking of {@code games} without the setups of {@code closed} users (F42): their games still count for their
+	 * opponents' ratings, but they are not listed.
+	 */
+	static Ranking of(List<RatedGame> games, Map<String, String> machines, Set<String> closed, Instant from, Instant to) {
 		Map<String, Integer> counts = new HashMap<>();
 		Map<String, Integer> halves = new HashMap<>();
 		Map<String, RatedGame> last = new HashMap<>();
@@ -155,6 +163,9 @@ final class Rankings {
 		List<SetupRow> rows = new ArrayList<>();
 		for (String setup : counts.keySet()) {
 			Parts parts = Parts.of(setup);
+			if (parts.user() != null && closed.contains(parts.user())) {
+				continue;
+			}
 			RatedGame lastGame = last.get(setup);
 			String lastIdName = setup.equals(lastGame.white()) ? lastGame.whiteIdName() : lastGame.blackIdName();
 			boolean isConnected = connected.contains(setup);

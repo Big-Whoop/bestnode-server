@@ -111,6 +111,11 @@ class RankingsLifecycleTests {
 		}
 
 		@Override
+		Flux<String> closedUsers() {
+			return Flux.empty();
+		}
+
+		@Override
 		Flux<Rankings.RatedGame> games(Variant variant, Instant start, Instant end) {
 			from.set(start);
 			return Flux.fromIterable(games);

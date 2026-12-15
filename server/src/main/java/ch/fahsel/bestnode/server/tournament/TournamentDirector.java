@@ -5,6 +5,7 @@ import ch.fahsel.bestnode.server.account.AccessProperties;
 import ch.fahsel.bestnode.server.book.BookUse;
 import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.account.ClientUse;
+import ch.fahsel.bestnode.server.account.UserTournaments;
 import ch.fahsel.bestnode.server.game.ClientNotices;
 import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameEvents;
@@ -43,7 +44,7 @@ import reactor.util.concurrent.Queues;
  * {@code link} closes the clients.
  */
 @Component
-public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
+public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, UserTournaments {
 
 	private static final Logger LOG = LoggerFactory.getLogger(TournamentDirector.class);
 
@@ -221,6 +222,40 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 				? (Map<UUID, List<String>>) uses : Map.of());
 	}
 
+	@Override
+	public Mono<UserFootprint> footprint(UUID userId, String username) {
+		return ask(tournaments -> tournaments.userFootprint(userId, username)).map(effects -> (UserFootprint) effects.reply());
+	}
+
+	@Override
+	public Mono<UserFootprint> leave(UUID userId, String username, boolean closing, Instant now) {
+		return ask(tournaments -> tournaments.leave(userId, username, closing, now)).flatMap(effects ->
+				effects.failure() != null ? Mono.error(new IllegalStateException(effects.failure().reason()))
+						: Mono.just((UserFootprint) effects.reply()));
+	}
+
+	@Override
+	public Mono<Void> unblocked(UUID userId) {
+		return ask(tournaments -> tournaments.unblocked(userId)).then();
+	}
+
+	@Override
+	public Mono<Boolean> involved(String username) {
+		return ask(tournaments -> tournaments.involved(username)).map(effects -> Boolean.TRUE.equals(effects.reply()));
+	}
+
+	@Override
+	public Mono<Void> renamed(UUID userId, String username) {
+		return ask(tournaments -> tournaments.userRenamed(userId, username)).then();
+	}
+
+	@Override
+	@SuppressWarnings("unchecked")
+	public Mono<Set<String>> connectedClients() {
+		return ask(Tournaments::connectedClients).map(effects -> effects.reply() instanceof Set<?> clients
+				? (Set<String>) clients : Set.of());
+	}
+
 	/** Hands a request to the tournaments; the effects come back once they are carried out. */
 	Mono<Effects> ask(Function<Tournaments, Effects> request) {
 		return Mono.defer(() -> {
@@ -290,7 +325,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 				}))
 				.orElse(Mono.just(Optional.empty())));
 			return Mono.zip(repository.load(), repository.leftBehind(), repository.pauses(), latest, undone,
-					repository.series(), repository.dues())
+					repository.series(), repository.dues(), repository.blockedOwners())
 				.flatMapMany(loaded -> {
 				var restart = new Effects();
 				var tournaments = new Tournaments(loaded.getT1(), loaded.getT2(), loaded.getT3(), properties,
@@ -298,6 +333,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 				tournaments.updateProperties(update);
 				tournaments.ratings(rankings::ratings);
 				tournaments.restoreSeries(loaded.getT6(), loaded.getT7());
+				tournaments.restoreBlocked(loaded.getT8());
 				tournaments.restoreUpdate(loaded.getT4().orElse(null), Instant.now(), restart, loaded.getT5().orElse(null));
 				LOG.info("{} tournaments loaded, {} games left behind by the last run", loaded.getT1().size(),
 						loaded.getT2().size());

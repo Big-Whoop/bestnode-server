@@ -94,12 +94,12 @@ public class RankingsLifecycle implements SmartLifecycle {
 	Mono<Map<Variant, Rankings.Ranking>> compute(Instant now) {
 		Instant from = now.minus(WINDOW);
 		LocalDate day = LocalDate.ofInstant(now, ZoneOffset.UTC);
-		return store.machines()
-			.collectMap(RankingStore.Machine::client, RankingStore.Machine::text)
-			.flatMap(machines -> Flux.fromIterable(List.of(Variant.STANDARD, Variant.CHESS960))
+		return Mono.zip(store.machines().collectMap(RankingStore.Machine::client, RankingStore.Machine::text),
+				store.closedUsers().collect(Collectors.toSet()))
+			.flatMap(known -> Flux.fromIterable(List.of(Variant.STANDARD, Variant.CHESS960))
 				.concatMap(variant -> store.games(variant, from, now)
 					.collectList()
-					.map(games -> Map.entry(variant, Rankings.of(games, machines, from, now)))
+					.map(games -> Map.entry(variant, Rankings.of(games, known.getT1(), known.getT2(), from, now)))
 					.flatMap(entry -> snapshots(day, entry.getKey(), entry.getValue()).thenReturn(entry)))
 				.collectList()
 				.map(entries -> entries.stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,

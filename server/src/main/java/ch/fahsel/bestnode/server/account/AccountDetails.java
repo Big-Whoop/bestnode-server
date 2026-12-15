@@ -7,8 +7,9 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 /**
- * A user as Spring Security's authentication manager checks it. Disabled users fail before the password is checked,
- * unconfirmed ones only after a correct password ({@link NotConfirmedException}).
+ * A user as Spring Security's authentication manager checks it. Blocked users (F42) and unconfirmed ones fail only
+ * after a correct password ({@link BlockedException}, {@link NotConfirmedException}), so that a wrong password gets
+ * the same 401 as an unknown login.
  */
 final class AccountDetails implements UserDetails {
 
@@ -42,6 +43,7 @@ final class AccountDetails implements UserDetails {
 
 	@Override
 	public boolean isEnabled() {
-		return !user.disabled();
+		// checked after the password, by the post-authentication check
+		return true;
 	}
 }
