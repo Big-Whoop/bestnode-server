@@ -202,13 +202,13 @@ function Shell() {
           {link('/tournaments', path.startsWith('/tournaments'), 'Tournaments')}
           {link('/series', path.startsWith('/series'), 'Series')}
           {link('/rankings', path.startsWith('/rankings'), 'Rankings')}
+          <UpdateNotice update={update} />
           <span className="ml-auto">{link('/play', path === '/play', 'Play with your engines')}</span>
         </nav>
         <div className="ml-auto sm:ml-0">
           <UserMenu />
         </div>
       </header>
-      <UpdateNotice update={update} />
       <main>
         <SiteUpdateContext.Provider value={update}>
           <SiteUpdateChanged.Provider value={setUpdate}>
