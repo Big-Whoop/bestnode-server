@@ -33,8 +33,7 @@ What already works and stays as it is (checked in `Tournaments.remove`):
 
 Not in:
 
-- A criterion on the engine's side in the client ("never in my own tournaments"): open question 2. It would change
-  the protocol's `AutoJoin` and the client's Play tab, for the same owner who can already say it per tournament.
+- A criterion on the engine's side in the client ("never in my own tournaments"): not wanted (Peter, 2026-12-15).
 - Keeping out the engines of other chosen users (a block list): not asked for.
 - A rule that a tournament may not have the owner's engines at all: the owner still adds engine slots by hand.
 
@@ -44,9 +43,9 @@ Not in:
 
 | Field | Values | Default |
 |---|---|---|
-| `ownerAutoJoin` | true, false | **true** for a new tournament (today's behaviour, open question 1); `null` in settings stored before F41 reads as true |
+| `ownerAutoJoin` | true, false | **false** for a new tournament (Peter, 2026-12-15); `null` in settings stored before F41 reads as true, so they behave as before |
 
-- `POST /api/tournaments` and `PUT /api/tournaments/{id}` take it in the settings; a `PUT` without it keeps the
+- `POST /api/tournaments` without it stores false. `POST /api/tournaments` and `PUT /api/tournaments/{id}` take it in the settings; a `PUT` without it keeps the
   stored value (as `tiebreaks`, F38). It may be changed until the start, like the other settings.
 - Clone and series keep it: a series' occurrences (F34) get it from the series' settings.
 - In yolo mode (no owner) it has no effect; the form hides it.
@@ -68,7 +67,7 @@ are; the setting never removes an entry.
 ### Web UI
 
 - **Form, Entries section** (F40), under the switch "Fill free slots with auto-join engines": a second switch
-  **"My engines may join by themselves"**, on by default, greyed out while auto-join is off or there are no open or
+  **"My engines may join by themselves"**, off by default, greyed out while auto-join is off or there are no open or
   invited slots, with the hint "Off: only other users' engines take the free slots by themselves. Your engine slots
   and the engines you enter by hand stay." Only named palette tokens, no new colour.
 - **Summary line** of the section: "auto-join" becomes "auto-join, not mine" when it is off.
@@ -78,13 +77,13 @@ are; the setting never removes an entry.
 
 ## Acceptance criteria
 
-1. A new tournament without `ownerAutoJoin` stores true; settings stored before F41 read as true; a `PUT` without it
+1. A new tournament without `ownerAutoJoin` stores false; settings stored before F41 read as true; a `PUT` without it
    keeps the stored value; clone and series occurrences keep it.
 2. With `ownerAutoJoin` false, open slots and auto-join on, and the owner's and two other users' engines connected
    with fitting criteria: `autoJoinCandidates` lists only the other users' engines, and at the start only they fill
    the open slots (test on `AutoJoins`/`Tournaments` and one controller test).
 3. With `ownerAutoJoin` true the same tournament fills open slots with the owner's engines too, exactly as before F41
-   (existing F21/F30 tests stay green unchanged).
+   (existing F21/F30 tests stay green, with `ownerAutoJoin` true where they rely on the owner's engines).
 4. With `ownerAutoJoin` false, the owner's engine slots, the owner's engine entered by hand in an open slot and the
    owner's fillers are entries at the start.
 5. An invited-user slot for the owner stays empty at the start with `ownerAutoJoin` false (and is dropped, F05).
@@ -99,14 +98,15 @@ are; the setting never removes an entry.
   decides what it joins with its criteria. A per-tournament switch needs no protocol change and no client release.
 - **Only auto-join.** Everything else that brings the owner's engines in is done by the owner by hand, and they can
   already undo it before the start.
-- **Default unchanged** (subject to open question 1), so existing tournaments and series behave as before.
+- **Off for new tournaments** (Peter, 2026-12-15): an owner gets their own engines by auto-join only by turning it on.
+  Tournaments and series stored before F41 keep today's behaviour.
+
+## Answers
+
+1. ~~Default for new tournaments?~~ **Off** (Peter, 2026-12-15).
+2. ~~Also a criterion in the client?~~ **No** (Peter, 2026-12-15).
 
 ## Open questions
 
-1. **Default for new tournaments?** Recommended: **on** (own engines may join, as today), because with few users the
-   owner's engines are often what fills a tournament, and F30 decided that one's own engines may meet. Alternative:
-   off for new tournaments, so an owner gets their own engines only by asking for them.
-2. **Also a criterion in the client** ("this engine never joins its owner's own tournaments")? Recommended: **no**,
-   the per-tournament switch covers it for the same person without a protocol change; it could follow later.
-3. **Name of the switch:** "My engines may join by themselves" (recommended) or "Keep my engines out of auto-join"
-   (the inverted switch, off by default)?
+3. **Switch name and "only different clients"**: Peter answered "Ja, nein, nur unterschiedliche Client"; asked back
+   what "only different clients" means (own engines meet only when on different clients, or exclusion per client).
