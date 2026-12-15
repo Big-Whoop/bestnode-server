@@ -44,6 +44,8 @@ export function PlayerBar({
   load,
   loadRunning = false,
   standing,
+  toControl,
+  odds,
 }: {
   color: Color;
   competitor: Competitor;
@@ -59,6 +61,10 @@ export function PlayerBar({
   loadRunning?: boolean;
   /** The side's line in its tournament's standings now (F23); absent outside a tournament. */
   standing?: Pick<Standing, 'place' | 'shared' | 'elo' | 'eloError'> | null;
+  /** "12 moves to the control" in a stage with moves (F35), shown under the clock; absent otherwise. */
+  toControl?: string | null;
+  /** The side's time odds, "×2: 120+2" (F35); absent without odds. */
+  odds?: string | null;
 }) {
   const running = clocks.running === color;
   const [now, setNow] = useState(() => performance.now());
@@ -96,6 +102,11 @@ export function PlayerBar({
           <span className="[text-box:trim-both_cap_alphabetic] min-w-0 overflow-x-clip overflow-y-visible text-ellipsis whitespace-nowrap" title={nameTitle(competitor)}>
             {name}
           </span>
+          {odds && (
+            <span className="text-muted-foreground shrink-0 text-xs tabular-nums" title="Time odds: this side's time control" data-odds>
+              {odds}
+            </span>
+          )}
           {load != null && (
             <span className="text-muted-foreground shrink-0 text-xs tabular-nums" title={loadTitle(load, loadRunning)} data-load>
               ×{load}
@@ -143,13 +154,24 @@ export function PlayerBar({
         >
           <span className="[text-box:trim-both_cap_alphabetic]">{formatClock(ms)}</span>
         </div>
-        {budget != null && (
+        {(budget != null || toControl) && (
           <span
-            className="[text-box:trim-both_cap_alphabetic] text-muted-foreground mt-2 font-mono text-[10px] tabular-nums"
+            className={cn('mt-2 flex gap-2 [text-box:trim-both_cap_alphabetic]', mirrored && '@[30rem]:flex-row-reverse')}
+          >
+            {toControl && (
+              <span className="text-muted-foreground text-[10px] tabular-nums whitespace-nowrap" aria-label={`${color} moves to the control`} data-to-control>
+                {toControl}
+              </span>
+            )}
+            {budget != null && (
+          <span
+            className="[text-box:trim-both_cap_alphabetic] text-muted-foreground font-mono text-[10px] tabular-nums"
             title="Tolerance budget left: how much later than its engine's own time this side may report a move"
             aria-label={`${color} tolerance budget`}
           >
             ±{(budget / 1000).toFixed(2)} s
+          </span>
+            )}
           </span>
         )}
       </div>

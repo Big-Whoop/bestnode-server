@@ -44,9 +44,20 @@ export interface Competitor {
   displayName?: string | null;
 }
 
+/** A stage of a clock (F35): `moves` in `timeMs`, or the rest of the game when `moves` is null; the last repeats. */
+export interface Stage {
+  moves?: number | null;
+  timeMs: number;
+  incrementMs: number;
+}
+
+/** A time control (F35): a clock of stages, or a time per move. `initialMs`/`incrementMs` are the first stage's. */
 export interface TimeControl {
   initialMs: number;
   incrementMs: number;
+  type?: 'clock' | 'movetime' | null;
+  stages?: Stage[] | null;
+  moveTimeMs?: number | null;
 }
 
 export interface GameHeader {
@@ -62,6 +73,11 @@ export interface GameHeader {
   /** The rules (F14); absent in answers of servers before F14, which mean standard. */
   variant?: Variant | null;
   timeControl: TimeControl;
+  /** Black's time control when time odds make it differ; then `timeControl` is White's (F35). */
+  blackTimeControl?: TimeControl | null;
+  /** Clock moves a side had played before a replacement game started (F35). */
+  whiteStartClockMoves?: number | null;
+  blackStartClockMoves?: number | null;
   /** When the game was assigned. */
   startedAt: string;
   /** When its first clock started, which its duration counts from; absent before, and for games stored before. */
@@ -309,6 +325,10 @@ export interface TournamentSettings {
   format: Format;
   initialMs: number;
   incrementMs: number;
+  /** The whole time control (F35); `initialMs`/`incrementMs` are its first stage. */
+  timeControl?: TimeControl | null;
+  /** Time odds in percent by entrant id, only those other than 100 (F35). */
+  timeOdds?: Record<string, number> | null;
   multiPv: number;
   ponder: boolean;
   /** Who may see it, its games and their streams (F05). */

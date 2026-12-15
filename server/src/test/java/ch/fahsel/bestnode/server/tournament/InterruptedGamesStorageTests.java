@@ -104,7 +104,7 @@ class InterruptedGamesStorageTests {
 		assertThat(interrupted.status()).isEqualTo(Pairing.Status.INTERRUPTED);
 		assertThat(interrupted.gameId()).isEqualTo(gameId);
 		assertThat(interrupted.resume()).isEqualTo(new Pairing.Resume(afterE4, 58_000, 60_000, null, "the server stopped",
-				true));
+				true, 1, 0));
 		var part = games.game(gameId).block(WAIT);
 		assertThat(part.summary().result()).isNull();
 		assertThat(part.summary().termination()).isEqualTo(Termination.ABORTED);

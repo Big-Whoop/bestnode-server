@@ -2,7 +2,7 @@ import type { MouseEvent } from 'react';
 import { LiveBoards } from '@/components/LiveBoards';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { useGames } from '@/lib/api';
-import { formatTimeControl } from '@/lib/clock';
+import { headerShortForm } from '@/lib/clock';
 import { namedOf, ownerLine, shownNameOf } from '@/lib/names';
 import { openingLabel } from '@/lib/openings';
 import { navigate } from '@/lib/router';
@@ -42,7 +42,7 @@ function Row({ game }: { game: GameListEntry }) {
         {shownNameOf(namedOf(header.black))} <span className="text-muted-foreground font-normal">({ownerLine(header.black.client)})</span>
       </span>
       <span className="text-muted-foreground text-right tabular-nums">
-        {formatTimeControl(header.timeControl.initialMs, header.timeControl.incrementMs)}
+        {headerShortForm(header)}
       </span>
       <span className="text-muted-foreground tabular-nums sm:text-right" title={header.opening ? openingLabel(header.opening) : undefined}>
         {header.opening?.name ? `${header.opening.name} · ` : ''}

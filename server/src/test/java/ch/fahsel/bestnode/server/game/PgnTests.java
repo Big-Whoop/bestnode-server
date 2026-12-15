@@ -202,6 +202,30 @@ class PgnTests {
 		assertThat(readBack(pgn).getHalfMoves()).hasSize(3);
 	}
 
+	@Test
+	void writesStagesTimePerMoveAndOddsAsTheStandardAndCutechessDo() {
+		var classical = TimeControl.clock(List.of(new TimeControl.Stage(40, 7_200_000, 0),
+				new TimeControl.Stage(null, 3_600_000, 15_000)));
+		assertThat(Pgn.write(controlled(classical, null), "s")).contains("[TimeControl \"40/7200:3600+15\"]");
+		assertThat(Pgn.write(controlled(TimeControl.clock(List.of(new TimeControl.Stage(40, 300_000, 0))), null), "s"))
+			.contains("[TimeControl \"40/300\"]");
+		assertThat(Pgn.write(controlled(TimeControl.moveTime(5_000), null), "s")).contains("[TimeControl \"5/move\"]");
+		var white = new TimeControl(60_000, 1_000);
+		assertThat(Pgn.write(controlled(white, white.scaled(200)), "s"))
+			.contains("[WhiteTimeControl \"60+1\"]", "[BlackTimeControl \"120+2\"]")
+			.doesNotContain("[TimeControl ");
+	}
+
+	private static FinishedGame controlled(TimeControl white, TimeControl black) {
+		var game = game(Notation.START_FEN, List.of("e2e4"));
+		var s = game.setup();
+		var setup = new GameSetup(s.id(), s.tournamentId(), s.event(), s.round(), s.white(), s.black(), s.startFen(),
+				white, s.multiPv(), s.ponder(), s.whiteStartMs(), s.blackStartMs(), s.continues(), s.variant(),
+				s.adjudication(), s.opening(), black, null, null);
+		return new FinishedGame(setup, game.result(), game.termination(), game.reason(), game.moves(), game.startedAt(),
+				game.endedAt(), game.assigned(), game.interruption(), game.pauses(), game.held(), game.playStartedAt());
+	}
+
 	private static FinishedGame game(String fen, List<String> uci) {
 		return game(fen, uci, java.util.Map.of());
 	}

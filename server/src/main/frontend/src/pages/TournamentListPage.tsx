@@ -5,7 +5,7 @@ import { PauseBadge } from '@/components/Pause';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { pauseApi, tournamentsApi, usePolled } from '@/lib/api';
-import { formatTimeControl } from '@/lib/clock';
+import { settingsShortForm } from '@/lib/clock';
 import { openingsText } from '@/lib/openings';
 import { pauseLine } from '@/lib/pause';
 import { scheduleText } from '@/lib/schedule';
@@ -39,7 +39,7 @@ function TournamentRow({ tournament }: { tournament: TournamentSummary }) {
         {tournament.pause && <PauseBadge pause={tournament.pause} />}
       </span>
       <span className="text-muted-foreground text-right tabular-nums">
-        {formatTimeControl(settings.initialMs, settings.incrementMs)}
+        {settingsShortForm(settings)}
       </span>
       <span className="text-muted-foreground">
         {scheduleText(settings, tournament.challengerNames ?? (tournament.challengers ?? []).map((entrant) => partsOf(entrant).engine), tournament.entries - (tournament.challengers ?? []).length)}

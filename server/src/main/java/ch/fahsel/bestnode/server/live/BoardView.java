@@ -20,7 +20,8 @@ import java.util.UUID;
  * @param round the round as in the game's header
  * @param variant standard or Chess960
  * @param opening the opening from a book (F19), without its moves, or {@code null}
- * @param timeControl the time control
+ * @param timeControl the time control, White's with time odds (F35)
+ * @param blackTimeControl Black's time control when time odds make it differ, otherwise {@code null} (F35)
  * @param startedAt when the game started
  * @param white White's side
  * @param black Black's side
@@ -34,7 +35,7 @@ import java.util.UUID;
  * @param end how it ended, or {@code null}
  */
 public record BoardView(UUID id, UUID tournamentId, String tournament, String round, Variant variant, BoardOpening opening,
-		TimeControl timeControl, Instant startedAt, BoardSide white, BoardSide black, String fen, String lastMove,
+		TimeControl timeControl, TimeControl blackTimeControl, Instant startedAt, BoardSide white, BoardSide black, String fen, String lastMove,
 		int moves, Clocks clocks, List<BoardLine> lines, Score eval, BoardState state, BoardEnd end) {
 
 	public BoardView {
