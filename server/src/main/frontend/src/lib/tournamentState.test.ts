@@ -4,6 +4,7 @@ import {
   progressOf,
   liveGameOf,
   allowedActions,
+  deleteQuestion,
   formatPoints,
   limitsText,
   gameResult,
@@ -129,6 +130,28 @@ describe('tournament state', () => {
     expect(allowedActions('running', 4)).toEqual(['withdraw', 'cancel']);
     expect(allowedActions('finished', 4)).toEqual([]);
     expect(allowedActions('cancelled', 4)).toEqual([]);
+  });
+
+  it('lets owners delete before the start and admins always, and says what goes', () => {
+    expect(deleteQuestion(view, true, false)).toBe('Delete Cup? This cannot be undone.');
+    expect(deleteQuestion(view, false, false)).toBeNull();
+    const running: TournamentView = {
+      ...view,
+      status: 'running',
+      startedAt: '2026-12-12T11:00:00Z',
+      games: [game(1, 1, 'played', '1-0'), game(1, 2, 'playing'), game(2, 1, 'pending')],
+    };
+    expect(deleteQuestion(running, true, false)).toBeNull();
+    expect(deleteQuestion(running, false, true)).toBe(
+      'Delete Cup while it runs? Its running game is stopped. It is gone with its 1 played game. This cannot be undone.',
+    );
+    expect(deleteQuestion({ ...running, games: [game(1, 1, 'pending')] }, false, true)).toBe(
+      'Delete Cup while it runs? This cannot be undone.',
+    );
+    const finished: TournamentView = { ...running, status: 'finished', games: [game(1, 1, 'played'), game(1, 2, 'played')] };
+    expect(deleteQuestion(finished, true, true)).toBe('Delete Cup with its 2 played games? This cannot be undone.');
+    // cancelled before its start (F34): still the owner's to delete
+    expect(deleteQuestion({ ...view, status: 'cancelled' }, true, false)).toBe('Delete Cup? This cannot be undone.');
   });
 
   it('says why an engine of a client cannot enter', () => {
