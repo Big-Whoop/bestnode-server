@@ -155,7 +155,7 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable, Sum
 			sbQuarters.put(entry.id(), sum);
 		}
 		List<Tiebreak> chosen = tournament.settings().tiebreakOrder();
-		Tiebreaks values = Tiebreaks.of(tournament, games.stream().map(Scored::view).toList(), halves, sbQuarters, wins, played);
+		Tiebreaks values = Tiebreaks.of(tournament, chosen, games.stream().map(Scored::view).toList(), halves, sbQuarters, wins, played);
 		// a gauntlet's tables have no direct encounter: entries of one table never meet
 		Map<String, Integer> direct = tournament.settings().gauntlet() ? Map.of()
 				: directEncounter(tournament, games, halves, chosen, values);

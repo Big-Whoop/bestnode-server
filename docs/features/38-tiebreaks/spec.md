@@ -1,6 +1,6 @@
 # F38: Selectable tiebreaks
 
-- **Status:** built
+- **Status:** built (the Swiss and knockout rows of the defaults come with F36)
 - **Repositories:** server only. The protocol and the client do not change.
 - **Builds on:** F04 (standings: points, Sonneborn-Berger, direct encounter, wins, shared places), F17 (gauntlet
   groups, games and percentage), F36 (Swiss and knockout, specified with this one).
