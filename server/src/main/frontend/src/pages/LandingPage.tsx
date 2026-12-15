@@ -86,7 +86,7 @@ function JoinBox() {
 
 function Header({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
-    <CardHeader>
+    <CardHeader className="px-4">
       {title}
       {children}
     </CardHeader>
@@ -167,7 +167,7 @@ function Tournaments() {
         <More href="/tournaments" label="All tournaments" />
       </Header>
       {feed.length === 0 ? (
-        <CardContent className="text-muted-foreground text-sm">No tournament yet.</CardContent>
+        <CardContent className="text-muted-foreground px-4 text-sm">No tournament yet.</CardContent>
       ) : (
         <div className="divide-y divide-border">
           {feed.map((t) => (
@@ -197,7 +197,7 @@ function BestSetups() {
         <More href="/rankings" label="Rankings" />
       </Header>
       {rows.length === 0 ? (
-        <CardContent className="text-muted-foreground text-sm">No rated games yet.</CardContent>
+        <CardContent className="text-muted-foreground px-4 text-sm">No rated games yet.</CardContent>
       ) : (
         <div className="divide-y divide-border">
           {rows.map((row, index) => {
@@ -259,7 +259,7 @@ function LatestResults() {
         <More href="/games" label="All games" />
       </Header>
       {games.length === 0 ? (
-        <CardContent className="text-muted-foreground text-sm">No game has finished yet.</CardContent>
+        <CardContent className="text-muted-foreground px-4 text-sm">No game has finished yet.</CardContent>
       ) : (
         <div className="divide-y divide-border">
           {games.map((game) => {
@@ -287,18 +287,25 @@ function LatestResults() {
 /**
  * The start page: the live games on top; below, on the left how to join and the tournaments, on the right the best
  * setups and the latest results; at the bottom the largest running tournament with its standings (Peter 2026-12-14).
+ * The four boxes are one grid of two rows, so the boxes side by side start and end at the same height and their
+ * headers line up (Peter 2026-12-15); on a narrow screen they stack with how to join and the tournaments first.
  */
 export function LandingPage() {
   return (
     <div className="flex flex-col gap-4">
       <LiveBoards kind="games" />
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <div className="flex flex-col gap-4">
+      {/* in the grid a box fills its cell, so the boxes of a row are equally high; the order stacks them on a phone */}
+      <div className="grid gap-4 lg:grid-cols-2 [&>*]:grid" data-landing-grid>
+        <div className="order-1 lg:order-none">
           <JoinBox />
+        </div>
+        <div className="order-3 lg:order-none">
+          <BestSetups />
+        </div>
+        <div className="order-2 lg:order-none">
           <Tournaments />
         </div>
-        <div className="flex flex-col gap-4">
-          <BestSetups />
+        <div className="order-4 lg:order-none">
           <LatestResults />
         </div>
       </div>
