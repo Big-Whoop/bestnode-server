@@ -47,6 +47,8 @@ export interface BoardView {
   eval?: Score | null;
   state: BoardStateName;
   end?: { result?: GameResult | null; termination?: string | null; reason?: string | null } | null;
+  /** White's and Black's Chess960 numbers of a DFRC start position, such as `518/312` (F39); absent for any other. */
+  dfrc?: string | null;
 }
 
 /** A board with the moment its view arrived, for its clocks, and the moment it was first seen ended. */

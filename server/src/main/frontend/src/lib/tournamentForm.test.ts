@@ -31,6 +31,17 @@ describe('tournament form', () => {
     expect(formOf(settings!).seconds).toBe('30');
   });
 
+  it('keeps the DFRC settings of an edited tournament while it stays Chess960 without other positions (F39)', () => {
+    const { settings } = settingsOf({ ...emptyForm, name: 'Double', variant: 'chess960', startFens: '' });
+    const dfrc = { ...settings!, dfrcPositions: [{ white: 518, black: 312 }], chess960Draw: 'chess960' as const };
+    expect(settingsOf(formOf(dfrc)).settings).toMatchObject({ dfrcPositions: [{ white: 518, black: 312 }] });
+    const drawn = { ...settings!, chess960Draw: 'dfrc' as const };
+    expect(settingsOf(formOf(drawn)).settings?.chess960Draw).toBe('dfrc');
+    expect(settingsOf({ ...formOf(drawn), variant: 'standard' }).settings).not.toHaveProperty('chess960Draw');
+    expect(settingsOf({ ...formOf(dfrc), startFens: '12' }).settings).not.toHaveProperty('dfrcPositions');
+    expect(formOf(settings!)).not.toHaveProperty('dfrc');
+  });
+
   it('names every field that is out of range', () => {
     const { settings, problems } = settingsOf({
       ...emptyForm,

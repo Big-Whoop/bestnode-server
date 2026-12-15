@@ -41,6 +41,59 @@ class PositionTests {
 			.containsExactly(one, two, three, four);
 	}
 
+	/**
+	 * Perft to depth 4 of Double Fischer Random start positions (F39), White's number first, and of three DFRC
+	 * positions with the minor pieces gone so that castling counts; the values are Stockfish 17.1's
+	 * {@code go perft} with {@code UCI_Chess960} for the Shredder-FEN of each, taken 2026-12-15.
+	 */
+	@ParameterizedTest
+	@CsvSource(delimiter = ';', value = {
+			// 0/959 and 959/0: the kings on g and b, on different files
+			"rkrnnqbb/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1; 20; 400; 9014; 202136",
+			"bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/RKRNNQBB w KQkq - 0 1; 20; 400; 9014; 202136",
+			// 709/518 and 518/709: king b, rook a for one side only, against the standard arrangement
+			"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RKBBQNNR w KQkq - 0 1; 20; 400; 8964; 198811",
+			"rkbbqnnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w HAha - 0 1; 20; 400; 8902; 198989",
+			"bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1; 20; 400; 8902; 199818",
+			"rkbbqnnr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w HFha - 0 1; 20; 400; 9012; 201228",
+			"bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/RKBBQNNR w KQkq - 0 1; 20; 400; 8964; 201300",
+			"bqnnrbkr/pppppppp/8/8/8/8/PPPPPPPP/BQNBNRKR w KQkq - 0 1; 20; 400; 8950; 199250",
+			"qbnrbknr/pppppppp/8/8/8/8/PPPPPPPP/QBBNRNKR w HEhd - 0 1; 20; 400; 9026; 201168",
+			"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/NBQRBKRN w KQkq - 0 1; 19; 380; 8118; 180210",
+			"nbqrbkrn/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1; 20; 380; 8457; 180059",
+			"nnqrbbkr/pppppppp/8/8/8/8/PPPPPPPP/BRKBQNNR w HBhd - 0 1; 20; 380; 8478; 180621",
+			"nrqbkrbn/pppppppp/8/8/8/8/PPPPPPPP/QRKBBNRN w KQkq - 0 1; 19; 342; 7312; 149445",
+			"rbbkqrnn/pppppppp/8/8/8/8/PPPPPPPP/NQBNRKRB w GEfa - 0 1; 20; 380; 8487; 180614",
+			"rk5r/pppppppp/8/8/8/8/PPPPPPPP/5RKR w HFha - 0 1; 22; 528; 11670; 273826",
+			"r1k4r/pppppppp/8/8/8/8/PPPPPPPP/RK5R w HAha - 0 1; 24; 600; 14081; 341407",
+			"1r3kr1/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w HAgb - 0 1; 25; 600; 14598; 343162" })
+	void countsDoubleFischerRandomMovesAsStockfish(String fen, long one, long two, long three, long four) {
+		var position = Position.of(fen, Variant.CHESS960);
+
+		assertThat(List.of(perft(position, 1), perft(position, 2), perft(position, 3), perft(position, 4)))
+			.containsExactly(one, two, three, four);
+	}
+
+	@Test
+	void eachSideCastlesByItsOwnRookSquaresWithTheKingsOnDifferentFiles() {
+		// White: king b1, rooks a1 and h1; Black: king f8, rooks b8 and g8
+		var position = Position.of("1r3kr1/pppppppp/8/8/8/8/PPPPPPPP/RK5R w HAgb - 0 1", Variant.CHESS960);
+
+		assertThat(position.legalMoves()).contains("b1a1", "b1h1");
+		assertThat(position.san("b1h1")).isEqualTo("O-O");
+		assertThat(position.san("b1a1")).isEqualTo("O-O-O");
+		position.play("b1h1");
+		assertThat(position.fen()).startsWith("1r3kr1/pppppppp/8/8/8/8/PPPPPPPP/R4RK1 b ");
+		assertThat(position.legalMoves()).contains("f8g8", "f8b8");
+		assertThat(position.san("f8g8")).isEqualTo("O-O");
+		assertThat(position.san("f8b8")).isEqualTo("O-O-O");
+		var queenside = position.copy();
+		queenside.play("f8b8");
+		assertThat(queenside.fen()).startsWith("2kr2r1/pppppppp/8/8/8/8/PPPPPPPP/R4RK1 w ");
+		position.play("f8g8");
+		assertThat(position.fen()).startsWith("1r3rk1/pppppppp/8/8/8/8/PPPPPPPP/R4RK1 w ");
+	}
+
 	@ParameterizedTest
 	@CsvSource(delimiter = ';', value = {
 			"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1; 20; 400; 8902; 197281",

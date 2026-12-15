@@ -65,6 +65,11 @@ export interface TournamentForm {
   tablebasePieces: string;
   tablebaseResults: 'all' | 'decisive' | 'draws';
   tablebaseIgnore50: boolean;
+  /**
+   * The DFRC settings of an edited or cloned tournament (F39), kept as they are: the form has no fields for them yet
+   * (its redesign, F40, adds them).
+   */
+  dfrc?: Pick<TournamentSettings, 'dfrcPositions' | 'chess960Draw'>;
 }
 
 /** The rules' fields when they are off: the values a rule starts with when it is switched on by hand. */
@@ -237,6 +242,9 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     ...booksForm(settings.openings),
     positionsPer: settings.positionsPer ?? 'round',
     ...rulesForm(settings.adjudication),
+    ...((settings.dfrcPositions?.length || settings.chess960Draw === 'dfrc') && {
+      dfrc: { dfrcPositions: settings.dfrcPositions ?? [], chess960Draw: settings.chess960Draw ?? 'chess960' },
+    }),
   };
 }
 
@@ -342,6 +350,8 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       ...(adjudication && { adjudication }),
       ...(openings && { openings }),
       positionsPer: form.positionsPer,
+      // kept while the tournament stays Chess960 without other positions; the server refuses mixed ones (F39)
+      ...(form.dfrc && form.variant === 'chess960' && !openings && startFens.length === 0 && chess960Positions.length === 0 && form.dfrc),
     },
   };
 }
