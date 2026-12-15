@@ -108,10 +108,11 @@ class TournamentsTests {
 		assertThat(tournaments.start(id, YOLO, T0).failure()).isNull();
 
 		assertRefused(tournaments.update(id, settings("t3"), YOLO, T0), 409, null);
-		assertRefused(tournaments.delete(id, YOLO), 409, null);
 		assertRefused(tournaments.start(id, YOLO, T0), 409, null);
 		assertThat(tournaments.cancel(id, YOLO, T0).failure()).isNull();
 		assertRefused(tournaments.cancel(id, YOLO, T0), 409, null);
+		// the one built-in account is an admin, who deletes a tournament also after its start
+		assertThat(tournaments.delete(id, YOLO).failure()).isNull();
 
 		UUID other = view(create(settings("other"))).id();
 		assertThat(tournaments.delete(other, YOLO).failure()).isNull();

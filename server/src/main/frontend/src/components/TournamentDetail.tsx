@@ -26,6 +26,7 @@ import { displayNames, ownerLine, partsOf } from '@/lib/names';
 import { manages, useSession } from '@/lib/session';
 import {
   allowedActions,
+  deleteQuestion,
   autoJoinPreview,
   autoJoinText,
   emptySlotsOf,
@@ -683,6 +684,7 @@ export function TournamentDetail({
   const invitations = account && !account.yolo && view.status === 'registering' ? emptySlotsOf(view, account.username) : [];
   // F33: an owner who runs another tournament queues this one; admins run several at once
   const starting = owner && view.status === 'registering' ? startAction(view.queue, account?.admin ?? false) : null;
+  const deleting = deleteQuestion(view, owner, account?.admin ?? false);
   const queued = view.queue?.position ?? 0;
   const waitLine = queued > 0 || starting === 'queue' ? queueLine(view.queue) : '';
   const refused = owner ? refusalLine(view.queue) : '';
@@ -745,15 +747,17 @@ export function TournamentDetail({
                 Make recurring
               </Button>
             )}
-            {actions.includes('delete') && (
+            {deleting && (
               <Button
                 variant="outline"
+                className="text-danger"
                 onClick={() =>
                   act(async () => {
                     await tournamentsApi.remove(id);
                     navigate('/tournaments');
-                  }, `Delete ${view.settings.name}?`)
+                  }, deleting)
                 }
+                data-delete
               >
                 Delete
               </Button>
