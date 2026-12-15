@@ -117,6 +117,30 @@ export function allowedActions(status: TournamentStatus, entries: number): Tourn
   }
 }
 
+/**
+ * The question asked before a tournament is deleted, or null when the account may not delete it: its owner as long
+ * as it has not started, an admin in every state.
+ */
+export function deleteQuestion(view: TournamentView, owner: boolean, admin: boolean): string | null {
+  if (!admin && !(owner && view.startedAt == null)) {
+    return null;
+  }
+  const name = view.settings.name;
+  const played = view.games.filter((game) => game.status === 'played').length;
+  const playing = view.games.filter((game) => game.status === 'playing').length;
+  const games = (count: number, what: string) => (count === 1 ? `1 ${what} game` : `${count} ${what} games`);
+  if (view.status === 'running') {
+    const stopped =
+      playing === 0 ? '' : playing === 1 ? ' Its running game is stopped.' : ` Its ${playing} running games are stopped.`;
+    const gone = played > 0 ? ` It is gone with its ${games(played, 'played')}.` : '';
+    return `Delete ${name} while it runs?${stopped}${gone} This cannot be undone.`;
+  }
+  if (played > 0) {
+    return `Delete ${name} with its ${games(played, 'played')}? This cannot be undone.`;
+  }
+  return `Delete ${name}? This cannot be undone.`;
+}
+
 /** Why an engine of a client cannot enter, as the server would answer; null when it can. */
 export function whyNotEnter(client: ClientView, engine: EngineView, view: TournamentView): string | null {
   const { settings } = view;

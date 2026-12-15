@@ -13,6 +13,7 @@ import {
   step,
   stoppedText,
   TOURNAMENT_PAGE,
+  SETTLE_MS,
   countdownSeconds,
   playerOf,
   pulse,
@@ -107,6 +108,15 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
       save({ target: { kind: 'next' }, from: current, seen: [], to: null, auto: true });
     }
   }, [view?.status, current, follow]);
+  // Steps once more when a follow that settles may go to a game that was already being played.
+  const [settled, setSettled] = useState(0);
+  useEffect(() => {
+    if (follow?.endedAt == null) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setSettled((count) => count + 1), Math.max(0, follow.endedAt + SETTLE_MS - Date.now()) + 50);
+    return () => window.clearTimeout(timer);
+  }, [follow?.endedAt]);
   useEffect(() => {
     if (!view || !follow) {
       return;
@@ -123,12 +133,12 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
         told(tournament, { ...follow, to: next.gameId });
         go(next.gameId);
       } else if (follow.to !== next.gameId) {
-        save({ ...follow, to: next.gameId });
+        save({ ...follow, to: next.gameId, toAt: Date.now() });
       }
     } else if (JSON.stringify(next.follow) !== JSON.stringify(follow)) {
       save(next.follow);
     }
-  }, [view, current, follow]);
+  }, [view, current, follow, settled]);
   const active = follow != null && (view?.status === 'running' || view?.status === 'registering');
   // A follow the page chose by itself does not hold anyone on the tournament's page.
   const guarded = active && !(follow.auto && current === TOURNAMENT_PAGE);
@@ -244,23 +254,35 @@ export function FollowSelect({
   );
 }
 
-/** Counts down from `seconds` and then calls `onElapsed` once. */
-function useCountdown(seconds: number, onElapsed: () => void): number {
-  const [left, setLeft] = useState(seconds);
+/**
+ * Counts down to `until` (ms since the epoch) and then calls `onElapsed` once; at once while the tab is hidden,
+ * where the browser slows timers down to once a minute and nobody reads the dialog, so that the page is in the
+ * game before it stops waiting for it.
+ */
+function useCountdown(until: number, onElapsed: () => void): number {
+  const remaining = () => (document.hidden ? 0 : Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+  const [left, setLeft] = useState(remaining);
   const elapsed = useRef(onElapsed);
   elapsed.current = onElapsed;
   useEffect(() => {
-    const until = Date.now() + seconds * 1000;
-    const timer = window.setInterval(() => {
-      const next = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    let done = false;
+    const check = () => {
+      const next = remaining();
       setLeft(next);
-      if (next === 0) {
+      if (next === 0 && !done) {
+        done = true;
         window.clearInterval(timer);
         elapsed.current();
       }
-    }, 200);
-    return () => window.clearInterval(timer);
-  }, [seconds]);
+    };
+    const timer = window.setInterval(check, 200);
+    document.addEventListener('visibilitychange', check);
+    check();
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [until]);
   return left;
 }
 
@@ -431,8 +453,10 @@ function EndedGame({ view, game, followed }: { view: TournamentView; game: strin
 }
 
 function Going({ control, view, to }: { control: FollowControl; view: TournamentView; to: string }) {
-  const seconds = countdownSeconds(view);
-  const left = useCountdown(seconds, control.ok);
+  // From when the page saw the game start, kept with the follow, so that a reload does not start the countdown again.
+  const [until] = useState(() => (control.follow?.toAt ?? Date.now()) + countdownSeconds(view) * 1000);
+  const [seconds] = useState(() => Math.max(1, Math.ceil((until - Date.now()) / 1000)));
+  const left = useCountdown(until, control.ok);
   const ok = useRef<HTMLButtonElement>(null);
   usePulse(ok, seconds);
   const game = view.games.find((candidate) => candidate.gameId === to);

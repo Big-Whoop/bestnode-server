@@ -244,8 +244,11 @@ class TournamentRepository {
 					.bind("series", seriesId)
 					.bind("due", due)
 					.then();
-			case Effects.DeleteTournament(UUID id) ->
-				database.sql("delete from tournament where id = :id").bind("id", id).then();
+			// its games first (their moves go with them): they refer to the tournament
+			case Effects.DeleteTournament(UUID id) -> database.sql("delete from game where tournament_id = :id")
+				.bind("id", id)
+				.then()
+				.then(database.sql("delete from tournament where id = :id").bind("id", id).then());
 		};
 	}
 
