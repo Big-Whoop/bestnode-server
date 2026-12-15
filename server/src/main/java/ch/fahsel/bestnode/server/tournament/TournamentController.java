@@ -412,6 +412,26 @@ public class TournamentController {
 				HttpStatus.OK);
 	}
 
+	/** Sets the time odds of the entry {@code user/client/engine} in percent, before the start (F35). */
+	@PutMapping("/tournaments/{id}/entries/{user}/{client}/{engine}/odds")
+	public Mono<ResponseEntity<Object>> odds(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@PathVariable String user, @PathVariable String client, @PathVariable String engine,
+			@RequestBody OddsRequest request) {
+		if (request == null || request.percent() == null) {
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("percent", "a whole percentage")));
+		}
+		return answer(tournaments -> tournaments.setOdds(id, Entry.id(user + "/" + client, engine), request.percent(),
+				account), HttpStatus.OK);
+	}
+
+	/**
+	 * Time odds for an entry (F35).
+	 *
+	 * @param percent 25 to 400; 100 for none
+	 */
+	public record OddsRequest(Integer percent) {
+	}
+
 	/** An entry from before F05, whose client has no user: {@code client/engine}. */
 	@DeleteMapping("/tournaments/{id}/entries/{client}/{engine}")
 	public Mono<ResponseEntity<Object>> removeWithoutUser(@AuthenticationPrincipal Account account,

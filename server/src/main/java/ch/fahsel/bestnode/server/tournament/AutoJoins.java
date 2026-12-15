@@ -39,7 +39,10 @@ final class AutoJoins {
 		if (criteria.variants() != null && !criteria.variants().contains(settings.variant())) {
 			return Optional.of("not a variant it plays");
 		}
-		long ms = AutoJoin.msPerSide(settings.initialMs(), settings.incrementMs());
+		if (!criteria.fitsType(settings.timeControl())) {
+			return Optional.of("time per move, which it does not play");
+		}
+		long ms = AutoJoin.msPerSide(settings.timeControl());
 		// the estimate in milliseconds against the bounds in seconds, so that a millisecond beyond a bound is beyond it
 		if (criteria.minSecondsPerSide() != null && ms < criteria.minSecondsPerSide() * 1_000L) {
 			return Optional.of("a shorter time control than it plays");
@@ -72,14 +75,20 @@ final class AutoJoins {
 			// settings turn a double round robin into a round robin with two games per encounter (F17)
 			case ROUND_ROBIN, DOUBLE_ROUND_ROBIN -> "round-robin";
 			case GAUNTLET -> "gauntlet";
+			case SWISS -> "swiss";
 		};
 	}
 
 	/**
 	 * The games an engine that joins by itself plays when every slot is filled: in a round robin one encounter with
-	 * each other slot, in a gauntlet's field one with each challenger slot; each encounter in every cycle (F17).
+	 * each other slot, in a gauntlet's field one with each challenger slot; each encounter in every cycle (F17); in a
+	 * Swiss one encounter per round (F36).
 	 */
 	static long gamesPerEntry(TournamentSettings settings) {
+		if (settings.format() == Format.SWISS) {
+			// one encounter per round (F36)
+			return (long) settings.swiss().roundsFor(Math.max(2, settings.totalSlots())) * settings.encounterGames();
+		}
 		long opponents = settings.gauntlet() ? settings.slots().stream().filter(Slot::isChallenger).count()
 				: Math.max(0, settings.totalSlots() - 1);
 		return opponents * settings.encounterGames() * settings.cycleCount();

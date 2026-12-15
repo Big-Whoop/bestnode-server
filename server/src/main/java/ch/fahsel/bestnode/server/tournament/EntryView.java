@@ -22,10 +22,19 @@ import java.time.Instant;
  *        that joined by itself); 1 while its engine is away
  * @param auto whether the engine joined by itself at the start (F21)
  * @param displayName the name to show ({@link Entry#shownName()}, F23)
+ * @param seed its seed in a Swiss, 1 for the top (F36), or {@code null}
  */
 public record EntryView(String id, String client, String engine, int number, String engineIdName, String status, String withdrawnReason,
 		Instant withdrawnAt, boolean connected, Instant absentSince, String slot, int maxParallel, boolean auto,
-		String displayName) {
+		String displayName, Integer seed) {
+
+	/** An entry without a seed, as before F36. */
+	public EntryView(String id, String client, String engine, int number, String engineIdName, String status,
+			String withdrawnReason, Instant withdrawnAt, boolean connected, Instant absentSince, String slot,
+			int maxParallel, boolean auto, String displayName) {
+		this(id, client, engine, number, engineIdName, status, withdrawnReason, withdrawnAt, connected, absentSince,
+				slot, maxParallel, auto, displayName, null);
+	}
 
 	/** An entry shown by its {@code id name}, else its engine's key, as before F23. */
 	public EntryView(String id, String client, String engine, int number, String engineIdName, String status,

@@ -145,6 +145,47 @@
       "wins"
     ]
   },
+  "swiss": {
+    "name": "Template",
+    "format": "swiss",
+    "gamesPerEncounter": 2,
+    "cycles": 1,
+    "roundMode": "round-by-round",
+    "seeding": "ranking",
+    "swiss": {
+      "rounds": null
+    },
+    "initialMs": 180000,
+    "incrementMs": 2000,
+    "multiPv": 1,
+    "ponder": false,
+    "rated": true,
+    "tiebreaks": [
+      "buchholz-cut-1",
+      "buchholz",
+      "sonneborn-berger",
+      "direct-encounter",
+      "wins"
+    ],
+    "followWaitSeconds": 20,
+    "maxParallel": 0,
+    "visibility": "public",
+    "slots": [],
+    "openSlots": 4,
+    "autoJoin": true,
+    "startFens": [],
+    "variant": "standard",
+    "chess960Positions": [],
+    "adjudication": {
+      "draw": {
+        "fromMove": 35,
+        "moves": 5,
+        "withinCp": 15,
+        "quietOnly": true
+      }
+    },
+    "positionsPer": "round"
+  },
   "league": {
     "name": "Template",
     "format": "round-robin",

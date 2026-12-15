@@ -47,4 +47,12 @@ public interface Player {
 	default boolean knowsVariants() {
 		return true;
 	}
+
+	/**
+	 * Whether the client knows stages and time per move: protocol 0.16 or later (F35). An older client plays only base
+	 * plus increment.
+	 */
+	default boolean knowsTimeControls() {
+		return true;
+	}
 }

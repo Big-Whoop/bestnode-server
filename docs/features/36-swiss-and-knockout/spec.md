@@ -1,6 +1,6 @@
 # F36: Swiss and knockout
 
-- **Status:** approved
+- **Status:** approved; part 1 (Swiss) built, part 2 (knockout) open
 - **Repositories:** server (the spec lives here), client (two more values in the auto-join format list). The protocol
   does not change: `AutoJoin.formats` are strings that the server names.
 - **Builds on:** F04 (tournaments, standings), F05 (slots), F11 (round modes), F14 (Chess960 positions), F17 (format,

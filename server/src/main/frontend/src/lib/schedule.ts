@@ -2,7 +2,21 @@ import { displayNames } from '@/lib/names';
 import type { Slot, TournamentSettings, TournamentView } from '@/lib/types';
 
 /** Who meets whom (F17). */
-export const FORMATS = { 'round-robin': 'Round robin', gauntlet: 'Gauntlet' } as const;
+export const FORMATS = { 'round-robin': 'Round robin', gauntlet: 'Gauntlet', swiss: 'Swiss' } as const;
+
+/** The most rounds a Swiss may ask for (F36). */
+export const MAX_SWISS_ROUNDS = 30;
+
+/** A Swiss's default rounds for `entrants` entries (F36): ceil(log2 n) + 2. */
+export function defaultSwissRounds(entrants: number): number {
+  return Math.ceil(Math.log2(Math.max(entrants, 2))) + 2;
+}
+
+/** The rounds a Swiss plays (F36): the asked or default rounds, at most one fewer than the entries, at least 1. */
+export function swissRounds(settings: Pick<TournamentSettings, 'swiss'>, entrants: number): number {
+  const asked = settings.swiss?.rounds ?? defaultSwissRounds(entrants);
+  return Math.max(1, Math.min(asked, entrants - 1));
+}
 
 /** The games of one encounter, 1 or 2; settings stored before F17 have none and play 1. */
 export function encounterGames(settings: Pick<TournamentSettings, 'gamesPerEncounter'>): number {
@@ -19,12 +33,17 @@ export function cycleCount(settings: Pick<TournamentSettings, 'cycles'>): number
  * and one cycle are not mentioned; `challengers` are the challengers' names, `field` the number of the others.
  */
 export function scheduleText(
-  settings: Pick<TournamentSettings, 'format' | 'gamesPerEncounter' | 'cycles'>,
+  settings: Pick<TournamentSettings, 'format' | 'gamesPerEncounter' | 'cycles' | 'swiss'>,
   challengers: string[] = [],
   field = 0,
 ): string {
   const games = encounterGames(settings);
   const cycles = cycleCount(settings);
+  if (settings.format === 'swiss') {
+    const rounds = settings.swiss?.rounds ?? (field > 1 ? defaultSwissRounds(field) : null);
+    const shown = rounds != null && field > 1 ? Math.min(rounds, field - 1) : rounds;
+    return ['Swiss', shown != null ? `${shown} round${shown === 1 ? '' : 's'}` : null, games > 1 ? `${games} games` : null].filter(Boolean).join(' · ');
+  }
   const format =
     settings.format === 'gauntlet'
       ? challengers.length > 0
@@ -36,16 +55,19 @@ export function scheduleText(
 
 /** The games a schedule has, byes not counted (F17): `entrants` entries of which `challengers` challengers. */
 export function totalGames(
-  settings: Pick<TournamentSettings, 'format' | 'gamesPerEncounter' | 'cycles'>,
+  settings: Pick<TournamentSettings, 'format' | 'gamesPerEncounter' | 'cycles' | 'swiss'>,
   entrants: number,
   challengers: number,
 ): number {
+  if (settings.format === 'swiss') {
+    return entrants < 2 ? 0 : swissRounds(settings, entrants) * Math.floor(entrants / 2) * encounterGames(settings);
+  }
   const encounters = settings.format === 'gauntlet' ? challengers * (entrants - challengers) : (entrants * (entrants - 1)) / 2;
   return encounters * encounterGames(settings) * cycleCount(settings);
 }
 
 /** The schedule's size before the start, from the slots: `2 challengers × 5 field · 20 games per cycle · 1000 games`. */
-export function sizeText(settings: Pick<TournamentSettings, 'format' | 'gamesPerEncounter' | 'cycles' | 'slots' | 'openSlots'>): string {
+export function sizeText(settings: Pick<TournamentSettings, 'format' | 'gamesPerEncounter' | 'cycles' | 'slots' | 'openSlots' | 'swiss'>): string {
   const entrants = settings.slots.length + (settings.openSlots ?? 0);
   const challengers = settings.format === 'gauntlet' ? settings.slots.filter((slot: Slot) => slot.challenger).length : 0;
   const total = totalGames(settings, entrants, challengers);
@@ -105,5 +127,9 @@ export function gauntletText(view: Pick<TournamentView, 'settings' | 'entries'>)
   const active = view.entries.filter((entry) => entry.status === 'active');
   const challengers = challengersOf(view).filter((id) => active.some((entry) => entry.id === id));
   const name = displayNames(view.entries);
+  if (view.settings.format === 'swiss') {
+    // a Swiss's rounds are fixed by the entries at the start, withdrawn ones included (F36)
+    return scheduleText(view.settings, [], view.entries.filter((entry) => entry.status !== 'removed').length);
+  }
   return scheduleText(view.settings, challengers.map(name), active.length - challengers.length);
 }

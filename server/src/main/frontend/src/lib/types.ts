@@ -44,9 +44,20 @@ export interface Competitor {
   displayName?: string | null;
 }
 
+/** A stage of a clock (F35): `moves` in `timeMs`, or the rest of the game when `moves` is null; the last repeats. */
+export interface Stage {
+  moves?: number | null;
+  timeMs: number;
+  incrementMs: number;
+}
+
+/** A time control (F35): a clock of stages, or a time per move. `initialMs`/`incrementMs` are the first stage's. */
 export interface TimeControl {
   initialMs: number;
   incrementMs: number;
+  type?: 'clock' | 'movetime' | null;
+  stages?: Stage[] | null;
+  moveTimeMs?: number | null;
 }
 
 export interface GameHeader {
@@ -62,6 +73,11 @@ export interface GameHeader {
   /** The rules (F14); absent in answers of servers before F14, which mean standard. */
   variant?: Variant | null;
   timeControl: TimeControl;
+  /** Black's time control when time odds make it differ; then `timeControl` is White's (F35). */
+  blackTimeControl?: TimeControl | null;
+  /** Clock moves a side had played before a replacement game started (F35). */
+  whiteStartClockMoves?: number | null;
+  blackStartClockMoves?: number | null;
   /** When the game was assigned. */
   startedAt: string;
   /** When its first clock started, which its duration counts from; absent before, and for games stored before. */
@@ -257,7 +273,9 @@ export interface GameListEntry {
 // Tournaments, as `tournament` writes them (see docs/features/04-tournaments/spec.md).
 
 /** Who meets whom (F17); the server reads the old `double-round-robin` as round robin with 2 games per encounter. */
-export type Format = 'round-robin' | 'gauntlet';
+export type Format = 'round-robin' | 'gauntlet' | 'swiss';
+/** How a Swiss orders its entries before round 1 (F36): by the rankings, at random, or in slot order. */
+export type Seeding = 'ranking' | 'random' | 'slots';
 /** The rules a tournament's games are played by (F14). */
 export type Variant = 'standard' | 'chess960';
 /** When the games of a round may start (F11). */
@@ -309,6 +327,10 @@ export interface TournamentSettings {
   format: Format;
   initialMs: number;
   incrementMs: number;
+  /** The whole time control (F35); `initialMs`/`incrementMs` are its first stage. */
+  timeControl?: TimeControl | null;
+  /** Time odds in percent by entrant id, only those other than 100 (F35). */
+  timeOdds?: Record<string, number> | null;
   multiPv: number;
   ponder: boolean;
   /** Who may see it, its games and their streams (F05). */
@@ -351,6 +373,10 @@ export interface TournamentSettings {
   startsAt?: string | null;
   /** The tiebreaks after points, in order (F38). */
   tiebreaks?: string[];
+  /** How a Swiss seeds its entries (F36); null in other formats. */
+  seeding?: Seeding | null;
+  /** A Swiss's rounds (F36): null rounds for the default, ceil(log2 n) + 2; null in other formats. */
+  swiss?: { rounds?: number | null } | null;
 }
 
 export type PositionsPer = 'round' | 'encounter';
@@ -425,6 +451,8 @@ export interface EntryView {
   auto?: boolean;
   /** The name its engine is shown under (F23). */
   displayName?: string | null;
+  /** Its seed in a Swiss (F36), 1 the highest, fixed at the start; null before the start and in other formats. */
+  seed?: number | null;
 }
 
 /** A connected engine that would join the tournament by itself if it started now (F21). */

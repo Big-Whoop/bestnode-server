@@ -1,6 +1,7 @@
+import { shortForm } from './clock';
 import { namedOf, ownerOf, shownNameOf } from './names';
 import { MATE_VALUE } from './score';
-import type { Clocks, Color, GameResult, Score } from './types';
+import type { Clocks, Color, GameResult, Score, TimeControl } from './types';
 
 /** The live boards (F26): running games as mini boards, their filters, sorts, order and kept settings. */
 
@@ -34,7 +35,9 @@ export interface BoardView {
   round: string;
   variant?: 'standard' | 'chess960' | null;
   opening?: { book: string; number: number; name?: string | null } | null;
-  timeControl: { initialMs: number; incrementMs: number };
+  timeControl: TimeControl;
+  /** Black's when time odds make it differ (F35). */
+  blackTimeControl?: TimeControl | null;
   startedAt: string;
   white: BoardSide;
   black: BoardSide;
@@ -157,8 +160,8 @@ export function maxLoad(board: BoardView): number | null {
 }
 
 export function timeControlOf(board: BoardView): string {
-  const s = (ms: number) => (ms % 1000 === 0 ? String(ms / 1000) : (ms / 1000).toFixed(1));
-  return `${s(board.timeControl.initialMs)}+${s(board.timeControl.incrementMs)}`;
+  const white = shortForm(board.timeControl);
+  return board.blackTimeControl ? `${white} / ${shortForm(board.blackTimeControl)}` : white;
 }
 
 // --- filters ---

@@ -48,6 +48,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-mail")
     implementation(libs.bouncycastle)
     implementation(libs.chesslib)
+    // Swiss pairing by minimum-weight perfect matching (F36, ADR 0054)
+    implementation(libs.jgrapht.core)
     runtimeOnly("org.postgresql:r2dbc-postgresql")
     // JDBC only for Flyway (ADR 0008); an architecture rule keeps it out of the main code.
     runtimeOnly("org.flywaydb:flyway-database-postgresql")

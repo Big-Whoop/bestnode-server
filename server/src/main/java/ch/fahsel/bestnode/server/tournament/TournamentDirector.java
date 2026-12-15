@@ -91,17 +91,21 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 
 	private final BlockingEdge edge;
 
+	/** The latest rankings, for a Swiss's seeding (F36). */
+	private final RankingsLifecycle rankings;
+
 	private Disposable running;
 
 	TournamentDirector(TournamentRepository repository, PlayerDirectory directory, GameRunner runner,
 			TournamentEvents events, TournamentProperties properties, ShutdownProperties shutdown, AccessProperties access,
 			GameEvents gameEvents, ClientNotices notices, UpdateProperties update, UpdateInstaller installer,
-			BlockingEdge edge) {
+			BlockingEdge edge, RankingsLifecycle rankings) {
 		this.gameEvents = gameEvents;
 		this.notices = notices;
 		this.update = update;
 		this.installer = installer;
 		this.edge = edge;
+		this.rankings = rankings;
 		this.repository = repository;
 		this.directory = directory;
 		this.runner = runner;
@@ -292,6 +296,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse {
 				var tournaments = new Tournaments(loaded.getT1(), loaded.getT2(), loaded.getT3(), properties,
 						UUID::randomUUID, restart, Instant.now());
 				tournaments.updateProperties(update);
+				tournaments.ratings(rankings::ratings);
 				tournaments.restoreSeries(loaded.getT6(), loaded.getT7());
 				tournaments.restoreUpdate(loaded.getT4().orElse(null), Instant.now(), restart, loaded.getT5().orElse(null));
 				LOG.info("{} tournaments loaded, {} games left behind by the last run", loaded.getT1().size(),

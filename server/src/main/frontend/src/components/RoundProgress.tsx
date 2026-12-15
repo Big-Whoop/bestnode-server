@@ -91,7 +91,9 @@ export function RoundProgress({ view, action }: { view: TournamentView; action?:
         {released
           ? (view.settings.cycles ?? 1) > 1 && view.roundsPerCycle
             ? `Cycle ${cycleOf(released.round, view.roundsPerCycle)}, round ${roundInCycle(released.round, view.roundsPerCycle)}, Games: `
-            : `Round ${released.round}, Games: `
+            : view.settings.format === 'swiss' && view.roundsPerCycle
+              ? `Round ${released.round} of ${view.roundsPerCycle}, Games: `
+              : `Round ${released.round}, Games: `
           : 'Games: '}
         <Counts counts={released ?? progress.total} failures={failures} />
       </span>

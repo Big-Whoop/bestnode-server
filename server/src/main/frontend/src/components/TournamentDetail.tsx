@@ -18,10 +18,11 @@ import { rulesText, tablebaseWarning } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
 import { openingsText, positionsPerText } from '@/lib/openings';
 import { engineDetailsText, entryParallelShort, entryParallelText, gamesRunning, maxParallelText } from '@/lib/parallel';
-import { formatTimeControl } from '@/lib/clock';
+import { controlOf, hasTimeOdds, oddsBadge, settingsShortForm } from '@/lib/clock';
 import { durationLine } from '@/lib/duration';
 import { useNow } from '@/lib/useNow';
 import { crossCell, gauntletText, inverted } from '@/lib/schedule';
+import { swissCells, swissRoundsNote } from '@/lib/swiss';
 import { formatElo, formatError, formatPercent } from '@/lib/elo';
 import { navigate } from '@/lib/router';
 import { displayNames, ownerLine, partsOf } from '@/lib/names';
@@ -60,6 +61,8 @@ export const VISIBILITIES = {
   participants: 'Participants may watch',
 } as const;
 
+const SEEDINGS = { ranking: 'Seeded by ranking', random: 'Seeded at random', slots: 'Seeded in slot order' } as const;
+
 function slotsText(listed: number, open: number): string {
   const parts = [listed > 0 ? `${listed} slot${listed === 1 ? '' : 's'}` : null, open > 0 ? `${open} open` : null].filter(Boolean);
   return parts.length === 0 ? 'no slots' : parts.join(' + ');
@@ -79,11 +82,13 @@ export function Settings({ view }: { view: TournamentView }) {
     row(
       'Format',
       gauntletText(view),
+      settings.format === 'swiss' && swissRoundsNote(settings.swiss?.rounds, view.entries.filter((entry) => entry.status !== 'removed').length, view.roundsPerCycle),
+      settings.format === 'swiss' && settings.seeding && SEEDINGS[settings.seeding],
       settings.variant === 'chess960' && 'Chess960',
       ROUND_MODES[settings.roundMode ?? 'available-opponents'],
-      settings.rated ? 'Rated' : 'Not rated',
+      settings.rated && hasTimeOdds(settings) ? 'Not rated (time odds)' : settings.rated ? 'Rated' : 'Not rated',
     ),
-    row('Time', formatTimeControl(settings.initialMs, settings.incrementMs)),
+    row('Time', settingsShortForm(settings)),
     row('Engines', `MultiPV ${settings.multiPv}`, settings.ponder ? 'Ponder on' : 'Ponder off', maxParallelText(settings)),
     row('Openings', settings.openings ? openingsText(settings.openings) : positionsText(settings), positionsPerText(settings)),
     row('Entries', slotsText(settings.slots.length, settings.openSlots ?? 0), settings.autoJoin ? 'Auto-join on' : 'Auto-join off'),
@@ -186,8 +191,13 @@ export function EntryStandings({
   const deciding = decidingTiebreaks(view.standings.standings, tiebreaks);
   const name = displayNames(view.entries);
   const gauntlet = view.settings.format === 'gauntlet';
+  // a Swiss shows its rounds instead of the all-against-all grid, and the seeds (F36)
+  const swiss = view.settings.format === 'swiss';
+  const seedOf = (entrant: string) => view.entries.find((entry) => entry.id === entrant)?.seed;
+  const seeded = swiss && view.entries.some((entry) => entry.seed != null);
+  const swissRounds = swiss ? Math.max(view.roundsPerCycle ?? 0, ...view.games.map((game) => game.round)) : 0;
   // the columns: every entry in a round robin; in a gauntlet the challengers, whom the field's rows are scored against
-  const columns = crosstable.map((row) => row.entrant);
+  const columns = swiss ? [] : crosstable.map((row) => row.entrant);
   const resultsOf = (entrant: string, column: string): string[] | null => {
     if (!gauntlet) {
       return crosstable.find((row) => row.entrant === entrant)?.results[column] ?? [];
@@ -198,7 +208,7 @@ export function EntryStandings({
     }
     return inverted(challenger.results[entrant] ?? []);
   };
-  const width = 8 + (scored ? 1 : 0) + columns.length;
+  const width = 8 + (scored ? 1 : 0) + columns.length + (seeded ? 1 : 0) + swissRounds;
   const [pair, setPair] = useState<[string, string] | null>(null);
   const summary = summaryText(view.standings.summary);
   const title = (
@@ -229,6 +239,11 @@ export function EntryStandings({
               <thead className={cn('text-muted-foreground text-xs whitespace-nowrap', single && 'bg-card sticky top-0 z-10')}>
                 <tr className="border-b border-border">
                   <th className="px-3 py-1 text-left">#</th>
+                  {seeded && (
+                    <th className="px-1 py-1 text-right" title="Seed: the entry's place in the order at the start, 1 the highest">
+                      Seed
+                    </th>
+                  )}
                   <th className="px-2 py-1 text-left">Entry</th>
                   <th className="px-2 py-1 text-right">Pts</th>
                   <th className="hidden px-2 py-1 text-right @xl:table-cell" title="Elo relative to the field average, with its 95 % interval">
@@ -253,6 +268,11 @@ export function EntryStandings({
                   {columns.map((column, index) => (
                     <th key={column} className="hidden px-2 py-1 text-center @3xl:table-cell" title={column}>
                       {gauntlet ? name(column) : index + 1}
+                    </th>
+                  ))}
+                  {Array.from({ length: swissRounds }, (_, index) => (
+                    <th key={`r${index + 1}`} className="hidden px-2 py-1 text-center @3xl:table-cell" title={`Round ${index + 1}: result, opponent's seed, colour; points after it`}>
+                      R{index + 1}
                     </th>
                   ))}
                   {!single && <th className="hidden @xl:table-cell" />}
@@ -298,6 +318,7 @@ export function EntryStandings({
                     <td className="px-3 py-1.5 align-top whitespace-nowrap">
                       {standing ? (standing.shared ? `${standing.place}=` : standing.place) : entry?.number ?? ''}
                     </td>
+                    {seeded && scored && <td className="text-muted-foreground px-1 py-1.5 text-right align-top">{entry?.seed ?? ''}</td>}
                     {/* on narrow screens it takes the room left and cuts a long name (max-w-0 lets the cell shrink below its text) */}
                     <td className="w-full max-w-0 min-w-32 px-2 py-1.5 @3xl:max-w-none">
                       <div className="flex min-w-0 items-center gap-2">
@@ -308,6 +329,11 @@ export function EntryStandings({
                         <span className={cn('min-w-0 truncate font-medium', standing?.withdrawn && 'text-muted-foreground line-through')} title={entry?.engineIdName ? `UCI: ${entry.engineIdName}` : undefined}>
                           {name(entrant)}
                         </span>
+                        {oddsBadge(controlOf(view.settings), view.settings.timeOdds?.[entrant]) && (
+                          <span className="text-muted-foreground shrink-0 text-xs tabular-nums" title="Time odds: this entry's time control" data-odds>
+                            {oddsBadge(controlOf(view.settings), view.settings.timeOdds?.[entrant])}
+                          </span>
+                        )}
                         {entry?.auto && (
                           <span
                             className="rounded border border-border px-1 text-[10px] font-semibold text-muted-foreground uppercase"
@@ -398,6 +424,33 @@ export function EntryStandings({
                             </td>
                           );
                         })}
+                        {swissRounds > 0 &&
+                          (() => {
+                            const cells = swissCells(view.games, entrant, seedOf);
+                            return Array.from({ length: swissRounds }, (_, index) => {
+                              const cell = cells.find((each) => each.round === index + 1);
+                              return (
+                                <td key={`r${index + 1}`} className="hidden px-2 py-1.5 text-center align-top whitespace-nowrap @3xl:table-cell" data-swiss-round>
+                                  {cell?.opponent ? (
+                                    <button
+                                      type="button"
+                                      className={cn('rounded px-1 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', cell.open && 'text-info')}
+                                      title={`Round ${cell.round}: ${name(entrant)} vs ${name(cell.opponent)}${cell.open ? ' (being played)' : ''}`}
+                                      onClick={() => setPair([entrant, cell.opponent!])}
+                                    >
+                                      {cell.text}
+                                      {cell.score && <div className="text-xs text-muted-foreground">{cell.score}</div>}
+                                    </button>
+                                  ) : cell ? (
+                                    <span title={`Round ${cell.round}: the bye, a won encounter`}>
+                                      {cell.text}
+                                      {cell.score && <div className="text-xs text-muted-foreground">{cell.score}</div>}
+                                    </span>
+                                  ) : null}
+                                </td>
+                              );
+                            });
+                          })()}
                       </>
                     )}
                     {!single && <td className="hidden px-2 py-1 text-right align-top @xl:table-cell">{buttons}</td>}

@@ -5,7 +5,7 @@ import { LiveBoards } from '@/components/LiveBoards';
 import { Logo } from '@/components/Logo';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { rankingsApi, tournamentsApi, useGames, usePolled } from '@/lib/api';
-import { formatTimeControl } from '@/lib/clock';
+import { settingsShortForm } from '@/lib/clock';
 import { ago, feedOf, latestResults, leaderOf, sidesOf } from '@/lib/landing';
 import { namedOf, ownerLine, shownNameOf } from '@/lib/names';
 import { setupPath } from '@/lib/router';
@@ -112,7 +112,7 @@ function FeedItem({ tournament, view }: { tournament: TournamentSummary; view?: 
   const status = tournament.status === 'cancelled' ? 'finished' : tournament.status;
   const [badge, badgeClass] = STATUS_BADGE[status];
   const leader = view ? leaderOf(view) : null;
-  const timeControl = formatTimeControl(s.initialMs, s.incrementMs);
+  const timeControl = settingsShortForm(s);
   return (
     <Link href={`/tournaments/${encodeURIComponent(tournament.id)}`} className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-4 px-4 py-3 hover:bg-muted">
       <span className={cn('justify-self-start rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase', badgeClass)}>{badge}</span>

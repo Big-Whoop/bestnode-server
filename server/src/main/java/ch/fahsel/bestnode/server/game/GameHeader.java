@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.game;
 
+import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.protocol.Variant;
 import java.time.Instant;
@@ -25,14 +26,28 @@ import java.util.UUID;
  * @param opening the opening from a book (F19), or {@code null}
  * @param playStartedAt when the first clock started, which the game's duration counts from; {@code null} before, and
  *        for games stored before it was kept
+ * @param blackTimeControl black's clock when it differs from {@code timeControl}, then white's (time odds, F35), else
+ *        {@code null}
+ * @param whiteStartClockMoves the clock moves white played in the parts a replacement game continues (F35), else
+ *        {@code null}
+ * @param blackStartClockMoves black's likewise
  */
 public record GameHeader(UUID id, UUID tournamentId, String event, String round, Competitor white, Competitor black,
 		String startFen, TimeControl timeControl, Instant startedAt, Long whiteStartMs, Long blackStartMs,
-		UUID continues, Variant variant, Adjudication adjudication, Opening opening, Instant playStartedAt) {
+		UUID continues, Variant variant, Adjudication adjudication, Opening opening, Instant playStartedAt,
+		TimeControl blackTimeControl, Integer whiteStartClockMoves, Integer blackStartClockMoves) {
 
 	public GameHeader {
 		variant = Variant.orStandard(variant);
 		adjudication = adjudication == null || adjudication.none() ? null : adjudication;
+	}
+
+	/** A header with the same clock for both sides, from the start, as before F35. */
+	public GameHeader(UUID id, UUID tournamentId, String event, String round, Competitor white, Competitor black,
+			String startFen, TimeControl timeControl, Instant startedAt, Long whiteStartMs, Long blackStartMs,
+			UUID continues, Variant variant, Adjudication adjudication, Opening opening, Instant playStartedAt) {
+		this(id, tournamentId, event, round, white, black, startFen, timeControl, startedAt, whiteStartMs, blackStartMs,
+				continues, variant, adjudication, opening, playStartedAt, null, null, null);
 	}
 
 	/** A header of a game whose first clock has not started. */
@@ -76,12 +91,25 @@ public record GameHeader(UUID id, UUID tournamentId, String event, String round,
 		return new GameHeader(setup.id(), setup.tournamentId(), setup.event(), setup.round(),
 				Competitor.of(setup.white()), Competitor.of(setup.black()), setup.startFen(), setup.timeControl(),
 				startedAt, setup.whiteStartMs(), setup.blackStartMs(), setup.continues(), setup.variant(),
-				setup.adjudication(), setup.opening());
+				setup.adjudication(), setup.opening(), null, setup.blackTimeControl(), setup.whiteStartClockMoves(),
+				setup.blackStartClockMoves());
+	}
+
+	/** The clock {@code color} starts with: its start time in a replacement game, else its time control's (F35). */
+	public long startMs(Color color) {
+		Long start = color == Color.WHITE ? whiteStartMs : blackStartMs;
+		return start != null ? start : timeControl(color).initialMs();
+	}
+
+	/** The time control of {@code color} (F35). */
+	public TimeControl timeControl(Color color) {
+		return color == Color.BLACK && blackTimeControl != null ? blackTimeControl : timeControl;
 	}
 
 	/** The same header, the first clock started at {@code at}. */
 	public GameHeader withPlayStartedAt(Instant at) {
 		return new GameHeader(id, tournamentId, event, round, white, black, startFen, timeControl, startedAt,
-				whiteStartMs, blackStartMs, continues, variant, adjudication, opening, at);
+				whiteStartMs, blackStartMs, continues, variant, adjudication, opening, at, blackTimeControl,
+				whiteStartClockMoves, blackStartClockMoves);
 	}
 }
