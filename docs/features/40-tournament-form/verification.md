@@ -1,6 +1,6 @@
 # F40: Verification
 
-- **Pull requests:** server #(this PR)
+- **Pull requests:** server #137
 - **Built by:** Claude (project thread "Propose new create and edit tournament form")
 - **Reviewed by:** a second Claude agent (see the pull request)
 
