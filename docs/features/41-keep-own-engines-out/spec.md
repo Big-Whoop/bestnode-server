@@ -2,42 +2,39 @@
 
 - **Status:** draft
 - **Repositories:** server only. The protocol and the client do not change.
-- **Builds on:** F05 (owners, slots, withdrawing), F21 (auto-join), F30 (fillers, open slots shared per user),
-  F34 (series), F40 (tournament form).
+- **Builds on:** F05 (owners, slots, withdrawing), F09 (engines per client), F21 (auto-join), F30 (fillers, open
+  slots shared per user), F34 (series), F40 (tournament form).
 
 ## Goal
 
 Peter, 2026-12-15: "Es muss die Möglichkeit geben, eigene Engines von eigenen Turnieren ausschliessen zu können."
 Today an owner who opens slots and leaves auto-join on gets their own engines in their own tournament whenever those
-engines' auto-join criteria fit: they take open slots at the start like anyone's (F21, F30), and in a series (F34)
-every occurrence fills itself that way. The owner who runs a tournament for others cannot stop that except by
-turning auto-join off for the engine everywhere, or by withdrawing it after the start, which forfeits its games.
-Afterwards the owner says per tournament **"my engines do not join by themselves"**, and auto-join then fills the
-slots only with other users' engines.
+engines' auto-join criteria fit, and in a series (F34) every occurrence fills itself that way. Two configured engines
+of one client (F09) can also both enter and play each other on the same machine. Afterwards the owner says per
+tournament **whose engines join**, with three checkboxes (Peter, 2026-12-15 08:02):
+
+- **Same client**: several of the owner's engines from one client, to test on one machine;
+- **My other clients**: the owner's engines from their other clients, to test machine against machine;
+- **Other users**: other users' engines, to play with others.
+
+The default is **Other users** only: the owner's own engines stay out of their own tournament.
 
 ## Scope
 
 In:
 
-- A tournament setting `ownerAutoJoin`: whether the owner's own engines may join the tournament by themselves.
-- The auto-join draw and the auto-join candidates leave the owner's engines out when it is off.
-- One switch in the form's **Entries** section, the summary line, the tournament page's settings.
-- **One engine per client in a tournament** (Peter, 2026-12-15: one's own engines meet only on different clients):
-  a client that already has an entry in a tournament brings no second engine into it, by any way of entering.
-
-What already works and stays as it is (checked in `Tournaments.remove`):
-
-- The owner's **engine slots** are chosen by hand; an owner who wants none adds none.
-- **Before the start** the owner (or an admin) removes any entry, also one of their own that took an open slot by
-  hand; **after the start** they withdraw it, its remaining games are forfeited (F04).
-- **Fillers** (F30) are offered by hand, by the user themselves; the owner removes any filler.
-- Entering an open slot by hand: an owner who enters their own engine wants it there.
+- A tournament setting `engineJoin`: the set of the three choices, at least one.
+- Every way into a tournament obeys it: the owner's engine slots, entering a slot by hand, asking for a slot (F05),
+  fillers (F30) and auto-join (F21, F30).
+- Three checkboxes in the form's **Entries** section (F40), the summary line, the tournament page's settings.
 
 Not in:
 
 - A criterion on the engine's side in the client ("never in my own tournaments"): not wanted (Peter, 2026-12-15).
-- Keeping out the engines of other chosen users (a block list): not asked for.
-- A rule that a tournament may not have the owner's engines at all: the owner still adds engine slots by hand.
+- Rules for how other users' engines share a tournament: they stay as F05 and F30 say (one open slot each by hand,
+  more through fillers and auto-join, own engines of that user may meet).
+- Removing entries: the owner (or an admin) already removes any entry before the start and withdraws one after it
+  (`Tournaments.remove`); the setting itself never removes an entry.
 
 ## Behaviour
 
@@ -45,93 +42,85 @@ Not in:
 
 | Field | Values | Default |
 |---|---|---|
-| `ownerAutoJoin` | true, false | **false** for a new tournament (Peter, 2026-12-15); `null` in settings stored before F41 reads as true, so they behave as before |
+| `engineJoin` | a non-empty set of `same-client`, `other-clients`, `other-users` | `["other-users"]` for a new tournament; settings stored before F41 read as all three (today's behaviour) |
 
-- `POST /api/tournaments` without it stores false. `POST /api/tournaments` and `PUT /api/tournaments/{id}` take it in the settings; a `PUT` without it keeps the
-  stored value (as `tiebreaks`, F38). It may be changed until the start, like the other settings.
-- Clone and series keep it: a series' occurrences (F34) get it from the series' settings.
-- In yolo mode (no owner) it has no effect; the form hides it.
-- It only matters when `autoJoin` is on and the tournament has open slots or invited users' slots.
+- `POST /api/tournaments` without it stores the default; `PUT /api/tournaments/{id}` without it keeps the stored
+  value (as `tiebreaks`, F38). An empty set is refused ("choose whose engines join"). It may be changed until the
+  start; a change that the current entries break is refused, naming the entries (the owner removes them first).
+- Clone and series keep it; a series' occurrences (F34) get it from the series' settings.
+- In yolo mode (no owner, every client its own user) only `other-users` counts; the form hides the checkboxes.
 
-### Auto-join
+### Whose engines may be in the tournament
 
-With `ownerAutoJoin` false, an engine whose user (F21: the client's owner) is the tournament's owner is **not a
-candidate**: it is left out of `autoJoinCandidates` on the tournament page while registering, and out of the draw at
-the start (F21, F30), as if its criteria did not fit. The free open slots go to the other users' candidates; slots
-nobody takes are dropped at the start as today (F05).
+"The owner's engines" are the engines on clients of the tournament's owner (F05 `Account.userOf`).
 
-An invited-user slot for the owner themselves is filled only by the owner's own engine, so with `ownerAutoJoin` false
-it is not filled by auto-join either and stays for the owner to fill by hand.
+| Checked | The owner's engines in the tournament | Other users' engines |
+|---|---|---|
+| `other-users` only (default) | none | as F05/F30 |
+| `same-client` | any number, all from **one** client | none unless `other-users` |
+| `other-clients` | at most **one per client**, from any number of clients | none unless `other-users` |
+| `same-client` and `other-clients` | any number from any clients | none unless `other-users` |
 
-The owner's engines that are entered by an engine slot, by hand in an open slot or as fillers stay entries as they
-are; the setting never removes an entry.
+So `same-client` alone is a test on one machine, `other-clients` alone a test of one engine per machine, and either
+with `other-users` mixes the owner's engines with everyone's.
 
-### One engine per client
-
-The same engine (same client, same configured engine) can already enter a tournament only once (`whyNot`: "has
-already entered"). Two different configured engines on one client (for example two Stockfish configurations, F09)
-can today both enter and then play each other on the same machine, sharing its cores and memory. From F41 a
-tournament holds **at most one active entry per client**:
-
-- Engine slots: the form and the API refuse a second engine slot of the same client ("one engine per client in a
-  tournament").
-- Entering a slot by hand, asking for a slot (F05) and offering a filler (F30) are refused for an engine whose
-  client already has an entry or a filler there.
-- Auto-join (F21, F30): a client's engines count as taken once one of them is drawn; the draw goes on with other
-  clients. The draw's `fits` already counts engines drawn earlier, so this is one more condition there.
-- Withdrawn entries do not count; one engine of the client may enter in its place before the start.
-- Tournaments stored before F41 keep their entries; the rule applies to new entries only.
-- The same engine binary on two clients of one user may still meet: those are two setups (vision: the setup
-  competes).
+- An entry, engine slot, request or filler that the setting does not allow is refused with the reason ("this
+  tournament takes no engines of its owner", "only one client of the owner", "one engine per client of the owner",
+  "this tournament takes only its owner's engines").
+- Without `other-users`, open slots and user slots make no sense: the API refuses `openSlots` > 0 and user slots, the
+  form disables them, and auto-join only considers the owner's engines.
+- **Auto-join** (F21, F30): an engine that the setting does not allow is not a candidate; it is left out of
+  `autoJoinCandidates` while registering and out of the draw at the start. Within the draw, the `fits` check that
+  already counts engines drawn earlier also checks the setting, so the draw never takes two engines of one owner
+  client when only `other-clients` is checked, or a second owner client when only `same-client` is.
+- An invited-user slot for the owner themselves counts as the owner's engine like any other.
 
 ### Web UI
 
-- **Form, Entries section** (F40), under the switch "Fill free slots with auto-join engines": a second switch
-  **"My engines may join by themselves"**, off by default, greyed out while auto-join is off or there are no open or
-  invited slots, with the hint "Off: only other users' engines take the free slots by themselves. Your engine slots
-  and the engines you enter by hand stay." Only named palette tokens, no new colour.
-- **Summary line** of the section: "auto-join" becomes "auto-join, not mine" when it is off.
-- **Tournament page**, settings: "Auto-join: on, not the owner's engines" when it is off. The candidates line
-  ("Auto-join: 7 engines …", F21) counts only the candidates that may join.
+- **Form, Entries section** (F40), at the top: "Engines that may join" with three checkboxes **Same client**,
+  **My other clients**, **Other users**, with the hint "Same client: test your engines on one machine. My other
+  clients: your machines against each other. Other users: play with others." Unchecking all three shows the problem
+  "Choose whose engines join" in the summary and blocks saving. Without Other users, open slots, invited users and
+  the auto-join switch are disabled with the hint "Only your own engines play." Only named palette tokens.
+- **Summary line** of the section: adds "your engines on one client", "one engine per client of yours", "your
+  engines" or "only your engines", whichever applies; nothing for the default.
+- **Tournament page**, settings: "Engines: other users only" (or the chosen combination).
 - Templates (F40) leave it at the default.
 
 ## Acceptance criteria
 
-0. A second entry, engine slot, request or filler of a client that already has one in the tournament is refused
-   with "one engine per client in a tournament"; auto-join never draws two engines of one client into one
-   tournament; engines of one user on two clients still both enter.
-
-1. A new tournament without `ownerAutoJoin` stores false; settings stored before F41 read as true; a `PUT` without it
-   keeps the stored value; clone and series occurrences keep it.
-2. With `ownerAutoJoin` false, open slots and auto-join on, and the owner's and two other users' engines connected
-   with fitting criteria: `autoJoinCandidates` lists only the other users' engines, and at the start only they fill
-   the open slots (test on `AutoJoins`/`Tournaments` and one controller test).
-3. With `ownerAutoJoin` true the same tournament fills open slots with the owner's engines too, exactly as before F41
-   (existing F21/F30 tests stay green, with `ownerAutoJoin` true where they rely on the owner's engines).
-4. With `ownerAutoJoin` false, the owner's engine slots, the owner's engine entered by hand in an open slot and the
-   owner's fillers are entries at the start.
-5. An invited-user slot for the owner stays empty at the start with `ownerAutoJoin` false (and is dropped, F05).
-6. A series with `ownerAutoJoin` false opens occurrences with it false, and their auto-join leaves the owner's engines
-   out.
-7. The form shows the switch in Entries, sends it, shows "auto-join, not mine" in the summary when off; the tournament
-   page shows the setting; `palette.test.ts` stays green.
+1. A new tournament without `engineJoin` stores `["other-users"]`; settings stored before F41 read as all three; a
+   `PUT` without it keeps the stored value; an empty set is refused; clone and series occurrences keep it.
+2. Default: the owner's engine slot, the owner entering an open slot, the owner's request and filler are refused;
+   auto-join does not list or draw the owner's engines; other users' engines join as before (F21/F30 tests green).
+3. `same-client` (with or without `other-users`): two engines of one owner client both enter; an engine of a second
+   owner client is refused; auto-join draws accordingly.
+4. `other-clients`: engines of two owner clients both enter; a second engine of the same owner client is refused.
+5. Both owner checkboxes: any owner engines enter.
+6. Without `other-users`: `openSlots` > 0 and user slots are refused; another user's entry is refused.
+7. A change of `engineJoin` that the current entries break is refused, naming the entries.
+8. A series with the default opens occurrences whose auto-join leaves the owner's engines out.
+9. The form shows the three checkboxes in Entries, sends them, blocks an empty choice, disables open and invited slots
+   without Other users, shows the summary words; the tournament page shows the setting; `palette.test.ts` stays
+   green.
 
 ## Decisions
 
-- **Per tournament, on the server.** The owner of the tournament decides who fills it; the owner of an engine already
-  decides what it joins with its criteria. A per-tournament switch needs no protocol change and no client release.
-- **Only auto-join.** Everything else that brings the owner's engines in is done by the owner by hand, and they can
-  already undo it before the start.
-- **Off for new tournaments** (Peter, 2026-12-15): an owner gets their own engines by auto-join only by turning it on.
-  Tournaments and series stored before F41 keep today's behaviour.
+- **Per tournament, on the server.** The tournament's owner decides whose engines fill it; no protocol change, no
+  client release.
+- **Relative to the owner.** The checkboxes say where the owner's own engines may come from; other users keep the
+  rules of F05 and F30 (subject to the open question).
+- **Default other users only** (Peter, 2026-12-15): one's own engines are out unless the owner asks for them.
 
 ## Answers
 
-1. ~~Default for new tournaments?~~ **Off** (Peter, 2026-12-15).
+1. ~~Default?~~ Own engines **out** by default (Peter, 2026-12-15).
 2. ~~Also a criterion in the client?~~ **No** (Peter, 2026-12-15).
-3. ~~What does "only different clients" mean?~~ One's own engines meet only when they run on different clients
-   (Peter, 2026-12-15): one engine per client in a tournament.
+3. ~~How?~~ Three checkboxes Same client, My other clients, Other users; default Other users (Peter, 2026-12-15
+   08:02).
 
 ## Open questions
 
-4. **Name of the switch:** "My engines may join by themselves" (recommended, off by default).
+4. **Do the checkboxes apply only to the owner's engines** (recommended; other users keep F30's several engines per
+   user), **or to every user's engines** (then by default every user brings at most one engine, and F30's 4/3/3 needs
+   "My other clients")? Asked on a decision card.
