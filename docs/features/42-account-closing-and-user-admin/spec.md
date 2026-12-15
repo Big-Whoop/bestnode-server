@@ -1,6 +1,6 @@
 # F42: Closing accounts and user administration
 
-- **Status:** draft
+- **Status:** approved
 - **Repositories:** server (the client and the protocol do not change)
 - **Builds on:** F05 (accounts, sessions, clients and tokens, `app_user.disabled`, admins), F13 (admin flag, initial
   admin), F04/F12 (entries, withdrawals), F18 (rankings), F19 (opening books), F33 (queue), F34 (series), ADR 0056
@@ -32,7 +32,7 @@ Not in:
 
 - Users changing their own username or e-mail address (still for later, as in F05).
 - An export of one's data (GDPR "data portability"); erasure is what this feature does.
-- Rewriting the names in past games (see "Names in history" and open question 1).
+- Rewriting the names in past games (see "Names in history").
 - An audit log beyond the log lines and the `blocked_*` and `closed_*` columns.
 - Yolo mode: there are no accounts to close or manage; the endpoints answer `404` and the UI hides them.
 
@@ -69,7 +69,7 @@ from is kept as **retired** for the same reason (`retired_username`), and regist
 | Owned finished or cancelled tournaments | stay, without an owner | stay | — |
 | Series (F34) | ended, owner removed; occurrences opened but not started are deleted | paused | stay paused; the owner resumes them |
 | Opening books (F19) | deleted, unless shared or used by another user's tournament: then kept without owner (admins manage them) | kept | — |
-| Rankings (F18) | games still count for the opponents' ratings; the user and their setups are **no longer listed** (open question 3) | listed as before | — |
+| Rankings (F18) | games still count for the opponents' ratings; the user and their setups are **no longer listed** | listed as before | — |
 | Past games and PGNs | unchanged, under the old username | unchanged | — |
 | Mail | "your account is closed" (close) or "an admin deleted your account" (delete), sent before the address is erased | "an admin blocked your account", with the admin's note if one was given | "your account is open again" |
 
@@ -98,13 +98,13 @@ again (like the unconfirmed accounts that F05 deletes after 7 days).
   password and the username typed again.
 - `POST /api/account/closure` with `{password}`: `204`, the session cookie is cleared, the UI shows "Your account
   is closed" on the landing page. Wrong password `401` (counted by F05's throttle); last admin `409`.
-- Closing is immediate and cannot be undone (open question 4).
+- Closing is immediate and cannot be undone.
 
 ### Blocked users signing in
 
 F05 answers `401` with one message for a blocked user, a wrong password and an unknown login. Afterwards a
 **correct password** of a blocked account gets `403` "This account is blocked. Ask the site's admins." (as F05 does
-for "not confirmed"); everything else keeps the one `401` (open question 5). A blocked user's client gets `4001`
+for "not confirmed"); everything else keeps the one `401`. A blocked user's client gets `4001`
 as today.
 
 ### Users page (admins)
@@ -129,9 +129,9 @@ as today.
 - `username`: same rules as registration (F05). Refused with `409` while the user has an entry in a tournament
   that is not finished or a game running, like a client rename. The old name goes to `retired_username`; the user's
   connected clients are closed as renamed and come back as `newname/client` with the same token. Past games keep
-  the old name; rankings start the renamed setups fresh (open question 6).
+  the old name; rankings start the renamed setups fresh.
 - `email`: syntax and uniqueness as at registration; the account stays confirmed (the admin vouches for it) and a
-  notice goes to the old address (open question 7).
+  notice goes to the old address.
 - `admin`: true or false, within the guards.
 - `confirmed: true`: confirms an unconfirmed account without the mail.
 
@@ -217,18 +217,12 @@ games lost by abandonment). No e-mail addresses in the log.
 
 ## Open questions
 
-1. **Names in past games after a close**: keep the username on past games and reserve it forever (proposed, as
-   above), or replace it everywhere with a placeholder such as `closed-3f2a` (stronger erasure, but it rewrites
-   games, PGNs, standings and ranking snapshots)?
-2. **Running games of a closed or blocked user**: lost by abandonment at once (proposed, as a withdrawal today), or
-   let the running games finish first and withdraw the entry afterwards?
-3. **Rankings**: stop listing a closed user and their setups (proposed), or keep them listed as history? And a
-   blocked user: still listed (proposed) or hidden while blocked?
-4. **Undo**: closing is immediate and final (proposed), or a grace period (for example 14 days in which signing in
-   reopens the account)?
-5. **Blocked sign-in**: tell a blocked user with the correct password that the account is blocked (proposed), or
-   keep F05's one `401` for everything?
-6. **Admin rename**: past games keep the old name and rankings start fresh (proposed), or should a rename rewrite
-   history?
-7. **E-mail change by an admin**: valid at once with a notice to the old address (proposed), or only after the new
-   address is confirmed by link?
+All answered by Peter on 2026-12-15 ("Ja genau so"): every proposal stands.
+
+1. ~~Names in past games after a close?~~ **Kept on past games, reserved forever**; no placeholder.
+2. ~~Running games of a closed or blocked user?~~ **Lost by abandonment at once**, as a withdrawal.
+3. ~~Rankings?~~ **A closed user and their setups are no longer listed**; a blocked user stays listed.
+4. ~~Undo?~~ **Closing is immediate and final**, no grace period.
+5. ~~Blocked sign-in?~~ **A correct password of a blocked account gets `403` "blocked"**.
+6. ~~Admin rename?~~ **Past games keep the old name, rankings start fresh**; no rewrite.
+7. ~~E-mail change by an admin?~~ **Valid at once, with a notice to the old address**.

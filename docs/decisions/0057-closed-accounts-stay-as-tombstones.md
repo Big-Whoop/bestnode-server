@@ -1,8 +1,8 @@
 # 0057: Closed accounts stay as tombstones; their usernames are never reused
 
-- **Status:** proposed (F42)
+- **Status:** accepted (F42)
 - **Date:** 2026-12-15
-- **Decided by:** Peter, with the approval of the F42 spec
+- **Decided by:** Peter (2026-12-15, the F42 spec's proposals: "Ja genau so")
 - **Changes:** F05, "deleting one's account" (left for later)
 
 ## Context
@@ -26,6 +26,6 @@ and a newcomer with the same name would inherit the history in the rankings and 
 ## Consequences
 
 - The username of a closed account remains public on its past games; the person's e-mail address and every secret
-  are gone. Replacing the name on past games is not done (F42 open question 1).
+  are gone. Replacing the name on past games is not done.
 - Foreign keys with `on delete cascade` to `app_user` (books, series) do not fire for closed accounts; F42 handles
   books and series itself.
