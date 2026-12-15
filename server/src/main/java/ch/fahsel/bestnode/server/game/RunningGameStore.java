@@ -52,11 +52,12 @@ public class RunningGameStore implements GameJournal {
 				insert into running_game (id, tournament_id, event, round, white_client, white_engine, white_engine_id_name,
 				    white_display_name, black_client, black_engine, black_engine_id_name, black_display_name, start_fen, initial_ms, increment_ms, start_white_ms,
 				    start_black_ms, multi_pv, ponder, continues, started_at, fen, white_ms, black_ms, variant, adjudication,
-				    opening)
+				    opening, time_control, black_time_control, start_white_clock_moves, start_black_clock_moves)
 				values (:id, :tournamentId, :event, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :whiteDisplayName,
 				    :blackClient, :blackEngine, :blackEngineIdName, :blackDisplayName, :startFen, :initialMs, :incrementMs, :startWhiteMs, :startBlackMs,
 				    :multiPv, :ponder, :continues, :startedAt, :fen, :whiteMs, :blackMs, :variant,
-				    cast(:adjudication as jsonb), cast(:opening as jsonb))
+				    cast(:adjudication as jsonb), cast(:opening as jsonb), cast(:timeControl as jsonb),
+				    cast(:blackTimeControl as jsonb), :startWhiteClockMoves, :startBlackClockMoves)
 				on conflict (id) do nothing
 				""")
 			.bind("id", setup.id())
@@ -84,6 +85,11 @@ public class RunningGameStore implements GameJournal {
 		spec = text(spec, "blackEngineIdName", setup.black().engine().idName());
 		spec = text(spec, "whiteDisplayName", setup.white().shownName());
 		spec = text(spec, "blackDisplayName", setup.black().shownName());
+		spec = text(spec, "timeControl", json.writeValueAsString(setup.timeControl()));
+		spec = text(spec, "blackTimeControl",
+				setup.blackTimeControl() == null ? null : json.writeValueAsString(setup.blackTimeControl()));
+		spec = GameStore.integer(spec, "startWhiteClockMoves", setup.whiteStartClockMoves());
+		spec = GameStore.integer(spec, "startBlackClockMoves", setup.blackStartClockMoves());
 		spec = number(spec, "startWhiteMs", setup.whiteStartMs());
 		spec = number(spec, "startBlackMs", setup.blackStartMs());
 		spec = setup.continues() == null ? spec.bindNull("continues", UUID.class) : spec.bind("continues", setup.continues());
@@ -179,7 +185,8 @@ public class RunningGameStore implements GameJournal {
 			.collect(HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>())
 				.add(pair.getValue()));
 		return moves.flatMapMany(byGame -> database.sql("""
-				select *, adjudication::text as adjudication_json, opening::text as opening_json, pauses::text as pauses_json
+				select *, adjudication::text as adjudication_json, opening::text as opening_json, pauses::text as pauses_json,
+				    time_control::text as time_control_json, black_time_control::text as black_time_control_json
 				from running_game
 				""")
 			.map(row -> game(row, byGame.getOrDefault(row.get("id", UUID.class), List.of())))
@@ -189,6 +196,8 @@ public class RunningGameStore implements GameJournal {
 	private RunningGame game(Readable row, List<PlayedMove> moves) {
 		String adjudication = row.get("adjudication_json", String.class);
 		String opening = row.get("opening_json", String.class);
+		String timeControl = row.get("time_control_json", String.class);
+		String blackTimeControl = row.get("black_time_control_json", String.class);
 		var setup = new GameSetup(row.get("id", UUID.class), row.get("tournament_id", UUID.class),
 				row.get("event", String.class), row.get("round", String.class),
 				new RecordedPlayer(row.get("white_client", String.class), row.get("white_engine", String.class),
@@ -196,12 +205,16 @@ public class RunningGameStore implements GameJournal {
 				new RecordedPlayer(row.get("black_client", String.class), row.get("black_engine", String.class),
 						row.get("black_engine_id_name", String.class), row.get("black_display_name", String.class)),
 				row.get("start_fen", String.class),
-				new TimeControl(row.get("initial_ms", Long.class), row.get("increment_ms", Long.class)),
+				timeControl == null
+						? new TimeControl(row.get("initial_ms", Long.class), row.get("increment_ms", Long.class))
+						: json.readValue(timeControl, TimeControl.class),
 				row.get("multi_pv", Integer.class), row.get("ponder", Boolean.class), row.get("start_white_ms", Long.class),
 				row.get("start_black_ms", Long.class), row.get("continues", UUID.class),
 				Variant.of(row.get("variant", String.class)).orElseThrow(),
 				adjudication == null ? null : json.readValue(adjudication, Adjudication.class),
-				opening == null ? null : json.readValue(opening, Opening.class));
+				opening == null ? null : json.readValue(opening, Opening.class),
+				blackTimeControl == null ? null : json.readValue(blackTimeControl, TimeControl.class),
+				row.get("start_white_clock_moves", Integer.class), row.get("start_black_clock_moves", Integer.class));
 		String pauses = row.get("pauses_json", String.class);
 		return new RunningGame(setup, row.get("started_at", Instant.class), row.get("fen", String.class),
 				row.get("white_ms", Long.class), row.get("black_ms", Long.class), moves,

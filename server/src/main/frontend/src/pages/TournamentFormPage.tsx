@@ -48,6 +48,8 @@ import { deleteQuestion } from '@/lib/tournamentState';
 import {
   autoJoinFillable,
   choosableBooks,
+  clockFormOf,
+  clockOf,
   emptyForm,
   engineLack,
   formField,
@@ -55,14 +57,18 @@ import {
   lackLabel,
   MAX_CYCLES,
   MAX_GAMES,
+  MAX_STAGES,
+  oddsOf,
   preset,
   settingsOf,
   slotLacks,
   tablebasesOn,
+  type StageForm,
   type TournamentForm,
 } from '@/lib/tournamentForm';
+import { timePerSide } from '@/lib/clock';
 import type { BookView, ClientView, SeriesRequest, Slot, TournamentSummary, TournamentView } from '@/lib/types';
-import { estimateMs, isoToLocal } from '@/lib/update';
+import { isoToLocal } from '@/lib/update';
 import { cn } from '@/lib/utils';
 
 /** What the form makes or changes (F40). */
@@ -302,6 +308,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
       nameProblem={problems.name}
       warnings={[
         entriesOf(form).entrants < 2 ? 'Fewer than 2 entries so far: a tournament starts with at least 2.' : null,
+        form.rated && Object.keys(oddsOf(form, {})).length > 0 ? 'Rated, but an entry has time odds: odds games are not rated.' : null,
         state.startMode === 'at' && startsAt.iso ? `Starts by itself in ${durationText(Date.parse(startsAt.iso) - Date.now())}; entries stay open until then.` : null,
       ]}
     />
@@ -684,7 +691,7 @@ function PickOwn({ owner, onCancel, onPick }: { owner: string; onCancel: () => v
           <button key={each.id} type="button" className="flex flex-col px-2 py-1.5 text-left hover:bg-muted" onClick={() => onPick(each)}>
             <span className="font-medium">{each.settings.name}</span>
             <span className="text-muted-foreground text-xs">
-              {each.status} · {FORMATS[each.settings.format] ?? FORMATS['round-robin']} · {clockText({ seconds: String(each.settings.initialMs / 1000), incrementMs: String(each.settings.incrementMs) })}
+              {each.status} · {FORMATS[each.settings.format] ?? FORMATS['round-robin']} · {clockText(clockFormOf(each.settings))}
             </span>
           </button>
         ))}
@@ -817,7 +824,14 @@ function Entries({ form, clients, problems, set }: { form: TournamentForm; clien
   const fillable = autoJoinFillable(form);
   return (
     <div className="flex flex-col gap-3">
-      <Slots form={form} clients={clients} problem={problems.slots} onChange={(slots) => set('slots', slots)} />
+      <Slots
+        form={form}
+        clients={clients}
+        problem={problems.slots}
+        problems={problems}
+        onChange={(slots) => set('slots', slots)}
+        onOdds={(entrant, percent) => set('timeOdds', { ...form.timeOdds, [entrant]: percent })}
+      />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field
           label="Open slots"
@@ -864,7 +878,22 @@ const SEEDING_HINTS = {
 } as const;
 
 /** The slots: the owner's own engines and invited users, each one entry; open slots are only a number. */
-function Slots({ form, clients, problem, onChange }: { form: TournamentForm; clients: ClientView[]; problem?: string; onChange: (slots: Slot[]) => void }) {
+function Slots({
+  form,
+  clients,
+  problem,
+  problems,
+  onChange,
+  onOdds,
+}: {
+  form: TournamentForm;
+  clients: ClientView[];
+  problem?: string;
+  problems: Record<string, string>;
+  onChange: (slots: Slot[]) => void;
+  /** Sets an engine slot's time odds in percent, as typed (F35). */
+  onOdds: (entrant: string, percent: string) => void;
+}) {
   const [user, setUser] = useState('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
   useEffect(() => {
@@ -914,7 +943,8 @@ function Slots({ form, clients, problem, onChange }: { form: TournamentForm; cli
       <div className="divide-y divide-border rounded-md border border-border" data-slots>
         {slots.length === 0 && <p className="text-muted-foreground px-2 py-1.5 text-xs">No slot yet: add one of your engines or invite a user.</p>}
         {slots.map((slot, index) => {
-          const lack = slot.engine ? lacks.get(`${slot.engine.client}/${slot.engine.engine}`) : undefined;
+          const entrant = slot.engine ? `${slot.engine.client}/${slot.engine.engine}` : null;
+          const lack = entrant ? lacks.get(entrant) : undefined;
           return (
             <div key={slot.id ?? `new-${index}`} className="flex items-center gap-2 px-2 py-1.5">
               <span className="text-muted-foreground w-5 text-xs">{index + 1}</span>
@@ -937,7 +967,32 @@ function Slots({ form, clients, problem, onChange }: { form: TournamentForm; cli
                   Challenger
                 </label>
               )}
-              <Button type="button" variant="ghost" className="h-7 px-2" aria-label="Remove" onClick={() => onChange(slots.filter((_, other) => other !== index))}>
+              {entrant && (
+                <label className="flex items-center gap-1 text-xs" title="Time odds (F35): this entry's clock in percent of the tournament's, 25 to 400; 100 for none" data-odds>
+                  <span className="text-muted-foreground">Time</span>
+                  <input
+                    className={cn(input, 'h-7 w-16 px-1.5 text-right', problems[`odds.${entrant}`] && 'border-danger')}
+                    inputMode="numeric"
+                    placeholder="100"
+                    aria-label={`Time odds of ${entrant} in %`}
+                    value={form.timeOdds[entrant] ?? ''}
+                    onChange={(e) => onOdds(entrant, e.target.value)}
+                  />
+                  %
+                </label>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-7 px-2"
+                aria-label="Remove"
+                onClick={() => {
+                  if (entrant) {
+                    onOdds(entrant, '');
+                  }
+                  onChange(slots.filter((_, other) => other !== index));
+                }}
+              >
                 ×
               </Button>
             </div>
@@ -993,42 +1048,116 @@ function Slots({ form, clients, problem, onChange }: { form: TournamentForm; cli
   );
 }
 
-/** Quick picks for the clock: minutes + seconds of increment. */
-const CLOCK_PICKS = [
-  { label: '1+0.1', seconds: '60', incrementMs: '100' },
-  { label: '3+2', seconds: '180', incrementMs: '2000' },
-  { label: '5+3', seconds: '300', incrementMs: '3000' },
-  { label: '10+5', seconds: '600', incrementMs: '5000' },
-  { label: '30+3', seconds: '1800', incrementMs: '3000' },
+/** Quick picks for the clock (F40, F35): base + increment, moves per period, TCEC's two stages. */
+const CLOCK_PICKS: { label: string; clock: Pick<TournamentForm, 'clockType' | 'seconds' | 'incrementMs' | 'firstMoves' | 'stages'> }[] = [
+  { label: '1+0.1', clock: { clockType: 'clock', seconds: '60', incrementMs: '100', firstMoves: '', stages: [] } },
+  { label: '3+2', clock: { clockType: 'clock', seconds: '180', incrementMs: '2000', firstMoves: '', stages: [] } },
+  { label: '10+5', clock: { clockType: 'clock', seconds: '600', incrementMs: '5000', firstMoves: '', stages: [] } },
+  { label: '40/5′', clock: { clockType: 'clock', seconds: '300', incrementMs: '0', firstMoves: '40', stages: [] } },
+  {
+    label: 'TCEC 120′/40 + 60′+15″',
+    clock: { clockType: 'clock', seconds: '7200', incrementMs: '0', firstMoves: '40', stages: [{ moves: '', seconds: '3600', incrementMs: '15000' }] },
+  },
 ];
 
+const samePick = (form: TournamentForm, clock: (typeof CLOCK_PICKS)[number]['clock']) =>
+  form.clockType === clock.clockType &&
+  Number(form.seconds) === Number(clock.seconds) &&
+  Number(form.incrementMs) === Number(clock.incrementMs) &&
+  form.firstMoves.trim() === clock.firstMoves &&
+  JSON.stringify(form.stages) === JSON.stringify(clock.stages);
+
 function Clock({ form, problems, setForm }: { form: TournamentForm; problems: Record<string, string>; setForm: FormUpdate }) {
-  const initialMs = Number(form.seconds) * 1000;
-  const incrementMs = Number(form.incrementMs);
-  const perSide = Number.isFinite(initialMs) && Number.isFinite(incrementMs) ? estimateMs(initialMs, incrementMs) / 2 : null;
+  const perMove = form.clockType === 'movetime';
+  const checked: Record<string, string> = {};
+  const { timeControl, initialMs, incrementMs } = clockOf(form, checked);
+  const perSide = Object.keys(checked).length === 0 ? timePerSide(timeControl ?? { initialMs, incrementMs }, 60) : null;
+  const setStage = (index: number, field: keyof StageForm, value: string) =>
+    setForm((previous) => ({ ...previous, stages: previous.stages.map((stage, at) => (at === index ? { ...stage, [field]: value } : stage)) }));
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-1.5">
+        <Chip active={!perMove} onClick={() => setForm((previous) => ({ ...previous, clockType: 'clock' }))}>
+          Clock
+        </Chip>
+        <Chip active={perMove} onClick={() => setForm((previous) => ({ ...previous, clockType: 'movetime', incrementMs: '0', firstMoves: '', stages: [] }))}>
+          Time per move
+        </Chip>
+        <span className="bg-border mx-1 h-5 w-px" />
         {CLOCK_PICKS.map((pick) => (
-          <Chip
-            key={pick.label}
-            active={Number(form.seconds) === Number(pick.seconds) && Number(form.incrementMs) === Number(pick.incrementMs)}
-            onClick={() => setForm((previous) => ({ ...previous, seconds: pick.seconds, incrementMs: pick.incrementMs }))}
-          >
+          <Chip key={pick.label} active={samePick(form, pick.clock)} onClick={() => setForm((previous) => ({ ...previous, ...pick.clock }))}>
             {pick.label}
           </Chip>
         ))}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Time (s)" problem={problems.seconds}>
-          <input className={input} inputMode="decimal" value={form.seconds} onChange={(e) => setForm((previous) => ({ ...previous, seconds: e.target.value }))} />
-        </Field>
-        <Field label="Increment (ms)" problem={problems.incrementMs}>
-          <input className={input} inputMode="numeric" value={form.incrementMs} onChange={(e) => setForm((previous) => ({ ...previous, incrementMs: e.target.value }))} />
-        </Field>
-      </div>
+      {perMove ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Time per move (s)" problem={problems.seconds} hint="Each move has this time; unused time is lost (UCI movetime).">
+            <input className={input} inputMode="decimal" value={form.seconds} onChange={(e) => setForm((previous) => ({ ...previous, seconds: e.target.value }))} />
+          </Field>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2" data-stages>
+          <div className="text-muted-foreground grid grid-cols-[2.5rem_1fr_1fr_1fr_2rem] gap-2 text-xs">
+            <span>Stage</span>
+            <span>Moves</span>
+            <span>Time (s)</span>
+            <span>Increment (ms)</span>
+            <span />
+          </div>
+          <div className="grid grid-cols-[2.5rem_1fr_1fr_1fr_2rem] items-start gap-2">
+            <span className="text-muted-foreground pt-2 text-xs">1</span>
+            <Field label="" problem={problems.firstMoves}>
+              <input
+                className={input}
+                inputMode="numeric"
+                placeholder="rest of the game"
+                aria-label="Moves of stage 1"
+                value={form.firstMoves}
+                onChange={(e) => setForm((previous) => ({ ...previous, firstMoves: e.target.value }))}
+              />
+            </Field>
+            <Field label="" problem={problems.seconds}>
+              <input className={input} inputMode="decimal" aria-label="Time (s)" value={form.seconds} onChange={(e) => setForm((previous) => ({ ...previous, seconds: e.target.value }))} />
+            </Field>
+            <Field label="" problem={problems.incrementMs}>
+              <input className={input} inputMode="numeric" aria-label="Increment (ms)" value={form.incrementMs} onChange={(e) => setForm((previous) => ({ ...previous, incrementMs: e.target.value }))} />
+            </Field>
+            <span />
+          </div>
+          {form.stages.map((stage, index) => (
+            <div key={index} className="grid grid-cols-[2.5rem_1fr_1fr_1fr_2rem] items-start gap-2" data-stage>
+              <span className="text-muted-foreground pt-2 text-xs">{index + 2}</span>
+              <Field label="" problem={problems[`stage${index}.moves`]}>
+                <input className={input} inputMode="numeric" placeholder="rest of the game" aria-label={`Moves of stage ${index + 2}`} value={stage.moves} onChange={(e) => setStage(index, 'moves', e.target.value)} />
+              </Field>
+              <Field label="" problem={problems[`stage${index}.seconds`]}>
+                <input className={input} inputMode="decimal" aria-label={`Time of stage ${index + 2} (s)`} value={stage.seconds} onChange={(e) => setStage(index, 'seconds', e.target.value)} />
+              </Field>
+              <Field label="" problem={problems[`stage${index}.incrementMs`]}>
+                <input className={input} inputMode="numeric" aria-label={`Increment of stage ${index + 2} (ms)`} value={stage.incrementMs} onChange={(e) => setStage(index, 'incrementMs', e.target.value)} />
+              </Field>
+              <Button type="button" variant="ghost" className="h-9 px-2" aria-label={`Remove stage ${index + 2}`} onClick={() => setForm((previous) => ({ ...previous, stages: previous.stages.filter((_, at) => at !== index) }))}>
+                ×
+              </Button>
+            </div>
+          ))}
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-8"
+              disabled={form.stages.length >= MAX_STAGES - 1}
+              onClick={() => setForm((previous) => ({ ...previous, stages: [...previous.stages, { moves: '', seconds: '60', incrementMs: '0' }] }))}
+            >
+              + Add a stage
+            </Button>
+            <span className="text-muted-foreground text-xs">A stage with moves is followed by the next; the last one with moves starts again.</span>
+          </div>
+        </div>
+      )}
       {perSide != null && perSide > 0 && (
-        <span className="text-muted-foreground text-xs">
+        <span className="text-muted-foreground text-xs" data-clock-estimate>
           {clockText(form)} · about {Math.round(perSide / 60_000) || '<1'} min per side for 60 moves
         </span>
       )}

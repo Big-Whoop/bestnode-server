@@ -203,8 +203,8 @@ class SwissTournamentsTests {
 				settings.startFens(), settings.roundMode(), settings.variant(), settings.chess960Positions(),
 				settings.adjudication(), settings.followWaitSeconds(), settings.openings(), settings.positionsPer(), 2,
 				settings.cycles(), settings.maxParallel(), settings.rated(), settings.autoJoin(), settings.startsAt(),
-				settings.tiebreaks(), settings.dfrcPositions(), settings.chess960Draw(), settings.seeding(),
-				settings.swiss());
+				settings.tiebreaks(), settings.dfrcPositions(), settings.chess960Draw(), settings.timeControl(),
+				settings.timeOdds(), settings.seeding(), settings.swiss());
 		List<Entry> entries = List.of(entry("a", 1), entry("b", 2), entry("c", 3));
 		List<Pairing> pairings = List.of(bye(1, 2, 1, "c"), bye(1, 2, 2, "c"), bye(2, 2, 1, "c"), bye(2, 2, 2, "c"));
 		var tournament = new Tournament(UUID.randomUUID(), settings, TournamentStatus.RUNNING, T0, T0, null, entries,
@@ -264,7 +264,7 @@ class SwissTournamentsTests {
 	private static TournamentSettings settings(String name, Format format, Integer cycles, RoundMode mode,
 			Seeding seeding, Swiss swiss) {
 		return new TournamentSettings(name, format, null, null, null, null, null, null, 64, null, mode, null, null, null,
-				null, null, null, null, cycles, null, null, null, null, null, null, null, seeding, swiss);
+				null, null, null, null, cycles, null, null, null, null, null, null, null, null, null, seeding, swiss);
 	}
 
 	private static FinishedGame won(GameSetup setup) {

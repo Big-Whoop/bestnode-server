@@ -21,10 +21,25 @@ import java.util.UUID;
  * @param variant the rules of the game; {@code null} means standard (since 0.8, F14)
  * @param autoJoined whether the engine's entry joined the tournament by itself, so that the game counts against the
  *        client's auto-join share; {@code null} means no (since 0.13, F22)
+ * @param blackTimeControl black's clock when it differs from {@code timeControl}, which is then white's (odds), else
+ *        {@code null} (since 0.16, F35)
  */
 public record Assign(UUID gameId, Color color, String engine, String startFen, TimeControl timeControl,
 		String opponent, Integer multiPv, Boolean ponder, String tournament, String round, Long whiteMs, Long blackMs,
-		Variant variant, Boolean autoJoined) implements SeatMessage {
+		Variant variant, Boolean autoJoined, TimeControl blackTimeControl) implements SeatMessage {
+
+	/** A game with the same clock for both sides, as before 0.16. */
+	public Assign(UUID gameId, Color color, String engine, String startFen, TimeControl timeControl,
+			String opponent, Integer multiPv, Boolean ponder, String tournament, String round, Long whiteMs, Long blackMs,
+			Variant variant, Boolean autoJoined) {
+		this(gameId, color, engine, startFen, timeControl, opponent, multiPv, ponder, tournament, round, whiteMs,
+				blackMs, variant, autoJoined, null);
+	}
+
+	/** The clock of {@code side}. */
+	public TimeControl timeControl(Color side) {
+		return side == Color.BLACK && blackTimeControl != null ? blackTimeControl : timeControl;
+	}
 
 	/** A game of an entry made by hand, as before 0.13. */
 	public Assign(UUID gameId, Color color, String engine, String startFen, TimeControl timeControl,

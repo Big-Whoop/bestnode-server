@@ -1,6 +1,6 @@
 # 0053: Time controls are stages or a time per move, scaled per entry by odds
 
-- **Status:** proposed (F35)
+- **Status:** accepted (F35 spec merged 2026-12-15)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (F35 spec, 2026-12-14; fixed depth and nodes left out)
 

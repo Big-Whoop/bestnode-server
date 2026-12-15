@@ -3,7 +3,7 @@ import { StartPosition } from '@/components/StartPosition';
 import { pliesOf, progress } from '@/lib/adjudication';
 import { Switch } from '@/components/ui/switch';
 import { ARROW_MODES, type ArrowMode } from '@/lib/arrows';
-import { formatDuration, formatTimeControl } from '@/lib/clock';
+import { formatDuration, headerShortForm } from '@/lib/clock';
 import { chess960Label } from '@/lib/chess960';
 import { afterBook, openingLabel } from '@/lib/openings';
 import { endReason, endText, gameDurationMs, isStandardStart, statusText } from '@/lib/gameState';
@@ -124,7 +124,7 @@ export function GameInfo({
       ),
       title: running ? undefined : endText(view.end),
     },
-    { label: 'Time', value: formatTimeControl(header.timeControl.initialMs, header.timeControl.incrementMs) },
+    { label: 'Time', value: headerShortForm(header) },
     { label: 'Duration', value: <span className="tabular-nums">{duration == null ? '–' : formatDuration(duration)}</span> },
     ...(reason ? [{ label: 'Reason', value: reason, title: view.end?.reason ?? undefined }] : []),
     { label: 'Round', value: header.round },

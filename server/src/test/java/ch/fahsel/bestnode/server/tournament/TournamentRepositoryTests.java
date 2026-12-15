@@ -249,7 +249,8 @@ class TournamentRepositoryTests {
 		List<Effects.Write> writes = new java.util.ArrayList<>();
 		Effects created = tournaments.create(new TournamentSettings("Swiss " + UUID.randomUUID(), Format.SWISS, null,
 				null, null, null, null, null, 5, null, null, null, null, null,
-				null, null, null, null, null, null, null, null, null, null, null, null, Seeding.RANDOM, new Swiss(3)),
+				null, null, null, null, null, null, null, null, null, null, null, null, null, null, Seeding.RANDOM,
+				new Swiss(3)),
 				ch.fahsel.bestnode.server.account.Account.YOLO, T0);
 		writes.addAll(created.writes);
 		UUID id = ((TournamentView) created.reply()).id();

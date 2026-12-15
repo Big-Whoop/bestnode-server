@@ -18,7 +18,7 @@ import { rulesText, tablebaseWarning } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
 import { openingsText, positionsPerText } from '@/lib/openings';
 import { engineDetailsText, entryParallelShort, entryParallelText, gamesRunning, maxParallelText } from '@/lib/parallel';
-import { formatTimeControl } from '@/lib/clock';
+import { controlOf, hasTimeOdds, oddsBadge, settingsShortForm } from '@/lib/clock';
 import { durationLine } from '@/lib/duration';
 import { useNow } from '@/lib/useNow';
 import { crossCell, gauntletText, inverted } from '@/lib/schedule';
@@ -86,9 +86,9 @@ export function Settings({ view }: { view: TournamentView }) {
       settings.format === 'swiss' && settings.seeding && SEEDINGS[settings.seeding],
       settings.variant === 'chess960' && 'Chess960',
       ROUND_MODES[settings.roundMode ?? 'available-opponents'],
-      settings.rated ? 'Rated' : 'Not rated',
+      settings.rated && hasTimeOdds(settings) ? 'Not rated (time odds)' : settings.rated ? 'Rated' : 'Not rated',
     ),
-    row('Time', formatTimeControl(settings.initialMs, settings.incrementMs)),
+    row('Time', settingsShortForm(settings)),
     row('Engines', `MultiPV ${settings.multiPv}`, settings.ponder ? 'Ponder on' : 'Ponder off', maxParallelText(settings)),
     row('Openings', settings.openings ? openingsText(settings.openings) : positionsText(settings), positionsPerText(settings)),
     row('Entries', slotsText(settings.slots.length, settings.openSlots ?? 0), settings.autoJoin ? 'Auto-join on' : 'Auto-join off'),
@@ -329,6 +329,11 @@ export function EntryStandings({
                         <span className={cn('min-w-0 truncate font-medium', standing?.withdrawn && 'text-muted-foreground line-through')} title={entry?.engineIdName ? `UCI: ${entry.engineIdName}` : undefined}>
                           {name(entrant)}
                         </span>
+                        {oddsBadge(controlOf(view.settings), view.settings.timeOdds?.[entrant]) && (
+                          <span className="text-muted-foreground shrink-0 text-xs tabular-nums" title="Time odds: this entry's time control" data-odds>
+                            {oddsBadge(controlOf(view.settings), view.settings.timeOdds?.[entrant])}
+                          </span>
+                        )}
                         {entry?.auto && (
                           <span
                             className="rounded border border-border px-1 text-[10px] font-semibold text-muted-foreground uppercase"

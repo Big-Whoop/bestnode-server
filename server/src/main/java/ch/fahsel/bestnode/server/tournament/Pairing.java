@@ -112,15 +112,23 @@ public record Pairing(int round, int board, int game, String white, String black
 	 * @param reason why the game was interrupted, in words
 	 * @param ready whether the replacement game is to be played: at once after a server interruption, after a resume
 	 *        after a client's
+	 * @param whiteClockMoves the clock moves white had played, for its stages (F35); {@code null} where not known
+	 * @param blackClockMoves black's likewise
 	 */
-	public record Resume(String fen, long whiteMs, long blackMs, String by, String reason, boolean ready) {
+	public record Resume(String fen, long whiteMs, long blackMs, String by, String reason, boolean ready,
+			Integer whiteClockMoves, Integer blackClockMoves) {
+
+		/** A resume without the clock moves, as before F35. */
+		public Resume(String fen, long whiteMs, long blackMs, String by, String reason, boolean ready) {
+			this(fen, whiteMs, blackMs, by, reason, ready, null, null);
+		}
 
 		Resume by(String entrant) {
-			return new Resume(fen, whiteMs, blackMs, entrant, reason, ready);
+			return new Resume(fen, whiteMs, blackMs, entrant, reason, ready, whiteClockMoves, blackClockMoves);
 		}
 
 		Resume resumed() {
-			return new Resume(fen, whiteMs, blackMs, by, reason, true);
+			return new Resume(fen, whiteMs, blackMs, by, reason, true, whiteClockMoves, blackClockMoves);
 		}
 	}
 
