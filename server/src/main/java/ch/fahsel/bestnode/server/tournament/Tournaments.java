@@ -2421,7 +2421,8 @@ final class Tournaments {
 			occurrences.add(new SeriesView.Occurrence(due.due(), due.state(), tournament == null ? null : tournament.id(),
 					tournament == null ? null : tournament.settings().name(), tournament == null ? null : tournament.status(),
 					tournament == null ? 0 : tournament.activeEntries().size(),
-					tournament == null ? null : winner(tournament), tournament == null ? null : tournament.note()));
+					tournament == null ? null : winner(tournament), tournament == null ? null : tournament.note(),
+					tournament == null ? null : tournament.startedAt(), tournament == null ? null : tournament.endedAt()));
 		}
 		boolean lastMissed = each.state() == Series.State.ACTIVE && !occurrences.isEmpty()
 				&& occurrences.get(0).state() == SeriesDue.State.MISSED;

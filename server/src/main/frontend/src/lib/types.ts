@@ -598,6 +598,9 @@ export interface SeriesOccurrence {
   entries: number;
   winner?: string | null;
   note?: string | null;
+  /** When its tournament started and ended, or null. */
+  startedAt?: string | null;
+  endedAt?: string | null;
 }
 
 /** A recurring tournament (F34). */
