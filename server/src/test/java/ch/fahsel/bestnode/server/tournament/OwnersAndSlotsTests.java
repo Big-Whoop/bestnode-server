@@ -98,6 +98,39 @@ class OwnersAndSlotsTests {
 	}
 
 	@Test
+	void aStoppingGameOfADeletedTournamentHoldsItsClientsUntilItEnds() {
+		Account dave = new Account(UUID.randomUUID(), "dave", "dave@example.org", false);
+		Account erin = new Account(UUID.randomUUID(), "erin", "erin@example.org", false);
+		// room for two games each
+		for (String name : List.of("dave/pc", "erin/pc")) {
+			clients.connect(name, Fakes.limits(2, 2), Fakes.engine(name + " 1.0", 500, true));
+		}
+		tournaments.lobby(clients.lobby(), T0);
+		UUID first = create(ADMIN, settings("First", List.of(), 2));
+		UUID second = create(ADMIN, settings("Second", List.of(), 2));
+		for (UUID id : List.of(first, second)) {
+			enter(id, dave, "open", "dave/pc");
+			enter(id, erin, "open", "erin/pc");
+		}
+		Effects started = tournaments.start(first, ADMIN, T0);
+		assertThat(started.launches).hasSize(1);
+		assertThat(tournaments.start(second, ADMIN, T0).launches).hasSize(1);
+		assertOk(tournaments.delete(first, ADMIN));
+
+		UUID third = create(ADMIN, settings("Third", List.of(), 2));
+		enter(third, dave, "open", "dave/pc");
+		enter(third, erin, "open", "erin/pc");
+		Effects waiting = tournaments.start(third, ADMIN, T0.plusSeconds(1));
+		assertOk(waiting);
+		assertThat(waiting.launches).as("not while the stopped game still runs").isEmpty();
+		assertThat(tournaments.tick(T0.plusSeconds(2)).launches).isEmpty();
+
+		Effects ended = tournaments.gameEnded(new FinishedGame(started.launches.getFirst().setup(), null,
+				Termination.ABANDONED, "the tournament was deleted", List.of(), T0, T0, false), T0.plusSeconds(3));
+		assertThat(ended.launches).as("the clients are free once it has stopped").hasSize(1);
+	}
+
+	@Test
 	void anOwnerRunsOneTournamentAtATimeAdminsToo() {
 		connect("alice/pc", "bob/pc", "carol/pc", "root/pc");
 		UUID first = create(ALICE, settings("First", List.of(), 2));

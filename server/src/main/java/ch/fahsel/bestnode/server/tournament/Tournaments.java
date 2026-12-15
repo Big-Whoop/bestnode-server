@@ -126,8 +126,11 @@ final class Tournaments {
 	/** Whether each running game was last told to be held after the move under way (F24). */
 	private final Map<UUID, Boolean> frozenGames = new HashMap<>();
 
-	/** The games stopped because their tournament was deleted, until they have ended. */
-	private final Set<UUID> deletedGames = new HashSet<>();
+	/**
+	 * The games stopped because their tournament was deleted, until they have ended, with the seats they still take on
+	 * their clients meanwhile.
+	 */
+	private final Map<UUID, Stopped> deletedGames = new HashMap<>();
 
 	/** The pause state last sent on each tournament's stream (F24). */
 	private final Map<UUID, PauseState> shownPauses = new HashMap<>();
@@ -380,7 +383,8 @@ final class Tournaments {
 		boolean running = tournament.status() == TournamentStatus.RUNNING;
 		for (Pairing pairing : tournament.pairings()) {
 			if (pairing.status() == Pairing.Status.PLAYING && pairing.gameId() != null) {
-				deletedGames.add(pairing.gameId());
+				deletedGames.put(pairing.gameId(),
+						new Stopped(seats(tournament, pairing), tournament.settings().ponder()));
 				effects.aborts.add(new Effects.AbortGame(pairing.gameId(),
 						new GameRunner.Abort(null, "the tournament was deleted")));
 			}
@@ -400,7 +404,6 @@ final class Tournaments {
 		shownCandidates.remove(id);
 		startAttempts.remove(id);
 		if (running) {
-			// its clients are free for other tournaments' games
 			refreshCandidates(effects);
 		}
 		LOG.info("{} deleted tournament {} ({}, {} games stopped)", actor.username(), tournament.settings().name(),
@@ -1231,7 +1234,7 @@ final class Tournaments {
 			return effects;
 		}
 		MachineLoad peak = Optional.ofNullable(loads.remove(gameId)).map(Loads::peak).orElse(MachineLoad.UNKNOWN);
-		if (deletedGames.remove(gameId)) {
+		if (deletedGames.remove(gameId) != null) {
 			LOG.info("Game {} of a deleted tournament stopped", gameId);
 			schedule(effects, now);
 			refreshCandidates(effects);
@@ -3190,6 +3193,8 @@ final class Tournaments {
 				usage.add(seats(tournament, pairing), tournament.settings().ponder());
 			}
 		}
+		// a game of a deleted tournament holds its clients until it has stopped
+		deletedGames.values().forEach(stopped -> usage.add(stopped.seats(), stopped.ponder()));
 		// Every present entry without a running game keeps one game's footprint for itself (F22, ADR 0035).
 		for (Tournament tournament : tournaments.values()) {
 			if (tournament.status() != TournamentStatus.RUNNING) {
@@ -3412,6 +3417,10 @@ final class Tournaments {
 		carriedLoads.keySet().removeIf(carried -> !Optional.ofNullable(tournaments.get(carried.tournamentId()))
 			.map(tournament -> tournament.status() == TournamentStatus.RUNNING)
 			.orElse(false));
+	}
+
+	/** A game of a deleted tournament that is being stopped, with the seats it takes until it has ended. */
+	private record Stopped(List<Usage.Seat> seats, boolean ponder) {
 	}
 
 	/** An interrupted game whose peak load its replacement game takes over (F20). */

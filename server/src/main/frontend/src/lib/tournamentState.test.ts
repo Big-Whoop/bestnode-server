@@ -145,6 +145,9 @@ describe('tournament state', () => {
     expect(deleteQuestion(running, false, true)).toBe(
       'Delete Cup while it runs? Its running game is stopped. It is gone with its 1 played game. This cannot be undone.',
     );
+    expect(deleteQuestion({ ...running, games: [game(1, 1, 'pending')] }, false, true)).toBe(
+      'Delete Cup while it runs? This cannot be undone.',
+    );
     const finished: TournamentView = { ...running, status: 'finished', games: [game(1, 1, 'played'), game(1, 2, 'played')] };
     expect(deleteQuestion(finished, true, true)).toBe('Delete Cup with its 2 played games? This cannot be undone.');
     // cancelled before its start (F34): still the owner's to delete

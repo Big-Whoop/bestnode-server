@@ -132,7 +132,8 @@ export function deleteQuestion(view: TournamentView, owner: boolean, admin: bool
   if (view.status === 'running') {
     const stopped =
       playing === 0 ? '' : playing === 1 ? ' Its running game is stopped.' : ` Its ${playing} running games are stopped.`;
-    return `Delete ${name} while it runs?${stopped} It is gone with its ${games(played, 'played')}. This cannot be undone.`;
+    const gone = played > 0 ? ` It is gone with its ${games(played, 'played')}.` : '';
+    return `Delete ${name} while it runs?${stopped}${gone} This cannot be undone.`;
   }
   if (played > 0) {
     return `Delete ${name} with its ${games(played, 'played')}? This cannot be undone.`;
