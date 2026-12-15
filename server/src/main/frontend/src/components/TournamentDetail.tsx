@@ -252,7 +252,7 @@ export function EntryStandings({
                 <tr className="border-b border-border">
                   <th className="px-3 py-1 text-left">#</th>
                   {moved && (
-                    <th className="px-1 py-1 text-center" title={`Places gained or lost with round ${movement.round}`}>
+                    <th className="px-1 py-1 text-center" title={`Places gained or lost by points with round ${movement.round}`}>
                       ±
                     </th>
                   )}
