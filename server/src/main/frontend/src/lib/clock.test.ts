@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockMoves, formatClock, formatDuration, formatTimeControl, headerShortForm, movesToControl, oddsBadge, remaining, settingsShortForm, shortForm, toControlText } from './clock';
+import { clockMoves, formatClock, formatDuration, formatTimeControl, headerShortForm, movesToControl, oddsBadge, remaining, settingsShortForm, shortForm, timePerSide, toControlText } from './clock';
 
 describe('clock', () => {
   const clocks = { whiteMs: 60_000, blackMs: 50_000, running: 'white' as const };
@@ -83,6 +83,12 @@ describe('time controls of F35', () => {
     expect(toControlText(header, moves, 'white')).toBe('11 moves to the control');
     expect(toControlText({ ...header, whiteStartClockMoves: 37 }, moves, 'white')).toBe('1 move to the control');
     expect(toControlText({ timeControl: fischer, startFen: start }, moves, 'white')).toBeNull();
+  });
+
+  it('counts the time per side as the server does', () => {
+    expect(timePerSide(fischer, 40)).toBe(100_000);
+    expect(timePerSide(classical, 60)).toBe(7_200_000 + 3_600_000 + 20 * 15_000);
+    expect(timePerSide(perMove, 60)).toBe(300_000);
   });
 
   it('shows both sides of a game with odds and marks a tournament with odds', () => {

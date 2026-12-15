@@ -177,3 +177,11 @@ describe('the templates the server test creates (F40)', () => {
     expect(JSON.parse(JSON.stringify(now))).toEqual(stored);
   });
 });
+
+describe('the clock of F35 in the summary', () => {
+  it('writes stages and a time per move', () => {
+    expect(clockText({ seconds: '7200', incrementMs: '0', clockType: 'clock', firstMoves: '40', stages: [{ moves: '', seconds: '3600', incrementMs: '15000' }] })).toBe('40/120′, then 60′+15″');
+    expect(clockText({ seconds: '5', incrementMs: '0', clockType: 'movetime', firstMoves: '', stages: [] })).toBe('5 s per move');
+    expect(clockText({ seconds: '180', incrementMs: '2000' })).toBe('3+2');
+  });
+});

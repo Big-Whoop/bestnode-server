@@ -188,3 +188,45 @@ export function toControlText(
   }
   return `${left} ${left === 1 ? 'move' : 'moves'} to the control`;
 }
+
+/** What a side gains after its clock move `played` (from 0): its stage's increment, and the next stage's time with the move that ends a stage; mirrors `TimeControl.gainAfter`. */
+function gainAfter(control: TimeControl, played: number): number {
+  if (isMoveTime(control)) {
+    return 0;
+  }
+  const stages = stagesOf(control);
+  const indexAt = (moves: number) => {
+    let index = 0;
+    let left = moves;
+    for (;;) {
+      const stage = stages[index].moves;
+      if (stage == null || left < stage) {
+        return { index, toGo: stage == null ? null : stage - left };
+      }
+      left -= stage;
+      if (index < stages.length - 1) {
+        index++;
+      } else {
+        left %= stage;
+      }
+    }
+  };
+  const before = indexAt(played);
+  let gain = stages[before.index].incrementMs;
+  if (before.toGo === 1) {
+    gain += stages[indexAt(played + 1).index].timeMs;
+  }
+  return gain;
+}
+
+/** A side's whole time for its first `moves` moves (F35): stage 1, the increments and the stage times they reach; mirrors `TimeControl.timePerSide`. */
+export function timePerSide(control: TimeControl, moves: number): number {
+  if (isMoveTime(control)) {
+    return moves * (control.moveTimeMs ?? control.initialMs);
+  }
+  let total = stagesOf(control)[0].timeMs;
+  for (let played = 0; played < moves; played++) {
+    total += gainAfter(control, played);
+  }
+  return total;
+}

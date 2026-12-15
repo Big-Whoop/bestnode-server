@@ -1,7 +1,7 @@
 # F35: Verification
 
-- **Pull requests:** server (protocol 0.16.0, server, web UI) and client, both from branch
-  `claude/project-thread-9qzy6e`; merged only after the tournament form redesign (Peter, 2026-12-14)
+- **Pull requests:** server #139 (protocol 0.16.0, server, web UI) and client #45; merged after the tournament form
+  redesign (F40, Peter, 2026-12-14), into whose Clock and Entries sections they add their fields
 - **Built by:** Claude (project thread "Spezifizieren weiterer Zeitmodi")
 - **Reviewed by:** a second Claude agent, see the pull requests
 
@@ -28,6 +28,21 @@
 `palette.test.ts`; client with the protocol from the local Maven repository). The client's CI needs protocol 0.16.0
 on Nexus, which the server's merge publishes.
 
+## Tournament form (F40)
+
+F40's spec names F35's fields; they are built into its sections:
+
+- **Clock:** "Clock" or "Time per move"; the stage table (moves or "rest of the game", time, increment, remove), "+ Add
+  a stage" (at most 5 stages), quick picks 1+0.1, 3+2, 10+5, 40/5′ and TCEC 120′/40 + 60′+15″, and the estimate per side
+  with `timePerSide`. The summary line reads "40/120′, then 60′+15″" or "5 s per move" (`formSections.test.ts`).
+- **Entries:** time odds in % on each engine slot's row (25 to 400, empty or 100 for none); an invited user's entry
+  gets its odds through the API until it has an engine. A clone keeps the odds of the engine slots it keeps.
+- **Summary:** "· time odds" on the clock line and the warning "Rated, but an entry has time odds: odds games are not
+  rated." The duration line uses `timePerSide` with the largest odds.
+- Checked by `tournamentForm.test.ts` (time controls of F35 in the form), `clock.test.ts` (`timePerSide`), and a
+  tournament created through the form in the real run: it was stored with both stages and `{"yolo/client-b/sf": 200}`.
+  Screenshots `form-stages-light.png` and `form-stages-dark.png`.
+
 ## Real run
 
 Server and two clients from the branches, each with Stockfish 16, in the cloud container:
@@ -48,10 +63,10 @@ standings). Only existing palette tokens are used.
 
 - Sending both forms (`timeControl` and `initialMs`/`incrementMs`) gives a 400 only when they disagree. The views
   carry both forms, so a client that sends back what it read would otherwise be refused.
-- An edit that sends only base and increment equal to the stored first stage keeps the stored time control, and one
-  without odds keeps the stored odds (`TimeControlSettingsTests#anEditWithOnlyBaseAndIncrementKeepsTheStagesAndTheOdds`):
-  the current form knows neither. The form also passes both through unchanged while base and increment stay
-  (`tournamentForm.test.ts`), so Clone and the series edit keep them. Odds are removed per entry (100 %).
+- An API edit that sends only base and increment equal to the stored first stage keeps the stored time control, and
+  one without `timeOdds` keeps the stored odds; an empty `timeOdds` removes them
+  (`TimeControlSettingsTests#anEditWithOnlyBaseAndIncrementKeepsTheStagesAndTheOdds`), so that a client that knows only
+  base and increment loses neither.
 - `MoveMade` and the live game carry no `movesToGo` per side; the web UI counts the clock moves from the moves and
   their book marks itself (`clock.ts`), with the same rule as the server.
 - With time per move `go` carries at least 1 ms: a side back after its move time may still move within its lag

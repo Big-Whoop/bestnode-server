@@ -1,6 +1,6 @@
-import { MAX_GAMES, preset, type TournamentForm } from './tournamentForm';
+import { scaled, timePerSide } from './clock';
+import { MAX_GAMES, clockOf, oddsOf, preset, type TournamentForm } from './tournamentForm';
 import { totalGames } from './schedule';
-import { estimateMs } from './update';
 import type { BookView } from './types';
 
 /** The form's sections in order (F40). */
@@ -25,6 +25,7 @@ const FIELD_SECTIONS: Record<string, SectionId> = {
   openSlots: 'entries',
   seconds: 'clock',
   incrementMs: 'clock',
+  firstMoves: 'clock',
   startFens: 'openings',
   book: 'openings',
   bookStart: 'openings',
@@ -45,6 +46,12 @@ const FIELD_SECTIONS: Record<string, SectionId> = {
 
 /** The section a form field belongs to; null for the name and for fields the form does not know. */
 export function sectionOf(field: string): SectionId | null {
+  if (field.startsWith('stage')) {
+    return 'clock';
+  }
+  if (field.startsWith('odds.')) {
+    return 'entries';
+  }
   if (field.startsWith('rule.') || field === 'opensBeforeMinutes' || field === 'lateStartMinutes') {
     return 'start';
   }
@@ -77,7 +84,24 @@ export function presetOf(form: TournamentForm, serverPieces: number): 'none' | '
 }
 
 /** A clock in words: "3+2", "1+0.1", "90 s+0". */
-export function clockText(form: Pick<TournamentForm, 'seconds' | 'incrementMs'>): string {
+export function clockText(form: Pick<TournamentForm, 'seconds' | 'incrementMs'> & Partial<Pick<TournamentForm, 'clockType' | 'firstMoves' | 'stages'>>): string {
+  if (form.clockType === 'movetime') {
+    const move = Number(form.seconds);
+    return Number.isFinite(move) ? `${Number(move.toFixed(3))} s per move` : '–';
+  }
+  if ((form.firstMoves ?? '').trim() !== '' || (form.stages ?? []).length > 0) {
+    // "40/120′, then 60′+15″" (F35)
+    const time = (text: string) => {
+      const value = Number(text);
+      return value % 60 === 0 ? `${value / 60}′` : `${value}″`;
+    };
+    const stage = (moves: string, seconds: string, incrementMs: string) => {
+      const increment = Number(incrementMs) / 1000;
+      return `${moves.trim() ? `${moves.trim()}/` : ''}${time(seconds)}${increment > 0 ? `+${Number(increment.toFixed(3))}″` : ''}`;
+    };
+    const all = [stage(form.firstMoves ?? '', form.seconds, form.incrementMs), ...(form.stages ?? []).map((each) => stage(each.moves, each.seconds, each.incrementMs))];
+    return all.some((each) => each.includes('NaN')) ? '–' : all.join(', then ');
+  }
   const seconds = Number(form.seconds);
   const increment = Number(form.incrementMs) / 1000;
   if (!Number.isFinite(seconds) || !Number.isFinite(increment)) {
@@ -134,13 +158,26 @@ export function durationText(ms: number): string {
 /** The duration line (F40 answer 4): a lower bound, rounds × one game's estimate; null without a schedule. */
 export function durationLine(form: TournamentForm): string | null {
   const rounds = roundCount(form);
-  const initialMs = Number(form.seconds) * 1000;
-  const incrementMs = Number(form.incrementMs);
-  if (rounds <= 0 || !Number.isFinite(initialMs) || !Number.isFinite(incrementMs)) {
+  const game = gameEstimateMs(form);
+  if (rounds <= 0 || game == null) {
     return null;
   }
   const open = Number(form.openSlots) > 0 ? ' with open slots filled' : '';
-  return `about ${durationText(rounds * estimateMs(initialMs, incrementMs))} if every round's games run at once${open}`;
+  return `about ${durationText(rounds * game)} if every round's games run at once${open}`;
+}
+
+/**
+ * One game's estimate as F27 counts it, with F35's `timePerSide`: both sides' time for 60 moves, the side with the
+ * largest odds for both (an upper bound, as the server's cutoff); null while the clock has a problem.
+ */
+export function gameEstimateMs(form: TournamentForm): number | null {
+  const problems: Record<string, string> = {};
+  const { timeControl, initialMs, incrementMs } = clockOf(form, problems);
+  if (Object.keys(problems).length > 0) {
+    return null;
+  }
+  const largest = Math.max(100, ...Object.values(oddsOf(form, {})));
+  return 2 * timePerSide(scaled(timeControl ?? { initialMs, incrementMs }, largest), 60);
 }
 
 const PRESET_NAMES = { none: 'None', fishtest: 'Fishtest', tcec: 'TCEC', custom: 'Custom' } as const;
@@ -198,7 +235,7 @@ export function summaryOf(form: TournamentForm, context: SummaryContext): Record
   return {
     format: format.filter(Boolean).join(' · '),
     entries: entries.length > 0 ? entries.join(', ') : 'No entries yet',
-    clock: clockText(form),
+    clock: `${clockText(form)}${Object.keys(oddsOf(form, {})).length > 0 ? ' · time odds' : ''}`,
     openings: openingsText(form, context.books),
     engines: [`MultiPV ${form.multiPv}`, form.ponder ? 'ponder' : 'no ponder', form.maxParallel > 0 ? `${form.maxParallel} game${form.maxParallel === 1 ? '' : 's'} at once` : null]
       .filter(Boolean)

@@ -298,19 +298,41 @@ describe('time controls of F35 in the form', () => {
   };
   const stored = settingsOf({ ...emptyForm, name: 'x', seconds: '7200', incrementMs: '0' }).settings!;
 
-  it('keeps the stored time control and odds while base and increment are left alone', () => {
+  it('reads stages and odds into the form and sends them back unchanged', () => {
     const form = formOf({ ...stored, timeControl: stages, timeOdds: { 'a/b/c': 200 } });
-    const { settings } = settingsOf(form);
+    expect(form).toMatchObject({ clockType: 'clock', seconds: '7200', firstMoves: '40', stages: [{ moves: '', seconds: '3600', incrementMs: '15000' }] });
+    const { settings, problems } = settingsOf(form);
+    expect(problems).toEqual({});
     expect(settings!.timeControl).toEqual(stages);
     expect(settings!.timeOdds).toEqual({ 'a/b/c': 200 });
   });
 
-  it('drops the stages when base or increment change, and keeps a short time per move', () => {
-    const form = formOf({ ...stored, timeControl: stages });
-    expect(settingsOf({ ...form, seconds: '60' }).settings!.timeControl).toBeUndefined();
+  it('sends base and increment alone without stages, and a time per move from 0.1 s', () => {
+    expect(settingsOf({ ...emptyForm, name: 'x' }).settings!.timeControl).toBeUndefined();
     const perMove = { initialMs: 500, incrementMs: 0, type: 'movetime' as const, moveTimeMs: 500 };
-    const { settings, problems } = settingsOf(formOf({ ...stored, initialMs: 500, incrementMs: 0, timeControl: perMove }));
+    const form = formOf({ ...stored, initialMs: 500, incrementMs: 0, timeControl: perMove });
+    expect(form.clockType).toBe('movetime');
+    const { settings, problems } = settingsOf(form);
     expect(problems).toEqual({});
     expect(settings!.timeControl).toEqual(perMove);
+    expect(settingsOf({ ...form, seconds: '0.05' }).problems.seconds).toMatch(/0.1 and 600/);
+  });
+
+  it('names the field of each stage problem', () => {
+    const open = { ...emptyForm, name: 'x', stages: [{ moves: '', seconds: '60', incrementMs: '0' }] };
+    expect(settingsOf(open).problems.firstMoves).toMatch(/moves are needed/);
+    expect(settingsOf({ ...open, firstMoves: '201' }).problems.firstMoves).toMatch(/1 and 200/);
+    expect(settingsOf({ ...open, firstMoves: '40', stages: [{ moves: '', seconds: '-1', incrementMs: '0' }] }).problems['stage0.seconds']).toBeDefined();
+  });
+
+  it('sends odds once touched, so that an emptied field removes them, and checks their range', () => {
+    expect(settingsOf({ ...emptyForm, name: 'x', timeOdds: { 'a/b/c': '' } }).settings!.timeOdds).toEqual({});
+    expect(settingsOf({ ...emptyForm, name: 'x', timeOdds: { 'a/b/c': '500' } }).problems['odds.a/b/c']).toMatch(/25 and 400/);
+  });
+
+  it('a clone keeps only the odds of the engine slots it keeps', () => {
+    const slots = [{ id: '1', engine: { client: 'me/c', engine: 'e' } }, { id: '2', engine: { client: 'other/c', engine: 'e' } }];
+    const form = formOf({ ...stored, slots, timeOdds: { 'me/c/e': 150, 'other/c/e': 200 } }, { owner: 'me' });
+    expect(form.timeOdds).toEqual({ 'me/c/e': '150' });
   });
 });

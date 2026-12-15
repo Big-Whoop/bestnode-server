@@ -112,7 +112,8 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		if (timeControl == null && initialMs != null && incrementMs != null) {
 			timeControl = new TimeControl(initialMs, incrementMs);
 		}
-		timeOdds = timeOdds == null ? Map.of()
+		// null: a request that says nothing on odds, which an edit reads as "keep them" (F35)
+		timeOdds = timeOdds == null ? null
 				: timeOdds.entrySet()
 					.stream()
 					.filter(odds -> odds.getKey() != null && odds.getValue() != null)
@@ -169,14 +170,20 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		return Boolean.TRUE.equals(rated) && !hasTimeOdds();
 	}
 
+	/** The time odds by entrant (F35); none when the settings say nothing on them. */
+	@Override
+	public Map<String, Integer> timeOdds() {
+		return timeOdds == null ? Map.of() : timeOdds;
+	}
+
 	/** Whether any entrant has time odds other than 100 % (F35). */
 	boolean hasTimeOdds() {
-		return timeOdds.values().stream().anyMatch(odds -> odds != NO_ODDS);
+		return timeOdds().values().stream().anyMatch(odds -> odds != NO_ODDS);
 	}
 
 	/** The time odds of {@code entrant} in percent (F35): 100 unless the owner set others. */
 	int oddsOf(String entrant) {
-		return entrant == null ? NO_ODDS : timeOdds.getOrDefault(entrant, NO_ODDS);
+		return entrant == null ? NO_ODDS : timeOdds().getOrDefault(entrant, NO_ODDS);
 	}
 
 	/** The time control of {@code entrant}'s side of a game: the tournament's, scaled by its odds (F35). */
@@ -186,7 +193,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 
 	/** The same settings with {@code entrant}'s odds set to {@code percent}; 100 removes them (F35). */
 	TournamentSettings withTimeOdds(String entrant, int percent) {
-		Map<String, Integer> odds = new HashMap<>(timeOdds);
+		Map<String, Integer> odds = new HashMap<>(timeOdds());
 		if (percent == NO_ODDS) {
 			odds.remove(entrant);
 		}
@@ -290,15 +297,15 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 
 	/**
 	 * These settings with {@code before}'s time control and odds where an edit leaves them out (F35): a time control
-	 * that is only base and increment equal to the stored one's first stage keeps the stored one, and no odds keep the
-	 * stored odds, so that a client that knows only base and increment loses neither. Odds are removed through the
-	 * odds of each entry.
+	 * that is only base and increment equal to the stored one's first stage keeps the stored one, and a request without
+	 * {@code timeOdds} keeps the stored odds, so that a client that knows only base and increment loses neither; an
+	 * empty {@code timeOdds} removes them.
 	 */
 	TournamentSettings timedAs(TournamentSettings before) {
 		TimeControl stored = before.timeControl();
 		boolean keepControl = timeControl != null && timeControl.isFischer() && !stored.isFischer()
 				&& timeControl.initialMs() == stored.initialMs() && timeControl.incrementMs() == stored.incrementMs();
-		boolean keepOdds = timeOdds.isEmpty() && !before.timeOdds().isEmpty();
+		boolean keepOdds = timeOdds == null && !before.timeOdds().isEmpty();
 		if (!keepControl && !keepOdds) {
 			return this;
 		}
@@ -460,7 +467,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				gamesPerEncounter == null ? 1 : gamesPerEncounter, cycles == null ? 1 : cycles,
 				maxParallel == null ? NO_LIMIT : maxParallel, rated == null || rated, autoJoin == null || autoJoin, startsAt,
 				tiebreaks == null ? Tiebreak.defaults(format == null ? Format.ROUND_ROBIN : format) : tiebreaks, clock,
-				timeOdds);
+				timeOdds());
 	}
 
 	TournamentSettings withSlots(List<Slot> newSlots, int newOpenSlots) {
@@ -509,7 +516,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				.ifPresent(problem -> problems.add(Failure.invalid(problem.substring(0, problem.indexOf(':')),
 						problem.substring(problem.indexOf(':') + 2))));
 		}
-		for (Map.Entry<String, Integer> odds : timeOdds.entrySet()) {
+		for (Map.Entry<String, Integer> odds : timeOdds().entrySet()) {
 			Optional<Failure> problem = oddsProblem(odds.getValue());
 			if (problem.isPresent()) {
 				problems.add(problem.get());
