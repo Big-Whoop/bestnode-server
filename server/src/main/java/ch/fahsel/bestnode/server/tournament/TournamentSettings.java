@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Optional;
@@ -62,6 +64,9 @@ import java.util.stream.IntStream;
  *        themselves at the start (F21); {@code null} in settings stored before F21, which do not
  * @param startsAt when the server starts the tournament by itself, as its owner (F34); {@code null} for a start by
  *        hand only
+ * @param timeControl the clock of every game (F35): stages or a time per move; settings stored before F35 have only
+ *        {@code initialMs} and {@code incrementMs}, which read as one open stage, and those two stay as stage 1
+ * @param timeOdds the time odds of entrants in percent, by entrant, 25 to 400 (F35); one not named has 100
  *        <p>
  *        Settings stored before F12 also carry {@code absentTimeoutMs} and {@code overtimeMs}; they are read and
  *        ignored, since being away costs an entry nothing but its clock. Settings stored before F05 carry
@@ -72,7 +77,11 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
 		RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
 		Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Integer gamesPerEncounter,
-		Integer cycles, Integer maxParallel, Boolean rated, Boolean autoJoin, Instant startsAt) {
+		Integer cycles, Integer maxParallel, Boolean rated, Boolean autoJoin, Instant startsAt, TimeControl timeControl,
+		Map<String, Integer> timeOdds) {
+
+	/** Time odds of 100 %: none (F35). */
+	static final int NO_ODDS = 100;
 
 	/** The most cycles a tournament may play (F17). */
 	static final int MAX_CYCLES = 100;
@@ -98,6 +107,14 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	static final int MAX_START_FENS = 100;
 
 	public TournamentSettings {
+		if (timeControl == null && initialMs != null && incrementMs != null) {
+			timeControl = new TimeControl(initialMs, incrementMs);
+		}
+		timeOdds = timeOdds == null ? Map.of()
+				: timeOdds.entrySet()
+					.stream()
+					.filter(odds -> odds.getKey() != null && odds.getValue() != null)
+					.collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
 		slots = slots == null ? List.of() : slots.stream().filter(Objects::nonNull).toList();
 		startFens = startFens == null ? List.of() : List.copyOf(startFens);
 		variant = Variant.orStandard(variant);
@@ -141,9 +158,52 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				cycles, maxParallel, null);
 	}
 
-	/** Whether the tournament's games count for the rankings (F18). */
+	/**
+	 * Whether the tournament's games count for the rankings (F18): a tournament with time odds does not, so that
+	 * rankings compare setups on equal time (F35).
+	 */
 	boolean countsForRankings() {
-		return Boolean.TRUE.equals(rated);
+		return Boolean.TRUE.equals(rated) && !hasTimeOdds();
+	}
+
+	/** Whether any entrant has time odds other than 100 % (F35). */
+	boolean hasTimeOdds() {
+		return timeOdds.values().stream().anyMatch(odds -> odds != NO_ODDS);
+	}
+
+	/** The time odds of {@code entrant} in percent (F35): 100 unless the owner set others. */
+	int oddsOf(String entrant) {
+		return entrant == null ? NO_ODDS : timeOdds.getOrDefault(entrant, NO_ODDS);
+	}
+
+	/** The time control of {@code entrant}'s side of a game: the tournament's, scaled by its odds (F35). */
+	TimeControl timeControlOf(String entrant) {
+		return timeControl().scaled(oddsOf(entrant));
+	}
+
+	/** The same settings with {@code entrant}'s odds set to {@code percent}; 100 removes them (F35). */
+	TournamentSettings withTimeOdds(String entrant, int percent) {
+		Map<String, Integer> odds = new HashMap<>(timeOdds);
+		if (percent == NO_ODDS) {
+			odds.remove(entrant);
+		}
+		else {
+			odds.put(entrant, percent);
+		}
+		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
+				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, timeControl, odds);
+	}
+
+	/** The problem of odds of {@code percent} for this tournament's time control, if any (F35). */
+	Optional<Failure> oddsProblem(int percent) {
+		if (percent < TimeControl.MIN_ODDS || percent > TimeControl.MAX_ODDS) {
+			return Optional.of(Failure.invalid("timeOdds", "between " + TimeControl.MIN_ODDS + " and "
+					+ TimeControl.MAX_ODDS + " %"));
+		}
+		return timeControl().scaled(percent)
+			.problem("timeOdds", TimeControl.MIN_MOVE_TIME_MS)
+			.map(problem -> Failure.invalid("timeOdds", "with these odds " + problem.substring(problem.indexOf(':') + 2)));
 	}
 
 	/** These settings, rated as {@code before} when they say nothing on it: an edit keeps what was stored (F18). */
@@ -152,7 +212,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				: new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 						openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds,
 						openings, positionsPer, gamesPerEncounter, cycles, maxParallel, before.countsForRankings(),
-						autoJoin, startsAt);
+						autoJoin, startsAt, timeControl, timeOdds);
 	}
 
 	/** Settings without auto-join, as before F21. */
@@ -177,18 +237,29 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				cycles, maxParallel, rated, autoJoin, null);
 	}
 
+	/** Settings with the time control in {@code initialMs} and {@code incrementMs} alone, as before F35. */
+	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
+			Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
+			RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
+			Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Integer gamesPerEncounter,
+			Integer cycles, Integer maxParallel, Boolean rated, Boolean autoJoin, Instant startsAt) {
+		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
+				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, gamesPerEncounter,
+				cycles, maxParallel, rated, autoJoin, startsAt, null, null);
+	}
+
 	/** The same settings with another start time (F34), {@code null} for none. */
 	TournamentSettings withStartsAt(Instant newStartsAt) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, newStartsAt);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, newStartsAt, timeControl, timeOdds);
 	}
 
 	/** The same settings under another name (F34: an occurrence of a series). */
 	TournamentSettings withName(String newName) {
 		return new TournamentSettings(newName, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, timeControl, timeOdds);
 	}
 
 	/** Whether engines join by themselves at the start (F21). */
@@ -228,14 +299,14 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	TournamentSettings withMaxParallel(int newMaxParallel) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, newMaxParallel, rated, autoJoin, startsAt);
+				positionsPer, gamesPerEncounter, cycles, newMaxParallel, rated, autoJoin, startsAt, timeControl, timeOdds);
 	}
 
 	/** The same settings with auto-join on or off (F21). */
 	TournamentSettings withAutoJoin(boolean newAutoJoin) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, newAutoJoin, startsAt);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, newAutoJoin, startsAt, timeControl, timeOdds);
 	}
 
 	/** How long a game waits for the spectators following into it (ADR 0025). */
@@ -299,8 +370,21 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 
 	/** The settings with every missing field set to its default; a name and usernames are trimmed. */
 	TournamentSettings withDefaults(TournamentProperties properties) {
+		TimeControl clock = timeControl;
+		Long initial = initialMs;
+		Long increment = incrementMs;
+		if (clock == null) {
+			initial = initial == null ? 60_000L : initial;
+			increment = increment == null ? 1_000L : increment;
+			clock = new TimeControl(initial, increment);
+		}
+		else {
+			// F35: the two fields of before F35 stay as stage 1, unless a request sent others, which problem() names
+			initial = initial == null ? clock.initialMs() : initial;
+			increment = increment == null ? clock.incrementMs() : increment;
+		}
 		return new TournamentSettings(name == null ? null : name.strip(), format == null ? Format.ROUND_ROBIN : format,
-				initialMs == null ? 60_000L : initialMs, incrementMs == null ? 1_000L : incrementMs,
+				initial, increment,
 				multiPv == null ? 1 : multiPv, ponder != null && ponder, visibility == null ? Visibility.PUBLIC : visibility,
 				slots.stream()
 					.map(slot -> slot.user() == null ? slot
@@ -314,20 +398,22 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				followWaitSeconds == null ? DEFAULT_FOLLOW_WAIT_SECONDS : followWaitSeconds,
 				openings == null ? null : openings.withDefaults(), PositionsPer.orRound(positionsPer),
 				gamesPerEncounter == null ? 1 : gamesPerEncounter, cycles == null ? 1 : cycles,
-				maxParallel == null ? NO_LIMIT : maxParallel, rated == null || rated, autoJoin == null || autoJoin, startsAt);
+				maxParallel == null ? NO_LIMIT : maxParallel, rated == null || rated, autoJoin == null || autoJoin, startsAt,
+				clock, timeOdds);
 	}
 
 	TournamentSettings withSlots(List<Slot> newSlots, int newOpenSlots) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, newSlots,
 				newOpenSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, timeControl, timeOdds);
 	}
 
 	/** The same settings with the book's name as it is now (F19). */
 	TournamentSettings withBookName(String bookName) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds,
-				openings == null ? null : openings.named(bookName), positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt);
+				openings == null ? null : openings.named(bookName), positionsPer, gamesPerEncounter, cycles, maxParallel, rated,
+				autoJoin, startsAt, timeControl, timeOdds);
 	}
 
 	/** The slot with this id. */
@@ -346,11 +432,28 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		if (name == null || name.isEmpty() || name.length() > MAX_NAME || name.chars().anyMatch(Character::isISOControl)) {
 			problems.add(Failure.invalid("name", "between 1 and " + MAX_NAME + " printable characters"));
 		}
-		if (initialMs < MIN_INITIAL_MS || initialMs > MAX_INITIAL_MS) {
-			problems.add(Failure.invalid("initialMs", "between 1 s and 6 h"));
+		if (timeControl.initialMs() != initialMs || timeControl.incrementMs() != incrementMs) {
+			problems.add(Failure.invalid("timeControl", "either timeControl, or initialMs and incrementMs"));
 		}
-		if (incrementMs < 0 || incrementMs > MAX_INCREMENT_MS) {
-			problems.add(Failure.invalid("incrementMs", "between 0 and 60 s"));
+		else if (timeControl.isFischer()) {
+			if (initialMs < MIN_INITIAL_MS || initialMs > MAX_INITIAL_MS) {
+				problems.add(Failure.invalid("initialMs", "between 1 s and 6 h"));
+			}
+			if (incrementMs < 0 || incrementMs > MAX_INCREMENT_MS) {
+				problems.add(Failure.invalid("incrementMs", "between 0 and 60 s"));
+			}
+		}
+		else {
+			timeControl.problem("timeControl", TimeControl.MIN_FIRST_STAGE_MS)
+				.ifPresent(problem -> problems.add(Failure.invalid(problem.substring(0, problem.indexOf(':')),
+						problem.substring(problem.indexOf(':') + 2))));
+		}
+		for (Map.Entry<String, Integer> odds : timeOdds.entrySet()) {
+			Optional<Failure> problem = oddsProblem(odds.getValue());
+			if (problem.isPresent()) {
+				problems.add(problem.get());
+				break;
+			}
 		}
 		if (multiPv < 1 || multiPv > GameSetup.MAX_MULTI_PV) {
 			problems.add(Failure.invalid("multiPv", "between 1 and " + GameSetup.MAX_MULTI_PV));
@@ -498,8 +601,10 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		return Optional.empty();
 	}
 
-	TimeControl timeControl() {
-		return new TimeControl(initialMs, incrementMs);
+	/** The time control (F35): as set, or base plus increment for settings without one. */
+	public TimeControl timeControl() {
+		return timeControl != null ? timeControl
+				: new TimeControl(initialMs == null ? 60_000L : initialMs, incrementMs == null ? 1_000L : incrementMs);
 	}
 
 	/**

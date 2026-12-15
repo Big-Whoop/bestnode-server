@@ -301,8 +301,8 @@ public class Boards implements SmartLifecycle {
 		Board(GameHeader header) {
 			this.header = header;
 			this.fen = header.startFen();
-			this.whiteMs = header.whiteStartMs() == null ? header.timeControl().initialMs() : header.whiteStartMs();
-			this.blackMs = header.blackStartMs() == null ? header.timeControl().initialMs() : header.blackStartMs();
+			this.whiteMs = header.startMs(Color.WHITE);
+			this.blackMs = header.startMs(Color.BLACK);
 			this.running = LiveGame.sideToMove(header.startFen());
 		}
 

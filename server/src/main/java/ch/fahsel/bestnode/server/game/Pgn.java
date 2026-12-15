@@ -48,7 +48,14 @@ final class Pgn {
 		if (setup.opening() != null && setup.opening().name() != null) {
 			tag(pgn, "Opening", setup.opening().name());
 		}
-		tag(pgn, "TimeControl", timeControl(setup));
+		if (setup.blackTimeControl() == null) {
+			tag(pgn, "TimeControl", setup.timeControl().pgn());
+		}
+		else {
+			// F35: with time odds the sides differ, as cutechess writes it
+			tag(pgn, "WhiteTimeControl", setup.timeControl(Color.WHITE).pgn());
+			tag(pgn, "BlackTimeControl", setup.timeControl(Color.BLACK).pgn());
+		}
 		tag(pgn, "Termination", game.termination().pgn());
 		if (setup.white().engine().idName() != null) {
 			tag(pgn, "WhiteEngine", setup.white().engine().idName());
@@ -164,14 +171,6 @@ final class Pgn {
 
 	private static String result(FinishedGame game) {
 		return game.result() == null ? "*" : game.result().pgn();
-	}
-
-	private static String timeControl(GameSetup setup) {
-		return seconds(setup.timeControl().initialMs()) + "+" + seconds(setup.timeControl().incrementMs());
-	}
-
-	private static String seconds(long ms) {
-		return ms % 1000 == 0 ? Long.toString(ms / 1000) : String.format(Locale.ROOT, "%.1f", ms / 1000.0);
 	}
 
 	static String clock(long ms) {

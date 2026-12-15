@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.game;
 
+import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.Termination;
 import java.time.Instant;
 import java.util.List;
@@ -45,6 +46,20 @@ public record RunningGame(GameSetup setup, Instant startedAt, String fen, long w
 	/** The game as interrupted by the server where it was last written, to be continued by a replacement game. */
 	public FinishedGame interrupted(String reason, Instant now) {
 		return new FinishedGame(setup, null, Termination.ABORTED, reason, moves, startedAt,
-				now, true, new Interruption(fen, whiteMs, blackMs, null), List.of(), false, playStartedAt);
+				now, true, new Interruption(fen, whiteMs, blackMs, null, clockMoves(Color.WHITE), clockMoves(Color.BLACK)),
+				List.of(), false, playStartedAt);
+	}
+
+	/** The clock moves {@code color} had played where the game was written, the parts before included (F35). */
+	int clockMoves(Color color) {
+		Color mover = setup.startFen().split(" ")[1].equals("b") ? Color.BLACK : Color.WHITE;
+		int count = setup.startClockMoves(color);
+		for (PlayedMove move : moves) {
+			if (mover == color && !move.book()) {
+				count++;
+			}
+			mover = mover.opponent();
+		}
+		return count;
 	}
 }

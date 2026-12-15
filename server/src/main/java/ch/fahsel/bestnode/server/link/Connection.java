@@ -15,6 +15,7 @@ import ch.fahsel.bestnode.protocol.Ready;
 import ch.fahsel.bestnode.protocol.SeatMessage;
 import ch.fahsel.bestnode.protocol.Stop;
 import ch.fahsel.bestnode.protocol.Termination;
+import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.protocol.Version;
 import ch.fahsel.bestnode.server.game.Player;
@@ -256,6 +257,11 @@ final class Connection {
 		@Override
 		public boolean knowsVariants() {
 			return connection.protocol.major() > 0 || connection.protocol.minor() >= Variant.SINCE_MINOR;
+		}
+
+		@Override
+		public boolean knowsTimeControls() {
+			return connection.knows(TimeControl.SINCE_MINOR);
 		}
 	}
 

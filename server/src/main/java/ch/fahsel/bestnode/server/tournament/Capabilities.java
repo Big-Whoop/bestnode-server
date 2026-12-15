@@ -1,12 +1,13 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.EngineDescription;
+import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.protocol.UciOption;
 import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.server.game.Player;
 import java.util.Optional;
 
-/** Whether an engine can play under a tournament's MultiPV, Ponder and variant settings (ADR 0012, F14). */
+/** Whether an engine can play under a tournament's MultiPV, Ponder, variant and time control settings (ADR 0012, F14, F35). */
 final class Capabilities {
 
 	private Capabilities() {
@@ -34,6 +35,11 @@ final class Capabilities {
 			if (!player.knowsVariants()) {
 				return Optional.of("the client is too old for Chess960 (protocol 0." + Variant.SINCE_MINOR + " needed)");
 			}
+		}
+		if (!settings.timeControl().isFischer() && !player.knowsTimeControls()) {
+			// F35: odds keep base plus increment, which an older client plays
+			return Optional.of("the client is too old for this time control (protocol 0." + TimeControl.SINCE_MINOR
+					+ " needed)");
 		}
 		return Optional.empty();
 	}

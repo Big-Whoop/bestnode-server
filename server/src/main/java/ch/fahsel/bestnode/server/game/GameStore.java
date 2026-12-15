@@ -34,7 +34,8 @@ public class GameStore {
 			g.termination, (select count(*) from game_move m where m.game_id = g.id) as moves, g.start_white_ms,
 			g.start_black_ms, g.continues, g.reason, g.variant, g.adjudication::text as adjudication, g.opening::text as opening,
 			(select c.id from game c where c.continues = g.id limit 1) as continued_by, g.white_load, g.black_load,
-			g.play_started_at
+			g.play_started_at, g.time_control::text as time_control, g.black_time_control::text as black_time_control,
+			g.start_white_clock_moves, g.start_black_clock_moves
 			""";
 
 	private final DatabaseClient database;
@@ -68,11 +69,12 @@ public class GameStore {
 				insert into game (id, tournament_id, event, round, white_client, white_engine, white_engine_id_name,
 				    white_display_name, black_client, black_engine, black_engine_id_name, black_display_name, start_fen, initial_ms, increment_ms, started_at, ended_at, result, termination, pgn,
 				    continues, start_white_ms, start_black_ms, reason, variant, adjudication, opening, white_load, black_load,
-				    play_started_at)
+				    play_started_at, time_control, black_time_control, start_white_clock_moves, start_black_clock_moves)
 				values (:id, :tournamentId, :event, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :whiteDisplayName,
 				    :blackClient, :blackEngine, :blackEngineIdName, :blackDisplayName, :startFen, :initialMs, :incrementMs, :startedAt, :endedAt, :result, :termination, :pgn,
 				    :continues, :startWhiteMs, :startBlackMs, :reason, :variant, cast(:adjudication as jsonb),
-				    cast(:opening as jsonb), :whiteLoad, :blackLoad, :playStartedAt)
+				    cast(:opening as jsonb), :whiteLoad, :blackLoad, :playStartedAt, cast(:timeControl as jsonb),
+				    cast(:blackTimeControl as jsonb), :startWhiteClockMoves, :startBlackClockMoves)
 				""")
 			.bind("id", setup.id())
 			.bind("round", setup.round())
@@ -104,6 +106,11 @@ public class GameStore {
 				: insert.bind("whiteLoad", load.white().shortValue());
 		insert = load.black() == null ? insert.bindNull("blackLoad", Short.class)
 				: insert.bind("blackLoad", load.black().shortValue());
+		insert = nullable(insert, "timeControl", json.writeValueAsString(setup.timeControl()));
+		insert = nullable(insert, "blackTimeControl",
+				setup.blackTimeControl() == null ? null : json.writeValueAsString(setup.blackTimeControl()));
+		insert = integer(insert, "startWhiteClockMoves", setup.whiteStartClockMoves());
+		insert = integer(insert, "startBlackClockMoves", setup.blackStartClockMoves());
 		insert = number(insert, "startWhiteMs", setup.whiteStartMs());
 		insert = number(insert, "startBlackMs", setup.blackStartMs());
 		insert = nullable(insert, "whiteEngineIdName", setup.white().engine().idName());
@@ -234,19 +241,38 @@ public class GameStore {
 				new Competitor(row.get("black_client", String.class), row.get("black_engine", String.class),
 						row.get("black_engine_id_name", String.class), row.get("black_display_name", String.class)),
 				row.get("start_fen", String.class),
-				new TimeControl(row.get("initial_ms", Long.class), row.get("increment_ms", Long.class)),
+				timeControl(row, json),
 				row.get("started_at", Instant.class), row.get("start_white_ms", Long.class),
 				row.get("start_black_ms", Long.class), row.get("continues", UUID.class),
 				Variant.of(row.get("variant", String.class)).orElseThrow(),
 				adjudication == null ? null : json.readValue(adjudication, Adjudication.class),
 				opening == null ? null : json.readValue(opening, Opening.class),
-				row.get("play_started_at", Instant.class));
+				row.get("play_started_at", Instant.class), blackTimeControl(row, json),
+				row.get("start_white_clock_moves", Integer.class), row.get("start_black_clock_moves", Integer.class));
 		String result = row.get("result", String.class);
 		return new GameSummary(header, result == null ? null : byPgn(Result.values(), Result::pgn, result),
 				byPgn(Termination.values(), Termination::pgn, row.get("termination", String.class)),
 				row.get("ended_at", Instant.class), row.get("moves", Long.class).intValue(),
 				row.get("continued_by", UUID.class), row.get("reason", String.class),
 				new MachineLoad(load(row, "white_load"), load(row, "black_load")));
+	}
+
+	/** White's time control as stored (F35), or base plus increment for a game stored before F35. */
+	static TimeControl timeControl(Readable row, JsonMapper json) {
+		String stored = row.get("time_control", String.class);
+		return stored == null ? new TimeControl(row.get("initial_ms", Long.class), row.get("increment_ms", Long.class))
+				: json.readValue(stored, TimeControl.class);
+	}
+
+	/** Black's own time control (F35), or {@code null} when it is white's. */
+	static TimeControl blackTimeControl(Readable row, JsonMapper json) {
+		String stored = row.get("black_time_control", String.class);
+		return stored == null ? null : json.readValue(stored, TimeControl.class);
+	}
+
+	static DatabaseClient.GenericExecuteSpec integer(DatabaseClient.GenericExecuteSpec spec, String name,
+			Integer value) {
+		return value == null ? spec.bindNull(name, Integer.class) : spec.bind(name, value);
 	}
 
 	private static Integer load(Readable row, String column) {

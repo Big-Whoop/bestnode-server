@@ -500,6 +500,37 @@ final class Tournaments {
 		return effects.reply(view(tournaments.get(id)));
 	}
 
+	/**
+	 * The owner sets an entrant's time odds before the start (F35): a percentage by which its times, increments or
+	 * move time are scaled in each of its games; 100 for none.
+	 */
+	Effects setOdds(UUID id, String entrant, int percent, Account actor) {
+		var effects = new Effects();
+		Tournament tournament = tournaments.get(id);
+		Optional<Failure> denied = visibleTo(tournament, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		if (!tournament.managedBy(actor)) {
+			return effects.fail(Failure.forbidden("only the owner or an admin may set time odds"));
+		}
+		if (tournament.status() != TournamentStatus.REGISTERING) {
+			return effects.fail(Failure.conflict("time odds are set before the start"));
+		}
+		if (tournament.entry(entrant).isEmpty()) {
+			return effects.fail(Failure.unknown("the entry " + entrant));
+		}
+		Optional<Failure> problem = tournament.settings().oddsProblem(percent);
+		if (problem.isPresent()) {
+			return effects.fail(problem.get());
+		}
+		Tournament changed = tournament.withSettings(tournament.settings().withTimeOdds(entrant, percent));
+		tournaments.put(id, changed);
+		effects.writes.add(new Effects.SaveTournament(changed));
+		event(effects, id, TournamentEvent.SETTINGS, changed.settings());
+		return effects.reply(view(changed));
+	}
+
 	/** A user who has a slot asks the owner for one more, for another engine. */
 	Effects request(UUID id, Account actor, String client, String engine, Instant now) {
 		var effects = new Effects();
@@ -1301,7 +1332,8 @@ final class Tournaments {
 			part = game.setup().id();
 		}
 		effects.writes.add(new Effects.ForgetRunningGame(game.setup().id()));
-		var resume = new Pairing.Resume(at.fen(), at.whiteMs(), at.blackMs(), null, game.reason(), true);
+		var resume = new Pairing.Resume(at.fen(), at.whiteMs(), at.blackMs(), null, game.reason(), true,
+				at.whiteClockMoves(), at.blackClockMoves());
 		Pairing interrupted = pairing.interrupted(part, resume);
 		return active(tournament, pairing) ? interrupted : forfeit(tournament, interrupted);
 	}
@@ -1458,7 +1490,8 @@ final class Tournaments {
 				new AwayPlayer(recorded.black().client(), recorded.black().engine()), recorded.startFen(),
 				recorded.timeControl(), recorded.multiPv(), recorded.ponder(), recorded.whiteStartMs(),
 				recorded.blackStartMs(), recorded.continues(), recorded.variant(), recorded.adjudication(),
-				recorded.opening());
+				recorded.opening(), recorded.blackTimeControl(), recorded.whiteStartClockMoves(),
+				recorded.blackStartClockMoves());
 		return new Effects.Launch(setup, tournament.settings().followWait(), frozen(tournament, stored), game);
 	}
 
@@ -1696,7 +1729,7 @@ final class Tournaments {
 		long longestMs = tournaments.values()
 			.stream()
 			.filter(tournament -> tournament.pairings().stream().anyMatch(pairing -> pairing.status() == Pairing.Status.PLAYING))
-			.mapToLong(tournament -> estimateMs(tournament.settings().timeControl()))
+			.mapToLong(tournament -> estimateMs(tournament.settings()))
 			.max()
 			.orElse(0);
 		return now.plusMillis(longestMs).plus(MIN_UPDATE_LEAD);
@@ -1758,13 +1791,21 @@ final class Tournaments {
 	 * control, both whole clocks and 60 moves per side with their increment (Peter's formula), less the margin.
 	 */
 	private Instant cutoff(Tournament tournament, Instant at) {
-		return at.minusMillis(estimateMs(tournament.settings().timeControl())).minus(updateProperties.margin());
+		return at.minusMillis(estimateMs(tournament.settings())).minus(updateProperties.margin());
 	}
 
-	/** Peter's estimate of a game: both whole clocks and 60 moves per side with their increment. */
-	private static long estimateMs(TimeControl timeControl) {
-		return 2 * timeControl.initialMs() + 120 * timeControl.incrementMs();
+	/**
+	 * Peter's estimate of a game: both whole clocks and 60 moves per side with their increment, by F35's estimate per
+	 * side, with each side's odds.
+	 */
+	private static long estimateMs(TournamentSettings settings) {
+		long longestOdds = settings.timeOdds().values().stream().mapToLong(Integer::longValue).max().orElse(100);
+		TimeControl longest = settings.timeControl().scaled((int) Math.max(TournamentSettings.NO_ODDS, longestOdds));
+		return 2 * longest.timePerSide(ESTIMATED_MOVES);
 	}
+
+	/** The moves per side of Peter's estimate (F27). */
+	private static final int ESTIMATED_MOVES = 60;
 
 	/** Whether the tournament's cutoff before the scheduled update has passed. */
 	private boolean pastCutoff(Tournament tournament, Instant now) {
@@ -3505,14 +3546,18 @@ final class Tournaments {
 			black = black.map(player -> blackEntry.auto() ? new AutoJoinedPlayer(player) : player);
 			UUID gameId = ids.get();
 			Pairing.Resume resume = pairing.status() == Pairing.Status.INTERRUPTED ? pairing.resume() : null;
+			// F35: each side's clock is the tournament's, scaled by its entrant's odds
 			var setup = resume == null
 					? new GameSetup(gameId, tournament.id(), settings.name(), pairing.label(), white.get(), black.get(),
-							pairing.startFen(), settings.timeControl(), settings.multiPv(), settings.ponder(), null, null,
-							null, settings.variant(), settings.adjudication(), pairing.opening())
+							pairing.startFen(), settings.timeControlOf(pairing.white()), settings.multiPv(),
+							settings.ponder(), null, null, null, settings.variant(), settings.adjudication(),
+							pairing.opening(), settings.timeControlOf(pairing.black()), null, null)
 					: new GameSetup(gameId, tournament.id(), settings.name(), pairing.label(), white.get(), black.get(),
-							resume.fen(), settings.timeControl(), settings.multiPv(), settings.ponder(), resume.whiteMs(),
-							resume.blackMs(), pairing.gameId(), settings.variant(), settings.adjudication(),
-							pairing.opening());
+							resume.fen(), settings.timeControlOf(pairing.white()), settings.multiPv(), settings.ponder(),
+							resume.whiteMs(), resume.blackMs(), pairing.gameId(), settings.variant(),
+							settings.adjudication(), pairing.opening(), settings.timeControlOf(pairing.black()),
+							resume.whiteClockMoves(), resume.blackClockMoves());
+			setup = setup.withBlackTimeControl(setup.blackTimeControl());
 			boolean frozen = frozen(tournament);
 			effects.launches.add(new Effects.Launch(setup, settings.followWait(), frozen, null));
 			frozenGames.put(gameId, frozen);

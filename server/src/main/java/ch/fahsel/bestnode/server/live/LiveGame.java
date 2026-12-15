@@ -62,8 +62,8 @@ final class LiveGame {
 	LiveGame(GameHeader header, int subscriberBuffer) {
 		this.header = header;
 		this.subscriberBuffer = subscriberBuffer;
-		this.whiteMs = header.whiteStartMs() == null ? header.timeControl().initialMs() : header.whiteStartMs();
-		this.blackMs = header.blackStartMs() == null ? header.timeControl().initialMs() : header.blackStartMs();
+		this.whiteMs = header.startMs(Color.WHITE);
+		this.blackMs = header.startMs(Color.BLACK);
 		this.running = sideToMove(header.startFen());
 	}
 

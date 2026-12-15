@@ -39,7 +39,10 @@ final class AutoJoins {
 		if (criteria.variants() != null && !criteria.variants().contains(settings.variant())) {
 			return Optional.of("not a variant it plays");
 		}
-		long ms = AutoJoin.msPerSide(settings.initialMs(), settings.incrementMs());
+		if (!criteria.fitsType(settings.timeControl())) {
+			return Optional.of("time per move, which it does not play");
+		}
+		long ms = AutoJoin.msPerSide(settings.timeControl());
 		// the estimate in milliseconds against the bounds in seconds, so that a millisecond beyond a bound is beyond it
 		if (criteria.minSecondsPerSide() != null && ms < criteria.minSecondsPerSide() * 1_000L) {
 			return Optional.of("a shorter time control than it plays");

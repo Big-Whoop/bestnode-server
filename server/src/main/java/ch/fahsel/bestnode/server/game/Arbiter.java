@@ -13,6 +13,7 @@ import ch.fahsel.bestnode.protocol.Result;
 import ch.fahsel.bestnode.protocol.SeatMessage;
 import ch.fahsel.bestnode.protocol.Stop;
 import ch.fahsel.bestnode.protocol.Termination;
+import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.server.tablebase.SyzygyTablebase;
 import java.time.Instant;
@@ -116,11 +117,14 @@ final class Arbiter {
 
 	private Instant heldSince;
 
-	/** What every move adds to the mover's budget. */
-	private final long gainMs;
+	/** Per side, what each of its moves adds to its budget: its time control's (F35). */
+	private final Map<Color, Long> gainMs = new EnumMap<>(Color.class);
 
-	/** The most a budget holds. */
-	private final long capMs;
+	/** Per side, the most its budget holds. */
+	private final Map<Color, Long> capMs = new EnumMap<>(Color.class);
+
+	/** Per side, the clock moves it has played, in this game and the parts it continues: its stage (F35). */
+	private final Map<Color, Integer> clockMoves = new EnumMap<>(Color.class);
 
 	private Phase phase = Phase.CREATED;
 
@@ -189,11 +193,13 @@ final class Arbiter {
 		remainingMs.put(Color.WHITE, setup.startMs(Color.WHITE));
 		remainingMs.put(Color.BLACK, setup.startMs(Color.BLACK));
 		var tolerance = properties.tolerance();
-		gainMs = tolerance.gainMs(setup.timeControl().initialMs(), setup.timeControl().incrementMs());
-		capMs = gainMs * tolerance.cap();
 		for (Color color : Color.values()) {
-			budgetMs.put(color, gainMs * tolerance.start());
+			long gain = tolerance.gainMs(setup.timeControl(color));
+			gainMs.put(color, gain);
+			capMs.put(color, gain * tolerance.cap());
+			budgetMs.put(color, gain * tolerance.start());
 			receivedMs.put(color, 0L);
+			clockMoves.put(color, setup.startClockMoves(color));
 		}
 	}
 
@@ -280,7 +286,7 @@ final class Arbiter {
 				setup.timeControl(), setup.player(color.opponent()).label(), setup.multiPv(), setup.ponder(),
 				setup.event(), setup.round(), setup.whiteStartMs(), setup.blackStartMs(),
 				setup.variant() == Variant.STANDARD ? null : setup.variant(),
-				setup.player(color).autoJoined() ? Boolean.TRUE : null);
+				setup.player(color).autoJoined() ? Boolean.TRUE : null, setup.blackTimeControl());
 	}
 
 	private Step fromSeat(Color color, SeatMessage message, long now) {
@@ -356,11 +362,25 @@ final class Arbiter {
 
 	/** {@code go} for the side to move, whose clock has already run for {@code elapsedMs}. */
 	private Go goMessage(Color color, long elapsedMs) {
-		var control = setup.timeControl();
-		long white = remainingMs.get(Color.WHITE) - (color == Color.WHITE ? elapsedMs : 0);
-		long black = remainingMs.get(Color.BLACK) - (color == Color.BLACK ? elapsedMs : 0);
-		return new Go(setup.id(), color, moves.stream().map(PlayedMove::uci).toList(), Math.max(0, white),
-				Math.max(0, black), control.incrementMs(), control.incrementMs());
+		long white = Math.max(0, remainingMs.get(Color.WHITE) - (color == Color.WHITE ? elapsedMs : 0));
+		long black = Math.max(0, remainingMs.get(Color.BLACK) - (color == Color.BLACK ? elapsedMs : 0));
+		List<String> played = moves.stream().map(PlayedMove::uci).toList();
+		TimeControl control = setup.timeControl(color);
+		if (control.isMoveTime()) {
+			// F35: the time left of this move; the clock fields mean nothing
+			return new Go(setup.id(), color, played, white, black, 0, 0, null, color == Color.WHITE ? white : black);
+		}
+		return new Go(setup.id(), color, played, white, black, increment(Color.WHITE), increment(Color.BLACK),
+				control.at(clockMoves.get(color)).movesToGo(), null);
+	}
+
+	/** The increment of the stage {@code color} is in (F35); 0 with time per move. */
+	private long increment(Color color) {
+		TimeControl control = setup.timeControl(color);
+		if (control.isMoveTime()) {
+			return 0;
+		}
+		return control.stages().get(control.at(clockMoves.get(color)).index()).incrementMs();
 	}
 
 	/**
@@ -488,14 +508,28 @@ final class Arbiter {
 		ponderOn(color, bestMove.ponder());
 		// What the side paid first takes back what it received with the opponent's last move; the rest is the
 		// opponent's, so that each side gains only by the other's lateness.
-		long takenBack = Math.min(Math.min(tolerance, receivedMs.get(color)), remaining - charged);
-		long given = tolerance - takenBack;
-		long after = remaining - charged - takenBack + setup.timeControl().incrementMs();
+		TimeControl control = setup.timeControl(color);
+		int clockMove = clockMoves.get(color);
+		long takenBack;
+		long given;
+		long after;
+		if (control.isMoveTime()) {
+			// F35: the next move has its whole time again; there is no clock to give to or take back from
+			takenBack = 0;
+			given = 0;
+			after = control.moveTimeMs();
+		}
+		else {
+			takenBack = Math.min(Math.min(tolerance, receivedMs.get(color)), remaining - charged);
+			given = setup.timeControl(color.opponent()).isMoveTime() ? 0 : tolerance - takenBack;
+			after = remaining - charged - takenBack + control.gainAfter(clockMove);
+		}
+		clockMoves.put(color, clockMove + 1);
 		remainingMs.put(color, after);
 		remainingMs.merge(color.opponent(), given, Long::sum);
 		receivedMs.put(color, 0L);
 		receivedMs.put(color.opponent(), given);
-		budgetMs.put(color, Math.min(capMs, budget - tolerance + gainMs));
+		budgetMs.put(color, Math.min(capMs.get(color), budget - tolerance + gainMs.get(color)));
 		Analysis analysis = lines.isEmpty() ? null : new Analysis(moves.size(), color, List.copyOf(lines.values()));
 		lines.clear();
 		lineAcceptedAt.clear();
@@ -712,7 +746,7 @@ final class Arbiter {
 		}
 		phase = Phase.FINISHED;
 		var interruption = new Interruption(board.fen(), remainingMs.get(Color.WHITE), remainingMs.get(Color.BLACK),
-				null);
+				null, clockMoves.get(Color.WHITE), clockMoves.get(Color.BLACK));
 		LOG.info("Game {} interrupted after {} moves: {}", setup.id(), moves.size(), reason);
 		List<Outgoing> messages = List.of(
 				new Outgoing(Color.WHITE, new End(setup.id(), Color.WHITE, null, Termination.ABORTED, reason)),
@@ -856,7 +890,9 @@ final class Arbiter {
 			else {
 				plies.add(new Adjudicator.Ply(mover, moveNumber, Adjudicator.score(move.analysis()),
 						board.halfMoveClock() > 0));
-				budgetMs.put(mover, Math.min(capMs, budgetMs.get(mover) - move.toleranceMs() + gainMs));
+				budgetMs.put(mover,
+						Math.min(capMs.get(mover), budgetMs.get(mover) - move.toleranceMs() + gainMs.get(mover)));
+				clockMoves.merge(mover, 1, Integer::sum);
 				receivedMs.put(mover, 0L);
 				receivedMs.put(mover.opponent(), move.creditMs());
 				remainingMs.put(mover, move.clockAfterMs());

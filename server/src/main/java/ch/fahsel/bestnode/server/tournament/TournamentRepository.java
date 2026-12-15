@@ -135,7 +135,7 @@ class TournamentRepository {
 		Mono<Map<UUID, List<Pairing>>> pairings = database.sql("""
 				select tournament_id, round, board, game, white, black, start_fen, status, outcome, termination, game_id,
 				    resume_fen, resume_white_ms, resume_black_ms, interrupted_by, interruption, resume_ready,
-				    opening::text as opening
+				    opening::text as opening, resume_white_clock_moves, resume_black_clock_moves
 				from tournament_game
 				""").map(row -> Map.entry(row.get("tournament_id", UUID.class), pairing(row))).all().collect(
 				HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
@@ -401,15 +401,17 @@ class TournamentRepository {
 		var spec = database.sql("""
 				insert into tournament_game (tournament_id, round, board, game, white, black, start_fen, status, outcome,
 				    termination, game_id, resume_fen, resume_white_ms, resume_black_ms, interrupted_by, interruption,
-				    resume_ready, opening)
+				    resume_ready, opening, resume_white_clock_moves, resume_black_clock_moves)
 				values (:id, :round, :board, :game, :white, :black, :startFen, :status, :outcome, :termination, :gameId,
 				    :resumeFen, :resumeWhiteMs, :resumeBlackMs, :interruptedBy, :interruption, :resumeReady,
-				    cast(:opening as jsonb))
+				    cast(:opening as jsonb), :resumeWhiteClockMoves, :resumeBlackClockMoves)
 				on conflict (tournament_id, round, board, game) do update set status = excluded.status,
 				    outcome = excluded.outcome, termination = excluded.termination, game_id = excluded.game_id,
 				    resume_fen = excluded.resume_fen, resume_white_ms = excluded.resume_white_ms,
 				    resume_black_ms = excluded.resume_black_ms, interrupted_by = excluded.interrupted_by,
-				    interruption = excluded.interruption, resume_ready = excluded.resume_ready
+				    interruption = excluded.interruption, resume_ready = excluded.resume_ready,
+				    resume_white_clock_moves = excluded.resume_white_clock_moves,
+				    resume_black_clock_moves = excluded.resume_black_clock_moves
 				""")
 			.bind("id", id)
 			.bind("round", pairing.round())
@@ -429,6 +431,8 @@ class TournamentRepository {
 		spec = text(spec, "interruptedBy", resume == null ? null : resume.by());
 		spec = text(spec, "interruption", resume == null ? null : resume.reason());
 		spec = spec.bind("resumeReady", resume != null && resume.ready());
+		spec = integer(spec, "resumeWhiteClockMoves", resume == null ? null : resume.whiteClockMoves());
+		spec = integer(spec, "resumeBlackClockMoves", resume == null ? null : resume.blackClockMoves());
 		spec = text(spec, "opening", pairing.opening() == null ? null : json.writeValueAsString(pairing.opening()));
 		return spec.then();
 	}
@@ -457,7 +461,14 @@ class TournamentRepository {
 		return fen == null ? null
 				: new Pairing.Resume(fen, row.get("resume_white_ms", Long.class), row.get("resume_black_ms", Long.class),
 						row.get("interrupted_by", String.class), row.get("interruption", String.class),
-						Boolean.TRUE.equals(row.get("resume_ready", Boolean.class)));
+						Boolean.TRUE.equals(row.get("resume_ready", Boolean.class)),
+						row.get("resume_white_clock_moves", Integer.class),
+						row.get("resume_black_clock_moves", Integer.class));
+	}
+
+	private static DatabaseClient.GenericExecuteSpec integer(DatabaseClient.GenericExecuteSpec spec, String name,
+			Integer value) {
+		return value == null ? spec.bindNull(name, Integer.class) : spec.bind(name, value);
 	}
 
 	private static DatabaseClient.GenericExecuteSpec number(DatabaseClient.GenericExecuteSpec spec, String name,
