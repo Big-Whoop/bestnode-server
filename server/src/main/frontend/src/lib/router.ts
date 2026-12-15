@@ -81,6 +81,8 @@ export type Route =
   | { page: 'editSeries'; id: string }
   | { page: 'rankings'; variant: 'standard' | 'chess960'; tab: 'setups' | 'users' }
   | { page: 'setup'; variant: 'standard' | 'chess960'; setup: string }
+  | { page: 'users' }
+  | { page: 'user'; id: string }
   | { page: AccountPage };
 
 /** The pages of accounts (F05), each at `/<name>`. */
@@ -104,6 +106,14 @@ export function route(path: string): Route {
   const account = /^\/([a-z-]+)\/?$/.exec(path);
   if (account && Object.hasOwn(ACCOUNT_PAGES, account[1])) {
     return { page: ACCOUNT_PAGES[account[1] as keyof typeof ACCOUNT_PAGES] };
+  }
+  // F42: the admins' users page
+  if (/^\/admin\/users\/?$/.test(path)) {
+    return { page: 'users' };
+  }
+  const user = /^\/admin\/users\/([^/]+)\/?$/.exec(path);
+  if (user && decodable(user[1])) {
+    return { page: 'user', id: decodeURIComponent(user[1]) };
   }
   const game = gameId(path);
   if (game) {

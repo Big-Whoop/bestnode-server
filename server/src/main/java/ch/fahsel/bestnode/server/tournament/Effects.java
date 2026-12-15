@@ -68,6 +68,22 @@ final class Effects {
 		return reply;
 	}
 
+	/**
+	 * Takes over what another request's effects write, launch, abort, freeze, tell and queue, so that one request can
+	 * carry out several (F42: closing an account deletes tournaments); the other's reply and failure are left out.
+	 */
+	Effects add(Effects other) {
+		writes.addAll(other.writes);
+		launches.addAll(other.launches);
+		aborts.addAll(other.aborts);
+		freezes.addAll(other.freezes);
+		events.addAll(other.events);
+		loads.addAll(other.loads);
+		queuedStarts.addAll(other.queuedStarts);
+		notices.addAll(other.notices);
+		return this;
+	}
+
 	Failure failure() {
 		return failure;
 	}

@@ -271,7 +271,7 @@ class TournamentRepository {
 				on conflict (id) do update set name = excluded.name, settings = excluded.settings, status = excluded.status,
 				    started_at = excluded.started_at, ended_at = excluded.ended_at, queued_at = excluded.queued_at,
 				    queue_refused_at = excluded.queue_refused_at, queue_refusal = excluded.queue_refusal,
-				    series_id = excluded.series_id, note = excluded.note
+				    series_id = excluded.series_id, note = excluded.note, owner_id = excluded.owner_id
 				""")
 			.bind("id", tournament.id())
 			.bind("name", tournament.settings().name())
@@ -328,7 +328,7 @@ class TournamentRepository {
 				on conflict (id) do update set name = excluded.name, settings = excluded.settings, rule = excluded.rule,
 				    opens_before = excluded.opens_before, late_start = excluded.late_start,
 				    wait_for_previous = excluded.wait_for_previous, state = excluded.state, after = excluded.after,
-				    changed_at = excluded.changed_at
+				    changed_at = excluded.changed_at, owner_id = excluded.owner_id
 				""")
 			.bind("id", series.id())
 			.bind("name", series.name())

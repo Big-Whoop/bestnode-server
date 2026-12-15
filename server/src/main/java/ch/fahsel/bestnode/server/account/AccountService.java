@@ -120,7 +120,7 @@ class AccountService {
 			throttle.attempt("mail:ip:" + ip, MAX_MAILS, MAIL_WINDOW, now);
 			throttle.attempt("mail:email:" + address, MAX_MAILS, MAIL_WINDOW, now);
 			return passwords.check(password, username, address)
-				.then(store.userByUsername(username).hasElement())
+				.then(store.usernameTaken(username))
 				.flatMap(taken -> taken ? Mono.error(Refusal.conflict("username", "this username is taken"))
 						: store.userByEmail(address)
 							// the same hash as for a new account, so that the time does not tell the address is known
@@ -211,6 +211,8 @@ class AccountService {
 				.map(result -> ((AccountDetails) result.getPrincipal()).user())
 				.onErrorMap(NotConfirmedException.class, error -> new Refusal(403, "confirmation",
 						"your e-mail address is not confirmed yet; use the link in the mail, or ask for a new one"))
+				.onErrorMap(BlockedException.class, error -> new Refusal(403, "blocked",
+						"this account is blocked; ask the site's admins"))
 				.onErrorMap(AuthenticationException.class, error -> {
 					throttle.record(loginKey, SIGN_IN_WINDOW, now);
 					throttle.record(ipKey, SIGN_IN_WINDOW, now);
@@ -327,7 +329,8 @@ class AccountService {
 					.then(passwords.matches(password, user.passwordHash()))
 					.flatMap(same -> same ? Mono.error(Refusal.invalid("password",
 							"choose a password other than the initial one from the log")) : Mono.<Void>empty())
-					.then(store.userByUsername(name).filter(other -> !other.id().equals(user.id())).hasElement())
+					.then(store.userByUsername(name).filter(other -> !other.id().equals(user.id())).hasElement()
+						.zipWith(store.usernameTaken(name), (other, taken) -> other || taken && !name.equalsIgnoreCase(user.username())))
 					.flatMap(taken -> taken ? Mono.error(Refusal.conflict("username", "this username is taken"))
 							: Mono.<Void>empty())
 					.then(store.userByEmail(address).filter(other -> !other.id().equals(user.id())).hasElement())

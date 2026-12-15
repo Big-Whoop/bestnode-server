@@ -36,10 +36,11 @@ class RankingStore {
 		return database.sql("""
 				select count(*) as n, max(g.ended_at) as last,
 				       (select md5(coalesce(string_agg(c.id::text || ':' || c.machine, ',' order by c.id), ''))
-				        from client c where c.machine is not null) as machines
+				        from client c where c.machine is not null) as machines,
+				       (select count(*) from app_user u where u.closed_at is not null) as closed
 				""" + RATED_GAMES)
 			.map(row -> row.get("n", Long.class) + "@" + row.get("last", Instant.class) + "@"
-					+ row.get("machines", String.class))
+					+ row.get("machines", String.class) + "@" + row.get("closed", Long.class))
 			.one();
 	}
 
@@ -83,6 +84,13 @@ class RankingStore {
 				""")
 			.map(row -> new Machine(row.get("username", String.class) + "/" + row.get("name", String.class),
 					row.get("machine", String.class)))
+			.all();
+	}
+
+	/** The usernames of closed accounts, whose setups the rankings leave out (F42). */
+	Flux<String> closedUsers() {
+		return database.sql("select username from app_user where closed_at is not null")
+			.map(row -> row.get("username", String.class))
 			.all();
 	}
 

@@ -163,6 +163,9 @@ class SecurityConfiguration {
 		manager.setScheduler(edge.hashing());
 		manager.setUserDetailsPasswordService(details);
 		manager.setPostAuthenticationChecks(user -> {
+			if (user instanceof AccountDetails account && account.user().disabled()) {
+				throw new BlockedException();
+			}
 			if (user instanceof AccountDetails account && !account.user().confirmed()) {
 				throw new NotConfirmedException();
 			}

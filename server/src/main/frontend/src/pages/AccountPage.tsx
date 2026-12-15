@@ -7,7 +7,8 @@ import { accountApi, usePolled } from '@/lib/api';
 import { passwordOk } from '@/lib/passwords';
 import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
-import type { AccountClient, NewToken } from '@/lib/types';
+import type { AccountClient, Closure, NewToken } from '@/lib/types';
+import { closureLines, typedName } from '@/lib/users';
 
 /** The WebSocket URL of this site, which a client's settings need next to the token. */
 export function linkUrl(location: Pick<Location, 'protocol' | 'host'> = window.location): string {
@@ -297,6 +298,83 @@ function ChangePassword() {
   );
 }
 
+/**
+ * Closing the account (F42): what will happen, the username typed again and the password. Final: the page says so,
+ * and the button stays off until both are given.
+ */
+function CloseAccount({ username }: { username: string }) {
+  const { refresh } = useSession();
+  const [open, setOpen] = useState(false);
+  const [closure, setClosure] = useState<Closure | null>(null);
+  const [typed, setTyped] = useState('');
+  const [password, setPassword] = useState('');
+  const submit = useSubmit();
+  return (
+    <Card>
+      <CardHeader>
+        <h2 className="font-semibold">Close the account</h2>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 text-sm">
+        {!open ? (
+          <>
+            <p className="text-muted-foreground">
+              Closing your account is final. Your games stay on the site under your username, which nobody else can take.
+            </p>
+            <Button
+              variant="outline"
+              className="self-start text-danger"
+              onClick={() =>
+                void submit.run(async () => {
+                  setClosure(await accountApi.closure());
+                  setOpen(true);
+                })
+              }
+              data-close-account
+            >
+              Close account…
+            </Button>
+          </>
+        ) : (
+          <form
+            className="flex max-w-lg flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit.run(() => accountApi.close(password)).then(async (ok) => {
+                if (ok) {
+                  await refresh();
+                  navigate('/?closed');
+                }
+              });
+            }}
+          >
+            <p>When you close your account:</p>
+            <ul className="list-disc pl-5">
+              {closure && closureLines(closure).map((line) => <li key={line}>{line[0].toUpperCase() + line.slice(1)}.</li>)}
+            </ul>
+            <p className="font-medium text-danger">This cannot be undone.</p>
+            <Field label={`Type your username, ${username}`}>
+              <input className={input} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+            </Field>
+            <Field label="Password" problem={submit.problems.password}>
+              <input className={input} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            </Field>
+            <Problem text={submit.failure} />
+            <div className="flex gap-2">
+              <Button type="submit" variant="outline" className="text-danger" disabled={submit.busy || !password || !typedName(typed, username)}>
+                Close my account
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+                Keep it
+              </Button>
+            </div>
+          </form>
+        )}
+        {!open && <Problem text={submit.failure} />}
+      </CardContent>
+    </Card>
+  );
+}
+
 /** The signed-in user's account: who they are, the password, sessions and clients. */
 export function AccountPage() {
   const { account, loaded, refresh } = useSession();
@@ -347,6 +425,7 @@ export function AccountPage() {
       </Card>
       <Clients />
       <ChangePassword />
+      <CloseAccount username={account.username} />
     </div>
   );
 }

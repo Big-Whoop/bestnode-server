@@ -1,6 +1,6 @@
 # F42: Closing accounts and user administration
 
-- **Status:** approved
+- **Status:** built
 - **Repositories:** server (the client and the protocol do not change)
 - **Builds on:** F05 (accounts, sessions, clients and tokens, `app_user.disabled`, admins), F13 (admin flag, initial
   admin), F04/F12 (entries, withdrawals), F18 (rankings), F19 (opening books), F33 (queue), F34 (series), ADR 0056

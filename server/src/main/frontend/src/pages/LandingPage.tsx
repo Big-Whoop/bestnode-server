@@ -291,8 +291,15 @@ function LatestResults() {
  * headers line up (Peter 2026-12-15); on a narrow screen they stack with how to join and the tournaments first.
  */
 export function LandingPage() {
+  // F42: the account page comes here after the account was closed
+  const closed = new URLSearchParams(window.location.search).has('closed');
   return (
     <div className="flex flex-col gap-4">
+      {closed && (
+        <p className="bg-card rounded-md border border-border px-3 py-2 text-sm" data-account-closed>
+          Your account is closed. Thank you for playing.
+        </p>
+      )}
       <LiveBoards kind="games" />
       {/* in the grid a box fills its cell, so the boxes of a row are equally high; the order stacks them on a phone */}
       <div className="grid gap-4 lg:grid-cols-2 [&>*]:grid" data-landing-grid>

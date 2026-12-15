@@ -29,13 +29,14 @@ class AccountDetailsService implements ReactiveUserDetailsService, ReactiveUserD
 	}
 
 	/**
-	 * The user of a login. An unknown login, a disabled user and an account without a password get a decoy with a
-	 * hash no password matches, so that each failure costs one hash and the same 401.
+	 * The user of a login. An unknown login and an account without a password (also a closed one, F42) get a decoy
+	 * with a hash no password matches, so that each failure costs one hash and the same 401. A blocked user is checked
+	 * like any other: only a correct password learns that the account is blocked (F42).
 	 */
 	@Override
 	public Mono<UserDetails> findByUsername(String login) {
 		return store.userByLogin(login)
-			.flatMap(user -> user.disabled() || user.passwordHash() == null ? decoy(user.username())
+			.flatMap(user -> user.passwordHash() == null ? decoy(user.username())
 					: Mono.<UserDetails>just(new AccountDetails(user)))
 			.switchIfEmpty(Mono.defer(() -> decoy(login)));
 	}

@@ -200,8 +200,10 @@ class AccountApiTests {
 			.returnResult().getResponseBody();
 		assertThat(signIn("nobody-at-all", PASSWORD).expectStatus().isUnauthorized().expectBody(String.class).returnResult()
 			.getResponseBody()).isEqualTo(wrong);
-		assertThat(signIn("disabled", PASSWORD).expectStatus().isUnauthorized().expectBody(String.class).returnResult()
-			.getResponseBody()).isEqualTo(wrong);
+		assertThat(signIn("disabled", "Wrong-Password-2").expectStatus().isUnauthorized().expectBody(String.class)
+			.returnResult().getResponseBody()).isEqualTo(wrong);
+		// F42: only the right password learns that the account is blocked
+		signIn("disabled", PASSWORD).expectStatus().isForbidden().expectBody().jsonPath("$.field").isEqualTo("blocked");
 		for (int i = 4; i <= 10; i++) {
 			signIn("guarded", "Wrong-Password-" + i).expectStatus().isUnauthorized();
 		}

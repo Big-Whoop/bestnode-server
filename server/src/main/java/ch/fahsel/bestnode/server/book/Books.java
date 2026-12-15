@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.book;
 
 import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.server.account.Account;
+import ch.fahsel.bestnode.server.account.UserBooks;
 import ch.fahsel.bestnode.server.game.Position;
 import ch.fahsel.bestnode.server.reactive.BlockingEdge;
 import java.io.BufferedReader;
@@ -45,7 +46,7 @@ import reactor.util.function.Tuple2;
  * choose, and the openings a tournament takes from one.
  */
 @Component
-public class Books {
+public class Books implements UserBooks {
 
 	private static final Logger LOG = LoggerFactory.getLogger(Books.class);
 
@@ -74,6 +75,35 @@ public class Books {
 		this.edge = edge;
 		this.transaction = TransactionalOperator.create(transactions);
 		this.use = use;
+	}
+
+	@Override
+	public Mono<BookCounts> books(UUID userId) {
+		return use.unstartedUses().flatMap(uses -> repository.ownedBy(userId)
+			.collectList()
+			.map(owned -> {
+				int kept = (int) owned.stream().filter(book -> kept(book, uses)).count();
+				return new BookCounts(owned.size() - kept, kept);
+			}));
+	}
+
+	@Override
+	public Mono<BookCounts> release(UUID userId) {
+		return use.unstartedUses().flatMap(uses -> repository.ownedBy(userId)
+			.concatMap(book -> kept(book, uses) ? repository.disown(book.id()).thenReturn(false)
+					: repository.delete(book.id()).thenReturn(true))
+			.collectList()
+			.map(deleted -> {
+				int count = (int) deleted.stream().filter(Boolean::booleanValue).count();
+				return new BookCounts(count, deleted.size() - count);
+			})
+			.doOnNext(counts -> LOG.info("Books of a closed account: {} deleted, {} kept without owner", counts.deleted(),
+					counts.kept())));
+	}
+
+	/** Whether a closed user's book stays: shared, or used by a tournament that has not started (F42). */
+	private static boolean kept(Book book, Map<UUID, List<String>> uses) {
+		return book.shared() || !uses.getOrDefault(book.id(), List.of()).isEmpty();
 	}
 
 	/** A book, or empty for an unknown one. */
