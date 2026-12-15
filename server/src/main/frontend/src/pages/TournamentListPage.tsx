@@ -136,6 +136,7 @@ export function TournamentListPage() {
   ];
   // the button sits in the header of the first list shown, so that it takes no row of its own
   const first = sections.find(([, , of]) => of.length > 0)?.[0];
+  const empty = data !== undefined && data !== null && tournaments.length === 0;
   const newTournament = account && (
     <Button className="h-7 px-2.5" onClick={() => navigate('/tournaments/new')} data-new-tournament>
       New tournament
@@ -150,10 +151,10 @@ export function TournamentListPage() {
         </p>
       )}
       {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
-      {(data || error) && !first && (
+      {!first && (empty || newTournament) && (
         <Card>
           <CardContent className="text-muted-foreground flex items-center justify-between gap-2 text-sm">
-            {data && tournaments.length === 0 ? 'No tournament yet.' : <span />}
+            <span>{empty && 'No tournament yet.'}</span>
             {newTournament}
           </CardContent>
         </Card>
