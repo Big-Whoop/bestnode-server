@@ -10,7 +10,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.ReactiveTransactionManager;
@@ -271,7 +273,7 @@ class TournamentRepository {
 				on conflict (id) do update set name = excluded.name, settings = excluded.settings, status = excluded.status,
 				    started_at = excluded.started_at, ended_at = excluded.ended_at, queued_at = excluded.queued_at,
 				    queue_refused_at = excluded.queue_refused_at, queue_refusal = excluded.queue_refusal,
-				    series_id = excluded.series_id, note = excluded.note
+				    series_id = excluded.series_id, note = excluded.note, owner_id = excluded.owner_id
 				""")
 			.bind("id", tournament.id())
 			.bind("name", tournament.settings().name())
@@ -289,6 +291,14 @@ class TournamentRepository {
 				: spec.bind("seriesId", tournament.seriesId());
 		spec = text(spec, "note", tournament.note());
 		return spec.then();
+	}
+
+	/** The users who are blocked and not closed (F42). */
+	Mono<Set<UUID>> blockedOwners() {
+		return database.sql("select id from app_user where disabled and closed_at is null")
+			.map(row -> row.get("id", UUID.class))
+			.all()
+			.collect(Collectors.toSet());
 	}
 
 	/** Every series (F34). */
@@ -328,7 +338,7 @@ class TournamentRepository {
 				on conflict (id) do update set name = excluded.name, settings = excluded.settings, rule = excluded.rule,
 				    opens_before = excluded.opens_before, late_start = excluded.late_start,
 				    wait_for_previous = excluded.wait_for_previous, state = excluded.state, after = excluded.after,
-				    changed_at = excluded.changed_at
+				    changed_at = excluded.changed_at, owner_id = excluded.owner_id
 				""")
 			.bind("id", series.id())
 			.bind("name", series.name())

@@ -24,6 +24,9 @@ describe('router', () => {
     expect(route('/series/s1')).toEqual({ page: 'series', id: 's1' });
     expect(route('/series/s1/edit')).toEqual({ page: 'editSeries', id: 's1' });
     expect(route('/elsewhere')).toEqual({ page: 'landing' });
+    expect(route('/admin/users')).toEqual({ page: 'users' });
+    expect(route('/admin/users/')).toEqual({ page: 'users' });
+    expect(route('/admin/users/u1')).toEqual({ page: 'user', id: 'u1' });
     expect(route('/sign-in')).toEqual({ page: 'signIn' });
     expect(route('/password-forgotten')).toEqual({ page: 'passwordForgotten' });
     expect(route('/connect')).toEqual({ page: 'connect' });

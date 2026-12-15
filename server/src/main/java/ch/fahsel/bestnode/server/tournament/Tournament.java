@@ -181,6 +181,12 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 				requests, fillers, queuedAt, queueRefusal, series, note, positions);
 	}
 
+	/** With another owner, or none ({@code null}): a closed owner's tournament belongs to the admins (F42). */
+	Tournament withOwner(UUID newOwnerId, String newOwner) {
+		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, newOwnerId, newOwner,
+				requests, fillers, queuedAt, queueRefusal, seriesId, note, positions);
+	}
+
 	/** A Swiss with the start positions of its position numbers (F36). */
 	Tournament withPositions(List<StartPosition> newPositions) {
 		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner,

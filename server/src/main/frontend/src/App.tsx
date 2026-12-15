@@ -10,6 +10,7 @@ import { GameListPage } from '@/pages/GameListPage';
 import { LandingPage } from '@/pages/LandingPage';
 import { GamePage } from '@/pages/GamePage';
 import { SiteSettingsPage } from '@/pages/SiteSettingsPage';
+import { UserPage, UsersPage } from '@/pages/UsersPage';
 import { SeriesListPage, SeriesPage } from '@/pages/SeriesPages';
 import { BooksPage } from '@/pages/BooksPage';
 import { RankingsPage } from '@/pages/RankingsPage';
@@ -73,6 +74,10 @@ function Page({ path }: { path: string }) {
       return <ConnectPage key={window.location.search} />;
     case 'siteSettings':
       return <SiteSettingsPage />;
+    case 'users':
+      return <UsersPage />;
+    case 'user':
+      return <UserPage key={current.id} id={current.id} />;
     case 'books':
       return <BooksPage />;
     case 'play':
@@ -88,7 +93,7 @@ function Page({ path }: { path: string }) {
   }
 }
 
-/** "Sign in", or the user's name with a menu: Account, Site settings for admins, Sign out; a badge in yolo mode. */
+/** "Sign in", or the user's name with a menu: Account, Site settings and Users for admins, Sign out; a badge in yolo mode. */
 function UserMenu() {
   const { site, account, loaded, refresh } = useSession();
   const [open, setOpen] = useState(false);
@@ -159,6 +164,11 @@ function UserMenu() {
           {account.admin && (
             <Link href="/site-settings" className={item}>
               Site settings
+            </Link>
+          )}
+          {account.admin && !account.yolo && (
+            <Link href="/admin/users" className={item}>
+              Users
             </Link>
           )}
           <button

@@ -58,6 +58,25 @@ class RankingsTests {
 	}
 
 	@Test
+	void aClosedUserIsNoLongerListedButTheirGamesStillCount() {
+		List<Rankings.RatedGame> games = new ArrayList<>();
+		for (int i = 0; i < 15; i++) {
+			pair(games, CUP, "u1/pc/a", "u2/pc/b", 2, 1);
+			pair(games, CUP, "u1/pc/a", "u3/pc/c", 1, 1);
+		}
+
+		Rankings.Ranking all = Rankings.of(games, Map.of(), T0, T0);
+		Rankings.Ranking closed = Rankings.of(games, Map.of(), Set.of("u2"), T0, T0);
+
+		assertThat(closed.setups()).extracting(Rankings.SetupRow::setup).containsExactly("u1/pc/a", "u3/pc/c");
+		assertThat(closed.users()).extracting(Rankings.UserRow::user).containsExactly("u1", "u3");
+		assertThat(row(closed, "u1/pc/a").games()).as("the closed user's games still count").isEqualTo(60);
+		assertThat(row(closed, "u1/pc/a").elo() - row(closed, "u3/pc/c").elo())
+			.isCloseTo(row(all, "u1/pc/a").elo() - row(all, "u3/pc/c").elo(), within(1e-9));
+		assertThat(closed.setups()).extracting(Rankings.SetupRow::place).containsExactly(1, 2);
+	}
+
+	@Test
 	void listsASetupFromTwentyGames() {
 		List<Rankings.RatedGame> games = new ArrayList<>();
 		for (int i = 0; i < 9; i++) {
