@@ -126,6 +126,9 @@ final class Tournaments {
 	/** Whether each running game was last told to be held after the move under way (F24). */
 	private final Map<UUID, Boolean> frozenGames = new HashMap<>();
 
+	/** The games stopped because their tournament was deleted, until they have ended. */
+	private final Set<UUID> deletedGames = new HashSet<>();
+
 	/** The pause state last sent on each tournament's stream (F24). */
 	private final Map<UUID, PauseState> shownPauses = new HashMap<>();
 
@@ -358,6 +361,12 @@ final class Tournaments {
 		return effects.reply(view(tournaments.get(id)));
 	}
 
+	/**
+	 * Deletes a tournament with its games. Its owner may delete it as long as it has not started, also once it was
+	 * cancelled before its start (F34); an admin may delete it in every state. The games of a running one are stopped
+	 * first and counted nowhere; the rankings (F18) leave its games out from their next computation, and a series
+	 * (F34) keeps the due time as opened, so the occurrence is not opened again.
+	 */
 	Effects delete(UUID id, Account actor) {
 		var effects = new Effects();
 		Tournament tournament = tournaments.get(id);
@@ -365,22 +374,37 @@ final class Tournaments {
 		if (denied.isPresent()) {
 			return effects.fail(denied.get());
 		}
-		if (tournament.status() != TournamentStatus.REGISTERING) {
-			return effects.fail(Failure.conflict("a tournament can only be deleted before the start"));
+		if (tournament.startedAt() != null && !actor.admin()) {
+			return effects.fail(Failure.conflict("only an admin may delete a tournament that has started"));
+		}
+		boolean running = tournament.status() == TournamentStatus.RUNNING;
+		for (Pairing pairing : tournament.pairings()) {
+			if (pairing.status() == Pairing.Status.PLAYING && pairing.gameId() != null) {
+				deletedGames.add(pairing.gameId());
+				effects.aborts.add(new Effects.AbortGame(pairing.gameId(),
+						new GameRunner.Abort(null, "the tournament was deleted")));
+			}
 		}
 		tournaments.remove(id);
 		if (pauses.remove(id) != null) {
 			effects.writes.add(new Effects.SavePause(id, null));
 		}
+		absentSince.keySet().removeIf(key -> key.tournamentId().equals(id));
+		carriedLoads.keySet().removeIf(carried -> carried.tournamentId().equals(id));
 		effects.writes.add(new Effects.DeleteTournament(id));
 		event(effects, id, TournamentEvent.DELETED, id);
 		queueChanged(effects, tournament.ownerId());
-		// it may have been the one about to start (F33)
+		// it may have been the one about to start, or the running one another waits for (F33)
 		queueNext(effects, tournament.ownerId());
 		versions.remove(id);
 		shownCandidates.remove(id);
 		startAttempts.remove(id);
-		LOG.info("Tournament {} deleted", tournament.settings().name());
+		if (running) {
+			// its clients are free for other tournaments' games
+			refreshCandidates(effects);
+		}
+		LOG.info("{} deleted tournament {} ({}, {} games stopped)", actor.username(), tournament.settings().name(),
+				tournament.status().name().toLowerCase(Locale.ROOT), effects.aborts.size());
 		return effects.reply(id);
 	}
 
@@ -1207,6 +1231,12 @@ final class Tournaments {
 			return effects;
 		}
 		MachineLoad peak = Optional.ofNullable(loads.remove(gameId)).map(Loads::peak).orElse(MachineLoad.UNKNOWN);
+		if (deletedGames.remove(gameId)) {
+			LOG.info("Game {} of a deleted tournament stopped", gameId);
+			schedule(effects, now);
+			refreshCandidates(effects);
+			return effects;
+		}
 		if (pairing == null) {
 			LOG.warn("Game {} ended but belongs to no tournament game", gameId);
 			return effects;

@@ -276,6 +276,18 @@ class TournamentApiTests {
 				rounds.add(game.getRound().getNumber() + "");
 			}
 			assertThat(pgn).contains("[Round \"1.1.1\"]", "[Round \"3.2.1\"]");
+
+			// only an admin deletes a tournament that has started, with its games
+			http.delete().uri("/api/tournaments/{id}", id).exchange().expectStatus().isEqualTo(409);
+			TestAccounts.user(database, "root");
+			database.sql("update app_user set admin = true where username = 'root'").then().block(WAIT);
+			WebTestClient admin = TestAccounts.http(port, database, "root");
+			admin.delete().uri("/api/tournaments/{id}", id).exchange().expectStatus().isNoContent();
+			http.get().uri("/api/tournaments/{id}", id).exchange().expectStatus().isNotFound();
+			http.get().uri("/api/games?status=finished&size=100&tournament={id}", id).exchange().expectStatus().isOk()
+				.expectBody().jsonPath("$.length()").isEqualTo(0);
+			assertThat(database.sql("select count(*) as n from game where tournament_id = :id").bind("id", id)
+				.map(row -> row.get("n", Long.class)).one().block(WAIT)).isZero();
 		}
 		finally {
 			clients.forEach(TestClient::close);
