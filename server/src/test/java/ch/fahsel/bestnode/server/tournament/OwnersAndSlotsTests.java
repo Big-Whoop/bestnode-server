@@ -3,7 +3,9 @@ package ch.fahsel.bestnode.server.tournament;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.fahsel.bestnode.protocol.Limits;
+import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.server.account.Account;
+import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.tournament.Fakes.Clients;
 import java.time.Instant;
 import java.util.List;
@@ -52,6 +54,80 @@ class OwnersAndSlotsTests {
 		assertOk(tournaments.cancel(id, ADMIN, T0));
 		UUID other = create(ALICE, settings("Other", List.of(), 0));
 		assertOk(tournaments.delete(other, ADMIN));
+	}
+
+	@Test
+	void ownersDeleteTournamentsBeforeTheStartAdminsInEveryState() {
+		connect("alice/pc", "bob/pc", "carol/pc");
+		UUID waiting = create(ALICE, settings("Waiting", List.of(), 2));
+		assertOk(tournaments.delete(waiting, ALICE));
+
+		UUID running = create(ALICE, settings("Running", List.of(), 2));
+		enter(running, BOB, "open", "bob/pc");
+		enter(running, CAROL, "open", "carol/pc");
+		Effects started = tournaments.start(running, ALICE, T0);
+		assertOk(started);
+		assertThat(started.launches).isNotEmpty();
+		Effects refused = tournaments.delete(running, ALICE);
+		assertRefused(refused, 409);
+		assertThat(refused.failure().reason()).contains("only an admin");
+		assertRefused(tournaments.delete(running, BOB), 403);
+
+		Effects deleted = tournaments.delete(running, ADMIN);
+		assertOk(deleted);
+		assertThat(deleted.aborts).as("its running games are stopped")
+			.extracting(Effects.AbortGame::gameId)
+			.containsExactlyInAnyOrderElementsOf(started.launches.stream().map(launch -> launch.setup().id()).toList());
+		assertThat(deleted.writes).contains(new Effects.DeleteTournament(running));
+		assertThat(deleted.events).anyMatch(event -> event.type().equals(TournamentEvent.DELETED));
+		assertRefused(tournaments.view(running), 404);
+		for (Effects.Launch launch : started.launches) {
+			Effects ended = tournaments.gameEnded(new FinishedGame(launch.setup(), null, Termination.ABANDONED,
+					"the tournament was deleted", List.of(), T0, T0, false), T0);
+			assertThat(ended.writes).as("a stopped game of a deleted tournament is not stored").isEmpty();
+		}
+
+		UUID cancelled = create(ALICE, settings("Cancelled", List.of(), 2));
+		enter(cancelled, BOB, "open", "bob/pc");
+		enter(cancelled, CAROL, "open", "carol/pc");
+		assertOk(tournaments.start(cancelled, ALICE, T0));
+		assertOk(tournaments.cancel(cancelled, ALICE, T0));
+		assertRefused(tournaments.delete(cancelled, ALICE), 409);
+		assertOk(tournaments.delete(cancelled, ADMIN));
+		assertThat(visible(ALICE)).isEmpty();
+	}
+
+	@Test
+	void aStoppingGameOfADeletedTournamentHoldsItsClientsUntilItEnds() {
+		Account dave = new Account(UUID.randomUUID(), "dave", "dave@example.org", false);
+		Account erin = new Account(UUID.randomUUID(), "erin", "erin@example.org", false);
+		// room for two games each
+		for (String name : List.of("dave/pc", "erin/pc")) {
+			clients.connect(name, Fakes.limits(2, 2), Fakes.engine(name + " 1.0", 500, true));
+		}
+		tournaments.lobby(clients.lobby(), T0);
+		UUID first = create(ADMIN, settings("First", List.of(), 2));
+		UUID second = create(ADMIN, settings("Second", List.of(), 2));
+		for (UUID id : List.of(first, second)) {
+			enter(id, dave, "open", "dave/pc");
+			enter(id, erin, "open", "erin/pc");
+		}
+		Effects started = tournaments.start(first, ADMIN, T0);
+		assertThat(started.launches).hasSize(1);
+		assertThat(tournaments.start(second, ADMIN, T0).launches).hasSize(1);
+		assertOk(tournaments.delete(first, ADMIN));
+
+		UUID third = create(ADMIN, settings("Third", List.of(), 2));
+		enter(third, dave, "open", "dave/pc");
+		enter(third, erin, "open", "erin/pc");
+		Effects waiting = tournaments.start(third, ADMIN, T0.plusSeconds(1));
+		assertOk(waiting);
+		assertThat(waiting.launches).as("not while the stopped game still runs").isEmpty();
+		assertThat(tournaments.tick(T0.plusSeconds(2)).launches).isEmpty();
+
+		Effects ended = tournaments.gameEnded(new FinishedGame(started.launches.getFirst().setup(), null,
+				Termination.ABANDONED, "the tournament was deleted", List.of(), T0, T0, false), T0.plusSeconds(3));
+		assertThat(ended.launches).as("the clients are free once it has stopped").hasSize(1);
 	}
 
 	@Test

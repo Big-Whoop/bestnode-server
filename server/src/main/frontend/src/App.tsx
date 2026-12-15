@@ -198,17 +198,17 @@ function Shell() {
           </span>
         </Link>
         {/* on a phone the links take a line of their own below the logo, so nothing runs off the screen */}
-        <nav className="order-last flex w-full flex-wrap gap-x-3 gap-y-1 text-sm sm:order-none sm:w-auto sm:flex-1">
+        <nav className="order-last flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-sm sm:order-none sm:w-auto sm:flex-1">
           {link('/tournaments', path.startsWith('/tournaments'), 'Tournaments')}
           {link('/series', path.startsWith('/series'), 'Series')}
           {link('/rankings', path.startsWith('/rankings'), 'Rankings')}
+          <UpdateNotice update={update} />
           <span className="ml-auto">{link('/play', path === '/play', 'Play with your engines')}</span>
         </nav>
         <div className="ml-auto sm:ml-0">
           <UserMenu />
         </div>
       </header>
-      <UpdateNotice update={update} />
       <main>
         <SiteUpdateContext.Provider value={update}>
           <SiteUpdateChanged.Provider value={setUpdate}>

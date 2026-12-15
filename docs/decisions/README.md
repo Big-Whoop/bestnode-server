@@ -62,3 +62,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0051](0051-queued-start-and-admins-run-several.md) | Queued start; admins may run several tournaments | accepted (F33) |
 | [0052](0052-recurring-tournaments-as-series.md) | Recurring tournaments are series that create and start ordinary tournaments | accepted (F34) |
 | [0053](0053-time-controls-as-stages-and-time-per-move.md) | Time controls are stages or a time per move, scaled per entry by odds | proposed (F35) |
+| [0056](0056-admins-delete-tournaments-in-every-state.md) | Owners delete tournaments before the start, admins in every state | accepted |
