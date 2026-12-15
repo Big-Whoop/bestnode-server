@@ -10,7 +10,7 @@ import { GameListPage } from '@/pages/GameListPage';
 import { LandingPage } from '@/pages/LandingPage';
 import { GamePage } from '@/pages/GamePage';
 import { SiteSettingsPage } from '@/pages/SiteSettingsPage';
-import { SeriesFormPage, SeriesListPage, SeriesPage } from '@/pages/SeriesPages';
+import { SeriesListPage, SeriesPage } from '@/pages/SeriesPages';
 import { BooksPage } from '@/pages/BooksPage';
 import { RankingsPage } from '@/pages/RankingsPage';
 import { RankedSetupPage } from '@/pages/RankedSetupPage';
@@ -42,21 +42,21 @@ function Page({ path }: { path: string }) {
     case 'tournaments':
       return <TournamentListPage />;
     case 'newTournament':
-      return <TournamentFormPage />;
+      return <TournamentFormPage mode={{ kind: 'new' }} />;
     case 'editTournament':
-      return <TournamentFormPage key={current.id} id={current.id} />;
+      return <TournamentFormPage key={current.id} mode={{ kind: 'edit', id: current.id }} />;
     case 'cloneTournament':
-      return <TournamentFormPage key={`clone-${current.id}`} from={current.id} />;
+      return <TournamentFormPage key={`clone-${current.id}`} mode={{ kind: 'clone', from: current.id }} />;
     case 'tournament':
       return <TournamentPage key={current.id} id={current.id} />;
     case 'makeRecurring':
-      return <SeriesFormPage key={`from-${current.id}`} from={current.id} />;
+      return <TournamentFormPage key={`from-${current.id}`} mode={{ kind: 'recurring', from: current.id }} />;
     case 'seriesList':
       return <SeriesListPage />;
     case 'series':
       return <SeriesPage key={current.id} id={current.id} />;
     case 'editSeries':
-      return <SeriesFormPage key={`edit-${current.id}`} id={current.id} />;
+      return <TournamentFormPage key={`edit-${current.id}`} mode={{ kind: 'series', id: current.id }} />;
     case 'signIn':
       return <SignInPage />;
     case 'register':

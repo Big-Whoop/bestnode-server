@@ -215,6 +215,8 @@ export const tournamentsApi = {
   update: (id: string, settings: Partial<TournamentSettings>) =>
     call<TournamentView>('PUT', `/api/tournaments/${encodeURIComponent(id)}`, settings),
   remove: (id: string) => call<void>('DELETE', `/api/tournaments/${encodeURIComponent(id)}`),
+  /** Clears the time the server starts it by itself (F34). */
+  clearStartsAt: (id: string) => call<void>('DELETE', `/api/tournaments/${encodeURIComponent(id)}/starts-at`),
   start: (id: string) => call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/start`),
   cancel: (id: string) => call<TournamentView>('POST', `/api/tournaments/${encodeURIComponent(id)}/cancel`),
   /** Queues the tournament to start by itself once its owner's running one ends (F33). */

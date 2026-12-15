@@ -1,6 +1,6 @@
 # F40: Tournament form
 
-- **Status:** draft
+- **Status:** built (see [verification](verification.md))
 - **Repositories:** server (web UI only; the API, the protocol and the client do not change)
 - **Builds on:** F04 (the form, Create, Change), F05 (slots, invitations, open slots, visibility), F11 (round modes),
   F14 (Chess960), F15 (adjudication presets), F16 (tablebases), F17 (gauntlet, cycles, game count), F18 (rated), F19
