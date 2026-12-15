@@ -130,6 +130,23 @@ class EngineJoinTournamentsTests {
 	}
 
 	@Test
+	void theOwnersFillersOnSeveralClientsAllEnterWithOneEnginePerClient() {
+		clients.connect("alice/pc", Fakes.ONE_GAME, auto("sf"));
+		clients.connect("alice/laptop", Fakes.ONE_GAME, Fakes.engine("sf", "sf 1", 8, true));
+		clients.connect("alice/pi", Fakes.ONE_GAME, Fakes.engine("sf", "sf 1", 8, true));
+		lobby();
+		UUID id = create(ALICE, settings("Fillers", List.of(engine("alice/pc", "sf")), 4, OTHER_CLIENTS));
+		assertOk(tournaments.addFiller(id, ALICE, "alice/laptop", "sf", T0));
+		assertOk(tournaments.addFiller(id, ALICE, "alice/pi", "sf", T0));
+
+		TournamentView started = view(tournaments.start(id, ALICE, T0));
+
+		// a filler drawn at the start counts once, not as a filler and again as drawn
+		assertThat(started.entries()).extracting(EntryView::client)
+			.containsExactlyInAnyOrder("alice/pc", "alice/laptop", "alice/pi");
+	}
+
+	@Test
 	void bothOwnerChoicesLetInAnyOfTheOwnersEngines() {
 		clients.connect("alice/pc", Fakes.limits(2, 2), auto("sf"), auto("lc0"));
 		clients.connect("alice/laptop", Fakes.ONE_GAME, auto("sf"));

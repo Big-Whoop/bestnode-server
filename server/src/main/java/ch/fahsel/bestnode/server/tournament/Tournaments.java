@@ -2555,27 +2555,31 @@ final class Tournaments {
 		if (taken) {
 			return Optional.of(Failure.invalid("name", "you have another series called " + request.name().strip()));
 		}
-		TournamentSettings settings = template(request, book).withName(request.name().strip() + " 2026-01-01 00:00")
+		// checked as it will be stored: a change keeps whose engines join, a new series lets other users' in (F41)
+		Series existing = self == null ? null : series.get(self);
+		TournamentSettings requested = existing == null ? newTemplate(request, book)
+				: template(request, book).engineJoinAs(existing.settings());
+		TournamentSettings settings = requested.withName(request.name().strip() + " 2026-01-01 00:00")
 			.withDefaults(properties);
-		return settings.problem(properties).or(() -> bookProblem(settings, book, owner)).or(() -> {
-			String username = owner == null ? null : series.values().stream()
-				.filter(each -> owner.equals(each.ownerId())).map(Series::owner).findFirst().orElse(actor.username());
-			return settings.slots().stream()
-				.filter(slot -> slot.forEngine() && !actor.yolo() && username != null
-						&& !username.equals(Account.userOf(slot.engine().client())))
-				.findFirst()
-				.map(slot -> Failure.invalid("slots", "engine slots hold the owner's own engines, not "
-						+ slot.engine().client()));
-		});
+		String username = owner == null ? null : series.values().stream()
+			.filter(each -> owner.equals(each.ownerId())).map(Series::owner).findFirst().orElse(actor.username());
+		return settings.problem(properties).or(() -> bookProblem(settings, book, owner)).or(() -> settings.slots()
+			.stream()
+			.filter(slot -> slot.forEngine() && !actor.yolo() && username != null
+					&& !username.equals(Account.userOf(slot.engine().client())))
+			.findFirst()
+			.map(slot -> Failure.invalid("slots", "engine slots hold the owner's own engines, not "
+					+ slot.engine().client())))
+			.or(() -> engineJoinProblem(null, actor.yolo() ? null : username, settings));
 	}
 
-	/** The template of a request: its settings without a start time, under the series' name (F34). */
 	/** A new series' settings: one that says nothing on whose engines join lets only other users' in (F41). */
 	private static TournamentSettings newTemplate(SeriesRequest request, Book book) {
 		TournamentSettings template = template(request, book);
 		return template.engineJoin() == null ? template.withEngineJoin(EngineJoin.DEFAULT) : template;
 	}
 
+	/** The template of a request: its settings without a start time, under the series' name (F34). */
 	private static TournamentSettings template(SeriesRequest request, Book book) {
 		return named(request.settings().withStartsAt(null).withName(request.name().strip()), book);
 	}
@@ -2779,7 +2783,7 @@ final class Tournaments {
 				AutoJoin criteria = player.engine().autoJoin();
 				if (criteria == null
 						|| AutoJoins.mismatch(criteria, settings, tournament.owner()).isPresent()
-						|| whyNot(tournament, client, player.engine().name()).isPresent()
+						|| whyNot(tournament, client, player.engine().name(), false).isPresent()
 						|| admission(client, tournament, List.of(newSeat(tournament, client, player, true))).isPresent()) {
 					continue;
 				}
@@ -2827,7 +2831,7 @@ final class Tournaments {
 		List<Candidate> found = new ArrayList<>();
 		for (Filler filler : tournament.fillers()) {
 			String client = filler.client();
-			if (freeClients.contains(client) || whyNot(tournament, client, filler.engine()).isPresent()) {
+			if (freeClients.contains(client) || whyNot(tournament, client, filler.engine(), false).isPresent()) {
 				continue;
 			}
 			lobby.player(client, filler.engine())
@@ -2862,8 +2866,10 @@ final class Tournaments {
 	private boolean fitsNext(Tournament tournament, Candidate candidate, boolean auto, List<AutoJoins.Taken> taken) {
 		String client = candidate.client();
 		// whose engines may join counts the engines drawn before it too (F41)
-		List<String> drawn = taken.stream().map(each -> each.candidate().client()).toList();
-		if (joinProblem(tournament, client, Entry.id(client, candidate.engine()), drawn).isPresent()) {
+		Map<String, String> drawn = new LinkedHashMap<>();
+		taken.forEach(each -> drawn.put(Entry.id(each.candidate().client(), each.candidate().engine()),
+				each.candidate().client()));
+		if (joinProblem(tournament, client, Entry.id(client, candidate.engine()), drawn, false).isPresent()) {
 			return false;
 		}
 		List<Usage.Seat> seats = new ArrayList<>();
@@ -2976,7 +2982,7 @@ final class Tournaments {
 	 * slots and the engines on {@code alsoClients} drawn to join with it (F41), or empty when it may.
 	 */
 	private static Optional<String> joinProblem(Tournament tournament, String client, String entrant,
-			List<String> alsoClients) {
+			Map<String, String> drawn, boolean fillers) {
 		String owner = tournament.owner();
 		if (owner == null) {
 			return Optional.empty();
@@ -2985,31 +2991,38 @@ final class Tournaments {
 		if (!owner.equals(Account.userOf(client))) {
 			return EngineJoin.otherUserProblem(join);
 		}
-		List<String> clients = new ArrayList<>(ownerEngines(tournament, owner, tournament.settings()).entrySet()
-			.stream()
-			.filter(each -> !each.getKey().equals(entrant))
-			.map(Map.Entry::getValue)
-			.toList());
-		alsoClients.stream().filter(each -> owner.equals(Account.userOf(each))).forEach(clients::add);
+		// by entrant, so that an engine counts once: a filler drawn at the start is also a filler
+		Map<String, String> engines = new LinkedHashMap<>(ownerEngines(tournament, owner, tournament.settings(), fillers));
+		drawn.forEach((each, itsClient) -> {
+			if (owner.equals(Account.userOf(itsClient))) {
+				engines.put(each, itsClient);
+			}
+		});
+		engines.remove(entrant);
+		List<String> clients = new ArrayList<>(engines.values());
 		clients.add(client);
 		return EngineJoin.ownerProblem(join, clients);
 	}
 
 	/**
 	 * The owner's engines in or bound for a tournament (F41), by entrant with their client: its active entries, its
-	 * fillers and the engine slots of {@code settings}; {@code tournament} is {@code null} for one being created.
+	 * fillers unless left out, and the engine slots of {@code settings}; {@code tournament} is {@code null} for one
+	 * being created. The start's draw leaves fillers out and counts only those it drew.
 	 */
-	private static Map<String, String> ownerEngines(Tournament tournament, String owner, TournamentSettings settings) {
+	private static Map<String, String> ownerEngines(Tournament tournament, String owner, TournamentSettings settings,
+			boolean fillers) {
 		Map<String, String> engines = new LinkedHashMap<>();
 		if (tournament != null) {
 			tournament.activeEntries()
 				.stream()
 				.filter(entry -> owner.equals(Account.userOf(entry.client())))
 				.forEach(entry -> engines.put(entry.id(), entry.client()));
-			tournament.fillers()
-				.stream()
-				.filter(filler -> owner.equals(Account.userOf(filler.client())))
-				.forEach(filler -> engines.put(filler.entrant(), filler.client()));
+			if (fillers) {
+				tournament.fillers()
+					.stream()
+					.filter(filler -> owner.equals(Account.userOf(filler.client())))
+					.forEach(filler -> engines.put(filler.entrant(), filler.client()));
+			}
 		}
 		settings.slots()
 			.stream()
@@ -3029,7 +3042,7 @@ final class Tournaments {
 			return Optional.empty();
 		}
 		List<EngineJoin> join = settings.engineJoins();
-		Map<String, String> own = ownerEngines(tournament, owner, settings);
+		Map<String, String> own = ownerEngines(tournament, owner, settings, true);
 		Optional<String> problem = EngineJoin.ownerProblem(join, List.copyOf(own.values()));
 		if (problem.isPresent()) {
 			return Optional.of(Failure.refused("engineJoin", problem.get() + ": " + String.join(", ", own.keySet())));
@@ -3052,6 +3065,14 @@ final class Tournaments {
 	}
 
 	private Optional<String> whyNot(Tournament tournament, String client, String engine) {
+		return whyNot(tournament, client, engine, true);
+	}
+
+	/**
+	 * Why an engine cannot enter; {@code fillers} says whether the owner's fillers count for whose engines join (F41):
+	 * not for the candidates of the start's draw, which counts only the fillers it draws.
+	 */
+	private Optional<String> whyNot(Tournament tournament, String client, String engine, boolean fillers) {
 		if (!lobby.connected(client)) {
 			return Optional.of(client + " is not connected");
 		}
@@ -3066,7 +3087,7 @@ final class Tournaments {
 		if (tournament.entry(entrant).isPresent()) {
 			return Optional.of(entrant + " has already entered");
 		}
-		Optional<String> join = joinProblem(tournament, client, entrant, List.of());
+		Optional<String> join = joinProblem(tournament, client, entrant, Map.of(), fillers);
 		if (join.isPresent()) {
 			return join;
 		}
