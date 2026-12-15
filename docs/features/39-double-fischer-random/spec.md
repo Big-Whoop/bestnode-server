@@ -1,6 +1,6 @@
 # F39: Double Fischer Random
 
-- **Status:** draft
+- **Status:** approved
 - **Repositories:** server only (the spec lives here). The protocol and the client do not change: a DFRC game is a
   Chess960 game whose start FEN has different back ranks, and the client already sends such FENs to engines with
   `UCI_Chess960` and Shredder-FEN castling rights (F14).
@@ -140,6 +140,8 @@ mishandles asymmetric castling makes an illegal move and loses by F02's rule, as
   such.
 
 ## Open questions
+
+Peter answered them on 2026-12-15: every recommendation below is taken, and the build follows it.
 
 1. **Symmetric positions in a DFRC draw.** Recommendation: left out. Alternative: draw from all 921 600, which
    includes a symmetric one about once in 960 games.

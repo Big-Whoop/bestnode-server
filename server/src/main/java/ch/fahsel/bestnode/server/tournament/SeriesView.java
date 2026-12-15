@@ -50,8 +50,10 @@ public record SeriesView(UUID id, String name, String owner, Series.State state,
 	 * @param entries its tournament's active entries
 	 * @param winner the first in its standings once finished, or {@code null}
 	 * @param note why it was cancelled before its start, or {@code null}
+	 * @param startedAt when its tournament started, or {@code null}
+	 * @param endedAt when its tournament finished or was cancelled, or {@code null}
 	 */
 	public record Occurrence(Instant due, SeriesDue.State state, UUID tournamentId, String name, TournamentStatus status,
-			int entries, String winner, String note) {
+			int entries, String winner, String note, Instant startedAt, Instant endedAt) {
 	}
 }

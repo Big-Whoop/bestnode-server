@@ -302,7 +302,12 @@ final class Tournaments {
 		TournamentSettings joined = parallel.autoJoin() != null ? parallel
 				: parallel.withAutoJoin(tournament.settings().autoJoins());
 		// and one that leaves out startsAt keeps it (F34): the form does not show it, and an occurrence needs it
-		TournamentSettings asked = joined.startsAt() != null ? joined : joined.withStartsAt(tournament.settings().startsAt());
+		TournamentSettings started = joined.startsAt() != null ? joined : joined.withStartsAt(tournament.settings().startsAt());
+		// and one that leaves out tiebreaks keeps those the owner chose (F38); a format's default follows the format
+		TournamentSettings stored = tournament.settings();
+		boolean chosen = stored.tiebreaks() != null && !stored.tiebreaks().equals(Tiebreak.defaults(stored.format()));
+		TournamentSettings asked = started.tiebreaks() != null || !chosen ? started
+				: started.withTiebreaks(stored.tiebreaks());
 		TournamentSettings settings = named(withSlotIds(asked.ratedAs(tournament.settings()).withDefaults(properties),
 				tournament.settings().slots()),
 				book);
@@ -2416,7 +2421,8 @@ final class Tournaments {
 			occurrences.add(new SeriesView.Occurrence(due.due(), due.state(), tournament == null ? null : tournament.id(),
 					tournament == null ? null : tournament.settings().name(), tournament == null ? null : tournament.status(),
 					tournament == null ? 0 : tournament.activeEntries().size(),
-					tournament == null ? null : winner(tournament), tournament == null ? null : tournament.note()));
+					tournament == null ? null : winner(tournament), tournament == null ? null : tournament.note(),
+					tournament == null ? null : tournament.startedAt(), tournament == null ? null : tournament.endedAt()));
 		}
 		boolean lastMissed = each.state() == Series.State.ACTIVE && !occurrences.isEmpty()
 				&& occurrences.get(0).state() == SeriesDue.State.MISSED;

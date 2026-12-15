@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -8,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -22,7 +24,8 @@ import java.util.stream.Collectors;
  * @param crosstable per entry, in the order of the standings, its results against each other entry
  * @param summary the counted games by result
  */
-public record Standings(List<Standing> standings, List<CrossRow> crosstable, Summary summary) {
+public record Standings(List<Standing> standings, List<CrossRow> crosstable, Summary summary,
+		List<Column> tiebreaks) {
 
 	/** The group of a gauntlet's challengers (F17). */
 	static final String CHALLENGER = "challenger";
@@ -33,6 +36,26 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable, Sum
 	public Standings {
 		standings = List.copyOf(standings);
 		crosstable = List.copyOf(crosstable);
+		tiebreaks = tiebreaks == null ? List.of() : List.copyOf(tiebreaks);
+	}
+
+	/** Standings without tiebreak columns. */
+	public Standings(List<Standing> standings, List<CrossRow> crosstable, Summary summary) {
+		this(standings, crosstable, summary, List.of());
+	}
+
+	/**
+	 * One tiebreak column of the standings (F38), in the tournament's order.
+	 *
+	 * @param key the tiebreak's key, as in the settings
+	 * @param label its short label, the column header
+	 * @param name its full name, the header's tooltip
+	 */
+	public record Column(String key, String label, String name) {
+
+		static Column of(Tiebreak tiebreak) {
+			return new Column(tiebreak.key(), tiebreak.label(), tiebreak.title());
+		}
 	}
 
 	/**
@@ -66,10 +89,24 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable, Sum
 	 *        for the last place, when either has no rating, or when their difference has no spread
 	 * @param percentage its points in per cent of the games played or forfeited, 0 before its first (F17)
 	 * @param group {@code challenger} or {@code field} in a gauntlet, {@code null} in a round robin (F17)
+	 * @param tiebreaks its value of each of the tournament's tiebreaks, in their order (F38); {@code null} for a
+	 *        direct encounter that does not apply
 	 */
 	public record Standing(int place, boolean shared, String entrant, double points, double sonnebornBerger,
 			Double directEncounter, int wins, int played, boolean withdrawn, Double elo, Double eloError,
-			Double losNext, double percentage, String group) {
+			Double losNext, double percentage, String group, List<Double> tiebreaks) {
+
+		public Standing {
+			tiebreaks = tiebreaks == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(tiebreaks));
+		}
+
+		/** A standing without tiebreak values. */
+		public Standing(int place, boolean shared, String entrant, double points, double sonnebornBerger,
+				Double directEncounter, int wins, int played, boolean withdrawn, Double elo, Double eloError,
+				Double losNext, double percentage, String group) {
+			this(place, shared, entrant, points, sonnebornBerger, directEncounter, wins, played, withdrawn, elo,
+					eloError, losNext, percentage, group, List.of());
+		}
 	}
 
 	/**
@@ -117,46 +154,56 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable, Sum
 			}
 			sbQuarters.put(entry.id(), sum);
 		}
+		List<Tiebreak> chosen = tournament.settings().tiebreakOrder();
+		Tiebreaks values = Tiebreaks.of(tournament, chosen, games.stream().map(Scored::view).toList(), halves, sbQuarters, wins, played);
 		// a gauntlet's tables have no direct encounter: entries of one table never meet
 		Map<String, Integer> direct = tournament.settings().gauntlet() ? Map.of()
-				: directEncounter(tournament, games, halves, sbQuarters);
-		Comparator<Entry> order = Comparator
-			.comparing((Entry entry) -> halves.get(entry.id()), Comparator.reverseOrder())
-			.thenComparing(entry -> sbQuarters.get(entry.id()), Comparator.reverseOrder())
-			.thenComparing(entry -> direct.getOrDefault(entry.id(), 0), Comparator.reverseOrder())
-			.thenComparing(entry -> wins.get(entry.id()), Comparator.reverseOrder());
+				: directEncounter(tournament, games, halves, chosen, values);
+		Comparator<Entry> order = Comparator.comparing((Entry entry) -> halves.get(entry.id()), Comparator.reverseOrder());
+		for (Tiebreak tiebreak : chosen) {
+			order = order.thenComparing(entry -> tiebreak == Tiebreak.DIRECT_ENCOUNTER
+					? direct.getOrDefault(entry.id(), 0).doubleValue() : values.value(tiebreak, entry.id()),
+					Comparator.reverseOrder());
+		}
+		Comparator<Entry> ordered = order;
+		Function<String, List<Double>> row = client -> chosen.stream()
+			.map(tiebreak -> tiebreak == Tiebreak.DIRECT_ENCOUNTER ? directValue(direct, client)
+					: Double.valueOf(values.value(tiebreak, client)))
+			.toList();
+		List<Column> columns = chosen.stream().map(Column::of).toList();
 		Ratings ratings = Ratings.of(Ratings.games(tournament.pairings()));
 		Map<Set<String>, List<Scored>> byPair = games.stream()
 			.collect(Collectors.groupingBy(game -> Set.of(game.pairing().white(), game.pairing().black())));
 		List<Standing> standings = new ArrayList<>();
 		if (!tournament.settings().gauntlet()) {
-			List<Entry> sorted = tournament.entries().stream().sorted(order.thenComparingInt(Entry::number)).toList();
-			standings.addAll(ranked(sorted, order, null, ratings, halves, sbQuarters, direct, wins, played));
+			List<Entry> sorted = tournament.entries().stream().sorted(ordered.thenComparingInt(Entry::number)).toList();
+			standings.addAll(ranked(sorted, ordered, null, ratings, halves, sbQuarters, direct, wins, played, row));
 			List<CrossRow> crosstable = sorted.stream().map(entry -> crossRow(entry.id(), sorted, byPair)).toList();
-			return new Standings(standings, crosstable, summary(tournament.pairings()));
+			return new Standings(standings, crosstable, summary(tournament.pairings()), columns);
 		}
 		// a gauntlet (F17): entries of one table never meet, so the direct encounter never applies
 		Set<String> challengers = tournament.challengers();
 		List<Entry> first = tournament.entries()
 			.stream()
 			.filter(entry -> challengers.contains(entry.id()))
-			.sorted(order.thenComparingInt(Entry::number))
+			.sorted(ordered.thenComparingInt(Entry::number))
 			.toList();
 		List<Entry> field = tournament.entries()
 			.stream()
 			.filter(entry -> !challengers.contains(entry.id()))
-			.sorted(order.thenComparingInt(Entry::number))
+			.sorted(ordered.thenComparingInt(Entry::number))
 			.toList();
-		standings.addAll(ranked(first, order, CHALLENGER, ratings, halves, sbQuarters, direct, wins, played));
-		standings.addAll(ranked(field, order, FIELD, ratings, halves, sbQuarters, direct, wins, played));
+		standings.addAll(ranked(first, ordered, CHALLENGER, ratings, halves, sbQuarters, direct, wins, played, row));
+		standings.addAll(ranked(field, ordered, FIELD, ratings, halves, sbQuarters, direct, wins, played, row));
 		List<CrossRow> crosstable = first.stream().map(entry -> crossRow(entry.id(), field, byPair)).toList();
-		return new Standings(standings, crosstable, summary(tournament.pairings()));
+		return new Standings(standings, crosstable, summary(tournament.pairings()), columns);
 	}
 
 	/** The places of entries already in order, from 1, shared where the order sees no difference. */
 	private static List<Standing> ranked(List<Entry> sorted, Comparator<Entry> order, String group, Ratings ratings,
 			Map<String, Integer> halves, Map<String, Integer> sbQuarters, Map<String, Integer> direct,
-			Map<String, Integer> wins, Map<String, Integer> played) {
+			Map<String, Integer> wins, Map<String, Integer> played,
+			Function<String, List<Double>> row) {
 		List<Standing> standings = new ArrayList<>();
 		for (int i = 0; i < sorted.size(); i++) {
 			Entry entry = sorted.get(i);
@@ -173,7 +220,7 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable, Sum
 			double percentage = games == 0 ? 0 : halves.get(client) * 50.0 / games;
 			standings.add(new Standing(place, shared, client, halves.get(client) / 2.0, sbQuarters.get(client) / 4.0,
 					de == null ? null : de / 2.0, wins.get(client), games, !entry.active(), ratings.elo(client),
-					ratings.error(client), losNext, percentage, group));
+					ratings.error(client), losNext, percentage, group, row.apply(client)));
 		}
 		return standings;
 	}
@@ -197,14 +244,26 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable, Sum
 		return new Summary(games, whiteWins, draws, blackWins);
 	}
 
-	/** Points in half points against the other entries tied on points and Sonneborn-Berger, where it applies. */
+	/**
+	 * Points in half points against the other entries tied on points and on every tiebreak chosen before the direct
+	 * encounter, where all of them met equally often (F04, F38).
+	 */
 	private static Map<String, Integer> directEncounter(Tournament tournament, List<Scored> games,
-			Map<String, Integer> halves, Map<String, Integer> sbQuarters) {
-		Map<List<Integer>, Set<String>> groups = tournament.entries()
+			Map<String, Integer> halves, List<Tiebreak> chosen, Tiebreaks values) {
+		int at = chosen.indexOf(Tiebreak.DIRECT_ENCOUNTER);
+		if (at < 0) {
+			return Map.of();
+		}
+		List<Tiebreak> before = chosen.subList(0, at);
+		Map<List<Double>, Set<String>> groups = tournament.entries()
 			.stream()
 			.map(Entry::id)
-			.collect(Collectors.groupingBy(client -> List.of(halves.get(client), sbQuarters.get(client)),
-					Collectors.toSet()));
+			.collect(Collectors.groupingBy(client -> {
+				List<Double> key = new ArrayList<>();
+				key.add(halves.get(client).doubleValue());
+				before.forEach(tiebreak -> key.add(values.value(tiebreak, client)));
+				return key;
+			}, Collectors.toSet()));
 		Map<String, Integer> direct = new HashMap<>();
 		for (Set<String> group : groups.values()) {
 			if (group.size() < 2) {
@@ -231,6 +290,12 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable, Sum
 		return direct;
 	}
 
+	/** The direct encounter in points, {@code null} where it does not apply. */
+	private static Double directValue(Map<String, Integer> direct, String client) {
+		Integer halves = direct.get(client);
+		return halves == null ? null : halves / 2.0;
+	}
+
 	private static CrossRow crossRow(String entrant, List<Entry> order, Map<Set<String>, List<Scored>> byPair) {
 		Map<String, List<String>> results = new LinkedHashMap<>();
 		for (Entry opponent : order) {
@@ -248,6 +313,10 @@ public record Standings(List<Standing> standings, List<CrossRow> crosstable, Sum
 	}
 
 	private record Scored(Pairing pairing, boolean forfeit) {
+
+		Tiebreaks.Game view() {
+			return new Tiebreaks.Game(pairing, forfeit);
+		}
 
 		int halves(String client) {
 			return Objects.equals(client, pairing.white()) ? pairing.outcome().whiteHalves()

@@ -25,7 +25,7 @@ A feature that touches the client gets a pull request in each repository; the sp
 
 ## Backlog
 
-Built: F01 to F06, F09 to F34 and F40. Open: F07 (operation), F08 (going public) and F35 to F39. A spec's `Status` line says where it
+Built: F01 to F06, F09 to F34, F38 and F40. Open: F07 (operation), F08 (going public), F35 to F37 and F39. A spec's `Status` line says where it
 stands.
 
 Tournaments (F04) come before accounts (F05), decided by Peter on 2026-12-12: tournaments are usable
@@ -70,6 +70,7 @@ numbers in merged specs stay valid.
 | F32 | Tablebase download | An admin chooses 3 to 5 or 3 to 6 pieces on *Site settings*; the server downloads the Syzygy WDL files from a mirror, resumable, checked against SHA-256 sums it ships, within the free disk space, with progress, and uses each complete level without a restart. |
 | F33 | Queued start | An owner who already runs a tournament queues the next one, which starts by itself when the running one ends; admins may run several tournaments at once. |
 | F34 | Recurring tournaments | A tournament may start by itself at a set time; an admin makes a tournament recurring as a series (weekdays, local times, time zone), whose occurrences the server opens ahead as ordinary tournaments and starts on time, filled by auto-join; pause, skip, end; a start that cannot happen is retried within a late start allowance, then cancelled. |
+| F35 | Time controls | Moves per period, several stages (TCEC style) and time per move besides base plus increment, with time odds per entry; protocol 0.16 `movestogo` and `movetime`. Merged after the tournament form redesign. |
 | F36 | Swiss and knockout | Two more formats: a Swiss paired round by round by weighted matching (no repeats, equal scores, balanced colours, byes), and a knockout bracket with seeds, matches of n games, tiebreak pairs, Armageddon and a third-place match; seeding by ranking, at random or by slots. |
 | F37 | Hardware classes | Admins define classes such as "4 threads, 1 GB hash"; a tournament picks one, the client lowers `Threads` and `Hash` per game to the caps and reports what it set; rankings per class; auto-join's fewest threads. |
 | F38 | Selectable tiebreaks | The owner picks and orders up to five tiebreaks (Sonneborn-Berger, direct encounter, wins, wins with Black, games with Black, Buchholz and its cuts, progressive score, Koya); defaults per format; one column per tiebreak. |
