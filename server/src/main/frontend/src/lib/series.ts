@@ -49,7 +49,8 @@ export function ruleInWords(rule: SeriesRule, opensBeforeMinutes: number, today:
   const opens = opensBeforeMinutes > 0 ? `opens ${minutesInWords(opensBeforeMinutes)} before` : 'opens at the start';
   const from = rule.first > today ? `, from ${rule.first}` : '';
   const to = rule.last ? `, until ${rule.last}` : '';
-  return `${daysInWords(rule.days)} at ${list(rule.times)}, ${rule.zone}${from}${to}; ${opens}`;
+  const when = rule.cron ? `Cron ${rule.cron}` : `${daysInWords(rule.days)} at ${list(rule.times)}`;
+  return `${when}, ${rule.zone}${from}${to}; ${opens}`;
 }
 
 /** The colour of a series' state badge: active is blue like running, paused amber, ended grey (spec F34). */
@@ -159,8 +160,13 @@ function list(items: string[]): string {
   return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
+/** How a series form says when it starts: by weekdays and times, or by a cron expression. */
+export type ScheduleMode = 'days' | 'cron';
+
 /** The recurrence fields of a series form (F34), as typed. */
 export interface RecurrenceForm {
+  mode: ScheduleMode;
+  cron: string;
   days: string[];
   times: string;
   zone: string;
@@ -171,11 +177,17 @@ export interface RecurrenceForm {
   waitForPrevious: boolean;
 }
 
-/** The fields of a stored rule and its numbers. */
+/**
+ * The fields of a stored rule and its numbers; a cron rule keeps days and times of the defaults, so that switching to
+ * them starts from something valid.
+ */
 export function recurrenceFormOf(rule: SeriesRule, opensBefore: number, lateStart: number, waitForPrevious: boolean): RecurrenceForm {
+  const fallback = rule.cron ? defaultRule(Date.now(), rule.zone) : rule;
   return {
-    days: rule.days,
-    times: rule.times.join(', '),
+    mode: rule.cron ? 'cron' : 'days',
+    cron: rule.cron ?? '',
+    days: fallback.days,
+    times: fallback.times.join(', '),
     zone: rule.zone,
     first: rule.first,
     last: rule.last ?? '',
@@ -187,6 +199,9 @@ export function recurrenceFormOf(rule: SeriesRule, opensBefore: number, lateStar
 
 /** The rule the fields describe. */
 export function ruleOfRecurrence(form: RecurrenceForm): SeriesRule {
+  if (form.mode === 'cron') {
+    return { days: [], times: [], zone: form.zone.trim(), first: form.first, last: form.last || null, cron: form.cron.trim().replace(/\s+/g, ' ') };
+  }
   return { days: form.days, times: parseTimes(form.times), zone: form.zone.trim(), first: form.first, last: form.last || null };
 }
 

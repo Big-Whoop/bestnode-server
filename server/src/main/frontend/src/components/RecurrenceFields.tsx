@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Field, input } from '@/components/Form';
 import { Button } from '@/components/ui/button';
+import { Segments } from '@/components/ui/segments';
 import { Switch } from '@/components/ui/switch';
 import { seriesApi } from '@/lib/api';
 import { clockTime } from '@/lib/pause';
@@ -8,8 +9,14 @@ import { browserZone, DAY_LABELS, localClock, ruleOfRecurrence, WEEKDAYS, type R
 import type { SeriesUpcoming } from '@/lib/types';
 import { when } from '@/lib/update';
 
+/** The two ways of saying when a series starts. */
+const SCHEDULE_MODES = [
+  { value: 'days', label: 'Days and times' },
+  { value: 'cron', label: 'Cron expression' },
+] as const;
+
 /**
- * When a series opens and starts its tournaments (F34): days, times, zone, first and last start, how long before
+ * When a series opens and starts its tournaments (F34): days and times or a cron expression, zone, first and last start, how long before
  * registration opens, the late start allowance and, for admins, waiting for the previous one; with the next starts.
  */
 export function RecurrenceFields({
@@ -42,30 +49,44 @@ export function RecurrenceFields({
   const set = (change: Partial<RecurrenceForm>) => onChange({ ...form, ...change });
   return (
     <div className="flex flex-col gap-3" data-recurrence>
-      <div className="flex flex-col gap-1 text-sm">
-        <span className="font-medium">Days</span>
-        <div className="flex flex-wrap gap-1">
-          {WEEKDAYS.map((day) => {
-            const on = form.days.includes(day);
-            return (
-              <Button
-                key={day}
-                type="button"
-                variant={on ? 'default' : 'outline'}
-                aria-pressed={on}
-                onClick={() => set({ days: on ? form.days.filter((each) => each !== day) : WEEKDAYS.filter((each) => each === day || form.days.includes(each)) })}
-              >
-                {DAY_LABELS[day]}
-              </Button>
-            );
-          })}
-        </div>
-        {problems['rule.days'] && <span className="text-xs text-danger">{problems['rule.days']}</span>}
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Times" problem={problems['rule.times']} hint="Local times HH:MM, separated by commas.">
-          <input className={input} value={form.times} onChange={(event) => set({ times: event.target.value })} />
+      <Segments label="Schedule" options={SCHEDULE_MODES} value={form.mode} onChange={(mode) => set({ mode })} small />
+      {form.mode === 'cron' && (
+        <Field
+          label="Cron expression"
+          problem={problems['rule.cron']}
+          hint="Minute, hour, day of month, month, day of week, in the time zone below, such as 0 20 * * 1-5 for weekdays at 20:00; or @daily, @weekly, @monthly. Day of month and day of week must both match."
+        >
+          <input className={`${input} font-mono`} value={form.cron} placeholder="0 20 * * 1-5" onChange={(event) => set({ cron: event.target.value })} data-cron />
         </Field>
+      )}
+      {form.mode === 'days' && (
+        <div className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">Days</span>
+          <div className="flex flex-wrap gap-1">
+            {WEEKDAYS.map((day) => {
+              const on = form.days.includes(day);
+              return (
+                <Button
+                  key={day}
+                  type="button"
+                  variant={on ? 'default' : 'outline'}
+                  aria-pressed={on}
+                  onClick={() => set({ days: on ? form.days.filter((each) => each !== day) : WEEKDAYS.filter((each) => each === day || form.days.includes(each)) })}
+                >
+                  {DAY_LABELS[day]}
+                </Button>
+              );
+            })}
+          </div>
+          {problems['rule.days'] && <span className="text-xs text-danger">{problems['rule.days']}</span>}
+        </div>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {form.mode === 'days' && (
+          <Field label="Times" problem={problems['rule.times']} hint="Local times HH:MM, separated by commas.">
+            <input className={input} value={form.times} onChange={(event) => set({ times: event.target.value })} />
+          </Field>
+        )}
         <Field label="Time zone" problem={problems['rule.zone']} hint="An IANA zone such as Europe/Zurich; 20:00 stays 20:00 there in summer and winter.">
           <input className={input} value={form.zone} onChange={(event) => set({ zone: event.target.value })} />
         </Field>

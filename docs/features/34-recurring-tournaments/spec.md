@@ -223,7 +223,8 @@ who are not admins (admins are not bound by it), and the series' own setting **W
 | `PUT /api/series/{id}/skips/{dueTime}`, `DELETE ...` | owner or admin | the series |
 | `POST /api/series/preview` `{rule, opensBeforeMinutes}` | signed-in | the next 5 due times as instants, with their opening times |
 
-- `rule`: `{days: ["mon", …], times: ["20:00"], zone: "Europe/Zurich", first: "2026-12-15", last: null}`. Problems are a
+- `rule`: `{days: ["mon", …], times: ["20:00"], zone: "Europe/Zurich", first: "2026-12-15", last: null}`, or with
+  `cron: "0 20 * * 1-5"` instead of days and times (added later, see verification.md). Problems are a
   400 naming the field (`rule.zone`: unknown zone; `opensBeforeMinutes`: not less than the shortest gap; …).
 - Tournament views gain `startsAt`, `series: {id, name}` when it is an occurrence, `waitingToStart: {reason, until}`
   while a start is retried, and `note` for the cancel reason.

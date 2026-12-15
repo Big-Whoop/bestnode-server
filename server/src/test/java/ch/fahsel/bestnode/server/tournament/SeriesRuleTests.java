@@ -92,4 +92,69 @@ class SeriesRuleTests {
 		assertThat(new SeriesRule(List.of("mon"), List.of("20:00"), "Europe/Zurich", "2026-12-14", null).problem())
 			.isEmpty();
 	}
+
+	@Test
+	void aCronExpressionReplacesDaysAndTimesInTheRulesZone() {
+		var rule = new SeriesRule(EVERY_DAY, List.of("12:00"), "Europe/Zurich", "2026-12-14", null, "0 20 * * 1-5");
+
+		assertThat(rule.days()).isEmpty();
+		assertThat(rule.times()).isEmpty();
+		assertThat(rule.problem()).isEmpty();
+		// Friday 2026-12-18 at 20:00 CET, then Monday
+		assertThat(rule.upcoming(Instant.parse("2026-12-18T12:00:00Z"), 2))
+			.containsExactly(Instant.parse("2026-12-18T19:00:00Z"), Instant.parse("2026-12-21T19:00:00Z"));
+		assertThat(rule.next(Instant.parse("2027-07-01T12:00:00Z"))).contains(Instant.parse("2027-07-01T18:00:00Z"));
+		assertThat(rule.shortestGapMinutes()).isEqualTo(1440);
+		assertThat(rule.severalPerDay()).isFalse();
+	}
+
+	@Test
+	void aCronExpressionKeepsToTheFirstAndLastDate() {
+		var rule = new SeriesRule(null, null, "UTC", "2027-01-10", "2027-01-31", "0 */6 * * sun");
+
+		assertThat(rule.next(Instant.parse("2026-12-15T00:00:00Z"))).contains(Instant.parse("2027-01-10T00:00:00Z"));
+		assertThat(rule.next(Instant.parse("2027-01-31T18:00:00Z"))).isEmpty();
+		assertThat(rule.shortestGapMinutes()).isEqualTo(360);
+		assertThat(rule.severalPerDay()).isTrue();
+	}
+
+	@Test
+	void aCronExpressionEveryMinuteHasAOneMinuteGap() {
+		var rule = new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "* * * * *");
+
+		assertThat(rule.next(Instant.parse("2026-12-15T10:00:30Z"))).contains(Instant.parse("2026-12-15T10:01:00Z"));
+		assertThat(rule.shortestGapMinutes()).isEqualTo(1);
+	}
+
+	@Test
+	void cronMacrosAndExtraSpacesAreRead() {
+		assertThat(new SeriesRule(null, null, "UTC", "2026-12-14", null, "@WEEKLY").next(Instant.parse("2026-12-14T00:00:00Z")))
+			.contains(Instant.parse("2026-12-20T00:00:00Z"));
+		var spaced = new SeriesRule(null, null, "UTC", "2026-12-14", null, "  30   9  1 * * ");
+		assertThat(spaced.cron()).isEqualTo("30 9 1 * *");
+		assertThat(spaced.next(Instant.parse("2026-12-14T00:00:00Z"))).contains(Instant.parse("2027-01-01T09:30:00Z"));
+	}
+
+	@Test
+	void cronProblemsNameTheCronField() {
+		assertThat(new SeriesRule(null, null, "UTC", "2026-12-14", null, "0 0 20 * * *").problem())
+			.hasValueSatisfying(failure -> assertThat(failure.field()).isEqualTo("rule.cron"));
+		assertThat(new SeriesRule(null, null, "UTC", "2026-12-14", null, "61 * * * *").problem())
+			.hasValueSatisfying(failure -> assertThat(failure.field()).isEqualTo("rule.cron"));
+		assertThat(new SeriesRule(null, null, "UTC", "2026-12-14", "2026-12-20", "0 0 1 1 *").problem())
+			.hasValueSatisfying(failure -> assertThat(failure.field()).isEqualTo("rule.cron"));
+		assertThat(new SeriesRule(null, null, "UTC", "2026-12-14", null, " ").problem())
+			.hasValueSatisfying(failure -> assertThat(failure.field()).isEqualTo("rule.days"));
+	}
+
+	@Test
+	void aCronTimeAcrossDaylightSavingStartsOncePerDay() {
+		var rule = new SeriesRule(null, null, "Europe/Zurich", "2027-03-01", null, "30 2 * * *");
+
+		// as with days and times: 02:30 in the spring gap moves to 03:30 CEST, 02:30 in autumn is due once, the earlier
+		assertThat(rule.upcoming(Instant.parse("2027-03-27T12:00:00Z"), 2))
+			.containsExactly(Instant.parse("2027-03-28T01:30:00Z"), Instant.parse("2027-03-29T00:30:00Z"));
+		assertThat(rule.upcoming(Instant.parse("2027-10-30T12:00:00Z"), 2))
+			.containsExactly(Instant.parse("2027-10-31T00:30:00Z"), Instant.parse("2027-11-01T01:30:00Z"));
+	}
 }
