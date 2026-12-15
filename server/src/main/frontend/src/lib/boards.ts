@@ -513,6 +513,27 @@ export function nextOrder(current: string[], sortedMatching: string[], present: 
   return order;
 }
 
+/**
+ * The order on screen when games hold their tiles (Peter 2026-12-15): a game keeps its place until it has ended and
+ * left; its tile goes to the first game in sort order that has none yet, so the others never move. Games that do not
+ * fit in a tile wait at the end. A changed filter or sort (`resort`) starts again from the sort.
+ */
+export function heldOrder(current: string[], sortedMatching: string[], present: Set<string>, resort: boolean): string[] {
+  if (resort) {
+    return sortedMatching;
+  }
+  const kept = new Set(current.filter((id) => present.has(id)));
+  const waiting = sortedMatching.filter((id) => !kept.has(id));
+  const order: string[] = [];
+  for (const id of current) {
+    const next = kept.has(id) ? id : waiting.shift();
+    if (next !== undefined) {
+      order.push(next);
+    }
+  }
+  return [...order, ...waiting];
+}
+
 // --- kept settings ---
 
 export type PageKind = 'games' | 'tournaments' | 'tournament';
@@ -524,11 +545,13 @@ export interface BoardSettings {
   reversed: boolean;
   filters: BoardFilters;
   folded: boolean;
+  /** Games keep their tiles until they end instead of following the sort every 10 s (Peter 2026-12-15). */
+  hold: boolean;
 }
 
 /** One row of four boards on every page (Peter 2026-12-14), so the lists below stay in reach. */
 export function defaultSettings(_kind: PageKind): BoardSettings {
-  return { cols: 4, rows: 1, sort: 'order', reversed: false, filters: NO_FILTERS, folded: false };
+  return { cols: 4, rows: 1, sort: 'order', reversed: false, filters: NO_FILTERS, folded: false, hold: false };
 }
 
 export function storageKey(kind: PageKind): string {
@@ -614,6 +637,7 @@ export function parseSettings(kind: PageKind, stored: string | null): BoardSetti
     reversed: raw.reversed === true,
     filters,
     folded: raw.folded === true,
+    hold: raw.hold === true,
   };
 }
 

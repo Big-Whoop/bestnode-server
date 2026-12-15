@@ -19,6 +19,7 @@ import {
   kept,
   matches,
   nameOf,
+  heldOrder,
   nextOrder,
   parseSettings,
   sortBoards,
@@ -574,8 +575,12 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
   const filters = settings.filters;
   const matching = entries.filter((entry) => matches(entry.board, filters, entry.receivedAt, now));
   const sorted = sortBoards(matching, settings.sort, settings.reversed, now).map((entry) => entry.board.id);
-  const by = `${JSON.stringify([filters, settings.sort, settings.reversed])}|${settleTick}`;
-  order.current = nextOrder(order.current, sorted, new Set(entries.map((entry) => entry.board.id)), settledBy.current !== by);
+  const present = new Set(entries.map((entry) => entry.board.id));
+  // holding, games move only when the filter or the sort changes; otherwise the order settles every 10 s
+  const by = `${JSON.stringify([filters, settings.sort, settings.reversed, settings.hold])}|${settings.hold ? '' : settleTick}`;
+  order.current = settings.hold
+    ? heldOrder(order.current, sorted, present, settledBy.current !== by)
+    : nextOrder(order.current, sorted, present, settledBy.current !== by);
   settledBy.current = by;
 
   const cols = phone ? 1 : settings.cols;
@@ -689,6 +694,15 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
               title="Reverse the order"
             >
               ⇅
+            </Button>
+            <Button
+              variant={settings.hold ? 'default' : 'outline'}
+              onClick={() => update({ hold: !settings.hold })}
+              aria-pressed={settings.hold}
+              title={settings.hold ? 'Games keep their place until they end; an ended game\'s board goes to the next one' : 'Hold: games keep their place until they end'}
+              data-hold
+            >
+              Hold
             </Button>
             {!phone && (
               <>

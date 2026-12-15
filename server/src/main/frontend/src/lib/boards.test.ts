@@ -12,6 +12,7 @@ import {
   kept,
   matches,
   moveNumber,
+  heldOrder,
   nextOrder,
   parseSettings,
   reduceBoards,
@@ -210,6 +211,18 @@ describe('the order on screen', () => {
     expect(nextOrder(['a', 'b', 'c'], ['c'], new Set(['a', 'c']), false)).toEqual(['a', 'c']);
   });
 
+  it('holding, a game keeps its tile until it has left, and the next game in sort order takes that tile', () => {
+    const all = new Set(['a', 'b', 'c', 'd', 'e']);
+    // the sort changed but nothing moves
+    expect(heldOrder(['a', 'b', 'c'], ['c', 'b', 'a'], all, false)).toEqual(['a', 'b', 'c']);
+    // b has ended and left: the first game without a tile in sort order takes its place, the others wait at the end
+    expect(heldOrder(['a', 'b', 'c'], ['e', 'd', 'c', 'a'], new Set(['a', 'c', 'd', 'e']), false)).toEqual(['a', 'e', 'c', 'd']);
+    // no game left to take the tile: the tile goes
+    expect(heldOrder(['a', 'b', 'c'], ['a', 'c'], new Set(['a', 'c']), false)).toEqual(['a', 'c']);
+    // a changed filter or sort starts again from the sort
+    expect(heldOrder(['a', 'b'], ['b', 'a'], all, true)).toEqual(['b', 'a']);
+  });
+
   it('keeps an ended game for 10 s', () => {
     expect(kept(entry(board('a'), 0, null), 1e9)).toBe(true);
     expect(kept(entry(board('a'), 0, 1_000), 1_000 + ENDED_KEPT_MS - 1)).toBe(true);
@@ -219,7 +232,7 @@ describe('the order on screen', () => {
 
 describe('kept settings', () => {
   it('reads back what was stored', () => {
-    const stored = { cols: 3, rows: 4, sort: 'time', reversed: true, filters: { ...NO_FILTERS, engines: ['Integral 8'], moveFrom: 20 }, folded: true };
+    const stored = { cols: 3, rows: 4, sort: 'time', reversed: true, filters: { ...NO_FILTERS, engines: ['Integral 8'], moveFrom: 20 }, folded: true, hold: true };
     const settings = parseSettings('games', JSON.stringify(stored));
     expect(settings).toEqual(stored);
   });
