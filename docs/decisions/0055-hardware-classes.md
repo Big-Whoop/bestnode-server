@@ -1,6 +1,6 @@
 # 0055: Hardware classes cap threads and hash per engine; the client lowers them per game
 
-- **Status:** proposed (F37 spec)
+- **Status:** accepted (F37)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (merging the F37 spec)
 - **Changes:** F18's rankings per variant become per variant and class; extends ADR 0035's cost of a game

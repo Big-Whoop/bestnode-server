@@ -1,6 +1,6 @@
 # 0054: Swiss pairing by weighted matching; Swiss and knockout pairings made while the tournament runs
 
-- **Status:** proposed (F36 spec)
+- **Status:** accepted (F36)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (merging the F36 spec)
 - **Changes:** ADR 0029 (format values `swiss` and `knockout`); F04's "the whole schedule is created at the start"
