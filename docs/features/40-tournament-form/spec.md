@@ -39,7 +39,7 @@ In:
 Not in:
 
 - New settings or API: every field writes a setting that exists. The fields of F35 to F39 come with those features.
-- Owners saving their own templates (open question 2).
+- Owners saving their own templates (later, see Answers).
 - Changing a running tournament: as today, the form is for tournaments that have not started.
 - The tournament page, the series page and the list pages.
 - New colours: only existing palette tokens (ADR 0036).
