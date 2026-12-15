@@ -45,8 +45,14 @@ public record SeriesRule(List<String> days, List<String> times, String zone, Str
 	/** Longer than a daylight saving gap: how far around a due time other local times could overtake it. */
 	private static final Duration LOOK_AROUND = Duration.ofHours(2);
 
-	/** How far ahead the shortest gap between two starts of a cron expression is measured. */
-	private static final int GAP_SAMPLES = 2000;
+	/** How many starts of a cron expression its shortest gap is measured over. */
+	private static final int GAP_SAMPLES = 9000;
+
+	/** How many starts of a cron expression are looked at for two on one day. */
+	private static final int DAY_SAMPLES = 400;
+
+	/** The shortest gap between two starts of a cron expression, like {@value #MAX_TIMES} times a day. */
+	static final int MIN_CRON_GAP_MINUTES = 60;
 
 	public SeriesRule {
 		cron = cron == null || cron.isBlank() ? null : cron.strip().replaceAll("\\s+", " ");
@@ -95,6 +101,10 @@ public record SeriesRule(List<String> days, List<String> times, String zone, Str
 		}
 		if (cron != null && next(firstDay().minusNanos(1)).isEmpty()) {
 			return Optional.of(Failure.invalid("rule.cron", "an expression that matches between the first and the last date"));
+		}
+		if (cron != null && shortestGapMinutes() < MIN_CRON_GAP_MINUTES) {
+			return Optional.of(Failure.invalid("rule.cron",
+					"starts at least " + MIN_CRON_GAP_MINUTES + " minutes apart, at most once an hour"));
 		}
 		return Optional.empty();
 	}
@@ -215,14 +225,12 @@ public record SeriesRule(List<String> days, List<String> times, String zone, Str
 
 	/**
 	 * The shortest time between two due times of a week, in minutes, by the local clock; for a cron expression, of its
-	 * first {@value #GAP_SAMPLES} due times in a year from the first date, or a year when it has fewer than two.
+	 * first {@value #GAP_SAMPLES} local due times in a year from the first date, or a year when it has fewer than two.
 	 */
 	long shortestGapMinutes() {
 		if (cron != null) {
-			long year = 366L * 1440;
-			Instant end = firstDay().plus(Duration.ofDays(366));
-			List<Instant> due = upcoming(firstDay().minusNanos(1), GAP_SAMPLES).stream().filter(end::isAfter).toList();
-			long shortest = year;
+			long shortest = 366L * 1440;
+			List<LocalDateTime> due = cronLocals(GAP_SAMPLES);
 			for (int i = 1; i < due.size(); i++) {
 				shortest = Math.min(shortest, Duration.between(due.get(i - 1), due.get(i)).toMinutes());
 			}
@@ -246,7 +254,30 @@ public record SeriesRule(List<String> days, List<String> times, String zone, Str
 
 	/** Whether a day can have more than one start, so that an occurrence's name needs its time as well. */
 	boolean severalPerDay() {
-		return cron != null ? shortestGapMinutes() < 1440 : times.size() > 1;
+		if (cron == null) {
+			return times.size() > 1;
+		}
+		List<LocalDateTime> due = cronLocals(DAY_SAMPLES);
+		for (int i = 1; i < due.size(); i++) {
+			if (due.get(i).toLocalDate().equals(due.get(i - 1).toLocalDate())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Up to {@code count} local times the cron expression matches, from the first date and within a year of it. */
+	private List<LocalDateTime> cronLocals(int count) {
+		CronExpression expression = cronExpression().orElseThrow();
+		LocalDateTime start = date(first).orElseThrow().atStartOfDay();
+		LocalDateTime end = start.plusDays(366);
+		List<LocalDateTime> due = new ArrayList<>();
+		LocalDateTime local = expression.next(start.minusNanos(1));
+		while (local != null && local.isBefore(end) && due.size() < count) {
+			due.add(local);
+			local = expression.next(local);
+		}
+		return due;
 	}
 
 	/** The date of a due time in the rule's zone, {@code YYYY-MM-DD}. */

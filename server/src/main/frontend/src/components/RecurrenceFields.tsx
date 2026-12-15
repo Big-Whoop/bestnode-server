@@ -54,7 +54,7 @@ export function RecurrenceFields({
         <Field
           label="Cron expression"
           problem={problems['rule.cron']}
-          hint="Minute, hour, day of month, month, day of week, in the time zone below, such as 0 20 * * 1-5 for weekdays at 20:00; or @daily, @weekly, @monthly. Day of month and day of week must both match."
+          hint="Minute, hour, day of month, month, day of week, in the time zone below, such as 0 20 * * 1-5 for weekdays at 20:00; or @daily, @weekly, @monthly. At most once an hour; day of month and day of week must both match."
         >
           <input className={`${input} font-mono`} value={form.cron} placeholder="0 20 * * 1-5" onChange={(event) => set({ cron: event.target.value })} data-cron />
         </Field>

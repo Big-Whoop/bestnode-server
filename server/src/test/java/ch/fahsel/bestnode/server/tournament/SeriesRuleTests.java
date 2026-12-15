@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /** When a series is due: local times in a named zone, across daylight saving (F34). */
 class SeriesRuleTests {
@@ -119,11 +120,36 @@ class SeriesRuleTests {
 	}
 
 	@Test
-	void aCronExpressionEveryMinuteHasAOneMinuteGap() {
-		var rule = new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "* * * * *");
+	void aCronExpressionStartsAtMostOnceAnHour() {
+		assertThat(new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "* * * * *").problem())
+			.hasValueSatisfying(failure -> assertThat(failure.field()).isEqualTo("rule.cron"));
+		assertThat(new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "0,30 20 * * *").problem())
+			.hasValueSatisfying(failure -> assertThat(failure.field()).isEqualTo("rule.cron"));
+		var hourly = new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "@hourly");
+		assertThat(hourly.problem()).isEmpty();
+		assertThat(hourly.shortestGapMinutes()).isEqualTo(60);
+		assertThat(hourly.next(Instant.parse("2026-12-15T10:00:30Z"))).contains(Instant.parse("2026-12-15T11:00:00Z"));
+	}
 
-		assertThat(rule.next(Instant.parse("2026-12-15T10:00:30Z"))).contains(Instant.parse("2026-12-15T10:01:00Z"));
-		assertThat(rule.shortestGapMinutes()).isEqualTo(1);
+	@Test
+	void aDailyCronExpressionIsOncePerDayByTheLocalClockAcrossDaylightSaving() {
+		var rule = new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "0 20 * * *");
+
+		// the spring change makes one gap 23 h of real time, still a day by the local clock
+		assertThat(rule.shortestGapMinutes()).isEqualTo(1440);
+		assertThat(rule.severalPerDay()).isFalse();
+		assertThat(new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "0 20 1 * *").severalPerDay()).isFalse();
+	}
+
+	@Test
+	void aStoredRuleWithoutCronReadsAsDaysAndTimes() {
+		var json = JsonMapper.builder().build();
+		var rule = json.readValue("""
+				{"days":["mon"],"times":["20:00"],"zone":"UTC","first":"2026-12-14","last":null}""", SeriesRule.class);
+
+		assertThat(rule).isEqualTo(new SeriesRule(List.of("mon"), List.of("20:00"), "UTC", "2026-12-14", null));
+		assertThat(json.readValue(json.writeValueAsString(new SeriesRule(null, null, "UTC", "2026-12-14", null, "@daily")),
+				SeriesRule.class).cron()).isEqualTo("@daily");
 	}
 
 	@Test
