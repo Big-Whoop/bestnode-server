@@ -62,7 +62,7 @@ from is kept as **retired** for the same reason (`retired_username`), and regist
 | Clients | deleted (rows and tokens; their machine text with them); connected ones closed with `4001` | kept, tokens refused; connected ones closed with `4001` | tokens work again |
 | Pending device authorizations | deleted | denied | — |
 | Entries in registering or queued tournaments | removed, slots and requests with them; invited slots of theirs become open slots | removed, as for close | not restored |
-| Entries in running tournaments | withdrawn with reason "account closed": pending games forfeited, running games lost by abandonment (as a withdrawal today, open question 2) | withdrawn with reason "blocked" | not restored |
+| Entries in running tournaments | withdrawn with reason "account closed": pending games forfeited, running games lost by abandonment (as a withdrawal today) | withdrawn with reason "blocked" | not restored |
 | Fillers (F30) and slot requests | removed | removed | — |
 | Owned tournaments that have not started (registering, queued, cancelled before the start) | deleted as by ADR 0056 | stay; leave the queue (F33); cannot be started while blocked; admins may change or delete them | may be started again |
 | Owned running tournaments | play on to the end **without an owner** (`owner_id` null: admins only, as tournaments from before F05) | play on; the owner cannot change them while blocked | — |
