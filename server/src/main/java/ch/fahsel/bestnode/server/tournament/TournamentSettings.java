@@ -75,6 +75,9 @@ import java.util.stream.IntStream;
  * @param timeOdds the time odds of entrants in percent, by entrant, 25 to 400 (F35); one not named has 100
  * @param seeding how a Swiss orders its entries at the start (F36); {@code null} in every other format
  * @param swiss the rounds of a Swiss (F36); {@code null} in every other format
+ * @param engineJoin whose engines may join (F41): the owner's from one client, from several, other users'; at least one;
+ *        {@code null} in a request, which a new tournament reads as only other users' and an edit as "keep it", and in
+ *        settings stored before F41, which let everyone in
  *        <p>
  *        Settings stored before F12 also carry {@code absentTimeoutMs} and {@code overtimeMs}; they are read and
  *        ignored, since being away costs an entry nothing but its clock. Settings stored before F05 carry
@@ -87,7 +90,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Integer gamesPerEncounter,
 		Integer cycles, Integer maxParallel, Boolean rated, Boolean autoJoin, Instant startsAt,
 		List<Tiebreak> tiebreaks, List<Chess960.Dfrc> dfrcPositions, Chess960Draw chess960Draw, TimeControl timeControl,
-		Map<String, Integer> timeOdds, Seeding seeding, Swiss swiss) {
+		Map<String, Integer> timeOdds, Seeding seeding, Swiss swiss, List<EngineJoin> engineJoin) {
 
 	/** Time odds of 100 %: none (F35). */
 	static final int NO_ODDS = 100;
@@ -126,6 +129,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 					.collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
 		slots = slots == null ? List.of() : slots.stream().filter(Objects::nonNull).toList();
 		tiebreaks = tiebreaks == null ? null : tiebreaks.stream().filter(Objects::nonNull).toList();
+		engineJoin = engineJoin == null ? null : engineJoin.stream().filter(Objects::nonNull).toList();
 		dfrcPositions = dfrcPositions == null ? List.of() : dfrcPositions.stream().filter(Objects::nonNull).toList();
 		startFens = startFens == null ? List.of() : List.copyOf(startFens);
 		variant = Variant.orStandard(variant);
@@ -209,7 +213,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		}
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, odds, seeding, swiss);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, odds, seeding, swiss, engineJoin);
 	}
 
 	/** The problem of odds of {@code percent} for this tournament's time control, if any (F35). */
@@ -229,7 +233,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				: new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 						openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds,
 						openings, positionsPer, gamesPerEncounter, cycles, maxParallel, before.rated(),
-						autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, timeOdds, seeding, swiss);
+						autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, timeOdds, seeding, swiss, engineJoin);
 	}
 
 	/** Settings without auto-join, as before F21. */
@@ -311,7 +315,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
 				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, newTiebreaks, dfrcPositions, chess960Draw, timeControl,
-				timeOdds, seeding, swiss);
+				timeOdds, seeding, swiss, engineJoin);
 	}
 
 	/**
@@ -333,21 +337,21 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
 				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw,
-				keepControl ? stored : timeControl, keepOdds ? before.timeOdds() : timeOdds, seeding, swiss);
+				keepControl ? stored : timeControl, keepOdds ? before.timeOdds() : timeOdds, seeding, swiss, engineJoin);
 	}
 
 	/** The same settings with another start time (F34), {@code null} for none. */
 	TournamentSettings withStartsAt(Instant newStartsAt) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, newStartsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, timeOdds, seeding, swiss);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, newStartsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, timeOdds, seeding, swiss, engineJoin);
 	}
 
 	/** The same settings under another name (F34: an occurrence of a series). */
 	TournamentSettings withName(String newName) {
 		return new TournamentSettings(newName, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, timeOdds, seeding, swiss);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, timeOdds, seeding, swiss, engineJoin);
 	}
 
 	/** Settings without Swiss and knockout, as before F36. */
@@ -362,6 +366,38 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, gamesPerEncounter,
 				cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl,
 				timeOdds, null, null);
+	}
+
+	/** Settings without a choice of whose engines join, as before F41: everyone's (F36). */
+	public TournamentSettings(String name, Format format, Long initialMs, Long incrementMs, Integer multiPv,
+			Boolean ponder, Visibility visibility, List<Slot> slots, Integer openSlots, List<String> startFens,
+			RoundMode roundMode, Variant variant, List<Integer> chess960Positions, Adjudication adjudication,
+			Integer followWaitSeconds, Openings openings, PositionsPer positionsPer, Integer gamesPerEncounter,
+			Integer cycles, Integer maxParallel, Boolean rated, Boolean autoJoin, Instant startsAt,
+			List<Tiebreak> tiebreaks, List<Chess960.Dfrc> dfrcPositions, Chess960Draw chess960Draw,
+			TimeControl timeControl, Map<String, Integer> timeOdds, Seeding seeding, Swiss swiss) {
+		this(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots, openSlots, startFens, roundMode,
+				variant, chess960Positions, adjudication, followWaitSeconds, openings, positionsPer, gamesPerEncounter,
+				cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl,
+				timeOdds, seeding, swiss, null);
+	}
+
+	/** Whose engines may join (F41); settings stored before F41 let everyone in. */
+	List<EngineJoin> engineJoins() {
+		return engineJoin == null ? EngineJoin.ALL : engineJoin;
+	}
+
+	/** The same settings with another choice of whose engines join (F41), {@code null} for "not said". */
+	TournamentSettings withEngineJoin(List<EngineJoin> newEngineJoin) {
+		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
+				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions,
+				chess960Draw, timeControl, timeOdds, seeding, swiss, newEngineJoin);
+	}
+
+	/** These settings, letting in whom {@code before} lets in when they say nothing on it: an edit keeps it (F41). */
+	TournamentSettings engineJoinAs(TournamentSettings before) {
+		return engineJoin != null ? this : withEngineJoin(before.engineJoins());
 	}
 
 	/** Whether engines join by themselves at the start (F21). */
@@ -401,14 +437,14 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	TournamentSettings withMaxParallel(int newMaxParallel) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, newMaxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, timeOdds, seeding, swiss);
+				positionsPer, gamesPerEncounter, cycles, newMaxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, timeOdds, seeding, swiss, engineJoin);
 	}
 
 	/** The same settings with auto-join on or off (F21). */
 	TournamentSettings withAutoJoin(boolean newAutoJoin) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, newAutoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, timeOdds, seeding, swiss);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, newAutoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, timeOdds, seeding, swiss, engineJoin);
 	}
 
 	/** How long a game waits for the spectators following into it (ADR 0025). */
@@ -505,13 +541,14 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 				tiebreaks == null ? Tiebreak.defaults(format == null ? Format.ROUND_ROBIN : format) : tiebreaks, dfrcPositions,
 				chess960Draw == null ? Chess960Draw.CHESS960 : chess960Draw, clock, timeOdds(),
 				format == Format.SWISS ? seeding == null ? Seeding.RANKING : seeding : null,
-				format == Format.SWISS ? swiss == null ? new Swiss(null) : swiss : null);
+				format == Format.SWISS ? swiss == null ? new Swiss(null) : swiss : null,
+				engineJoin == null ? EngineJoin.DEFAULT : engineJoin.stream().distinct().sorted().toList());
 	}
 
 	TournamentSettings withSlots(List<Slot> newSlots, int newOpenSlots) {
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, newSlots,
 				newOpenSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds, openings,
-				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, timeOdds, seeding, swiss);
+				positionsPer, gamesPerEncounter, cycles, maxParallel, rated, autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, timeOdds, seeding, swiss, engineJoin);
 	}
 
 	/** The same settings with the book's name as it is now (F19). */
@@ -519,7 +556,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		return new TournamentSettings(name, format, initialMs, incrementMs, multiPv, ponder, visibility, slots,
 				openSlots, startFens, roundMode, variant, chess960Positions, adjudication, followWaitSeconds,
 				openings == null ? null : openings.named(bookName), positionsPer, gamesPerEncounter, cycles, maxParallel, rated,
-				autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, timeOdds, seeding, swiss);
+				autoJoin, startsAt, tiebreaks, dfrcPositions, chess960Draw, timeControl, timeOdds, seeding, swiss, engineJoin);
 	}
 
 	/** The slot with this id. */
@@ -635,6 +672,18 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		}
 		if (tiebreaks.size() > Tiebreak.MAX || tiebreaks.stream().distinct().count() < tiebreaks.size()) {
 			problems.add(Failure.invalid("tiebreaks", "at most " + Tiebreak.MAX + " different tiebreaks"));
+		}
+		if (engineJoin != null && engineJoin.isEmpty()) {
+			problems.add(Failure.invalid("engineJoin", "choose whose engines join"));
+		}
+		else if (!engineJoins().contains(EngineJoin.OTHER_USERS)) {
+			// only the owner's engines play: nobody else may be invited or take an open slot (F41)
+			if (openSlots > 0) {
+				problems.add(Failure.invalid("openSlots", "only the owner's engines play; no open slots"));
+			}
+			if (slots.stream().anyMatch(Slot::forUser)) {
+				problems.add(Failure.invalid("slots", "only the owner's engines play; no user slots"));
+			}
 		}
 		maxParallelProblem(maxParallel, properties).ifPresent(problems::add);
 		if (adjudication != null) {

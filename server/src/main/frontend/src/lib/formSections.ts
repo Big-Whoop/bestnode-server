@@ -2,7 +2,7 @@ import { scaled, timePerSide } from './clock';
 import { MAX_GAMES, clockOf, oddsOf, preset, type TournamentForm } from './tournamentForm';
 import { defaultSwissRounds, swissRounds, totalGames } from './schedule';
 import { defaultTiebreaks, tiebreakLabels } from './tiebreaks';
-import type { BookView } from './types';
+import type { BookView, EngineJoin } from './types';
 
 /** The form's sections in order (F40). */
 export const SECTIONS = [
@@ -27,6 +27,7 @@ const FIELD_SECTIONS: Record<string, SectionId> = {
   seeding: 'entries',
   slots: 'entries',
   openSlots: 'entries',
+  engineJoin: 'entries',
   seconds: 'clock',
   incrementMs: 'clock',
   firstMoves: 'clock',
@@ -253,6 +254,7 @@ export function summaryOf(form: TournamentForm, context: SummaryContext): Record
     invited > 0 ? `${invited} invited` : null,
     open > 0 ? `${open} open slot${open === 1 ? '' : 's'}` : null,
     form.autoJoin && (open > 0 || invited > 0) ? 'auto-join' : null,
+    ownEnginesWords(form.engineJoin),
     form.format === 'swiss' ? SEEDING_NAMES[form.seeding] : null,
   ].filter(Boolean);
   const preset = presetOf(form, context.serverPieces);
@@ -337,4 +339,32 @@ export function startsAtOf(local: string, now: number = Date.now()): { iso?: str
     return { problem: 'at most 90 days ahead' };
   }
   return { iso: new Date(at).toISOString() };
+}
+
+/**
+ * The words of the summary line for whose engines join (F41), in the owner's view; nothing for the default, other
+ * users only.
+ */
+export function ownEnginesWords(join: readonly EngineJoin[]): string | null {
+  const sameClient = join.includes('same-client');
+  const otherClients = join.includes('other-clients');
+  if (!join.includes('other-users')) {
+    return sameClient && otherClients ? 'only your engines' : sameClient ? 'only your engines, from one client' : 'only your engines, one per client';
+  }
+  if (sameClient && otherClients) {
+    return 'your engines';
+  }
+  return sameClient ? 'your engines on one client' : otherClients ? 'one engine per client of yours' : null;
+}
+
+/** Whose engines may join (F41), as the tournament page names it; settings stored before F41 let everyone in. */
+export function engineJoinText(join: readonly EngineJoin[] | null | undefined): string {
+  const choices = join ?? ['same-client', 'other-clients', 'other-users'];
+  const sameClient = choices.includes('same-client');
+  const otherClients = choices.includes('other-clients');
+  const owners = sameClient && otherClients ? "the owner's" : sameClient ? "the owner's from one client" : otherClients ? "the owner's, one per client" : null;
+  if (!choices.includes('other-users')) {
+    return `only ${owners ?? "the owner's"}`;
+  }
+  return owners ? `${owners} and other users'` : "other users' only";
 }

@@ -181,15 +181,16 @@ class OwnersAndSlotsTests {
 		var slots = List.of(engine("alice/pc", "sf"), engine("alice/pc", "lc0"), engine("alice/pc", "old"));
 
 		Effects refused = tournaments.create(
-				new TournamentSettings("MultiPV", null, null, null, 4, null, null, slots, 0, null, null), ALICE, T0);
+				ownEnginesToo(new TournamentSettings("MultiPV", null, null, null, 4, null, null, slots, 0, null, null)), ALICE,
+				T0);
 
 		assertRefused(refused, 422);
 		assertThat(refused.failure().field()).isEqualTo("slots");
 		assertThat(refused.failure().reason()).isEqualTo("alice/pc/lc0: the engine has no MultiPV option; "
 				+ "alice/pc/old: the engine offers MultiPV up to 2, the tournament needs 4");
 		// a client that is away is named once, not once per engine
-		Effects away = tournaments.create(new TournamentSettings("Away", null, null, null, null, null, null,
-				List.of(engine("alice/laptop", "sf"), engine("alice/laptop", "lc0")), 0, null, null), ALICE, T0);
+		Effects away = tournaments.create(ownEnginesToo(new TournamentSettings("Away", null, null, null, null, null, null,
+				List.of(engine("alice/laptop", "sf"), engine("alice/laptop", "lc0")), 0, null, null)), ALICE, T0);
 		assertThat(away.failure().reason()).isEqualTo("alice/laptop is not connected");
 	}
 
@@ -326,7 +327,7 @@ class OwnersAndSlotsTests {
 	}
 
 	private UUID create(Account owner, TournamentSettings settings) {
-		Effects created = tournaments.create(settings, owner, T0);
+		Effects created = tournaments.create(ownEnginesToo(settings), owner, T0);
 		assertOk(created);
 		return view(created).id();
 	}
@@ -350,7 +351,7 @@ class OwnersAndSlotsTests {
 	}
 
 	private static TournamentSettings settings(String name, List<Slot> slots, int openSlots) {
-		return new TournamentSettings(name, null, null, null, null, null, null, slots, openSlots, null, null);
+		return ownEnginesToo(new TournamentSettings(name, null, null, null, null, null, null, slots, openSlots, null, null));
 	}
 
 	private static Slot engine(String client, String engine) {
@@ -374,4 +375,10 @@ class OwnersAndSlotsTests {
 		assertThat(effects.failure()).as("a failure").isNotNull();
 		assertThat(effects.failure().status()).as(effects.failure().reason()).isEqualTo(status);
 	}
+
+	/** The owner's engines play in the owner's own tournaments here, as before F41. */
+	private static TournamentSettings ownEnginesToo(TournamentSettings settings) {
+		return settings.engineJoin() == null ? settings.withEngineJoin(EngineJoin.ALL) : settings;
+	}
+
 }

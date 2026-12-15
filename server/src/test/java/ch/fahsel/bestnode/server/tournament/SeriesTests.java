@@ -358,6 +358,35 @@ class SeriesTests {
 	}
 
 	@Test
+	void aNewSeriesKeepsItsOwnersEnginesOutOfItsOccurrencesUnlessItSaysOtherwise() {
+		SeriesView series = series(ADMIN, request("Daily"));
+		assertThat(series.settings().engineJoin()).containsExactlyElementsOf(EngineJoin.DEFAULT);
+
+		Effects opened = tournaments.openOccurrence(series.id(), DUE, ADMIN, null, DUE.minus(Duration.ofHours(1)));
+
+		assertThat(opened.writes).filteredOn(Effects.SaveTournament.class::isInstance)
+			.map(write -> ((Effects.SaveTournament) write).tournament().settings().engineJoins())
+			.isNotEmpty()
+			.allSatisfy(join -> assertThat(join).containsExactlyElementsOf(EngineJoin.DEFAULT));
+		// a change that says nothing on it keeps it (F41)
+		List<EngineJoin> mine = List.of(EngineJoin.OTHER_CLIENTS, EngineJoin.OTHER_USERS);
+		assertOk(tournaments.updateSeries(series.id(), new SeriesRequest("Daily",
+				settings("x", 2).withEngineJoin(mine), daily(), 60, 30, null), ADMIN, T0, null));
+		Effects kept = tournaments.updateSeries(series.id(),
+				new SeriesRequest("Daily", settings("x", 3), daily(), 60, 30, null), ADMIN, T0, null);
+		assertThat(((SeriesView) kept.reply()).settings().engineJoin()).containsExactlyElementsOf(mine);
+		// checked as it is stored: a series that keeps the owner's engines out takes no engine slot of theirs
+		SeriesRequest withSlot = new SeriesRequest("Mine", new TournamentSettings("x", null, null, null, null, null, null,
+				List.of(new Slot(null, new Slot.EngineRef("root/pc", "sf"), null)), 2, null, null), daily(), 60, 30, null);
+		Effects refused = tournaments.createSeries(withSlot, ADMIN, 0, T0, null);
+		assertRefused(refused, 422);
+		assertThat(refused.failure().field()).isEqualTo("engineJoin");
+		Effects onlyMine = tournaments.updateSeries(series.id(), new SeriesRequest("Daily",
+				settings("x", 2).withEngineJoin(List.of(EngineJoin.SAME_CLIENT)), daily(), 60, 30, null), ADMIN, T0, null);
+		assertRefused(onlyMine, 400);
+	}
+
+	@Test
 	void afterADowntimeOldStartsAreMissedAndARestartNeverOpensOneTwice() {
 		SeriesView series = series(ADMIN, request("Daily"));
 		Effects opened = tournaments.openOccurrence(series.id(), DUE, ADMIN, null, DUE.minus(Duration.ofHours(1)));

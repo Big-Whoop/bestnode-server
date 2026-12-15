@@ -12,6 +12,8 @@ import {
   shownFields,
   startsAtOf,
   summaryOf,
+  engineJoinText,
+  ownEnginesWords,
   type SummaryContext,
 } from './formSections';
 import { emptyForm, preset, settingsOf, type TournamentForm } from './tournamentForm';
@@ -184,5 +186,19 @@ describe('the clock of F35 in the summary', () => {
     expect(clockText({ seconds: '7200', incrementMs: '0', clockType: 'clock', firstMoves: '40', stages: [{ moves: '', seconds: '3600', incrementMs: '15000' }] })).toBe('40/120′, then 60′+15″');
     expect(clockText({ seconds: '5', incrementMs: '0', clockType: 'movetime', firstMoves: '', stages: [] })).toBe('5 s per move');
     expect(clockText({ seconds: '180', incrementMs: '2000' })).toBe('3+2');
+  });
+});
+
+describe('whose engines join (F41)', () => {
+  it('names the choice in the summary line and on the tournament page', () => {
+    expect(ownEnginesWords(['other-users'])).toBeNull();
+    expect(ownEnginesWords(['same-client', 'other-users'])).toBe('your engines on one client');
+    expect(ownEnginesWords(['other-clients', 'other-users'])).toBe('one engine per client of yours');
+    expect(ownEnginesWords(['same-client', 'other-clients', 'other-users'])).toBe('your engines');
+    expect(ownEnginesWords(['same-client'])).toBe('only your engines, from one client');
+    expect(engineJoinText(['other-users'])).toBe("other users' only");
+    expect(engineJoinText(null)).toBe("the owner's and other users'");
+    expect(engineJoinText(['other-clients', 'other-users'])).toBe("the owner's, one per client and other users'");
+    expect(engineJoinText(['same-client'])).toBe("only the owner's from one client");
   });
 });

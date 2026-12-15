@@ -53,6 +53,7 @@ import {
   emptyForm,
   engineLack,
   formField,
+  ENGINE_JOIN,
   formOf,
   lackLabel,
   MAX_CYCLES,
@@ -67,7 +68,7 @@ import {
   type TournamentForm,
 } from '@/lib/tournamentForm';
 import { timePerSide } from '@/lib/clock';
-import type { BookView, ClientView, SeriesRequest, Slot, TournamentSummary, TournamentView } from '@/lib/types';
+import type { BookView, ClientView, EngineJoin, SeriesRequest, Slot, TournamentSummary, TournamentView } from '@/lib/types';
 import { isoToLocal } from '@/lib/update';
 import { cn } from '@/lib/utils';
 
@@ -189,7 +190,8 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
   };
 
   // every check runs on every change (F40); the name and an empty start time wait for the first Create
-  const checked = settingsOf(form);
+  // in yolo mode there is no owner whose engines could be kept out (F41)
+  const checked = settingsOf(account?.yolo ? { ...form, engineJoin: [...ENGINE_JOIN] } : form);
   const lacks = slotLacks(form, clients ?? []);
   const problems: Record<string, string> = { ...checked.problems };
   if (lacks.size > 0 && !problems.slots) {
@@ -401,7 +403,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
           <FormatSection form={form} problems={problems} set={set} setForm={setForm} />
         </Section>
         <Section id="entries" line={lines.entries} problem={bySection.entries}>
-          <Entries form={form} clients={clients ?? []} problems={problems} set={set} />
+          <Entries form={form} clients={clients ?? []} problems={problems} set={set} yolo={account?.yolo ?? false} />
         </Section>
         <Section id="clock" line={lines.clock} problem={bySection.clock}>
           <Clock form={form} problems={problems} setForm={setForm} />
@@ -820,13 +822,34 @@ function FormatSection({ form, problems, set, setForm }: { form: TournamentForm;
   );
 }
 
-function Entries({ form, clients, problems, set }: { form: TournamentForm; clients: ClientView[]; problems: Record<string, string>; set: Setter }) {
-  const fillable = autoJoinFillable(form);
+function Entries({ form, clients, problems, set, yolo }: { form: TournamentForm; clients: ClientView[]; problems: Record<string, string>; set: Setter; yolo: boolean }) {
+  // only the owner's engines play: nobody else is invited or takes an open slot (F41)
+  const others = yolo || form.engineJoin.includes('other-users');
+  const fillable = others && autoJoinFillable(form);
   return (
     <div className="flex flex-col gap-3">
+      {!yolo && (
+        <Field label="Engines that may join" problem={problems.engineJoin} hint={ENGINE_JOIN_HINT}>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm" data-engine-join>
+            {ENGINE_JOIN.map((choice) => (
+              <label key={choice} className="flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={form.engineJoin.includes(choice)}
+                  onChange={(e) =>
+                    set('engineJoin', e.target.checked ? ENGINE_JOIN.filter((each) => each === choice || form.engineJoin.includes(each)) : form.engineJoin.filter((each) => each !== choice))
+                  }
+                />
+                {ENGINE_JOIN_LABELS[choice]}
+              </label>
+            ))}
+          </div>
+        </Field>
+      )}
       <Slots
         form={form}
         clients={clients}
+        invite={others}
         problem={problems.slots}
         problems={problems}
         onChange={(slots) => set('slots', slots)}
@@ -836,9 +859,15 @@ function Entries({ form, clients, problems, set }: { form: TournamentForm; clien
         <Field
           label="Open slots"
           problem={problems.openSlots}
-          hint={form.format === 'gauntlet' ? 'Any signed-in user may fill one, with one engine, in the field; 0 keeps the tournament private for players.' : 'Any signed-in user may fill one, with one engine; 0 keeps the tournament private for players.'}
+          hint={
+            !others
+              ? 'Only your own engines play.'
+              : form.format === 'gauntlet'
+                ? 'Any signed-in user may fill one, with one engine, in the field; 0 keeps the tournament private for players.'
+                : 'Any signed-in user may fill one, with one engine; 0 keeps the tournament private for players.'
+          }
         >
-          <input className={input} type="number" min={0} max={64} value={form.openSlots} onChange={(e) => set('openSlots', e.target.value)} />
+          <input className={input} type="number" min={0} max={64} value={form.openSlots} disabled={!others && Number(form.openSlots) === 0} onChange={(e) => set('openSlots', e.target.value)} />
         </Field>
         <div className="flex flex-col justify-center gap-1">
           <span className={cn(!fillable && 'opacity-50')} data-auto-join>
@@ -847,7 +876,9 @@ function Entries({ form, clients, problems, set }: { form: TournamentForm; clien
           <span className="text-muted-foreground text-xs">
             {fillable
               ? "Engines whose owners let them join matching tournaments by themselves take the open slots still free, and invited users' empty slots, when you start."
-              : 'No open or invited slots.'}
+              : others
+                ? 'No open or invited slots.'
+                : 'Only your own engines play.'}
           </span>
         </div>
       </div>
@@ -870,6 +901,15 @@ function Entries({ form, clients, problems, set }: { form: TournamentForm; clien
   );
 }
 
+/** The three checkboxes of whose engines may join (F41). */
+const ENGINE_JOIN_LABELS: Record<EngineJoin, string> = {
+  'same-client': 'Same client',
+  'other-clients': 'My other clients',
+  'other-users': 'Other users',
+};
+
+const ENGINE_JOIN_HINT = 'Same client: test your engines on one machine. My other clients: your machines against each other. Other users: play with others.';
+
 /** What each seeding does (F36). */
 const SEEDING_HINTS = {
   ranking: "By the engines' ratings in the rankings of the variant, highest first; unrated ones follow at random.",
@@ -881,6 +921,7 @@ const SEEDING_HINTS = {
 function Slots({
   form,
   clients,
+  invite,
   problem,
   problems,
   onChange,
@@ -888,6 +929,8 @@ function Slots({
 }: {
   form: TournamentForm;
   clients: ClientView[];
+  /** Whether other users may be invited (F41). */
+  invite: boolean;
   problem?: string;
   problems: Record<string, string>;
   onChange: (slots: Slot[]) => void;
@@ -1024,7 +1067,8 @@ function Slots({
           <input
             className={input}
             list="bestnode-usernames"
-            placeholder="Invite a user…"
+            placeholder={invite ? 'Invite a user…' : 'Only your own engines play'}
+            disabled={!invite}
             value={user}
             onChange={(e) => setUser(e.target.value)}
             onKeyDown={(e) => {
@@ -1039,7 +1083,7 @@ function Slots({
               <option key={name} value={name} />
             ))}
           </datalist>
-          <Button type="button" variant="outline" onClick={addUser} disabled={!user.trim()}>
+          <Button type="button" variant="outline" onClick={addUser} disabled={!invite || !user.trim()}>
             Invite
           </Button>
         </div>

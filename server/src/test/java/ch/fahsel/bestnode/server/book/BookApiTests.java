@@ -203,7 +203,9 @@ class BookApiTests {
 				.bodyValue(Map.of("name", "Book cup " + UUID.randomUUID(), "format", "double-round-robin", "initialMs", 30_000, "incrementMs", 0,
 						"openings", Map.of("book", book, "plies", 3), "slots",
 						List.of(Map.of("engine", Map.of("client", "bookworm/b1", "engine", "one")),
-								Map.of("engine", Map.of("client", "bookworm/b1", "engine", "two")))))
+								Map.of("engine", Map.of("client", "bookworm/b1", "engine", "two"))),
+						// the owner's two engines on one client play each other (F41)
+						"engineJoin", List.of("same-client")))
 				.exchange().expectStatus().isCreated()
 				.expectBody(new ParameterizedTypeReference<Map<String, Object>>() {
 				}).returnResult().getResponseBody();
