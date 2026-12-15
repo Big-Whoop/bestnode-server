@@ -109,7 +109,7 @@ with `other-users` mixes the owner's engines with everyone's.
 - **Per tournament, on the server.** The tournament's owner decides whose engines fill it; no protocol change, no
   client release.
 - **Relative to the owner.** The checkboxes say where the owner's own engines may come from; other users keep the
-  rules of F05 and F30 (subject to the open question).
+  rules of F05 and F30.
 - **Default other users only** (Peter, 2026-12-15): one's own engines are out unless the owner asks for them.
 
 ## Answers
@@ -118,9 +118,9 @@ with `other-users` mixes the owner's engines with everyone's.
 2. ~~Also a criterion in the client?~~ **No** (Peter, 2026-12-15).
 3. ~~How?~~ Three checkboxes Same client, My other clients, Other users; default Other users (Peter, 2026-12-15
    08:02).
+4. ~~Only the owner's engines or every user's?~~ **Only the owner's** (Peter, 2026-12-15 08:03); other users keep
+   F05 and F30.
 
 ## Open questions
 
-4. **Do the checkboxes apply only to the owner's engines** (recommended; other users keep F30's several engines per
-   user), **or to every user's engines** (then by default every user brings at most one engine, and F30's 4/3/3 needs
-   "My other clients")? Asked on a decision card.
+None.
