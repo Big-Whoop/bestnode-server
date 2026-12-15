@@ -90,6 +90,14 @@ export function roundInCycle(round: number, roundsPerCycle: number): number {
 
 const HALVES: Record<string, number> = { '1': 2, '½': 1, '0': 0, '+': 2, '−': 0 };
 
+/** The share of the points won in a crosstable cell, 0 to 1; null without a result. */
+export function crossShare(results: string[]): number | null {
+  if (results.length === 0) {
+    return null;
+  }
+  return results.reduce((sum, result) => sum + (HALVES[result] ?? 0), 0) / (2 * results.length);
+}
+
 /** The same results seen from the other side: `1` ↔ `0`, `+` ↔ `−`. */
 export function inverted(results: string[]): string[] {
   const other: Record<string, string> = { '1': '0', '0': '1', '½': '½', '+': '−', '−': '+' };

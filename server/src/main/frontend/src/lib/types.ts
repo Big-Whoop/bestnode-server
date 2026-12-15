@@ -872,6 +872,15 @@ export interface RankingView {
   to: string | null;
   setups: SetupRow[];
   users: UserRow[];
+  /** The listed setups a week before `to`, best first, from the last snapshot on or before that day. */
+  weekAgo?: PastRating[];
+}
+
+/** A listed setup's rating on an earlier day. */
+export interface PastRating {
+  day: string;
+  setup: string;
+  elo: number;
 }
 
 /** A setup's rating on one day. */

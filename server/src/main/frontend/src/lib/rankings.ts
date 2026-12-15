@@ -1,5 +1,5 @@
 import { formatElo, formatError } from './elo';
-import type { HistoryPoint, SetupView } from './types';
+import type { HistoryPoint, RankingView, SetupRow, SetupView } from './types';
 
 /** The games a setup needs in the window to be listed; with fewer it is provisional (the server's `LISTED_GAMES`). */
 export const LISTED_GAMES = 20;
@@ -57,4 +57,43 @@ export function pointsText(points: number): string {
 /** A day as `13 Dec 2026`. */
 export function dayText(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** How a listed setup changed in a week: places gained (positive) and Elo won; none for a setup not listed then. */
+export interface WeekChange {
+  places: number;
+  elo: number;
+}
+
+/** Each listed setup's change since the ranking a week ago (Peter 2026-12-15). */
+export function weekChanges(ranking: Pick<RankingView, 'setups' | 'weekAgo'>): Map<string, WeekChange> {
+  const before = new Map((ranking.weekAgo ?? []).map((past, index) => [past.setup, { place: index + 1, elo: past.elo }]));
+  const listed = ranking.setups.filter((row) => row.place != null && row.elo != null && !row.provisional);
+  const changes = new Map<string, WeekChange>();
+  listed.forEach((row, index) => {
+    const then = before.get(row.setup);
+    if (then) {
+      changes.set(row.setup, { places: then.place - (index + 1), elo: row.elo! - then.elo });
+    }
+  });
+  return changes;
+}
+
+/** The setup that won the most Elo in the week, if any won some. */
+export function climberOf(ranking: Pick<RankingView, 'setups' | 'weekAgo'>): { row: SetupRow; change: WeekChange } | null {
+  const changes = weekChanges(ranking);
+  let best: { row: SetupRow; change: WeekChange } | null = null;
+  for (const row of ranking.setups) {
+    const change = changes.get(row.setup);
+    if (change && change.elo >= 1 && (!best || change.elo > best.change.elo)) {
+      best = { row, change };
+    }
+  }
+  return best;
+}
+
+/** The half width of the interval chart's axis: the widest interval's edge, up to the next 100, at least 100. */
+export function axisOf(rows: { elo: number | null; eloError: number | null }[]): number {
+  const edges = rows.filter((row) => row.elo != null).map((row) => Math.abs(row.elo!) + Math.min(row.eloError ?? 0, 400));
+  return Math.max(100, Math.ceil(Math.max(0, ...edges) / 100) * 100);
 }

@@ -57,3 +57,10 @@ Screenshots, light and dark, rendered from the built web UI with the API answers
   occurrence's start time and stalled its series.
 - The site's switch "Users may create series" is also in `GET /api/site` (`usersMayCreateSeries`), so the tournament
   page knows whether to show Make recurring to a user who is no admin.
+
+## Later changes
+
+- **Series page redesign** (2026-12-15, Peter picked the mockups): a banner with the rule, the settings as chips and
+  a countdown to the next start with Enter once its tournament is open; "Coming up" with Skip/Unskip; "Winners", the
+  tournaments won by shown name (from `winner`, so two setups with the same shown name count together); the
+  tournaments as a list with badges (missed red, as the server was down). The provisional page is gone.

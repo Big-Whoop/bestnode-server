@@ -1,6 +1,7 @@
 import { clockTime } from './pause';
 import { until, when } from './update';
-import type { Account, SeriesRule, SeriesState, Site, StartView, TournamentSettings } from './types';
+import { settingsShortForm } from './clock';
+import type { Account, SeriesOccurrence, SeriesRule, SeriesState, SeriesView, Site, StartView, TournamentSettings } from './types';
 
 /** The weekdays as a rule names them, Monday first. */
 export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
@@ -190,3 +191,44 @@ export function ruleOfRecurrence(form: RecurrenceForm): SeriesRule {
 }
 
 export const DAY_LABELS: Record<string, string> = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
+
+const FORMATS: Record<TournamentSettings['format'], string> = { 'round-robin': 'Round robin', gauntlet: 'Gauntlet', swiss: 'Swiss' };
+
+/** A series' settings as the chips of its page's banner (Peter 2026-12-15); when it opens is in the rule's line. */
+export function seriesChips(series: Pick<SeriesView, 'settings' | 'waitForPrevious'>): string[] {
+  const s = series.settings;
+  const slots = s.slots.length + (s.openSlots ?? 0);
+  return [
+    FORMATS[s.format] ?? s.format,
+    settingsShortForm(s),
+    s.variant === 'chess960' ? 'Chess960' : null,
+    slots > 0 ? `${slots} slot${slots === 1 ? '' : 's'}` : null,
+    s.rated ? 'Rated' : null,
+    s.autoJoin ? 'Auto-join' : null,
+    series.waitForPrevious ? 'waits for the one before' : null,
+  ].filter((chip): chip is string => chip != null);
+}
+
+/** Who won the series' tournaments, most wins first, then who won first. */
+export function winnersOf(occurrences: SeriesOccurrence[]): { name: string; wins: number }[] {
+  const wins = new Map<string, number>();
+  // occurrences come newest first; counting from the oldest keeps the first winner ahead on a tie
+  for (const occurrence of [...occurrences].reverse()) {
+    if (occurrence.winner && occurrence.status === 'finished') {
+      wins.set(occurrence.winner, (wins.get(occurrence.winner) ?? 0) + 1);
+    }
+  }
+  return [...wins].map(([name, count]) => ({ name, wins: count })).sort((a, b) => b.wins - a.wins);
+}
+
+/** The time left until `iso` as a countdown: `1:12` (hours and minutes), `3 d` beyond two days; null once come. */
+export function countdown(iso: string, now: number = Date.now()): { value: string; unit: string } | null {
+  const minutes = Math.ceil((new Date(iso).getTime() - now) / 60_000);
+  if (minutes <= 0) {
+    return null;
+  }
+  if (minutes >= 48 * 60) {
+    return { value: String(Math.floor(minutes / (24 * 60))), unit: 'days' };
+  }
+  return { value: `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`, unit: 'h : min' };
+}

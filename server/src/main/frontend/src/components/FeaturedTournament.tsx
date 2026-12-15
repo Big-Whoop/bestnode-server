@@ -12,11 +12,11 @@ import { progressOf } from '@/lib/tournamentState';
 import type { TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-function Chip({ children }: { children: ReactNode }) {
+export function Chip({ children }: { children: ReactNode }) {
   return <span className="bg-muted rounded-full px-2.5 py-0.5 text-xs whitespace-nowrap">{children}</span>;
 }
 
-function chipsOf(view: TournamentView): string[] {
+export function chipsOf(view: TournamentView): string[] {
   const s = view.settings;
   return [
     gauntletText(view),
@@ -30,7 +30,7 @@ function chipsOf(view: TournamentView): string[] {
 }
 
 /** Completed green, running blue, the rest the pending track. */
-function GamesBar({ view, className }: { view: TournamentView; className?: string }) {
+export function GamesBar({ view, className }: { view: TournamentView; className?: string }) {
   const { total } = progressOf(view);
   const all = total.completed + total.failed + total.running + total.pending;
   const share = (n: number) => (all ? (100 * n) / all : 0);
@@ -43,7 +43,7 @@ function GamesBar({ view, className }: { view: TournamentView; className?: strin
 }
 
 /** White's wins, the draws and Black's wins as one bar, in the players' bars' colours. */
-function ResultsBar({ view, className }: { view: TournamentView; className?: string }) {
+export function ResultsBar({ view, className }: { view: TournamentView; className?: string }) {
   const summary = view.standings.summary;
   if (!summary || summary.games === 0) {
     return null;

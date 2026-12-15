@@ -3,6 +3,8 @@ package ch.fahsel.bestnode.server.tournament;
 import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.server.account.Account;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +30,9 @@ public class RankingController {
 
 	private final TournamentDirector director;
 
+	/** How many days back the ranking page compares with. */
+	static final int WEEK = 7;
+
 	RankingController(RankingsLifecycle rankings, RankingStore store, TournamentDirector director) {
 		this.rankings = rankings;
 		this.store = store;
@@ -43,9 +48,11 @@ public class RankingController {
 	 * @param to its end
 	 * @param setups the setups, best first
 	 * @param users the users, by their best setup
+	 * @param weekAgo the listed setups a week before {@code to}, best first, from the last snapshot on or before that
+	 *        day; the page shows places gained and Elo won from them (Peter 2026-12-15)
 	 */
 	public record RankingView(String variant, Instant computedAt, Instant from, Instant to,
-			List<Rankings.SetupRow> setups, List<Rankings.UserRow> users) {
+			List<Rankings.SetupRow> setups, List<Rankings.UserRow> users, List<RankingStore.PastRating> weekAgo) {
 	}
 
 	/**
@@ -93,9 +100,12 @@ public class RankingController {
 			return Mono.just(ResponseEntity.notFound().build());
 		}
 		return rankings.ranking(wanted)
-			.map(ranking -> new RankingView(variant, ranking.computedAt(), ranking.from(), ranking.to(),
-					ranking.setups(), ranking.users()))
-			.defaultIfEmpty(new RankingView(variant, null, null, null, List.of(), List.of()))
+			.flatMap(ranking -> store
+				.ratingsOn(wanted, LocalDate.ofInstant(ranking.to(), ZoneOffset.UTC).minusDays(WEEK))
+				.collectList()
+				.map(weekAgo -> new RankingView(variant, ranking.computedAt(), ranking.from(), ranking.to(),
+						ranking.setups(), ranking.users(), weekAgo)))
+			.defaultIfEmpty(new RankingView(variant, null, null, null, List.of(), List.of(), List.of()))
 			.map(ResponseEntity::ok);
 	}
 
