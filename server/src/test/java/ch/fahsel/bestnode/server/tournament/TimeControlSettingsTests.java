@@ -115,6 +115,12 @@ class TimeControlSettingsTests {
 		assertThat(kept.timeControl()).isEqualTo(TCEC);
 		assertThat(kept.timeOdds()).containsExactly(Map.entry("a/engine", 200));
 
+		// an empty map removes the odds
+		var cleared = new TournamentSettings("Renamed", null, TCEC.initialMs(), TCEC.incrementMs(), null, null, null, null,
+				64, null, RoundMode.AVAILABLE_OPPONENTS, null, null, null, null, null, null, null, null, null, null, null,
+				null, null, Map.of());
+		assertThat(view(tournaments.update(id, cleared, YOLO, T0)).settings().timeOdds()).isEmpty();
+
 		// another base is another time control
 		TournamentSettings fischer = view(tournaments.update(id, settings("Renamed", 60_000L, 0L, null), YOLO, T0))
 			.settings();
