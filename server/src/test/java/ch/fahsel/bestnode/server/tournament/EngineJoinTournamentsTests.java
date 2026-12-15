@@ -93,6 +93,33 @@ class EngineJoinTournamentsTests {
 	}
 
 	@Test
+	void sameClientKeepsTheDrawOnTheClientOfTheOwnersFirstDrawnEngine() {
+		clients.connect("alice/pc", Fakes.limits(2, 2), auto("sf"), auto("lc0"));
+		clients.connect("alice/laptop", Fakes.limits(2, 2), auto("sf"), auto("lc0"));
+		lobby();
+
+		UUID id = create(ALICE, settings("Test", List.of(), 4, List.of(EngineJoin.SAME_CLIENT)));
+
+		TournamentView started = view(tournaments.start(id, ALICE, T0));
+		assertThat(started.entries()).hasSize(2);
+		assertThat(started.entries()).extracting(EntryView::client).containsOnly(started.entries().get(0).client());
+	}
+
+	@Test
+	void theOwnersFillerCountsAsAlreadyInForAutoJoin() {
+		clients.connect("alice/pc", Fakes.ONE_GAME, auto("sf"));
+		clients.connect("alice/pi", Fakes.limits(2, 2), auto("sf"), auto("lc0"));
+		lobby();
+		UUID id = create(ALICE, settings("Machines", List.of(engine("alice/pc", "sf")), 3, OTHER_CLIENTS));
+		assertOk(tournaments.addFiller(id, ALICE, "alice/pi", "sf", T0));
+
+		// the filler itself may stay listed; a second engine of its client is not
+		assertThat(view(tournaments.view(id)).autoJoinCandidates()).extracting(Candidate::engine).doesNotContain("lc0");
+		assertThat(view(tournaments.start(id, ALICE, T0)).entries()).extracting(EntryView::id)
+			.containsExactlyInAnyOrder("alice/pc/sf", "alice/pi/sf");
+	}
+
+	@Test
 	void otherClientsLetsAutoJoinAddOneOfTheOwnersEnginesPerFurtherClient() {
 		clients.connect("alice/pc", Fakes.limits(2, 2), auto("sf"), auto("lc0"));
 		clients.connect("alice/laptop", Fakes.ONE_GAME, auto("sf"));

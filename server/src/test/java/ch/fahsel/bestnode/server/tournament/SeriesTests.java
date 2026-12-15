@@ -358,7 +358,7 @@ class SeriesTests {
 	}
 
 	@Test
-	void aNewSeriesKeepsItsOwnersEnginesOutOfAutoJoinUnlessItSaysOtherwise() {
+	void aNewSeriesGivesItsOccurrencesTheDefaultChoiceAndAChangeWithoutItKeepsIt() {
 		SeriesView series = series(ADMIN, request("Daily"));
 		assertThat(series.settings().engineJoin()).containsExactlyElementsOf(EngineJoin.DEFAULT);
 

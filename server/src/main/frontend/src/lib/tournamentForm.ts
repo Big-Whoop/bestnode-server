@@ -397,7 +397,8 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       slots,
       openSlots,
       autoJoin: form.autoJoin,
-      engineJoin: ENGINE_JOIN.filter((choice) => form.engineJoin.includes(choice)),
+      // an empty choice that auto-join cannot use is sent as the default (F41)
+      engineJoin: form.engineJoin.length === 0 ? ['other-users'] : ENGINE_JOIN.filter((choice) => form.engineJoin.includes(choice)),
       startFens,
       variant: form.variant,
       chess960Positions,
@@ -414,11 +415,11 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
 export const ENGINE_JOIN: readonly EngineJoin[] = ['same-client', 'other-clients', 'other-users'];
 
 /**
- * What the choice of whose engines auto-join adds does not allow in the form (F41): only nothing chosen. It never
- * binds the slots: engines entered by hand always play.
+ * What the choice of whose engines auto-join adds does not allow in the form (F41): only nothing chosen while auto-join
+ * can fill something, when the checkboxes can be used. It never binds the slots: engines entered by hand always play.
  */
 export function engineJoinProblems(form: TournamentForm): Record<string, string> {
-  return form.engineJoin.length === 0 ? { engineJoin: 'choose whose engines auto-join adds' } : {};
+  return form.engineJoin.length === 0 && form.autoJoin && autoJoinFillable(form) ? { engineJoin: 'choose whose engines auto-join adds' } : {};
 }
 
 /** Whether the form has slots that auto-join could fill at the start: open slots or invited users (F21). */

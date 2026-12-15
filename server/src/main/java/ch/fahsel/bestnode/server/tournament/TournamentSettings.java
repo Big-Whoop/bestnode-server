@@ -675,7 +675,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 			problems.add(Failure.invalid("tiebreaks", "at most " + Tiebreak.MAX + " different tiebreaks"));
 		}
 		if (engineJoin != null && engineJoin.isEmpty()) {
-			problems.add(Failure.invalid("engineJoin", "choose whose engines join"));
+			problems.add(Failure.invalid("engineJoin", "choose whose engines auto-join adds"));
 		}
 		maxParallelProblem(maxParallel, properties).ifPresent(problems::add);
 		if (adjudication != null) {

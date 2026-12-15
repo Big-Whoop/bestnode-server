@@ -382,7 +382,10 @@ describe('tiebreaks in the tournament form (F38)', () => {
     expect(emptyForm.engineJoin).toEqual(['other-users']);
     const pc = (engine: string) => ({ engine: { client: 'alice/pc', engine } });
     const laptop = { engine: { client: 'alice/laptop', engine: 'sf' } };
-    expect(engineJoinProblems({ ...emptyForm, engineJoin: [] })).toEqual({ engineJoin: 'choose whose engines auto-join adds' });
+    expect(engineJoinProblems({ ...emptyForm, engineJoin: [], openSlots: '2' })).toEqual({ engineJoin: 'choose whose engines auto-join adds' });
+    // with the checkboxes dimmed an empty choice blocks nothing and is sent as the default
+    expect(engineJoinProblems({ ...emptyForm, engineJoin: [], openSlots: '0' })).toEqual({});
+    expect(settingsOf({ ...emptyForm, name: 'x', engineJoin: [], openSlots: '0' }).settings!.engineJoin).toEqual(['other-users']);
     // engines entered by hand always play, whatever auto-join adds
     expect(engineJoinProblems({ ...emptyForm, slots: [pc('sf'), pc('lc0'), laptop] })).toEqual({});
     expect(engineJoinProblems({ ...emptyForm, engineJoin: ['same-client'], openSlots: '2', slots: [pc('sf'), { user: 'bob' }] })).toEqual({});

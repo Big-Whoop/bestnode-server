@@ -58,8 +58,7 @@ Not in:
 ### Whose engines auto-join adds
 
 "The owner's engines" are the engines on clients of the tournament's owner (F05 `Account.userOf`). "Already in" are
-the owner's active entries, the owner's engine slots and the engines drawn earlier in the same start draw (fillers
-among them).
+the owner's active entries, fillers and engine slots and the engines drawn earlier in the same start draw.
 
 | Checked | Auto-join adds an engine of the owner | Auto-join adds other users' engines |
 |---|---|---|
@@ -72,8 +71,7 @@ among them).
   registering and out of the draw at the start. Within the draw, the `fits` check that already counts engines drawn
   earlier also checks the setting, so the draw never takes a second engine of an owner client when only
   `other-clients` is checked, or an engine of a further owner client when only `same-client` is.
-- Fillers (F30) are entries by hand that wait for the start: they always enter, and they count as "already in" once
-  drawn.
+- Fillers (F30) are entries by hand that wait for the start: they always enter, and they count as "already in".
 - Open slots and user slots stay possible without `other-users`: other users still enter them by hand; auto-join just
   does not fill them with other users' engines.
 - An invited-user slot for the owner themselves is filled by auto-join only as the setting allows.
@@ -85,7 +83,7 @@ among them).
   auto-join at the start. Same client: more of your engines from a client that already has one in. My other clients:
   your engines from further clients. Other users: their engines. Engines you add yourself always play." The
   checkboxes are disabled (dimmed) while auto-join is off or there is no open or invited slot. Unchecking all three
-  shows the problem "Choose whose engines auto-join adds" in the summary and blocks saving. Slots, open slots and
+  shows the problem "Choose whose engines auto-join adds" in the summary and blocks saving while the checkboxes can be used; otherwise the default is sent. Slots, open slots and
   invitations are never disabled or warned about for it. Only named palette tokens.
 - **Summary line** of the section, when auto-join is on: adds "auto-join also yours", "auto-join also yours from the
   same client", "auto-join only yours from other clients" and so on; nothing for the default.

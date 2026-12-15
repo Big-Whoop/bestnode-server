@@ -3074,7 +3074,7 @@ final class Tournaments {
 	private boolean fitsNext(Tournament tournament, Candidate candidate, boolean auto, List<AutoJoins.Taken> taken) {
 		String client = candidate.client();
 		if (auto) {
-			// whose engines may join by auto-join counts the engines drawn before it too, fillers among them (F41)
+			// whose engines may join by auto-join counts the engines drawn before it too (F41)
 			Map<String, String> drawn = new LinkedHashMap<>();
 			taken.forEach(each -> drawn.put(Entry.id(each.candidate().client(), each.candidate().engine()),
 					each.candidate().client()));
@@ -3190,7 +3190,8 @@ final class Tournaments {
 	/**
 	 * Why the engine {@code entrant} of {@code client} may not join by auto-join (F41) next to the owner's entries and
 	 * engine slots and the engines drawn before it at the start ({@code drawn}, entrant to client), or empty when it
-	 * may. Fillers count only once drawn; nothing entered by hand is ever refused for this.
+	 * may. The owner's fillers count as already in, drawn or not, since they enter ahead of auto-join's open slots;
+	 * nothing entered by hand is ever refused for this.
 	 */
 	private static Optional<String> joinProblem(Tournament tournament, String client, String entrant,
 			Map<String, String> drawn) {
@@ -3213,13 +3214,20 @@ final class Tournaments {
 		return EngineJoin.ownerProblem(join, client, engines.values());
 	}
 
-	/** The owner's engines in or bound for a tournament (F41), by entrant with their client: entries and engine slots. */
+	/**
+	 * The owner's engines in or bound for a tournament (F41), by entrant with their client: entries, fillers and engine
+	 * slots.
+	 */
 	private static Map<String, String> ownerEngines(Tournament tournament, String owner) {
 		Map<String, String> engines = new LinkedHashMap<>();
 		tournament.activeEntries()
 			.stream()
 			.filter(entry -> owner.equals(Account.userOf(entry.client())))
 			.forEach(entry -> engines.put(entry.id(), entry.client()));
+		tournament.fillers()
+			.stream()
+			.filter(filler -> owner.equals(Account.userOf(filler.client())))
+			.forEach(filler -> engines.put(filler.entrant(), filler.client()));
 		tournament.settings().slots()
 			.stream()
 			.filter(slot -> slot.forEngine() && owner.equals(Account.userOf(slot.engine().client())))
