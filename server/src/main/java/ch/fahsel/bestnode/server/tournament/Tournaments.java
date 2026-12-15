@@ -9,6 +9,7 @@ import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Limits;
 import ch.fahsel.bestnode.protocol.Maintenance;
 import ch.fahsel.bestnode.protocol.TimeControl;
+import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.server.game.AutoJoinedPlayer;
 import ch.fahsel.bestnode.server.game.AwayPlayer;
 import ch.fahsel.bestnode.protocol.EngineDescription;
@@ -25,6 +26,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -35,10 +37,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -137,6 +141,9 @@ final class Tournaments {
 
 	/** The scheduled update (F27): {@code null} when there was none since the start. */
 	private SiteUpdate update;
+
+	/** The ratings of the setups by variant, as the rankings computed them last (F18), for a Swiss's seeding (F36). */
+	private Function<Variant, Map<String, Double>> ratings = variant -> Map.of();
 
 	/** The update's timings: margin, reconnect delay (F27). */
 	private UpdateProperties updateProperties = UpdateProperties.DEFAULTS;
@@ -913,8 +920,23 @@ final class Tournaments {
 		tournaments.get(id).fillers().forEach(filler -> removeFiller(effects, id, filler.id()));
 		Tournament current = tournaments.get(id);
 		List<String> entrants = current.entries().stream().map(Entry::id).toList();
-		List<Pairing> pairings = Schedule.pairings(entrants, current.challengers(), current.settings(),
-				new SecureRandom(), book);
+		List<Pairing> pairings;
+		if (current.settings().swissFormat()) {
+			// a Swiss pairs round 1 now and every later round when the one before is done (F36)
+			current = seeded(effects, current, seed);
+			List<StartPosition> positions = book.isEmpty() ? current.settings()
+				.positionFens(positionCount(current, entrants.size()), new SecureRandom())
+				.stream()
+				.map(fen -> new StartPosition(fen, null))
+				.toList() : book;
+			current = current.withPositions(positions);
+			tournaments.put(id, current);
+			effects.writes.add(new Effects.SavePositions(id, positions));
+			pairings = Schedule.swissRound(current, 1);
+		}
+		else {
+			pairings = Schedule.pairings(entrants, current.challengers(), current.settings(), new SecureRandom(), book);
+		}
 		Instant startsAt = current.settings().startsAt();
 		// started before its start time, it no longer has one (F34)
 		Tournament timed = startsAt != null && now.isBefore(startsAt)
@@ -1544,6 +1566,11 @@ final class Tournaments {
 	}
 
 	// The scheduled update (F27, ADR 0046)
+
+	/** Where a Swiss's seeding by ranking takes the setups' ratings from (F36). */
+	void ratings(Function<Variant, Map<String, Double>> source) {
+		this.ratings = source;
+	}
 
 	/** The update's timings, from {@code bestnode.update}. */
 	void updateProperties(UpdateProperties properties) {
@@ -3152,10 +3179,80 @@ final class Tournaments {
 		return false;
 	}
 
+	/**
+	 * Pairs the next round of a Swiss whose rounds are all done (F36), unless an admin's pause holds it until the
+	 * tournament resumes (F24). Whether the tournament goes on: {@code false} once its last round is played or fewer
+	 * than two entries are left.
+	 */
+	private boolean nextSwissRound(Effects effects, Tournament tournament) {
+		UUID id = tournament.id();
+		int played = tournament.pairings().stream().mapToInt(Pairing::round).max().orElse(0);
+		int rounds = tournament.settings().swiss().roundsFor(tournament.entries().size());
+		if (played >= rounds || tournament.activeEntries().size() < 2) {
+			return false;
+		}
+		if (sitePause != null || pauses.containsKey(id)) {
+			return true;
+		}
+		List<Pairing> next = Schedule.swissRound(tournament, played + 1);
+		List<Pairing> all = new ArrayList<>(tournament.pairings());
+		all.addAll(next);
+		Tournament paired = tournament.withPairings(all);
+		tournaments.put(id, paired);
+		effects.writes.add(new Effects.SavePairings(id, next));
+		event(effects, id, TournamentEvent.PAIRING, shown(paired, paired.pairings()));
+		event(effects, id, TournamentEvent.STANDINGS, Standings.of(paired));
+		LOG.info("Tournament {}: round {} of {} paired", paired.settings().name(), played + 1, rounds);
+		return true;
+	}
+
+	/**
+	 * The entries of a Swiss with their seeds (F36), in the order of its seeding: by the setups' ratings with the
+	 * unrated after them, at random, or by the slots; random parts drawn with {@code seed}, which is logged with the
+	 * order.
+	 */
+	private Tournament seeded(Effects effects, Tournament tournament, long seed) {
+		var random = new Random(seed);
+		List<Entry> entries = tournament.entries();
+		List<Entry> order = new ArrayList<>(entries);
+		switch (tournament.settings().seeding()) {
+			case RANDOM -> Collections.shuffle(order, random);
+			case SLOTS -> {
+				List<String> slotIds = tournament.settings().slots().stream().map(Slot::id).toList();
+				order.sort(Comparator.comparingInt((Entry entry) -> {
+					int at = entry.slot() == null ? -1 : slotIds.indexOf(entry.slot());
+					return at < 0 ? Integer.MAX_VALUE : at;
+				}).thenComparingInt(Entry::number));
+			}
+			case RANKING -> {
+				Map<String, Double> rated = ratings.apply(tournament.settings().variant());
+				List<Entry> unrated = new ArrayList<>(entries.stream().filter(entry -> !rated.containsKey(entry.id())).toList());
+				Collections.shuffle(unrated, random);
+				order = new ArrayList<>(entries.stream()
+					.filter(entry -> rated.containsKey(entry.id()))
+					.sorted(Comparator.comparingDouble((Entry entry) -> -rated.get(entry.id())).thenComparingInt(Entry::number))
+					.toList());
+				order.addAll(unrated);
+			}
+		}
+		Tournament seededTournament = tournament;
+		for (int i = 0; i < order.size(); i++) {
+			Entry entry = order.get(i).seeded(i + 1);
+			seededTournament = seededTournament.withEntry(entry.id(), unchanged -> entry);
+			effects.writes.add(new Effects.SaveEntry(tournament.id(), entry));
+		}
+		LOG.info("Tournament {} seeded by {} with seed {}: {}", tournament.settings().name(),
+				tournament.settings().seeding(), seed, order.stream().map(Entry::id).toList());
+		return seededTournament;
+	}
+
 	/** Finishes a running tournament once every game is done. */
 	private void finishIfComplete(Effects effects, UUID id, Instant now) {
 		Tournament tournament = tournaments.get(id);
 		if (tournament.status() != TournamentStatus.RUNNING || !tournament.complete()) {
+			return;
+		}
+		if (tournament.settings().swissFormat() && nextSwissRound(effects, tournament)) {
 			return;
 		}
 		Tournament finished = tournament.withStatus(TournamentStatus.FINISHED, tournament.startedAt(), now);
@@ -3629,7 +3726,7 @@ final class Tournaments {
 		return new EntryView(entry.id(), entry.client(), entry.engine(), entry.number(), entry.engineIdName(),
 				entry.status().value(), entry.withdrawnReason(), entry.withdrawnAt(), player(entry).isPresent(),
 				absentSince.get(new EntryKey(tournament.id(), entry.id())), entry.slot(), maxParallel(tournament, entry),
-				entry.auto(), entry.shownName());
+				entry.auto(), entry.shownName(), entry.seed());
 	}
 
 	private StatusView status(Tournament tournament) {

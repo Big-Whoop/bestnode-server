@@ -474,8 +474,14 @@ function countOf(games: Pairing[]): GameCounts {
 }
 
 /** The progress of a tournament; settings stored before F11 play with available opponents. */
-export function progressOf(view: Pick<TournamentView, 'games' | 'settings' | 'status'>): Progress {
+export function progressOf(view: Pick<TournamentView, 'games' | 'settings' | 'status'> & Partial<Pick<TournamentView, 'roundsPerCycle'>>): Progress {
   const byRound = rounds(view.games).map(({ round, games }) => ({ round, ...countOf(games) }));
+  // a Swiss pairs each round when the one before is done (F36): the rounds not yet paired are empty, grey segments
+  if (view.settings.format === 'swiss' && view.status === 'running') {
+    for (let round = byRound.length + 1; round <= (view.roundsPerCycle ?? 0); round++) {
+      byRound.push({ round, completed: 0, failed: 0, running: 0, pending: 0 });
+    }
+  }
   const total = countOf(view.games);
   const open = view.games.filter((game) => game.status === 'pending' || game.status === 'playing' || game.status === 'interrupted');
   const roundByRound = view.settings.roundMode === 'round-by-round';

@@ -1,5 +1,6 @@
 import { defaultTiebreaks } from './tiebreaks';
-import type { Adjudication, BookView, ClientView, EngineView, Openings, PositionsPer, Slot, TournamentSettings, Variant } from './types';
+import { MAX_SWISS_ROUNDS } from './schedule';
+import type { Adjudication, BookView, ClientView, EngineView, Openings, PositionsPer, Seeding, Slot, TournamentSettings, Variant } from './types';
 
 /** The most cycles a tournament may play (F17). */
 export const MAX_CYCLES = 100;
@@ -16,6 +17,10 @@ export interface TournamentForm {
   /** How often the schedule is played, 1 to 100 (F17). */
   cycles: string;
   roundMode: NonNullable<TournamentSettings['roundMode']>;
+  /** A Swiss's rounds (F36); empty for the default, ceil(log2 n) + 2. */
+  swissRounds: string;
+  /** How a Swiss seeds its entries (F36). */
+  seeding: Seeding;
   seconds: string;
   incrementMs: string;
   multiPv: string;
@@ -187,6 +192,8 @@ export const emptyForm: TournamentForm = {
   gamesPerEncounter: 1,
   cycles: '1',
   roundMode: 'round-by-round',
+  swissRounds: '',
+  seeding: 'ranking',
   seconds: '60',
   incrementMs: '1000',
   multiPv: '1',
@@ -222,6 +229,8 @@ export function formOf(settings: TournamentSettings, clone?: { owner: string | n
     gamesPerEncounter: settings.gamesPerEncounter ?? 1,
     cycles: String(settings.cycles ?? 1),
     roundMode: settings.roundMode ?? 'available-opponents',
+    swissRounds: settings.swiss?.rounds != null ? String(settings.swiss.rounds) : '',
+    seeding: settings.seeding ?? 'ranking',
     seconds: String(settings.initialMs / 1000),
     incrementMs: String(settings.incrementMs),
     multiPv: String(settings.multiPv),
@@ -309,9 +318,15 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
   if (gauntlet && openSlots === 0 && slots.length > 0 && slots.every((slot) => 'challenger' in slot)) {
     problems.slots = 'a gauntlet needs engines in the field: leave a slot unmarked, or open slots';
   }
-  const cycles = number(form.cycles);
+  const swiss = form.format === 'swiss';
+  // a Swiss plays one cycle, round by round (F36): its fields for them are hidden and sent as the server needs them
+  const cycles = swiss ? 1 : number(form.cycles);
   if (!(Number.isInteger(cycles) && cycles >= 1 && cycles <= MAX_CYCLES)) {
     problems.cycles = `between 1 and ${MAX_CYCLES}`;
+  }
+  const rounds = form.swissRounds.trim() === '' ? null : number(form.swissRounds);
+  if (swiss && rounds != null && !(Number.isInteger(rounds) && rounds >= 1 && rounds <= MAX_SWISS_ROUNDS)) {
+    problems.swissRounds = `between 1 and ${MAX_SWISS_ROUNDS}, or empty for the default`;
   }
   const fromBook = form.source === 'book';
   const { startFens, chess960Positions, problem } = fromBook ? { startFens: [], chess960Positions: [] } : positionsOf(form);
@@ -330,7 +345,8 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
       format: form.format,
       gamesPerEncounter: form.gamesPerEncounter,
       cycles,
-      roundMode: form.roundMode,
+      roundMode: swiss ? 'round-by-round' : form.roundMode,
+      ...(swiss && { seeding: form.seeding, swiss: { rounds } }),
       initialMs,
       incrementMs,
       multiPv,
@@ -501,6 +517,7 @@ export function formField(field: string | null | undefined): string | null {
     'adjudication.win.atLeastCp': 'winMargin',
     'adjudication.maxMoves': 'maxMoves',
     'adjudication.tablebase.maxPieces': 'tablebasePieces',
+    'swiss.rounds': 'swissRounds',
     openings: 'book',
     'openings.book': 'book',
     'openings.start': 'bookStart',

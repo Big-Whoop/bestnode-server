@@ -128,7 +128,7 @@ class TournamentRepository {
 	Mono<List<Tournament>> load() {
 		Mono<Map<UUID, List<Entry>>> entries = database.sql("""
 				select tournament_id, client, engine, engine_id_name, number, status, withdrawn_reason, withdrawn_at, entered_at,
-				    slot, auto, display_name
+				    slot, auto, display_name, seed
 				from tournament_entry
 				""").map(row -> Map.entry(row.get("tournament_id", UUID.class), entry(row))).all().collect(
 				HashMap::new, (map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
@@ -159,6 +159,14 @@ class TournamentRepository {
 			.all()
 			.collect(HashMap::new,
 					(map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
+		Mono<Map<UUID, List<StartPosition>>> positions = database.sql("""
+				select tournament_id, fen, opening::text as opening from tournament_position order by tournament_id, number
+				""").map(row -> {
+			String opening = row.get("opening", String.class);
+			return Map.entry(row.get("tournament_id", UUID.class), new StartPosition(row.get("fen", String.class),
+					opening == null ? null : json.readValue(opening, Opening.class)));
+		}).all().collect(HashMap::new,
+				(map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
 		Flux<Row> rows = database.sql("""
 				select t.id, t.settings::text as settings, t.status, t.created_at, t.started_at, t.ended_at, t.owner_id,
 				    u.username as owner, t.queued_at, t.queue_refused_at, t.queue_refusal, t.series_id, t.note
@@ -174,14 +182,15 @@ class TournamentRepository {
 									row.get("queue_refusal", String.class)),
 					row.get("series_id", UUID.class), row.get("note", String.class)))
 			.all();
-		return Mono.zip(rows.collectList(), entries, pairings, requests, fillers)
+		return Mono.zip(rows.collectList(), entries, pairings, requests, fillers, positions)
 			.map(all -> all.getT1()
 				.stream()
 				.map(row -> new Tournament(row.id(), row.settings(), row.status(), row.createdAt(), row.startedAt(),
 						row.endedAt(), all.getT2().getOrDefault(row.id(), List.of()),
 						all.getT3().getOrDefault(row.id(), List.of()), row.ownerId(), row.owner(),
 						all.getT4().getOrDefault(row.id(), List.of()), all.getT5().getOrDefault(row.id(), List.of()),
-						row.queuedAt(), row.queueRefusal(), row.seriesId(), row.note()))
+						row.queuedAt(), row.queueRefusal(), row.seriesId(), row.note(),
+						all.getT6().getOrDefault(row.id(), List.of())))
 				.toList());
 	}
 
@@ -212,6 +221,7 @@ class TournamentRepository {
 				.bind("entrant", entrant)
 				.then();
 			case Effects.BindEntry(UUID id, String former, Entry entry) -> bindEntry(id, former, entry);
+			case Effects.SavePositions(UUID id, List<StartPosition> positions) -> savePositions(id, positions);
 			case Effects.SavePairings(UUID id, List<Pairing> pairings) ->
 				Flux.fromIterable(pairings).concatMap(pairing -> savePairing(id, pairing)).then();
 			case Effects.SaveGame(var game, var load) -> games.save(game, load);
@@ -344,15 +354,29 @@ class TournamentRepository {
 				: spec.bind("tournament", due.tournamentId())).then();
 	}
 
+	/** The start positions of a Swiss by position number, from 1 (F36). */
+	private Mono<Void> savePositions(UUID id, List<StartPosition> positions) {
+		return Flux.range(0, positions.size()).concatMap(index -> {
+			StartPosition position = positions.get(index);
+			var spec = database.sql("""
+					insert into tournament_position (tournament_id, number, fen, opening)
+					values (:id, :number, :fen, cast(:opening as jsonb))
+					on conflict (tournament_id, number) do nothing
+					""").bind("id", id).bind("number", index + 1).bind("fen", position.fen());
+			return text(spec, "opening", position.opening() == null ? null : json.writeValueAsString(position.opening()))
+				.then();
+		}).then();
+	}
+
 	private Mono<Void> saveEntry(UUID id, Entry entry) {
 		var spec = database.sql("""
 				insert into tournament_entry (tournament_id, entrant, client, engine, engine_id_name, number, status,
-				    withdrawn_reason, withdrawn_at, entered_at, slot, auto, display_name)
+				    withdrawn_reason, withdrawn_at, entered_at, slot, auto, display_name, seed)
 				values (:id, :entrant, :client, :engine, :engineIdName, :number, :status, :withdrawnReason, :withdrawnAt,
-				    :enteredAt, :slot, :auto, :displayName)
+				    :enteredAt, :slot, :auto, :displayName, :seed)
 				on conflict (tournament_id, entrant) do update set status = excluded.status,
 				    withdrawn_reason = excluded.withdrawn_reason, withdrawn_at = excluded.withdrawn_at,
-				    display_name = excluded.display_name
+				    display_name = excluded.display_name, seed = excluded.seed
 				""")
 			.bind("id", id)
 			.bind("entrant", entry.id())
@@ -367,6 +391,7 @@ class TournamentRepository {
 		spec = text(spec, "withdrawnReason", entry.withdrawnReason());
 		spec = instant(spec, "withdrawnAt", entry.withdrawnAt());
 		spec = text(spec, "slot", entry.slot());
+		spec = entry.seed() == null ? spec.bindNull("seed", Short.class) : spec.bind("seed", entry.seed().shortValue());
 		return spec.then();
 	}
 
@@ -439,7 +464,8 @@ class TournamentRepository {
 				row.get("number", Integer.class), Entry.Status.of(row.get("status", String.class)),
 				row.get("withdrawn_reason", String.class), row.get("withdrawn_at", Instant.class),
 				row.get("entered_at", Instant.class), row.get("slot", String.class),
-				row.get("auto", Boolean.class), row.get("display_name", String.class));
+				row.get("auto", Boolean.class), row.get("display_name", String.class),
+				row.get("seed", Short.class) == null ? null : row.get("seed", Short.class).intValue());
 	}
 
 	private Pairing pairing(Readable row) {

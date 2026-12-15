@@ -3,7 +3,10 @@ package ch.fahsel.bestnode.server.tournament;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.random.RandomGenerator;
 
@@ -91,6 +94,9 @@ final class Schedule {
 
 	/** The rounds of one cycle. */
 	static int roundsPerCycle(int entrants, int challengers, TournamentSettings settings) {
+		if (settings.swissFormat()) {
+			return settings.swiss().roundsFor(entrants);
+		}
 		if (settings.gauntlet()) {
 			return Math.max(challengers, entrants - challengers);
 		}
@@ -98,6 +104,10 @@ final class Schedule {
 	}
 
 	private static int encountersPerCycle(int entrants, int challengers, TournamentSettings settings) {
+		if (settings.swissFormat()) {
+			// an upper bound: entries withdrawn later make fewer
+			return settings.swiss().roundsFor(entrants) * (entrants / 2);
+		}
 		return settings.gauntlet() ? challengers * (entrants - challengers) : entrants * (entrants - 1) / 2;
 	}
 
@@ -155,5 +165,68 @@ final class Schedule {
 		boolean bye() {
 			return white == null || black == null;
 		}
+	}
+
+	/**
+	 * The pairings of round {@code round} of a Swiss (F36, ADR 0054), from the results of the rounds before: its active
+	 * entries paired by {@link SwissPairing}, each encounter as one game or two with colours swapped from the start
+	 * position of its position number (per round, or per encounter numbered across rounds as if every round had all
+	 * entries), the bye as one bye per game.
+	 */
+	static List<Pairing> swissRound(Tournament tournament, int round) {
+		TournamentSettings settings = tournament.settings();
+		Map<String, Integer> halves = new HashMap<>();
+		Standings.of(tournament)
+			.standings()
+			.forEach(standing -> halves.put(standing.entrant(), (int) Math.round(standing.points() * 2)));
+		List<SwissPairing.Player> players = new ArrayList<>();
+		for (Entry entry : tournament.activeEntries()) {
+			String id = entry.id();
+			Set<String> opponents = new HashSet<>();
+			List<Boolean> colours = new ArrayList<>();
+			boolean hadBye = false;
+			for (Pairing pairing : tournament.pairings()) {
+				if (!pairing.involves(id)) {
+					continue;
+				}
+				if (pairing.bye()) {
+					hadBye = true;
+				}
+				else {
+					opponents.add(id.equals(pairing.white()) ? pairing.black() : pairing.white());
+					if (pairing.game() == 1) {
+						colours.add(id.equals(pairing.white()));
+					}
+				}
+			}
+			int seed = entry.seed() == null ? entry.number() : entry.seed();
+			players.add(new SwissPairing.Player(id, seed, halves.getOrDefault(id, 0), opponents, colours, hadBye));
+		}
+		SwissPairing.Round paired = SwissPairing.pair(players, round, settings.encounterGames() == 2);
+		List<StartPosition> positions = tournament.positions().isEmpty()
+				? List.of(new StartPosition(settings.positionFens(1, new SecureRandom()).getFirst(), null))
+				: tournament.positions();
+		int perRound = tournament.entries().size() / 2;
+		boolean byRound = settings.positions() == PositionsPer.ROUND;
+		List<Pairing> pairings = new ArrayList<>();
+		for (SwissPairing.Board board : paired.boards()) {
+			int p = byRound ? round : (round - 1) * perRound + board.board();
+			StartPosition start = positions.get((p - 1) % positions.size());
+			for (int game = 1; game <= settings.encounterGames(); game++) {
+				String white = game == 1 ? board.white() : board.black();
+				String black = game == 1 ? board.black() : board.white();
+				pairings.add(new Pairing(round, board.board(), game, white, black, start.fen(), Pairing.Status.PENDING,
+						null, null, null, null, start.opening()));
+			}
+		}
+		if (paired.bye() != null) {
+			StartPosition start = positions.getFirst();
+			for (int game = 1; game <= settings.encounterGames(); game++) {
+				pairings.add(new Pairing(round, paired.boards().size() + 1, game, paired.bye(), null, start.fen(),
+						Pairing.Status.BYE, null, null, null, null, start.opening()));
+			}
+		}
+		pairings.sort(Tournament.PLAYING_ORDER);
+		return pairings;
 	}
 }

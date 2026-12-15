@@ -109,8 +109,21 @@ class TournamentApiTests {
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("name");
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Modes", "roundMode", "whenever")).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("roundMode");
-			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Swiss", "format", "swiss")).exchange()
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Cup", "format", "knockout")).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("format");
+			// a Swiss (F36): its defaults, and the fields it refuses
+			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Swiss", "format", "swiss")).exchange()
+				.expectStatus().isCreated().expectBody()
+				.jsonPath("$.settings.seeding").isEqualTo("ranking")
+				.jsonPath("$.settings.roundMode").isEqualTo("round-by-round")
+				.jsonPath("$.settings.swiss").exists()
+				.jsonPath("$.settings.tiebreaks[0]").isEqualTo("buchholz-cut-1");
+			http.post().uri("/api/tournaments")
+				.bodyValue(Map.of("name", "Swiss", "format", "swiss", "roundMode", "available-opponents")).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("roundMode");
+			http.post().uri("/api/tournaments")
+				.bodyValue(Map.of("name", "Swiss", "format", "swiss", "swiss", Map.of("rounds", 31))).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("swiss.rounds");
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Triples", "gamesPerEncounter", 3)).exchange()
 				.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("gamesPerEncounter");
 			http.post().uri("/api/tournaments").bodyValue(Map.of("name", "Forever", "cycles", 101)).exchange()

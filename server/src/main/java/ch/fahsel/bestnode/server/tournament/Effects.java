@@ -114,6 +114,10 @@ final class Effects {
 	record BindEntry(UUID tournamentId, String formerEntrant, Entry entry) implements Write {
 	}
 
+	/** Keeps the start positions of a Swiss by position number until their rounds are paired (F36). */
+	record SavePositions(UUID tournamentId, List<StartPosition> positions) implements Write {
+	}
+
 	/** Pairings, new or changed. */
 	record SavePairings(UUID tournamentId, List<Pairing> pairings) implements Write {
 	}

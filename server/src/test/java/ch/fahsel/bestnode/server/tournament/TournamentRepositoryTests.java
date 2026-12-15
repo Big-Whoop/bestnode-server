@@ -239,4 +239,62 @@ class TournamentRepositoryTests {
 		repository.write(List.of(new Effects.DeleteTournament(id))).block(Duration.ofSeconds(10));
 		assertThat(repository.load().block(Duration.ofSeconds(10))).noneMatch(candidate -> candidate.id().equals(id));
 	}
+
+	@Test
+	void aSwissContinuesAfterARestartWithItsSeedsPositionsAndTheSameNextRound() {
+		var clients = new Fakes.Clients().connect("s1", "s2", "s3", "s4", "s5");
+		var properties = new TournamentProperties(64, 10_000);
+		var tournaments = new Tournaments(List.of(), properties, UUID::randomUUID, new Effects());
+		tournaments.lobby(clients.lobby(), T0);
+		List<Effects.Write> writes = new java.util.ArrayList<>();
+		Effects created = tournaments.create(new TournamentSettings("Swiss " + UUID.randomUUID(), Format.SWISS, null,
+				null, null, null, null, null, 5, null, null, null, null, null,
+				null, null, null, null, null, null, null, null, null, null, null, null, Seeding.RANDOM, new Swiss(3)),
+				ch.fahsel.bestnode.server.account.Account.YOLO, T0);
+		writes.addAll(created.writes);
+		UUID id = ((TournamentView) created.reply()).id();
+		for (String client : List.of("s1", "s2", "s3", "s4", "s5")) {
+			writes.addAll(tournaments.enter(id, ch.fahsel.bestnode.server.account.Account.YOLO, null, client, "engine", T0)
+				.writes);
+		}
+		Effects started = tournaments.start(id, ch.fahsel.bestnode.server.account.Account.YOLO, T0);
+		assertThat(started.failure()).isNull();
+		writes.addAll(started.writes);
+		repository.write(writes).block(Duration.ofSeconds(10));
+
+		Tournament loaded = repository.load()
+			.block(Duration.ofSeconds(10))
+			.stream()
+			.filter(candidate -> candidate.id().equals(id))
+			.findFirst()
+			.orElseThrow();
+		TournamentView before = (TournamentView) tournaments.view(id).reply();
+		assertThat(loaded.positions()).hasSize(3).allSatisfy(position -> assertThat(position.fen()).isNotBlank());
+		assertThat(loaded.entries()).extracting(Entry::seed).containsExactlyInAnyOrder(1, 2, 3, 4, 5);
+		assertThat(loaded.pairings()).extracting(Pairing::key)
+			.containsExactlyElementsOf(before.games().stream().map(Pairing::key).toList());
+
+		var restarted = new Tournaments(List.of(loaded), properties, UUID::randomUUID, new Effects());
+		Effects resumed = restarted.lobby(clients.lobby(), T0);
+		for (var launch : started.launches) {
+			tournaments.gameEnded(new ch.fahsel.bestnode.server.game.FinishedGame(launch.setup(),
+					ch.fahsel.bestnode.protocol.Result.DRAW, ch.fahsel.bestnode.protocol.Termination.NORMAL, "test",
+					List.of(), T0, T0, true), T0);
+		}
+		for (var launch : resumed.launches) {
+			restarted.gameEnded(new ch.fahsel.bestnode.server.game.FinishedGame(launch.setup(),
+					ch.fahsel.bestnode.protocol.Result.DRAW, ch.fahsel.bestnode.protocol.Termination.NORMAL, "test",
+					List.of(), T0, T0, true), T0);
+		}
+		List<Pairing> roundTwo = ((TournamentView) tournaments.view(id).reply()).games()
+			.stream()
+			.filter(pairing -> pairing.round() == 2)
+			.toList();
+		assertThat(roundTwo).isNotEmpty();
+		assertThat(((TournamentView) restarted.view(id).reply()).games()).filteredOn(pairing -> pairing.round() == 2)
+			.extracting(Pairing::white, Pairing::black, Pairing::startFen)
+			.containsExactlyElementsOf(roundTwo.stream()
+				.map(pairing -> org.assertj.core.groups.Tuple.tuple(pairing.white(), pairing.black(), pairing.startFen()))
+				.toList());
+	}
 }

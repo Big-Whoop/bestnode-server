@@ -25,6 +25,7 @@ import {
   shownFields,
   startsAtOf,
   summaryOf,
+  swissDefaultText,
   type PositionKind,
   type SectionId,
   type StartMode,
@@ -40,6 +41,7 @@ import {
   templateOf as seriesTemplateOf,
   type RecurrenceForm,
 } from '@/lib/series';
+import { FORMATS, MAX_SWISS_ROUNDS } from '@/lib/schedule';
 import { manages, useSession } from '@/lib/session';
 import { applyTemplate, TEMPLATES, templateOf, type TemplateKey } from '@/lib/templates';
 import { deleteQuestion } from '@/lib/tournamentState';
@@ -682,7 +684,7 @@ function PickOwn({ owner, onCancel, onPick }: { owner: string; onCancel: () => v
           <button key={each.id} type="button" className="flex flex-col px-2 py-1.5 text-left hover:bg-muted" onClick={() => onPick(each)}>
             <span className="font-medium">{each.settings.name}</span>
             <span className="text-muted-foreground text-xs">
-              {each.status} · {each.settings.format === 'gauntlet' ? 'Gauntlet' : 'Round robin'} · {clockText({ seconds: String(each.settings.initialMs / 1000), incrementMs: String(each.settings.incrementMs) })}
+              {each.status} · {FORMATS[each.settings.format] ?? FORMATS['round-robin']} · {clockText({ seconds: String(each.settings.initialMs / 1000), incrementMs: String(each.settings.incrementMs) })}
             </span>
           </button>
         ))}
@@ -702,12 +704,13 @@ type FormUpdate = (update: (previous: TournamentForm) => TournamentForm) => void
 const FORMAT_CARDS = [
   { value: 'round-robin', name: 'Round robin', text: 'Everyone plays everyone' },
   { value: 'gauntlet', name: 'Gauntlet', text: 'Challengers play the field' },
+  { value: 'swiss', name: 'Swiss', text: 'Paired by score, round by round' },
 ] as const;
 
 function FormatSection({ form, problems, set, setForm }: { form: TournamentForm; problems: Record<string, string>; set: Setter; setForm: FormUpdate }) {
   return (
     <div className="flex flex-col gap-4">
-      <div role="radiogroup" aria-label="Format" className="grid grid-cols-2 gap-2">
+      <div role="radiogroup" aria-label="Format" className="grid grid-cols-3 gap-2">
         {FORMAT_CARDS.map((card) => {
           const chosen = form.format === card.value;
           return (
@@ -748,22 +751,42 @@ function FormatSection({ form, problems, set, setForm }: { form: TournamentForm;
             <option value={2}>2, colours swapped</option>
           </select>
         </Field>
-        <Field label="Cycles" problem={problems.cycles} hint="How often the whole schedule is played; every second cycle swaps the colours">
-          <input className={input} type="number" min={1} max={MAX_CYCLES} value={form.cycles} onChange={(e) => set('cycles', e.target.value)} />
-        </Field>
-        <Field
-          label="Rounds"
-          hint={
-            form.roundMode === 'round-by-round'
-              ? 'Round by round: a round starts when every game of the round before has ended.'
-              : 'Available opponents: a game starts as soon as both engines are free.'
-          }
-        >
-          <select className={input} value={form.roundMode} onChange={(e) => set('roundMode', e.target.value as TournamentForm['roundMode'])}>
-            <option value="round-by-round">Round by round</option>
-            <option value="available-opponents">Available opponents</option>
-          </select>
-        </Field>
+        {form.format === 'swiss' ? (
+          <Field
+            label="Rounds"
+            problem={problems.swissRounds}
+            hint={`Empty for ${swissDefaultText(form)}; at most one fewer than the entries. A Swiss plays round by round, one cycle.`}
+          >
+            <input
+              className={input}
+              type="number"
+              min={1}
+              max={MAX_SWISS_ROUNDS}
+              placeholder="default"
+              value={form.swissRounds}
+              onChange={(e) => set('swissRounds', e.target.value)}
+            />
+          </Field>
+        ) : (
+          <>
+            <Field label="Cycles" problem={problems.cycles} hint="How often the whole schedule is played; every second cycle swaps the colours">
+              <input className={input} type="number" min={1} max={MAX_CYCLES} value={form.cycles} onChange={(e) => set('cycles', e.target.value)} />
+            </Field>
+            <Field
+              label="Rounds"
+              hint={
+                form.roundMode === 'round-by-round'
+                  ? 'Round by round: a round starts when every game of the round before has ended.'
+                  : 'Available opponents: a game starts as soon as both engines are free.'
+              }
+            >
+              <select className={input} value={form.roundMode} onChange={(e) => set('roundMode', e.target.value as TournamentForm['roundMode'])}>
+                <option value="round-by-round">Round by round</option>
+                <option value="available-opponents">Available opponents</option>
+              </select>
+            </Field>
+          </>
+        )}
       </div>
       <Field label="Variant" hint={form.variant === 'chess960' ? 'The back rank in one of 960 arrangements; engines need UCI_Chess960.' : undefined}>
         <Segments
@@ -814,9 +837,31 @@ function Entries({ form, clients, problems, set }: { form: TournamentForm; clien
           </span>
         </div>
       </div>
+      {form.format === 'swiss' && (
+        <Field label="Seeding" hint={SEEDING_HINTS[form.seeding]}>
+          <Segments
+            label="Seeding"
+            small
+            options={[
+              { value: 'ranking', label: 'By ranking' },
+              { value: 'random', label: 'Random' },
+              { value: 'slots', label: 'Slot order' },
+            ]}
+            value={form.seeding}
+            onChange={(seeding) => set('seeding', seeding)}
+          />
+        </Field>
+      )}
     </div>
   );
 }
+
+/** What each seeding does (F36). */
+const SEEDING_HINTS = {
+  ranking: "By the engines' ratings in the rankings of the variant, highest first; unrated ones follow at random.",
+  random: 'One random order, drawn at the start.',
+  slots: 'The order of the slots above; open slots and auto-joined engines follow in the order they joined.',
+} as const;
 
 /** The slots: the owner's own engines and invited users, each one entry; open slots are only a number. */
 function Slots({ form, clients, problem, onChange }: { form: TournamentForm; clients: ClientView[]; problem?: string; onChange: (slots: Slot[]) => void }) {
@@ -1346,7 +1391,7 @@ function Adjudication({
 function Tiebreaks({ form, set }: { form: TournamentForm; set: Setter }) {
   const chosen = form.tiebreaks ?? defaultTiebreaks(form.format);
   const rest = TIEBREAKS.filter((each) => !chosen.includes(each.key));
-  const formatName = form.format === 'gauntlet' ? 'a gauntlet' : 'a round robin';
+  const formatName = form.format === 'gauntlet' ? 'a gauntlet' : form.format === 'swiss' ? 'a Swiss' : 'a round robin';
   const change = (next: string[]) => set('tiebreaks', next);
   return (
     <Field

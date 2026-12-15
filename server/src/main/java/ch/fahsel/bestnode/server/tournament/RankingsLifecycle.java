@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -110,6 +111,20 @@ public class RankingsLifecycle implements SmartLifecycle {
 			.filter(row -> row.connected() && !row.provisional() && row.elo() != null && row.eloError() != null)
 			.concatMap(row -> store.snapshot(day, variant, row))
 			.then();
+	}
+
+	/**
+	 * The rating of each rated setup in the latest ranking of a variant, by setup (F36: a Swiss's seeding); empty before
+	 * the first computation.
+	 */
+	Map<String, Double> ratings(Variant variant) {
+		Rankings.Ranking ranking = latest.get().get(variant);
+		if (ranking == null) {
+			return Map.of();
+		}
+		Map<String, Double> ratings = new HashMap<>();
+		ranking.setups().stream().filter(row -> row.elo() != null).forEach(row -> ratings.put(row.setup(), row.elo()));
+		return ratings;
 	}
 
 	/** The latest rankings of a variant, or empty before the first computation. */
