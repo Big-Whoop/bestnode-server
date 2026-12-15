@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Link } from '@/components/Link';
 import { LiveBoards } from '@/components/LiveBoards';
 import { PauseBadge } from '@/components/Pause';
@@ -77,7 +77,7 @@ function TournamentRow({ tournament, now }: { tournament: TournamentSummary; now
   );
 }
 
-function Section({ title, tournaments }: { title: string; tournaments: TournamentSummary[] }) {
+function Section({ title, tournaments, action }: { title: string; tournaments: TournamentSummary[]; action?: ReactNode }) {
   const now = useNow(30_000, tournaments.some((tournament) => tournament.status === 'running'));
   if (tournaments.length === 0) {
     return null;
@@ -86,7 +86,10 @@ function Section({ title, tournaments }: { title: string; tournaments: Tournamen
     <Card>
       <CardHeader>
         <h2 className="font-semibold">{title}</h2>
-        <span className="text-muted-foreground text-sm">{tournaments.length}</span>
+        <span className="flex items-center gap-3">
+          <span className="text-muted-foreground text-sm">{tournaments.length}</span>
+          {action}
+        </span>
       </CardHeader>
       <div className="divide-y divide-border text-sm">
         {tournaments.map((tournament) => (
@@ -127,30 +130,39 @@ export function TournamentListPage() {
   const tournaments = data ?? [];
   const invitations = tournaments.filter((t) => t.invited && t.status === 'registering');
   const { data: site } = usePolled(pauseApi.site, 10_000, []);
+  const sections: [string, string, TournamentSummary[]][] = [
+    ['invitations', 'Invitations', invitations],
+    ...SECTIONS.map(([status, title]): [string, string, TournamentSummary[]] => [status, title, shown(tournaments, status)]),
+  ];
+  // the button sits in the header of the first list shown, so that it takes no row of its own
+  const first = sections.find(([, , of]) => of.length > 0)?.[0];
+  const empty = data !== undefined && data !== null && tournaments.length === 0;
+  const newTournament = account && (
+    <Button className="h-7 px-2.5" onClick={() => navigate('/tournaments/new')} data-new-tournament>
+      New tournament
+    </Button>
+  );
   return (
     <div className="flex flex-col gap-4">
       {/* no title: the menu says which page this is */}
-      {account && (
-        <div className="flex justify-end">
-          <Button onClick={() => navigate('/tournaments/new')}>New tournament</Button>
-        </div>
-      )}
       {site?.pause && (
         <p className="rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-sm text-warning" data-site-pause>
           {pauseLine(site.pause)}
         </p>
       )}
       {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
-      {data && tournaments.length === 0 && (
+      {!first && (empty || newTournament) && (
         <Card>
-          <CardContent className="text-muted-foreground text-sm">No tournament yet.</CardContent>
+          <CardContent className="text-muted-foreground flex items-center justify-between gap-2 text-sm">
+            <span>{empty && 'No tournament yet.'}</span>
+            {newTournament}
+          </CardContent>
         </Card>
       )}
-      <Section title="Invitations" tournaments={invitations} />
-      {SECTIONS.map(([status, title]) => (
-        <Fragment key={status}>
-          <Section title={title} tournaments={shown(tournaments, status)} />
-          {status === 'running' && <LiveBoards kind="tournaments" />}
+      {sections.map(([key, title, of]) => (
+        <Fragment key={key}>
+          <Section title={title} tournaments={of} action={key === first ? newTournament : undefined} />
+          {key === 'running' && <LiveBoards kind="tournaments" />}
         </Fragment>
       ))}
     </div>
