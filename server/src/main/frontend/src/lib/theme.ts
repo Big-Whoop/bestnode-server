@@ -18,15 +18,24 @@ export function resolveTheme(choice: ThemeChoice, systemDark: boolean): Theme {
   return choice === 'system' ? (systemDark ? 'dark' : 'light') : choice;
 }
 
-/** The choice kept in this browser; without storage the one made on this page. */
-let unstored: ThemeChoice = 'system';
+/** The choice made on this page, which holds even where the browser cannot store it; else the stored one. */
+let chosen: ThemeChoice | null = null;
 
 function storedChoice(): ThemeChoice {
+  if (chosen) {
+    return chosen;
+  }
   try {
     return parseChoice(window.localStorage.getItem(THEME_KEY));
   } catch {
-    return unstored;
+    return 'system';
   }
+}
+
+/** A choice made in another tab replaces this page's. */
+function storageChanged() {
+  chosen = null;
+  refresh();
 }
 
 type State = { choice: ThemeChoice; theme: Theme };
@@ -58,7 +67,7 @@ function refresh() {
 function subscribe(listener: () => void): () => void {
   if (listeners.size === 0) {
     window.matchMedia(SYSTEM_DARK).addEventListener('change', refresh);
-    window.addEventListener('storage', refresh); // a choice made in another tab
+    window.addEventListener('storage', storageChanged);
   }
   listeners.add(listener);
   refresh();
@@ -66,14 +75,14 @@ function subscribe(listener: () => void): () => void {
     listeners.delete(listener);
     if (listeners.size === 0) {
       window.matchMedia(SYSTEM_DARK).removeEventListener('change', refresh);
-      window.removeEventListener('storage', refresh);
+      window.removeEventListener('storage', storageChanged);
     }
   };
 }
 
 /** Keeps a choice in this browser and shows it at once. */
 export function chooseTheme(choice: ThemeChoice) {
-  unstored = choice;
+  chosen = choice;
   try {
     if (choice === 'system') {
       window.localStorage.removeItem(THEME_KEY);
@@ -81,7 +90,7 @@ export function chooseTheme(choice: ThemeChoice) {
       window.localStorage.setItem(THEME_KEY, choice);
     }
   } catch {
-    // no storage: the choice holds until the page is reloaded
+    // no storage: the choice holds on this page until it is reloaded
   }
   refresh();
 }

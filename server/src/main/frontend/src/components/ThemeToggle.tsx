@@ -39,15 +39,14 @@ const CHOICES: { value: ThemeChoice; label: string; icon: () => React.ReactNode 
 export function ThemeToggle() {
   const { choice } = useTheme();
   return (
-    <div role="radiogroup" aria-label="Theme" className="inline-flex rounded-md border border-border p-0.5">
+    <div role="group" aria-label="Theme" className="inline-flex rounded-md border border-border p-0.5">
       {CHOICES.map(({ value, label, icon: Icon }) => {
         const chosen = value === choice;
         return (
           <button
             key={value}
             type="button"
-            role="radio"
-            aria-checked={chosen}
+            aria-pressed={chosen}
             aria-label={label}
             title={`Theme: ${label.toLowerCase()}`}
             onClick={() => chooseTheme(value)}
