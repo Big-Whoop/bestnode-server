@@ -25,6 +25,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 import tools.jackson.databind.JsonNode;
 
@@ -46,6 +47,7 @@ class LiveControllerTests {
 	@DynamicPropertySource
 	static void database(DynamicPropertyRegistry registry) {
 		EmbeddedDatabase.register(registry);
+		registry.add("bestnode.live.start-wait", () -> "1s");
 	}
 
 	private WebTestClient http() {
@@ -151,6 +153,31 @@ class LiveControllerTests {
 				assertThat(event.data().get("status").asString()).isEqualTo("finished");
 			})
 			.expectComplete()
+			.verify(Duration.ofSeconds(10));
+	}
+
+	@Test
+	void waitsForAGameAskedForJustBeforeItStarts() {
+		// A page following into a game opens its stream as soon as the tournament names the game, which can be a
+		// moment before the game has started.
+		UUID id = UUID.randomUUID();
+		Mono.delay(Duration.ofMillis(300)).doOnNext(tick -> start(id)).subscribe();
+
+		Flux<ServerSentEvent<JsonNode>> stream = http().get()
+			.uri("/api/games/{id}/events", id)
+			.accept(MediaType.TEXT_EVENT_STREAM)
+			.exchange()
+			.expectStatus()
+			.isOk()
+			.returnResult(EVENT)
+			.getResponseBody();
+
+		StepVerifier.create(stream)
+			.assertNext(event -> {
+				assertThat(event.event()).isEqualTo("snapshot");
+				assertThat(event.data().get("header").get("id").asString()).isEqualTo(id.toString());
+			})
+			.thenCancel()
 			.verify(Duration.ofSeconds(10));
 	}
 
