@@ -17,6 +17,7 @@ import {
   allowed,
   chipsOf,
   choicesOf,
+  endedOnTiles,
   heldOrder,
   kept,
   matches,
@@ -549,6 +550,8 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
   const host = useRef<HTMLDivElement>(null);
   const panelHost = useRef<HTMLDivElement>(null);
   const order = useRef<string[]>([]);
+  // the ended games that keep a held tile with their result while no game waits for it, as last seen
+  const lingering = useRef<Map<string, Received>>(new Map());
   const settledBy = useRef('');
 
   useEffect(() => {
@@ -567,7 +570,7 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
   }, []);
 
   const entries = [...stream.boards.values()].filter((entry) => kept(entry, now));
-  const visible = stream.loaded && entries.length > 0;
+  const visible = stream.loaded && (entries.length > 0 || lingering.current.size > 0);
 
   const filters = settings.filters;
   const matching = entries.filter((entry) => matches(entry.board, filters, entry.receivedAt, now));
@@ -585,14 +588,21 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
   const perPage = cols * rows;
   // holding, games move only when the filter or the sort changes; otherwise the order settles every 10 s. Turning Hold
   // on keeps the order on screen. The tiles held are those of the pages up to the one shown.
-  const by = `${JSON.stringify([filters, settings.sort, settings.reversed])}|${settings.hold ? '' : settleTick}`;
-  order.current = settings.hold
-    ? heldOrder(order.current, sorted, perPage * (page + 1), settledBy.current !== by)
-    : nextOrder(order.current, sorted, new Set(entries.map((entry) => entry.board.id)), settledBy.current !== by);
+  const by = `${JSON.stringify([tournament, filters, settings.sort, settings.reversed])}|${settings.hold ? '' : settleTick}`;
+  const tiles = perPage * (page + 1);
+  if (settings.hold) {
+    const ended = endedOnTiles(order.current, tiles, stream.boards, lingering.current);
+    const stay = [...ended.values()].filter((entry) => matches(entry.board, filters, entry.receivedAt, now)).map((entry) => entry.board.id);
+    order.current = heldOrder(order.current, sorted, tiles, settledBy.current !== by, new Set(stay));
+    lingering.current = endedOnTiles(order.current, tiles, stream.boards, ended);
+  } else {
+    order.current = nextOrder(order.current, sorted, new Set(entries.map((entry) => entry.board.id)), settledBy.current !== by);
+    lingering.current = new Map();
+  }
   settledBy.current = by;
   const pages = Math.max(1, Math.ceil(order.current.length / perPage));
   const current = Math.min(page, pages - 1);
-  const byId = new Map(entries.map((entry) => [entry.board.id, entry]));
+  const byId = new Map([...lingering.current, ...entries.map((entry) => [entry.board.id, entry] as const)]);
   const shown = order.current
     .slice(current * perPage, (current + 1) * perPage)
     .map((id) => byId.get(id))
@@ -695,7 +705,7 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
               variant={settings.hold ? 'default' : 'outline'}
               onClick={() => update({ hold: !settings.hold })}
               aria-pressed={settings.hold}
-              title={settings.hold ? 'Games keep their place until they end; an ended game\'s board goes to the next one' : 'Hold: games keep their place until they end'}
+              title={settings.hold ? 'Games keep their place until they end; an ended game keeps its board with the result until the next one comes' : 'Hold: games keep their place until they end'}
               data-hold
             >
               Hold

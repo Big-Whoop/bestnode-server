@@ -516,10 +516,11 @@ export function nextOrder(current: string[], sortedMatching: string[], present: 
 /**
  * The order on screen when games hold their tiles (Peter 2026-12-15). The first `tiles` places are tiles: a game on
  * one keeps it until it has ended and left, or no longer matches the filter, and the freed tile goes to the first
- * waiting game in sort order, so the other boards never move. The games after the tiles wait in sort order. A changed
+ * waiting game in sort order, so the other boards never move. A game in `ended` that has left keeps its tile with its
+ * result while no game waits for one (Peter 2026-12-16). The games after the tiles wait in sort order. A changed
  * filter or sort (`resort`) starts again from the sort.
  */
-export function heldOrder(current: string[], sortedMatching: string[], tiles: number, resort: boolean): string[] {
+export function heldOrder(current: string[], sortedMatching: string[], tiles: number, resort: boolean, ended: ReadonlySet<string> = new Set()): string[] {
   if (resort) {
     return sortedMatching;
   }
@@ -529,12 +530,32 @@ export function heldOrder(current: string[], sortedMatching: string[], tiles: nu
   const waiting = sortedMatching.filter((id) => !onTile.has(id));
   const order: string[] = [];
   for (const id of held) {
-    const next = onTile.has(id) ? id : waiting.shift();
+    const next = onTile.has(id) ? id : (waiting.shift() ?? (ended.has(id) ? id : undefined));
     if (next !== undefined) {
       order.push(next);
     }
   }
   return [...order, ...waiting];
+}
+
+/**
+ * The ended games on the first `tiles` places of `order`, as last seen in `boards` or in `previous`: what a held tile
+ * shows of a finished game after it has left the stream, so that it can keep its result while nothing waits.
+ */
+export function endedOnTiles(
+  order: string[],
+  tiles: number,
+  boards: ReadonlyMap<string, Received>,
+  previous: ReadonlyMap<string, Received>,
+): Map<string, Received> {
+  const ended = new Map<string, Received>();
+  for (const id of order.slice(0, tiles)) {
+    const entry = boards.get(id) ?? previous.get(id);
+    if (entry?.endedAt != null) {
+      ended.set(id, entry);
+    }
+  }
+  return ended;
 }
 
 // --- kept settings ---
