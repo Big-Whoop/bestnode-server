@@ -112,10 +112,14 @@ public class LiveController {
 			@PathVariable UUID id, @RequestParam(required = false) UUID viewer) {
 		return Mono.defer(() -> live.game(id)
 			.map(game -> running(account, id, viewer, game))
-			.orElseGet(() -> stored(id).filterWhen(view -> tournaments.canSee(view.header().tournamentId(), account))
-				.map(view -> Flux.just(new LiveEvent(LiveEvent.SNAPSHOT, 0, view)))
-				.switchIfEmpty(live.started(id, properties.startWait())
-					.flatMap(game -> running(account, id, viewer, game)))))
+			.orElseGet(() -> stored(id).map(Optional::of)
+				.defaultIfEmpty(Optional.empty())
+				.flatMap(found -> found
+					.map(view -> tournaments.canSee(view.header().tournamentId(), account)
+						.filter(Boolean::booleanValue)
+						.map(visible -> Flux.just(new LiveEvent(LiveEvent.SNAPSHOT, 0, view))))
+					.orElseGet(() -> live.started(id, properties.startWait())
+						.flatMap(game -> running(account, id, viewer, game))))))
 			.map(events -> ResponseEntity.ok().contentType(MediaType.TEXT_EVENT_STREAM).body(withHeartbeat(events, properties.heartbeat())))
 			.defaultIfEmpty(ResponseEntity.notFound().build());
 	}

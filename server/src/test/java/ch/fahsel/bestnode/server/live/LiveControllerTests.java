@@ -47,6 +47,7 @@ class LiveControllerTests {
 	@DynamicPropertySource
 	static void database(DynamicPropertyRegistry registry) {
 		EmbeddedDatabase.register(registry);
+		registry.add("bestnode.live.start-wait", () -> "1s");
 	}
 
 	private WebTestClient http() {

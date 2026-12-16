@@ -38,6 +38,9 @@ public class LiveGames implements SmartLifecycle {
 
 	private static final int EARLY_LOADS = 1_000;
 
+	/** How often {@link #started} looks for a game that has not started yet. */
+	static final Duration START_POLL = Duration.ofMillis(100);
+
 	private Disposable running;
 
 	public LiveGames(GameEvents events, LiveProperties properties) {
@@ -115,18 +118,16 @@ public class LiveGames implements SmartLifecycle {
 	}
 
 	/**
-	 * The game once it runs, at most {@code within} from now; empty when it has not started by then. A page that
-	 * follows into a game may ask for it a moment before the game has started.
+	 * The game once it runs, looked for every {@link #START_POLL} for at most {@code within}; empty when it has not
+	 * started by then. A page that follows into a game may ask for it a moment before the game has started. It looks
+	 * instead of listening to the events, so that nothing of the request runs while a game's event is published.
 	 */
 	Mono<LiveGame> started(UUID id, Duration within) {
-		// Listens before it looks, so that a game starting in between is not missed; this class applies the event
-		// before any later subscriber sees it.
-		Mono<LiveGame> starting = events.events()
-			.filter(event -> event instanceof GameEvent.GameStarted && event.gameId().equals(id))
-			.mapNotNull(event -> games.get(id))
+		return Flux.interval(Duration.ZERO, START_POLL)
+			.onBackpressureDrop()
+			.mapNotNull(tick -> games.get(id))
 			.next()
-			.timeout(within, Mono.empty());
-		return Flux.merge(starting, Mono.fromSupplier(() -> games.get(id))).next();
+			.timeout(within, Mono.fromSupplier(() -> games.get(id)));
 	}
 
 	/** The games that run, newest first. */
