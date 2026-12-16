@@ -73,6 +73,7 @@ bestnode:
     heartbeat: 30s                 # comment on idle spectator streams, for proxies
     subscriber-buffer: 256         # move/clocks/gameEnded events a spectator may lag behind
     finished-retention: 1m         # a finished game stays in memory this long
+    start-wait: 5s                 # a game's stream waits this long for a game that has not started yet
     follow:                        # a game waits for its followers as long as its tournament says (ADR 0025)
       grace: 5s                    # a tab still counts this long after its last stream closed
   tournament:

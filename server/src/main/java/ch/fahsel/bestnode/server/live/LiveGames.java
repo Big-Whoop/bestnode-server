@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.live;
 
 import ch.fahsel.bestnode.server.game.GameEvent;
 import ch.fahsel.bestnode.server.game.GameEvents;
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -111,6 +112,21 @@ public class LiveGames implements SmartLifecycle {
 	/** A game that runs or has just ended. */
 	Optional<LiveGame> game(UUID id) {
 		return Optional.ofNullable(games.get(id));
+	}
+
+	/**
+	 * The game once it runs, at most {@code within} from now; empty when it has not started by then. A page that
+	 * follows into a game may ask for it a moment before the game has started.
+	 */
+	Mono<LiveGame> started(UUID id, Duration within) {
+		// Listens before it looks, so that a game starting in between is not missed; this class applies the event
+		// before any later subscriber sees it.
+		Mono<LiveGame> starting = events.events()
+			.filter(event -> event instanceof GameEvent.GameStarted && event.gameId().equals(id))
+			.mapNotNull(event -> games.get(id))
+			.next()
+			.timeout(within, Mono.empty());
+		return Flux.merge(starting, Mono.fromSupplier(() -> games.get(id))).next();
 	}
 
 	/** The games that run, newest first. */

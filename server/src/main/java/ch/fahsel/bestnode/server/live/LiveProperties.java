@@ -13,10 +13,13 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *     behind before its stream is closed
  * @param finishedRetention how long a finished game stays in memory, until its store has certainly saved it
  * @param boardInterval the shortest time between two analysis updates of one game on the board stream (F26)
+ * @param startWait how long a game's stream waits for a game that is neither running nor stored: a page that follows
+ *     into a game may ask for it a moment before the game has started
  */
 @ConfigurationProperties("bestnode.live")
 public record LiveProperties(@DefaultValue("30s") Duration heartbeat, @DefaultValue("256") int subscriberBuffer,
-		@DefaultValue("1m") Duration finishedRetention, @DefaultValue("1s") Duration boardInterval) {
+		@DefaultValue("1m") Duration finishedRetention, @DefaultValue("1s") Duration boardInterval,
+		@DefaultValue("5s") Duration startWait) {
 
 	@ConstructorBinding
 	public LiveProperties {
@@ -32,10 +35,18 @@ public record LiveProperties(@DefaultValue("30s") Duration heartbeat, @DefaultVa
 		if (!boardInterval.isPositive()) {
 			throw new IllegalArgumentException("bestnode.live.board-interval must be positive");
 		}
+		if (startWait.isNegative()) {
+			throw new IllegalArgumentException("bestnode.live.start-wait must not be negative");
+		}
 	}
 
-	/** Spectators served with the default board interval. */
+	/** Spectators served with the default board interval and start wait. */
 	public LiveProperties(Duration heartbeat, int subscriberBuffer, Duration finishedRetention) {
 		this(heartbeat, subscriberBuffer, finishedRetention, Duration.ofSeconds(1));
+	}
+
+	/** Spectators served with the default start wait. */
+	public LiveProperties(Duration heartbeat, int subscriberBuffer, Duration finishedRetention, Duration boardInterval) {
+		this(heartbeat, subscriberBuffer, finishedRetention, boardInterval, Duration.ofSeconds(5));
 	}
 }

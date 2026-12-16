@@ -104,19 +104,27 @@ public class LiveController {
 	 * The game's events: a {@code snapshot}, then {@code move}, {@code clocks}, {@code pv} and
 	 * {@code gameEnded} while it runs, with a heartbeat comment. A finished game gets its snapshot and the
 	 * stream ends. A {@code viewer}, the random id of a browser tab, is there while it has the stream open, for the
-	 * games that wait for their followers (ADR 0025).
+	 * games that wait for their followers (ADR 0025). A game that is neither running nor stored is waited for up to
+	 * {@code start-wait}: a page following into a game may ask for it a moment before the game has started.
 	 */
 	@GetMapping(path = "/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
 	public Mono<ResponseEntity<Flux<ServerSentEvent<Object>>>> events(@AuthenticationPrincipal Account account,
 			@PathVariable UUID id, @RequestParam(required = false) UUID viewer) {
 		return Mono.defer(() -> live.game(id)
-			.map(game -> tournaments.canSee(game.view().header().tournamentId(), account)
-				.filter(Boolean::booleanValue)
-				.map(visible -> followers.watched(viewer, id, game.events())))
+			.map(game -> running(account, id, viewer, game))
 			.orElseGet(() -> stored(id).filterWhen(view -> tournaments.canSee(view.header().tournamentId(), account))
-				.map(view -> Flux.just(new LiveEvent(LiveEvent.SNAPSHOT, 0, view)))))
+				.map(view -> Flux.just(new LiveEvent(LiveEvent.SNAPSHOT, 0, view)))
+				.switchIfEmpty(live.started(id, properties.startWait())
+					.flatMap(game -> running(account, id, viewer, game)))))
 			.map(events -> ResponseEntity.ok().contentType(MediaType.TEXT_EVENT_STREAM).body(withHeartbeat(events, properties.heartbeat())))
 			.defaultIfEmpty(ResponseEntity.notFound().build());
+	}
+
+	/** The events of a running game, followed by the viewer, when the account may see its tournament. */
+	private Mono<Flux<LiveEvent>> running(Account account, UUID id, UUID viewer, LiveGame game) {
+		return tournaments.canSee(game.view().header().tournamentId(), account)
+			.filter(Boolean::booleanValue)
+			.map(visible -> followers.watched(viewer, id, game.events()));
 	}
 
 	/** The PGN of a stored game. */
