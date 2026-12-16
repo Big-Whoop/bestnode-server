@@ -2,7 +2,7 @@
 
 - **Pull requests:** server (this pull request, protocol 0.18), client (follows once protocol 0.18.0 is published)
 - **Built by:** Claude (project thread "Rank setups by fixed features, no 180-day window")
-- **Reviewed by:** a second Claude agent (see the pull request)
+- **Reviewed by:** a second Claude agent; its findings were fixed before merging (the web UI's route for a setup by id, old links before the first computation, snapshot history per variant, a temporary view in V28, indexes on the games' setups, a tie-break in the games' order)
 
 ## Acceptance criteria
 
@@ -38,4 +38,3 @@ Only existing named palette colours are used (`palette.test.ts` unchanged and gr
 
 - The fit runs over all rated games every time; at today's counts this takes well under the minute tick. If it ever
   grows too slow, cache the per-variant game list instead of adding a window back.
-- The view `rated_side` from V28 is used only by that migration and can go with the contract of `rating_snapshot`.

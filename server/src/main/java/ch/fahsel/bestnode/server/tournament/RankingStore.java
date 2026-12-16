@@ -56,7 +56,7 @@ class RankingStore {
 				""" + RATED_GAMES + """
 				  and coalesce(t.settings ->> 'variant', 'standard') = :variant
 				  and g.white_setup is not null and g.black_setup is not null
-				order by g.ended_at
+				order by g.ended_at, g.id
 				""")
 			.bind("variant", variant == Variant.CHESS960 ? "chess960" : "standard")
 			.map(row -> new Rankings.RatedGame(row.get("id", UUID.class), row.get("name", String.class),
@@ -68,6 +68,20 @@ class RankingStore {
 					row.get("black_display_name", String.class), row.get("white_setup", Long.class),
 					row.get("black_setup", Long.class)))
 			.all();
+	}
+
+	/** The setup of an engine ({@code <user>/<client>/<engine key>}) whose game ended last, if it has one (F46). */
+	Mono<Long> lastSetup(String entrant) {
+		return database.sql("""
+				select s.id from setup s
+				where s.entrant = :entrant
+				order by (select max(g.ended_at) from game g where g.white_setup = s.id or g.black_setup = s.id)
+				    desc nulls last, s.id desc
+				limit 1
+				""")
+			.bind("entrant", entrant)
+			.map(row -> row.get("id", Long.class))
+			.one();
 	}
 
 	/** Every setup with its features (F46). */

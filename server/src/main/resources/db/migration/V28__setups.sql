@@ -27,18 +27,21 @@ alter table game add column black_processor text;
 alter table game add column black_threads bigint;
 alter table game add column black_hash_mb bigint;
 alter table game add column black_setup bigint references setup (id);
+create index game_white_setup on game (white_setup);
+create index game_black_setup on game (black_setup);
 
 -- The counted games of rated tournaments so far: one setup per entrant and id name, with processor, threads and hash
--- unknown. The first game that knows them completes the setup (F46).
-create view rated_side as
-select g.id as game_id, 'white' as side, tg.white as entrant, g.white_engine_id_name as version, g.ended_at
+-- unknown. The first game that knows them completes the setup (F46). The view lasts only for this migration's session.
+create temporary view rated_side as
+select g.id as game_id, 'white' as side, tg.white as entrant, g.white_engine_id_name as version, g.ended_at,
+       coalesce(t.settings ->> 'variant', 'standard') as variant
 from tournament_game tg
 join tournament t on t.id = tg.tournament_id
 join game g on g.id = tg.game_id
 where tg.status = 'played' and tg.outcome in ('1-0', '0-1', '1/2-1/2')
   and tg.white is not null and tg.black is not null and t.settings ->> 'rated' = 'true'
 union all
-select g.id, 'black', tg.black, g.black_engine_id_name, g.ended_at
+select g.id, 'black', tg.black, g.black_engine_id_name, g.ended_at, coalesce(t.settings ->> 'variant', 'standard')
 from tournament_game tg
 join tournament t on t.id = tg.tournament_id
 join game g on g.id = tg.game_id
@@ -57,7 +60,8 @@ from rated_side r join setup s on s.entrant = r.entrant and s.version is not dis
 where r.game_id = g.id and r.side = 'black';
 
 -- The daily ratings per setup. Those of rating_snapshot, which named the entrant, move to the setup of the id name the
--- entrant played last (its history was a mix of its versions); rating_snapshot stays for the release before (ADR 0047).
+-- entrant played last in that variant (its history was a mix of its versions); rating_snapshot stays for the release
+-- before (ADR 0047).
 create table setup_rating (
     day     date             not null,
     variant text             not null,
@@ -73,4 +77,5 @@ select rs.day, rs.variant, s.id, rs.elo, rs.error, rs.games
 from rating_snapshot rs
 join setup s on s.entrant = rs.setup
 where s.version is not distinct from (
-    select r.version from rated_side r where r.entrant = rs.setup order by r.ended_at desc, r.game_id limit 1);
+    select r.version from rated_side r where r.entrant = rs.setup and r.variant = rs.variant
+    order by r.ended_at desc, r.game_id limit 1);

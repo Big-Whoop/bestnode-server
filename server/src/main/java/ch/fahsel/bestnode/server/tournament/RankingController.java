@@ -112,7 +112,7 @@ public class RankingController {
 	}
 
 	/** One setup's page (F46: by the setup's id). */
-	@GetMapping("/{variant}/setups/{id:\\d+}")
+	@GetMapping("/{variant}/setups/{id:\\d{1,18}}")
 	public Mono<ResponseEntity<SetupView>> setup(@PathVariable String variant, @PathVariable long id,
 			@AuthenticationPrincipal Account viewer) {
 		Variant wanted = variant(variant);
@@ -139,7 +139,10 @@ public class RankingController {
 				.stream()
 				.filter(row -> row.setup().equals(entrant))
 				.max(Comparator.comparing(Rankings.SetupRow::lastPlayed))))
-			.flatMap(row -> setup(variant, wanted, row.id(), viewer))
+			.map(Rankings.SetupRow::id)
+			// before the first computation, or for a closed account's engine, which the ranking leaves out
+			.switchIfEmpty(Mono.defer(() -> store.lastSetup(entrant)))
+			.flatMap(id -> setup(variant, wanted, id, viewer))
 			.defaultIfEmpty(ResponseEntity.notFound().build());
 	}
 

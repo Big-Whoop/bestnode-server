@@ -51,10 +51,11 @@ class UiRoutes {
 			.GET("/play", page)
 			// who is connected (F43)
 			.GET("/online", page)
-			// rankings and a setup's page (F18)
+			// rankings and a setup's page (F18), by its id (F46) or, from older links, by its engine
 			.GET("/rankings", page)
 			.GET("/rankings/{variant}", page)
 			.GET("/rankings/{variant}/{tab}", page)
+			.GET("/rankings/{variant}/setups/{id}", page)
 			.GET("/rankings/{variant}/setups/{user}/{client}/{engine}", page)
 			.build();
 	}

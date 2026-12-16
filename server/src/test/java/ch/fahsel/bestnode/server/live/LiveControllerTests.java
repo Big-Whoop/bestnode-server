@@ -201,7 +201,7 @@ class LiveControllerTests {
 			.expectHeader().contentTypeCompatibleWith(MediaType.TEXT_HTML)
 			.expectBody(String.class).isEqualTo(index);
 		for (String page : List.of("/games", "/rankings", "/rankings/chess960", "/rankings/standard/users",
-				"/rankings/standard/setups/peter/ryzen/sf")) {
+				"/rankings/standard/setups/42", "/rankings/standard/setups/peter/ryzen/sf")) {
 			http().get().uri(page).exchange().expectStatus().isOk().expectBody(String.class).isEqualTo(index);
 		}
 		var asset = java.util.regex.Pattern.compile("src=\"(/assets/[^\"]+\\.js)\"").matcher(index);

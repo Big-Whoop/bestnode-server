@@ -71,6 +71,8 @@ class SetupMigrationTests {
 					order by s.entrant
 					""")).as("the history goes to the id name played last; an entrant without games loses it")
 				.containsExactly("a/l/b B", "p/r/sf SF 17");
+			assertThat(column(statement, "select count(*) from pg_views where viewname = 'rated_side'"))
+				.as("the migration's view does not outlast it").containsExactly("0");
 		}
 	}
 
