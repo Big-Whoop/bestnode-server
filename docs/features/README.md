@@ -25,7 +25,7 @@ A feature that touches the client gets a pull request in each repository; the sp
 
 ## Backlog
 
-Built: F01 to F06, F09 to F34, F38 to F45 and the Swiss of F36. Open: F07 (operation), F08 (going public), F35, F46, the knockout of F36 and F37. A spec's `Status` line says where it
+Built: F01 to F06, F09 to F34, F38 to F46 and the Swiss of F36. Open: F07 (operation), F08 (going public), F35, the knockout of F36 and F37. A spec's `Status` line says where it
 stands.
 
 Tournaments (F04) come before accounts (F05), decided by Peter on 2026-12-12: tournaments are usable
@@ -53,7 +53,7 @@ numbers in merged specs stay valid.
 | F15 | Adjudication | Optional draw rule, win rule and move limit per tournament, decided from the engines' own scores, with Fishtest and TCEC presets; live counts on the game page. |
 | F16 | Tablebase adjudication | Optional per tournament: games end as soon as their position is in the Syzygy WDL tables that the server reads from local directories; piece limit, which verdicts decide, 50-move rule observed or ignored. |
 | F17 | Gauntlet and cycles | Gauntlet tournaments (challengers against a field), 1 or 2 games per encounter and up to 100 cycles of the schedule, with colours and positions balanced across cycles and standings per group. |
-| F18 | Elo estimates and rankings | An Elo estimate per entry with a 95 % interval and LOS to the next place in the standings; head-to-head of any two entries as fastchess prints it, pentanomial for game pairs; a match box for two entries. Part 2: rated tournaments and a ranking of setups (engine on a user's machine) and users over the last 180 days. |
+| F18 | Elo estimates and rankings | An Elo estimate per entry with a 95 % interval and LOS to the next place in the standings; head-to-head of any two entries as fastchess prints it, pentanomial for game pairs; a match box for two entries. Part 2: rated tournaments and a ranking of setups (engine on a user's machine) and users (since F46 over all rated games, setups fixed by version, processor, Threads and Hash). |
 | F19 | Opening books | Users upload EPD and PGN opening suites; a tournament plays openings from a book, in order or at random, with a ply limit, each with both colours in a double round robin; start positions of every source per round or per encounter; book moves marked on the game page and in the PGN. |
 | F20 | Parallel games per engine | An engine plays several games at once, up to the smaller of its owner's `parallel` and the tournament's `maxParallel`, within the client's limits; one process per game; the machine load of each side recorded per game and shown. |
 | F21 | Auto-join | Engines join matching tournaments by themselves at the start: their owner sets criteria in the client (variant, time per side, MultiPV, Ponder, format, games, tournaments at once, owners), the tournament owner allows filling open and invited slots with them. |

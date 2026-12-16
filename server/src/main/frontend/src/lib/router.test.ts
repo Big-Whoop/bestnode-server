@@ -44,6 +44,8 @@ describe('router', () => {
     expect(route('/rankings/standard/setups/a/b%/c')).toEqual({ page: 'landing' });
     expect(setupPath('chess960', 'peter/ryzen 9/sf')).toBe('/rankings/chess960/setups/peter/ryzen%209/sf');
     expect(route(setupPath('chess960', 'a/b/c'))).toEqual({ page: 'setup', variant: 'chess960', setup: 'a/b/c' });
+    expect(setupPath('standard', 42)).toBe('/rankings/standard/setups/42');
+    expect(route(setupPath('standard', 42))).toEqual({ page: 'setup', variant: 'standard', setup: '42' });
     expect(rankingsPath('standard')).toBe('/rankings');
     expect(rankingsPath('chess960')).toBe('/rankings/chess960');
     expect(rankingsPath('chess960', 'users')).toBe('/rankings/chess960/users');

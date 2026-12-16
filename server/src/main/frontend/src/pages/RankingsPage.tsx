@@ -5,7 +5,7 @@ import { PlaceNumber } from '@/components/TournamentStory';
 import { Card, CardHeader } from '@/components/ui/card';
 import { rankingsApi, usePolled } from '@/lib/api';
 import { formatElo, formatError } from '@/lib/elo';
-import { axisOf, climberOf, dayText, LISTED_GAMES, weekChanges, type WeekChange } from '@/lib/rankings';
+import { axisOf, climberOf, dayText, featuresText, LISTED_GAMES, weekChanges, type WeekChange } from '@/lib/rankings';
 import { rankingsPath, setupPath } from '@/lib/router';
 import type { RankingView, SetupRow, UserRow, Variant } from '@/lib/types';
 import { ownerLine } from '@/lib/names';
@@ -34,13 +34,13 @@ function Choice<T extends string>({ options, chosen, href, label }: { options: [
   );
 }
 
-/** The window as `13 Jun 2026 – 13 Dec 2026`, and when the ranking was computed. */
-export function windowText(ranking: Pick<RankingView, 'from' | 'to' | 'computedAt'>): string {
-  if (!ranking.from || !ranking.to || !ranking.computedAt) {
+/** What the ranking counts, all rated games (F46), and when it was computed. */
+export function computedText(ranking: Pick<RankingView, 'computedAt'>): string {
+  if (!ranking.computedAt) {
     return 'Not computed yet';
   }
   const computed = new Date(ranking.computedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  return `Rated games from ${dayText(ranking.from)} to ${dayText(ranking.to)} · computed ${computed}`;
+  return `All rated games · computed ${computed}`;
 }
 
 /** A rating as `+142 ±18`, the interval muted; provisional ones end in `?`. */
@@ -119,7 +119,7 @@ function SetupsList({ variant, ranking }: { variant: Variant; ranking: RankingVi
           ±
         </span>
         <span>Setup</span>
-        <span className="hidden md:block">Machine</span>
+        <span className="hidden md:block">Owner and machine</span>
         <span className="hidden lg:block">
           <Axis axis={axis} />
         </span>
@@ -133,23 +133,22 @@ function SetupsList({ variant, ranking }: { variant: Variant; ranking: RankingVi
         const firstApart = !row.connected && (index === 0 || rows[index - 1].connected);
         return (
           <div
-            key={row.setup}
+            key={row.id}
             data-provisional={row.provisional || undefined}
             className={cn('grid items-center gap-3 px-4 py-2', SETUP_GRID, row.provisional && 'text-muted-foreground', firstApart && 'border-t-2')}
           >
             <span className="text-right">{row.place != null && !row.provisional ? <PlaceNumber place={row.place} /> : row.place != null ? row.place : ''}</span>
-            <Week change={changes.get(row.setup)} />
+            <Week change={changes.get(row.id)} />
             <span className="min-w-0">
-              <Link href={setupPath(variant, row.setup)} className={cn('block truncate hover:underline', !row.provisional && 'font-semibold')}>
-                {row.displayName ?? row.lastIdName ?? row.engine}
+              <Link href={setupPath(variant, row.id)} className={cn('block truncate hover:underline', !row.provisional && 'font-semibold')}>
+                {row.displayName ?? row.version ?? row.engine}
               </Link>
-              <span className="text-muted-foreground block truncate text-xs">
-                {ownerLine(row.client)}
-                <span className="md:hidden">{row.machine ? ` · ${row.machine}` : ''}</span>
+              <span className="text-muted-foreground block truncate text-xs" title={featuresText(row, false) || undefined} data-features>
+                {featuresText(row) || ownerLine(row.client)}
               </span>
             </span>
-            <span className="text-muted-foreground hidden min-w-0 truncate text-xs md:block" title={row.lastIdName ? `UCI: ${row.lastIdName}` : undefined}>
-              {row.machine}
+            <span className="text-muted-foreground hidden min-w-0 truncate text-xs md:block" title={row.machine ?? undefined}>
+              {[ownerLine(row.client), row.machine].filter(Boolean).join(' · ')}
             </span>
             <span className="hidden lg:block">
               {row.elo != null && <Interval elo={row.elo} error={row.eloError} provisional={row.provisional} axis={axis} />}
@@ -190,7 +189,7 @@ function UsersList({ variant, rows }: { variant: Variant; rows: UserRow[] }) {
           <span className="text-right">{row.provisional ? row.place : <PlaceNumber place={row.place} />}</span>
           <span className={cn('truncate', !row.provisional && 'font-semibold')}>{row.user}</span>
           <Link href={setupPath(variant, row.setup)} className="min-w-0 truncate hover:underline">
-            {row.displayName ?? row.setup.slice(row.user.length + 1)}
+            {row.displayName ?? `Setup ${row.setup}`}
           </Link>
           <span className="hidden lg:block">{row.elo != null && <Interval elo={row.elo} error={row.eloError} provisional={row.provisional} axis={axis} />}</span>
           <span className="text-right">{row.elo != null ? <Rating elo={row.elo} error={row.eloError} provisional={row.provisional} /> : '—'}</span>
@@ -207,7 +206,7 @@ function Highlight({ label, mark, row, value, sub }: { label: string; mark: Reac
       {mark}
       <div className="min-w-0">
         <div className="text-muted-foreground text-[11px] tracking-wide uppercase">{label}</div>
-        <div className="truncate font-semibold">{row.displayName ?? row.lastIdName ?? row.engine}</div>
+        <div className="truncate font-semibold">{row.displayName ?? row.version ?? row.engine}</div>
         <div className="text-muted-foreground truncate text-xs">{sub}</div>
       </div>
       <span className="ml-auto shrink-0">{value}</span>
@@ -218,22 +217,23 @@ function Highlight({ label, mark, row, value, sub }: { label: string; mark: Reac
 /**
  * The rankings of setups and users across rated tournaments (F18), one per variant: each rating as a dot with its
  * 95 % interval on one axis, the best setup and the week's climber above (Peter 2026-12-15, proposal B); setups listed
- * from 20 games in the last 180 days, provisional ones muted with `?`, those whose games do not reach the largest
- * group below without a rating.
+ * from 20 games over all rated games (F46), provisional ones muted with `?`, those whose games do not reach the largest
+ * group below without a rating. Each setup shows what makes it: version, threads, hash and processor.
  */
 export function RankingsPage({ variant, tab }: { variant: Variant; tab: 'setups' | 'users' }) {
   const { data: ranking, error } = usePolled(() => rankingsApi.ranking(variant), 60_000, [variant]);
   const rows = tab === 'users' ? (ranking?.users.length ?? 0) : (ranking?.setups.length ?? 0);
   const best = ranking?.setups.find((row) => row.place === 1 && row.elo != null && !row.provisional);
   const climber = ranking ? climberOf(ranking) : null;
-  const owner = (row: SetupRow) => [ownerLine(row.client), row.machine].filter(Boolean).join(' · ');
+  const owner = (row: SetupRow) => [ownerLine(row.client), featuresText(row)].filter(Boolean).join(' · ');
   return (
     <div className="flex flex-col gap-4">
       {/* no title: the menu says which page this is */}
       <div className="grid gap-4 lg:grid-cols-4">
         <Card className={cn('flex flex-col justify-between gap-3 px-5 py-4', best && climber ? 'lg:col-span-2' : best || climber ? 'lg:col-span-3' : 'lg:col-span-4')}>
           <p className="text-muted-foreground text-sm">
-            A setup is an engine on the machine it runs on. Its Elo is relative to the listed setups' mean; the bar is the 95 % interval.
+            A setup is an engine version on the machine it runs on, with its threads and hash. Its Elo is relative to the listed setups' mean; the
+            bar is the 95 % interval.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <Choice label="Variant" options={VARIANTS} chosen={variant} href={(value) => rankingsPath(value, tab)} />
@@ -271,18 +271,20 @@ export function RankingsPage({ variant, tab }: { variant: Variant; tab: 'setups'
       {ranking && (
         <Card>
           <CardHeader className="px-4">
-            <span className="text-muted-foreground text-xs">{windowText(ranking)}</span>
+            <span className="text-muted-foreground text-xs">{computedText(ranking)}</span>
           </CardHeader>
           {rows === 0 ? (
-            <p className="text-muted-foreground px-4 py-4 text-sm">No rated games in the last 180 days.</p>
+            <p className="text-muted-foreground px-4 py-4 text-sm">No rated games yet.</p>
           ) : tab === 'users' ? (
             <UsersList variant={variant} rows={ranking.users} />
           ) : (
             <SetupsList variant={variant} ranking={ranking} />
           )}
           <p className="text-muted-foreground border-t border-border px-4 py-2 text-xs">
-            A setup is one engine of one client of one user. Ratings come from the rated tournaments of the last 180 days and
-            are relative to the mean of the listed setups; a setup with fewer than {LISTED_GAMES} games is provisional (?).
+            A setup is one engine of one client of one user, in one version, on one processor, with one setting of threads and
+            hash; when any of them changes, the engine plays as another setup, and switching back continues the old one.
+            Ratings come from all rated tournaments and are relative to the mean of the listed setups; a setup with fewer than{' '}
+            {LISTED_GAMES} games is provisional (?).
             ▲▼ are the places gained or lost in 7 days.
             {tab === 'users' && ' Each user is listed with their best setup.'}
           </p>

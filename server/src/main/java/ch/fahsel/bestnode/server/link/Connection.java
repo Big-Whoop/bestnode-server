@@ -19,6 +19,7 @@ import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.protocol.Version;
+import ch.fahsel.bestnode.server.game.Features;
 import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.Seat;
 import java.util.HashSet;
@@ -126,7 +127,7 @@ final class Connection {
 	void receive(Message message, long at) {
 		switch (message) {
 			case Engines engines -> registry.engines(this, checked(engines.engines()), checked(engines.limits()),
-					checked(engines.lowering()));
+					checked(engines.lowering()), processor(engines.processor()));
 			case Pong pong -> {
 				if (!roundTrips.answered(pong.nonce(), at)) {
 					LOG.debug("Client {} answered an unknown ping {}", client, pong.nonce());
@@ -163,7 +164,12 @@ final class Connection {
 	}
 
 	Player player(EngineDescription engine) {
-		return new ConnectedEngine(this, engine);
+		return player(engine, null);
+	}
+
+	/** The player of an engine of this client, whose processor is {@code processor} or unknown (F46). */
+	Player player(EngineDescription engine, String processor) {
+		return new ConnectedEngine(this, engine, processor);
 	}
 
 	private void toSeat(SeatMessage message) {
@@ -250,6 +256,14 @@ final class Connection {
 		return new Lowering(limits, lowering.when());
 	}
 
+	/**
+	 * The processor a client names (F46), or {@code null} for none or for a name that is blank or not
+	 * {@link #printable(String)}: an unknown processor, not a reason to refuse the client.
+	 */
+	static String processor(String processor) {
+		return processor == null || processor.isBlank() || !printable(processor.strip()) ? null : processor.strip();
+	}
+
 	/** At most 100 characters without control characters: names go into logs and PGN. */
 	static boolean printable(String text) {
 		return text != null && text.length() <= MAX_NAME && text.chars().noneMatch(Character::isISOControl);
@@ -264,11 +278,17 @@ final class Connection {
 	private record SeatKey(UUID gameId, Color color) {
 	}
 
-	private record ConnectedEngine(Connection connection, EngineDescription engine) implements Player {
+	private record ConnectedEngine(Connection connection, EngineDescription engine, String processor)
+			implements Player {
 
 		@Override
 		public String client() {
 			return connection.client;
+		}
+
+		@Override
+		public Features features() {
+			return new Features(processor, engine.threads(), engine.hashMb());
 		}
 
 		@Override

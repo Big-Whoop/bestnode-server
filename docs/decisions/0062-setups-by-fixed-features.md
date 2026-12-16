@@ -1,8 +1,8 @@
 # 0062: A setup is fixed by its features, and the rankings fit all rated games
 
-- **Status:** proposed (F46)
+- **Status:** accepted (F46)
 - **Date:** 2026-12-16
-- **Decided by:** Peter (2026-12-16, "ok, mach es so"; approved by merging the F46 spec)
+- **Decided by:** Peter (2026-12-16, "ok, mach es so"; F46 spec merged 2026-12-16)
 - **Amends:** [0030](0030-elo-estimates.md) ("the rated games of the last 180 days", "setups (user, client, engine
   name)"), [0034](0034-engine-display-names.md) (consequence: "a setup keeps its rating across engine updates")
 

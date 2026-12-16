@@ -28,6 +28,11 @@ public record AutoJoinedPlayer(Player player) implements Player {
 	}
 
 	@Override
+	public Features features() {
+		return player.features();
+	}
+
+	@Override
 	public boolean knowsVariants() {
 		return player.knowsVariants();
 	}

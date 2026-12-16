@@ -49,7 +49,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -172,7 +171,7 @@ final class Tournaments {
 	private SiteUpdate update;
 
 	/** The ratings of the setups by variant, as the rankings computed them last (F18), for a Swiss's seeding (F36). */
-	private Function<Variant, Map<String, Double>> ratings = variant -> Map.of();
+	private SetupRatings ratings = SetupRatings.NONE;
 
 	/** The update's timings: margin, reconnect delay (F27). */
 	private UpdateProperties updateProperties = UpdateProperties.DEFAULTS;
@@ -1936,7 +1935,7 @@ final class Tournaments {
 	// The scheduled update (F27, ADR 0046)
 
 	/** Where a Swiss's seeding by ranking takes the setups' ratings from (F36). */
-	void ratings(Function<Variant, Map<String, Double>> source) {
+	void ratings(SetupRatings source) {
 		this.ratings = source;
 	}
 
@@ -3971,7 +3970,20 @@ final class Tournaments {
 				}).thenComparingInt(Entry::number));
 			}
 			case RANKING -> {
-				Map<String, Double> rated = ratings.apply(tournament.settings().variant());
+				Map<String, Double> rated = new HashMap<>();
+				for (Entry entry : entries) {
+					Player player = lobby.players(entry.client())
+						.stream()
+						.filter(candidate -> candidate.engine().name().equals(entry.engine()))
+						.findFirst()
+						.orElse(null);
+					Double rating = ratings.rating(tournament.settings().variant(), entry.id(),
+							player == null ? entry.engineIdName() : player.engine().idName(),
+							player == null ? null : player.features());
+					if (rating != null) {
+						rated.put(entry.id(), rating);
+					}
+				}
 				if (rated.isEmpty()) {
 					LOG.warn("Tournament {}: no ranking of {} known yet, seeding by ranking falls back to a random order",
 							tournament.settings().name(), tournament.settings().variant());

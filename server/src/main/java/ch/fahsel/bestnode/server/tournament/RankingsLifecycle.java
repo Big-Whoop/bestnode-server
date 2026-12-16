@@ -1,13 +1,15 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Variant;
+import ch.fahsel.bestnode.server.game.Features;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.List;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -20,16 +22,13 @@ import reactor.core.publisher.Mono;
 
 /**
  * Keeps the rankings current (F18 part 2): once at start and then, once a minute at most, whenever a rated game has
- * ended or a day has passed, it fits both variants' rankings over the last 180 days, keeps them for the API and
- * writes the day's snapshot of every listed setup.
+ * ended or a day has passed, it gives the new games' sides their setups (F46), fits both variants' rankings over all
+ * rated games, keeps them for the API and writes the day's snapshot of every listed setup.
  */
 @Component
 public class RankingsLifecycle implements SmartLifecycle {
 
 	private static final Logger LOG = LoggerFactory.getLogger(RankingsLifecycle.class);
-
-	/** The rankings look at the games of this long. */
-	static final Duration WINDOW = Duration.ofDays(180);
 
 	private static final Duration EVERY = Duration.ofMinutes(1);
 
@@ -90,16 +89,18 @@ public class RankingsLifecycle implements SmartLifecycle {
 		});
 	}
 
-	/** Both variants' rankings at {@code now}, with the day's snapshots written. */
+	/** Both variants' rankings at {@code now}, with the new games' setups assigned and the day's snapshots written. */
 	Mono<Map<Variant, Rankings.Ranking>> compute(Instant now) {
-		Instant from = now.minus(WINDOW);
 		LocalDate day = LocalDate.ofInstant(now, ZoneOffset.UTC);
-		return Mono.zip(store.machines().collectMap(RankingStore.Machine::client, RankingStore.Machine::text),
-				store.closedUsers().collect(Collectors.toSet()))
+		return store.assignSetups()
+			.then(Mono.zip(store.machines().collectMap(RankingStore.Machine::client, RankingStore.Machine::text),
+					store.closedUsers().collect(Collectors.toSet()),
+					store.setups().collectMap(Rankings.Setup::id)))
 			.flatMap(known -> Flux.fromIterable(List.of(Variant.STANDARD, Variant.CHESS960))
-				.concatMap(variant -> store.games(variant, from, now)
+				.concatMap(variant -> store.games(variant)
 					.collectList()
-					.map(games -> Map.entry(variant, Rankings.of(games, known.getT1(), known.getT2(), from, now)))
+					.map(games -> Map.entry(variant,
+							Rankings.of(games, known.getT3(), known.getT1(), known.getT2(), now)))
 					.flatMap(entry -> snapshots(day, entry.getKey(), entry.getValue()).thenReturn(entry)))
 				.collectList()
 				.map(entries -> entries.stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
@@ -114,17 +115,29 @@ public class RankingsLifecycle implements SmartLifecycle {
 	}
 
 	/**
-	 * The rating of each rated setup in the latest ranking of a variant, by setup (F36: a Swiss's seeding); empty before
-	 * the first computation.
+	 * The rating of the setup an engine will play as in the latest ranking of a variant (F36: a Swiss's seeding, F46):
+	 * the setup with its {@code id name} and features, else its setup that played last with a rating; {@code null}
+	 * before the first computation or when the engine has no rated setup.
 	 */
-	Map<String, Double> ratings(Variant variant) {
+	Double rating(Variant variant, String entrant, String version, Features features) {
 		Rankings.Ranking ranking = latest.get().get(variant);
-		if (ranking == null) {
-			return Map.of();
-		}
-		Map<String, Double> ratings = new HashMap<>();
-		ranking.setups().stream().filter(row -> row.elo() != null).forEach(row -> ratings.put(row.setup(), row.elo()));
-		return ratings;
+		return ranking == null ? null : rating(ranking, entrant, version, features);
+	}
+
+	/** {@link #rating(Variant, String, String, Features)} in {@code ranking}. */
+	static Double rating(Rankings.Ranking ranking, String entrant, String version, Features features) {
+		List<Rankings.SetupRow> rated = ranking.setups()
+			.stream()
+			.filter(row -> row.elo() != null && row.setup().equals(entrant))
+			.toList();
+		return rated.stream()
+			.filter(row -> features != null && Objects.equals(row.version(), version)
+					&& Objects.equals(row.processor(), features.processor())
+					&& Objects.equals(row.threads(), features.threads()) && Objects.equals(row.hashMb(), features.hashMb()))
+			.findFirst()
+			.or(() -> rated.stream().max(Comparator.comparing(Rankings.SetupRow::lastPlayed)))
+			.map(Rankings.SetupRow::elo)
+			.orElse(null);
 	}
 
 	/** The latest rankings of a variant, or empty before the first computation. */

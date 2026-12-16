@@ -62,6 +62,7 @@ class MessageJsonTests {
 						Instant.parse("2026-12-20T02:02:00Z")),
 				new Maintenance(Maintenance.Phase.CANCELLED, Instant.parse("2026-12-20T02:00:00Z"), null, null),
 				new Engines(List.of(), LIMITS, new Lowering(new Limits(8, 16_384, 25), Lowering.When.AFTER_TOURNAMENTS)),
+				new Engines(List.of(), LIMITS, null, "AMD Ryzen 9 7950X 16-Core Processor"),
 				new LimitsCheck(GAME, new Limits(8, 16_384, 25)),
 				new LimitsChange(GAME, new Limits(8, 16_384, 25), Lowering.When.NOW, List.of(GAME), GAME),
 				new LimitsChange(GAME, new Limits(32, 65_536, 25), null, List.of(), null),

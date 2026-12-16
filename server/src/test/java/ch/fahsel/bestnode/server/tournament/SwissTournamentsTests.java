@@ -153,7 +153,7 @@ class SwissTournamentsTests {
 	void seedsByTheRankingWithTheUnratedAfterThemOrByTheSlots() {
 		List<String> names = names(4);
 		lobby(names);
-		tournaments.ratings(variant -> Map.of("e3/engine", 1500.0, "e2/engine", 1400.0));
+		tournaments.ratings((variant, entrant, version, features) -> Map.of("e3/engine", 1500.0, "e2/engine", 1400.0).get(entrant));
 		UUID ranked = view(create(swiss("Ranked", null, null, 2))).id();
 		enter(ranked, names);
 

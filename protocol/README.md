@@ -14,7 +14,8 @@ an unknown `type` is refused. Frames are at most 64 KB.
    account by device authorization in the server's web UI; a server in yolo mode takes a name instead).
 2. The server answers `hello` with the name the client plays under, `username/client`.
 3. The client sends `engines`: each engine with what it reported in its UCI handshake (name, author, options) and its
-   measured footprint, and the client's hard limits (threads, memory, auto-join share).
+   measured footprint, and the client's hard limits (threads, memory, auto-join share). Since 0.18 it also names the
+   processor it runs on (`processor`), which the rankings count as part of a setup (F46, ADR 0062).
 4. From then on the server sends `ping` every 5 s; the client answers `pong` with the same nonce at once. The round
    trips are the server's lag compensation.
 5. Since 0.15 the server may send `maintenance` at any time: an update is scheduled (`phase: "scheduled"`), the
@@ -50,7 +51,7 @@ line itself from these typed fields, never from text the server sent.
 
 ## Versions and refusals
 
-`ProtocolVersion` is `MAJOR.MINOR` (now 0.17). Client and server agree on the major version in `hello`; a newer minor
+`ProtocolVersion` is `MAJOR.MINOR` (now 0.18). Client and server agree on the major version in `hello`; a newer minor
 version only adds. Since 0.13 the server refuses older clients, whose limits it cannot read; an operator may ask for a newer minor
 with `bestnode.link.minimum-protocol` (F27).
 
