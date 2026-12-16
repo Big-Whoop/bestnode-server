@@ -588,7 +588,7 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
   const perPage = cols * rows;
   // holding, games move only when the filter or the sort changes; otherwise the order settles every 10 s. Turning Hold
   // on keeps the order on screen. The tiles held are those of the pages up to the one shown.
-  const by = `${JSON.stringify([filters, settings.sort, settings.reversed])}|${settings.hold ? '' : settleTick}`;
+  const by = `${JSON.stringify([tournament, filters, settings.sort, settings.reversed])}|${settings.hold ? '' : settleTick}`;
   const tiles = perPage * (page + 1);
   if (settings.hold) {
     const ended = endedOnTiles(order.current, tiles, stream.boards, lingering.current);
