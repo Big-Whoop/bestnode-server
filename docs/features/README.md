@@ -25,7 +25,7 @@ A feature that touches the client gets a pull request in each repository; the sp
 
 ## Backlog
 
-Built: F01 to F06, F09 to F34, F38 to F45 and the Swiss of F36. Open: F07 (operation), F08 (going public), F35, the knockout of F36 and F37. A spec's `Status` line says where it
+Built: F01 to F06, F09 to F34, F38 to F45 and the Swiss of F36. Open: F07 (operation), F08 (going public), F35, F46, the knockout of F36 and F37. A spec's `Status` line says where it
 stands.
 
 Tournaments (F04) come before accounts (F05), decided by Peter on 2026-12-12: tournaments are usable
@@ -81,3 +81,4 @@ numbers in merged specs stay valid.
 | F43 | Online overview | A live *Online* page: connected users, clients and engines, each engine idle, reserved, starting, playing, on move or held, with its game or tournament; clients' limits in use; engines that running tournaments wait for while their client is away. |
 | F44 | Limits while connected | The client's threads, memory and auto-join share change while connected: raises at once; a lowering the current games and reservations do not fit asks whether to lower now, after the running games or after the running tournaments, naming the games and entries each choice costs. Engines stay locked. |
 | F45 | Back-to-back series | A series whose next tournament takes entries while the previous one runs and starts as soon as it ends; only the first start is set by hand; numbered names, no late start allowance. |
+| F46 | Setups by features | A setup is user, client, engine, engine version, processor, Threads and Hash; any change is another setup, switching back continues the old one. The rankings fit all rated games, no 180-day window. |
