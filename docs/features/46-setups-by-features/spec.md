@@ -1,6 +1,6 @@
 # F46: Setups by fixed features, all rated games
 
-- **Status:** draft (waiting for answers and the merge)
+- **Status:** draft (questions answered, waiting for the merge)
 - **Repositories:** server, client, protocol (0.18)
 - **Builds on:** F18 part 2 (rankings, `RankingStore`, `rating_snapshot`), F23 (engine key and shown name), F25 (the
   client knows its processor), F36 (Swiss seeding reads the rankings), F42 (closed accounts left out).
@@ -151,11 +151,6 @@ entry is unrated, as today.
 
 ## Open questions
 
-1. **Old games:** should the games from before this feature complete the first new setup of the same engine and
-   version, as proposed, so current ratings carry over? Or should they stay a separate setup "hardware not recorded",
-   which is cleaner but starts every setup from zero? Recommendation: complete.
-2. **Setups list:** show every setup of an engine as its own row (proposed; a user who switches between 8 and 16
-   threads appears twice), or only the best setup per engine in the list, with the others on the setup page?
-   Recommendation: every setup.
-3. **Old snapshot history:** where an engine played under several versions before, give its snapshot history to the
-   version it played last (proposed), or drop that history?
+None. Peter, 2026-12-16, took the proposals: old games complete the first new setup of the same engine and version;
+the setups list shows every setup of an engine as its own row; an engine's old snapshot history goes to the version
+it played last.
