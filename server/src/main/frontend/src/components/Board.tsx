@@ -3,10 +3,15 @@ import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
 import type { Key } from '@lichess-org/chessground/types';
 import { useEffect, useRef } from 'react';
+import { EndOverlay } from '@/components/EndOverlay';
 import { ARROW_COLORS, geometry, type Arrow } from '@/lib/arrows';
+import { cn } from '@/lib/utils';
 import type { Color } from '@/lib/types';
 
-/** A board that only shows: no moves by hand, arrows from the analysis drawn over it. */
+/**
+ * A board that only shows: no moves by hand, arrows from the analysis drawn over it. With end, the board is dimmed
+ * and the result and why the game ended stand over it, as on the live boards.
+ */
 export function Board({
   fen,
   orientation,
@@ -14,6 +19,7 @@ export function Board({
   check,
   lastMove,
   arrows,
+  end,
 }: {
   fen: string;
   orientation: Color;
@@ -21,6 +27,7 @@ export function Board({
   check: boolean;
   lastMove?: [string, string];
   arrows: Arrow[];
+  end?: { result: string; reason?: string | null; onHide?: () => void } | null;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
@@ -55,7 +62,10 @@ export function Board({
 
   return (
     <div className="board-host relative aspect-square w-full">
-      <div ref={element} className="h-full w-full" />
+      {/* chessground owns the inner element's classes: the dimming goes on a wrapper */}
+      <div className={cn('h-full w-full', end && 'opacity-50')}>
+        <div ref={element} className="h-full w-full" />
+      </div>
       <svg
         className="pointer-events-none absolute inset-0 z-[3] h-full w-full"
         viewBox="0 0 8 8"
@@ -77,6 +87,7 @@ export function Board({
           );
         })}
       </svg>
+      {end && <EndOverlay result={end.result} reason={end.reason} onHide={end.onHide} large />}
     </div>
   );
 }

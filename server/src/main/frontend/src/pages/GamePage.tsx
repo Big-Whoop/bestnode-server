@@ -55,6 +55,9 @@ export function GamePage({ id }: { id: string }) {
   const [fold, setFold] = useState<Fold>('middle');
   const [tournament, setTournament] = useState<TournamentView | null>(null);
   const boardColumn = useRef<HTMLDivElement>(null);
+  // the result card over the final position, until it is clicked away; again for the next game
+  const [endHidden, setEndHidden] = useState(false);
+  useEffect(() => setEndHidden(false), [id]);
   const [stackHeight, setStackHeight] = useState<number | null>(null);
 
   // The middle and the tournament column are as high as the players' bars and the board between them, and reach
@@ -130,6 +133,15 @@ export function GamePage({ id }: { id: string }) {
   const position = all[Math.min(ply, all.length - 1)];
   const shown = arrows(shownAnalysis(state), arrowOptions(arrowMode));
   const { header } = view;
+  // over the final position of an ended game, as on the live boards: the result and why the game ended
+  const end =
+    view.status !== 'running' && view.end && ply >= view.moves.length && !endHidden
+      ? {
+          result: view.end.result ?? (view.end.interrupted ? 'Interrupted' : 'not counted'),
+          reason: view.end.reason || view.end.termination,
+          onHide: () => setEndHidden(true),
+        }
+      : null;
   const shortName = displayNames([namedOf(header.white), namedOf(header.black)]);
   const nameOf = (color: Color) => shortName(entrantOf(header[color]));
   // the side's line in its tournament's standings now, while the tournament column shows that tournament (F23)
@@ -224,6 +236,7 @@ export function GamePage({ id }: { id: string }) {
           check={position.check}
           lastMove={position.lastMove}
           arrows={shown}
+          end={end}
         />
         <div className="flex flex-col gap-2 @[30rem]:flex-row">
           {engine('white')}
