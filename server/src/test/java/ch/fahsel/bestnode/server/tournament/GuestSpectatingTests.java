@@ -31,6 +31,8 @@ class GuestSpectatingTests {
 		var guest = TestAccounts.http(port, database, null);
 		guest.get().uri("/api/tournaments").exchange().expectStatus().isUnauthorized();
 		guest.get().uri("/api/games").exchange().expectStatus().isUnauthorized();
+		guest.get().uri("/api/online").exchange().expectStatus().isUnauthorized();
+		guest.get().uri("/api/online/events").exchange().expectStatus().isUnauthorized();
 		guest.get().uri("/api/site").exchange().expectStatus().isOk().expectBody()
 			.jsonPath("$.guestSpectating").isEqualTo(false);
 		guest.get().uri("/").exchange().expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status)
@@ -39,5 +41,6 @@ class GuestSpectatingTests {
 		var user = TestAccounts.http(port, database, "watcher");
 		user.get().uri("/api/tournaments").exchange().expectStatus().isOk();
 		user.get().uri("/api/games").exchange().expectStatus().isOk();
+		user.get().uri("/api/online").exchange().expectStatus().isOk();
 	}
 }

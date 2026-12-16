@@ -205,7 +205,9 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 	@SuppressWarnings("unchecked")
 	public Mono<Set<UUID>> visible(Account viewer) {
 		return ask(tournaments -> tournaments.visible(viewer, access.guestSpectating()))
-			.map(effects -> (Set<UUID>) effects.reply());
+			.mapNotNull(effects -> (Set<UUID>) effects.reply())
+			// no answer in time: nothing private shows rather than ending the viewer's stream
+			.defaultIfEmpty(Set.of());
 	}
 
 	/** Whether the viewer may see the tournament; a game without one is visible to admins alone. */
@@ -260,6 +262,12 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 	public Mono<Set<String>> connectedClients() {
 		return ask(Tournaments::connectedClients).map(effects -> effects.reply() instanceof Set<?> clients
 				? (Set<String>) clients : Set.of());
+	}
+
+	/** What the tournaments hold of the engines now, for the online overview (F43). */
+	public Mono<Presence> presence() {
+		return ask(Tournaments::presence)
+			.map(effects -> effects.reply() instanceof Presence presence ? presence : Presence.NONE);
 	}
 
 	/** Hands a request to the tournaments; the effects come back once they are carried out. */
