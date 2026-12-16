@@ -3892,7 +3892,7 @@ final class Tournaments {
 	 * engine does not count against its client's. When both are away, the game starts all the same and white's clock
 	 * runs, so that it does not hold up the tournament; with available opponents only once no open game of the
 	 * tournament has an engine that is there. Replacement games (F06) start without an engine that is away only once
-	 * the clients had {@code RESTART_GRACE} to come back after the server's start, since the outage is charged to no
+	 * the clients had 15 minutes to come back after the server's start, since the outage is charged to no
 	 * one; they start first, as with both engines there (F06). {@code pending} is false while the tournament starts no
 	 * new game: paused (F24) or past its cutoff (F27). While it is paused after current moves, nothing starts without
 	 * an engine: such a game would be held until that engine is back, and starts when the pause is lifted instead.

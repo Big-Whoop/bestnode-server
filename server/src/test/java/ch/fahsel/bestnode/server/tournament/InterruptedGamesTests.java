@@ -202,7 +202,7 @@ class InterruptedGamesTests {
 
 		assertThat(after.lobby(new Clients().connect("a").lobby(), T0).launches)
 			.as("b's client may still be on its way back").isEmpty();
-		Effects graceOver = after.restartGraceOver(T0.plusSeconds(60));
+		Effects graceOver = after.restartGraceOver(T0.plusSeconds(900));
 
 		// b never came back: the game goes on without it, and its clock decides (F12)
 		assertThat(graceOver.launches).singleElement().satisfies(launch -> {

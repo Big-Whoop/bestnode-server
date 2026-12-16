@@ -1,4 +1,4 @@
-# 0059: A game starts even when both engines are away; replacement games wait one minute at most
+# 0059: A game starts even when both engines are away; replacement games wait 15 minutes at most
 
 - **Status:** accepted
 - **Date:** 2026-12-16
@@ -21,7 +21,7 @@ restart held its tournament as well.
 - Round by round, it starts when its round is released. With available opponents, it starts once no other open
   game of the tournament has an engine that is there, so that it holds nobody back and costs nobody a game they
   could have played.
-- A replacement game (F06) waits for its engines only during `RESTART_GRACE` (1 minute) after the server's start,
+- A replacement game (F06) waits for its engines only during `REPLACEMENT_GRACE` (15 minutes; Peter, 2026-12-16, after first 1 minute) after the server's start,
   since the server's outage is charged to no one; after that it starts without an engine that is away, and that
   engine's clock runs, as with a pending game. It still comes first, as F06 has it, in both round modes.
 - While a tournament is paused after current moves (F24), no game starts without an engine: it would be held until
