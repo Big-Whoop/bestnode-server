@@ -3,6 +3,7 @@ import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
 import type { Key } from '@lichess-org/chessground/types';
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { EndOverlay } from '@/components/EndOverlay';
 import { Link } from '@/components/Link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -103,7 +104,10 @@ const MiniBoard = memo(function MiniBoard({ board }: { board: BoardView }) {
   const shown = boardArrows(board);
   return (
     <div className="board-host relative aspect-square w-full">
-      <div ref={element} className={cn('h-full w-full', board.state === 'ended' && 'opacity-50')} />
+      {/* chessground owns the inner element's classes: the dimming goes on a wrapper */}
+      <div className={cn('h-full w-full', board.state === 'ended' && 'opacity-50')}>
+        <div ref={element} className="h-full w-full" />
+      </div>
       <svg className="pointer-events-none absolute inset-0 z-[3] h-full w-full" viewBox="0 0 8 8" aria-label="analysis arrows">
         {shown.map((arrow, index) => {
           const g = geometry(arrow, 'white');
@@ -116,14 +120,7 @@ const MiniBoard = memo(function MiniBoard({ board }: { board: BoardView }) {
           );
         })}
       </svg>
-      {board.state === 'ended' && (
-        <div className="absolute inset-0 z-[4] flex items-center justify-center">
-          <div className="bg-card text-card-foreground max-w-[90%] rounded-md border border-border px-3 py-1.5 text-center shadow-md">
-            <div className="text-lg font-semibold tabular-nums">{board.end?.result ?? 'not counted'}</div>
-            {board.end?.reason && <div className="text-muted-foreground text-[11px]">{board.end.reason}</div>}
-          </div>
-        </div>
-      )}
+      {board.state === 'ended' && <EndOverlay result={board.end?.result ?? 'not counted'} reason={board.end?.reason} />}
     </div>
   );
 });
