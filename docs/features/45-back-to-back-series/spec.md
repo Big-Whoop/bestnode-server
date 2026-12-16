@@ -1,6 +1,6 @@
 # F45: Back-to-back series
 
-- **Status:** draft
+- **Status:** draft (questions answered, waiting for the merge)
 - **Repositories:** server (the client and the protocol do not change)
 - **Builds on:** F34 (series, occurrences, `startsAt`, the scheduler, the series page; cron in PR 150), F33 (queued
   start for owners who are not admins), F05 (one running tournament per owner), F21 and F30 (auto-join and fillers
@@ -32,8 +32,6 @@ In:
 
 Not in:
 
-- **A break between two tournaments** (for example 5 minutes to look at the final standings): "starts as soon as the
-  previous one ends" is what was asked; see the open questions.
 - **Several running at once** in one series: back to back means one after the other. Two parallel streams are two
   series.
 - **Mixing** times and back to back in one rule ("back to back, but not before 18:00"): a later extension of the
@@ -51,12 +49,15 @@ Not in:
 ### The rule
 
 - A rule is one of three kinds: days and times, cron (F34), or **back to back**:
-  `{backToBack: true, firstStart: "2026-12-16T19:00:00Z", zone: "Europe/Zurich", last: null}`.
+  `{backToBack: true, firstStart: "2026-12-16T19:00:00Z", breakMinutes: 0, zone: "Europe/Zurich", last: null}`.
   `days`, `times` and `cron` are then empty.
 - `firstStart` is an instant at least 1 minute and at most 90 days ahead when the series is created (as `startsAt`).
   Pages show it in the viewer's zone and in the series' zone. When the series is created from a running tournament
   it may instead be `firstAfter: "<tournament id>"` (see "From a running tournament").
 - `zone` names the zone in which the last date is read and an occurrence's date is shown.
+- `breakMinutes` is the **break between tournaments**, 0 to 30 minutes, default 0 (Peter, 2026-12-16): how long
+  after the previous occurrence ended the next one starts, for example so that spectators see the final standings
+  first. With 0 it starts at once.
 - `last` is an optional date: no occurrence **opens** after the end of that day in the zone. The one open then still
   starts.
 - Of the recurrence settings of F34, these apply: **Registration opens** (`opensBeforeMinutes`, 0 min to 7 days,
@@ -88,9 +89,10 @@ An open back-to-back occurrence is started by the scheduler, as its owner (the s
 at the first tick at which:
 
 - its `startsAt`, if it has one, has come, and
-- **no occurrence of its series runs**.
+- **no occurrence of its series runs**, and
+- the last occurrence that ran ended at least `breakMinutes` ago.
 
-So it starts at most one tick (5 s, `bestnode.series.tick`) after the previous one **ends**: finished, cancelled or
+So it starts at most one tick (5 s, `bestnode.series.tick`) after the previous one **ends**, or after the break: finished, cancelled or
 deleted (F04, ADR 0056). A previous occurrence that is held by an admin pause (F24) or whose games wait for a scheduled
 update (F27) has not ended, so the next one waits too. Games stopped by a server restart are resumed as replacement
 games (F06); the tournament still runs, and the next one still waits.
@@ -101,6 +103,10 @@ tournament are free again and may join (F21's `maxTournaments` counts only tourn
 The owner may press Start earlier, as on every tournament: an admin's occurrence then runs next to the previous one
 (F33), a user's joins F33's queue behind it, which starts it when the previous one ends. The next occurrence opens
 once this one runs.
+
+During a break the tournament page shows "Starts at 20:45, after a break of 5 min" with a countdown, and the
+tournament list shows that time in the column "Starts". A break is counted from the end the server recorded, so a
+server restart during a break does not prolong it.
 
 ### When it cannot start
 
@@ -163,7 +169,7 @@ No new endpoint. Changes:
 
 - `POST /api/series`, `PUT /api/series/{id}`: `rule` may be the back-to-back kind; problems are a 400 naming the
   field: `rule.firstStart` (missing, not 1 min to 90 days ahead), `rule.firstAfter` (not a running tournament the
-  caller owns or, for admins, any running tournament), `rule` (both `backToBack` and days, times or cron).
+  caller owns or, for admins, any running tournament), `rule.breakMinutes` (not 0 to 30), `rule` (both `backToBack` and days, times or cron).
 - `GET /api/series/{id}`: `upcoming` holds the open occurrence (with `tournamentId`, `startsAt` or `startsAfter`),
   or the next opening; `skippable` is false.
 - Tournament views gain `startsAfter: {id, name}` while an open occurrence waits for the previous one to end, and
@@ -171,7 +177,7 @@ No new endpoint. Changes:
 
 ### Storage
 
-- The rule's JSON gains `backToBack`, `firstStart` and `firstAfter`: no migration for them.
+- The rule's JSON gains `backToBack`, `firstStart`, `firstAfter` and `breakMinutes`: no migration for them.
 - `series_due` keeps one row per occurrence (for back to back: the instant it opened as `due`, unique per series),
   and gains a column `number` (null for the other kinds), written in the same transaction as the occurrence. Next
   free migration number.
@@ -200,40 +206,39 @@ No change.
    "Starts when <name> #n ends".
 3. The open occurrence starts at the first tick after the previous one finished, was cancelled or was deleted, with
    auto-join and fillers; engines that played the previous one may join it.
-4. While the previous occurrence is held by an admin pause or the update cutoff, the next one does not start.
-5. With fewer than 2 entries the occurrence is retried every minute and is not cancelled; it starts when a second
+4. With a break of n minutes the open occurrence starts n minutes after the previous one ended (fixed clock), and its
+   page shows the start time during the break.
+5. While the previous occurrence is held by an admin pause or the update cutoff, the next one does not start.
+6. With fewer than 2 entries the occurrence is retried every minute and is not cancelled; it starts when a second
    engine comes.
-6. After a cancel of the open occurrence while nothing runs, or after a resume, the next opens with
+7. After a cancel of the open occurrence while nothing runs, or after a resume, the next opens with
    `startsAt = now + opensBefore`.
-7. "First start when this tournament ends": the first occurrence opens at once and starts when that tournament ends.
-8. A user's occurrence whose owner runs another tournament goes through F33's queue.
-9. Pause opens nothing; End and the last date stop new occurrences; a change applies from the next one to open,
+8. "First start when this tournament ends": the first occurrence opens at once and starts when that tournament ends.
+9. A user's occurrence whose owner runs another tournament goes through F33's queue.
+10. Pause opens nothing; End and the last date stop new occurrences; a change applies from the next one to open,
    including a change of the kind of rule.
-10. A server restart never opens an occurrence twice and keeps the numbering.
-11. Days-and-times and cron series behave as before (F34's tests pass unchanged).
-12. Only existing named colour tokens (`palette.test.ts` unchanged); the ArchUnit rules pass without a change.
+11. A server restart never opens an occurrence twice and keeps the numbering.
+12. Days-and-times and cron series behave as before (F34's tests pass unchanged).
+13. Only existing named colour tokens (`palette.test.ts` unchanged); the ArchUnit rules pass without a change.
 
 ## Decisions
 
 - **A third kind of rule, not a new object.** Back to back is a series like the others: same template, owner, pause,
   end, page and permissions. Only when an occurrence opens and starts differs. ADR 0061.
-- **Opens when the previous one starts, starts when it ends.** That gives the longest window for entries and no gap
-  between tournaments, which is what was asked.
+- **Opens when the previous one starts, starts when it ends** (after an optional break, default none). That gives
+  the longest window for entries and no gap between tournaments, which is what was asked.
 - **No late start allowance, no missed occurrences.** One open occurrence at a time can wait without piling up, and a
   stream of cancelled tournaments every 30 minutes on a quiet night would fill the list for nothing.
 - **Numbers instead of dates in the names**, since several may run on one day and the start time is not known when
   an occurrence opens.
 
+## Answers
+
+Peter, 2026-12-16: (1) too few entries: the open occurrence waits without a limit and is retried every minute; (2)
+names with a running number, "Nonstop Blitz #17"; (3) a setting **break between tournaments** (0 to 30 min, default 0)
+is added; (4) Make recurring on a running tournament offers "first start when this tournament ends"; (5) never several
+occurrences of one series at once.
+
 ## Open questions
 
-1. **Too few entries:** should the open occurrence wait without a limit for its second entry (recommended: no
-   cancelled tournaments piling up overnight, and the series goes on by itself when engines come online), or be
-   cancelled after the late start allowance like a timed one, the next one then opening at once?
-2. **Names:** "Nonstop Blitz #17" with a running number (recommended), or the date and time of the opening like the
-   timed series ("Nonstop Blitz 2026-12-16 20:41")?
-3. **Break:** start really at once when the previous one ends (recommended, as asked), or a setting "break between
-   tournaments" (0 to 30 min, default 0) so that spectators see the final standings before the next one starts?
-4. **From a running tournament:** offer "first start when this tournament ends" on Make recurring (recommended), or
-   only a first start time?
-5. **Several running occurrences:** none (recommended, one after the other), or a setting "up to n at once" for
-   admins, so that a big site runs two Nonstop Blitz in parallel in one series?
+None.

@@ -17,10 +17,10 @@ cannot drive it.
 ## Decision
 
 - A series rule has a third kind, **back to back**, with a first start (or "when this running tournament ends") and
-  an optional last date.
+  an optional last date, and an optional break between tournaments (0 to 30 min, default 0).
 - An occurrence of such a series opens when the previous one starts (or `opensBefore` ahead of the first start, or
   of now when nothing of the series runs) and starts, as its owner, at the first scheduler tick after no occurrence of
-  the series runs.
+  the series runs and the break has passed.
 - It has no due time, no late start allowance and no missed occurrences: an occurrence with too few entries waits
   and is retried every minute. Its name carries a running number.
 - Everything else is F34's: one open occurrence per series, the same start as the Start button, F33's queue for
