@@ -26,4 +26,10 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // a failure shows its whole message in the build's output (for WebTestClient the request and the response), so
+    // that a failure on a CI runner can be understood from the log alone
+    testLogging {
+        events(org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED)
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
