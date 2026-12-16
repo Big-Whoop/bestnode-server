@@ -3,6 +3,7 @@ import { initialState, reduce, type GameState } from './gameState';
 import { initialTournamentState, reduceTournament, type TournamentState } from './tournamentState';
 import { reduceBoards, type BoardStreamState, type BoardView } from './boards';
 import type {
+  OnlineView,
   Account,
   AccountClient,
   Closure,
@@ -525,5 +526,33 @@ export function useBoardStream(tournament: string | null): BoardStreamState {
     };
     return () => source.close();
   }, [tournament]);
+  return state;
+}
+
+/** The online overview (F43) as it is now. */
+export const onlineApi = {
+  get: () => call<OnlineView>('GET', '/api/online'),
+};
+
+/** The online overview over SSE (F43): a snapshot, then the whole overview after each change. */
+export function useOnlineStream(): { view: OnlineView | null; receivedAt: number; error: string | null } {
+  const [state, setState] = useState<{ view: OnlineView | null; receivedAt: number; error: string | null }>({
+    view: null,
+    receivedAt: 0,
+    error: null,
+  });
+  useEffect(() => {
+    const source = new EventSource('/api/online/events');
+    const take = (event: Event) =>
+      setState({ view: JSON.parse((event as MessageEvent<string>).data) as OnlineView, receivedAt: Date.now(), error: null });
+    source.addEventListener('snapshot', take);
+    source.addEventListener('online', take);
+    source.onerror = () => {
+      if (source.readyState === EventSource.CLOSED) {
+        setState((previous) => ({ ...previous, error: 'The connection to the server was lost. Reload the page to try again.' }));
+      }
+    };
+    return () => source.close();
+  }, []);
   return state;
 }

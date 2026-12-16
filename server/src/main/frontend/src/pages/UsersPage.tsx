@@ -3,7 +3,7 @@ import { Field, input, Notice, Problem, useSubmit } from '@/components/Form';
 import { Link } from '@/components/Link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { usersApi, usePolled, type UserQuery } from '@/lib/api';
+import { onlineApi, usersApi, usePolled, type UserQuery } from '@/lib/api';
 import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
 import type { UserDetail, UserState, UserSummary } from '@/lib/types';
@@ -58,8 +58,11 @@ const SORTS: { value: UserQuery['sort']; label: string }[] = [
 /** The admins' list of users (F42): search, filters, order and pages of 50. */
 export function UsersPage() {
   const { account, loaded } = useSession();
-  const [query, setQuery] = useState<UserQuery>({ query: '', state: '', adminsOnly: false, sort: 'username', descending: false, page: 0 });
+  const [query, setQuery] = useState<UserQuery>({ query: new URLSearchParams(window.location.search).get('q') ?? '', state: '', adminsOnly: false, sort: 'username', descending: false, page: 0 });
   const { data, error } = usePolled(() => usersApi.list(query), null, [JSON.stringify(query)]);
+  // who is connected or has the site open now (F43)
+  const { data: online } = usePolled(() => onlineApi.get(), 30_000);
+  const onlineUsers = new Set((online?.users ?? []).filter((user) => user.onSite || user.clients.some((client) => client.connectedAt != null)).map((user) => user.username));
   if (!loaded) {
     return null;
   }
@@ -119,6 +122,7 @@ export function UsersPage() {
                 <th className="px-2 py-1.5 font-medium">Username</th>
                 <th className="px-2 py-1.5 font-medium">E-mail</th>
                 <th className="px-2 py-1.5 font-medium">State</th>
+                <th className="px-2 py-1.5 font-medium">Online</th>
                 <th className="px-2 py-1.5 font-medium">Registered</th>
                 <th className="px-2 py-1.5 font-medium">Last active</th>
                 <th className="px-2 py-1.5 text-right font-medium">Clients</th>
@@ -140,6 +144,13 @@ export function UsersPage() {
                   <td className="px-2 py-1.5">
                     <StateBadge state={user.state} />
                   </td>
+                  <td className="px-2 py-1.5">
+                    {onlineUsers.has(user.username) && (
+                      <Link href="/online" className="rounded border border-success/60 px-1.5 py-0.5 text-xs text-success" onClick={(event) => event.stopPropagation()}>
+                        online
+                      </Link>
+                    )}
+                  </td>
                   <td className="px-2 py-1.5 whitespace-nowrap">{when(user.registered)}</td>
                   <td className="px-2 py-1.5 whitespace-nowrap">{when(user.lastActive)}</td>
                   <td className="px-2 py-1.5 text-right tabular-nums">
@@ -150,7 +161,7 @@ export function UsersPage() {
               ))}
               {data && data.users.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="text-muted-foreground px-2 py-3 text-center">
+                  <td colSpan={8} className="text-muted-foreground px-2 py-3 text-center">
                     No user matches.
                   </td>
                 </tr>

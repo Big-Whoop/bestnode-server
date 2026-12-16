@@ -10,6 +10,7 @@ import ch.fahsel.bestnode.server.game.ClientNotices;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.PlayerDirectory;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,12 +73,18 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 	 * client is back before the server noticed that it was gone (F06).
 	 */
 	synchronized void register(Connection connection) {
+		register(connection, null);
+	}
+
+	/** Adds a client with the software it named in its {@code hello} (F43). */
+	synchronized void register(Connection connection, String software) {
 		if (stopped) {
 			// A client that reconnects at once while the server stops: it is closed again and comes back later.
 			closeForStop(connection);
 			return;
 		}
-		Present former = clients.put(connection.client(), new Present(connection, List.of(), null, null));
+		Present former = clients.put(connection.client(),
+				new Present(connection, List.of(), null, null, software, Instant.now()));
 		publish();
 		if (former != null) {
 			LOG.info("Client {} connected again; its former connection is closed", connection.client());
@@ -192,7 +199,8 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 		Present present = clients.get(connection.client());
 		if (present != null && present.connection() == connection) {
 			List<Player> players = engines.stream().map(connection::player).toList();
-			clients.put(connection.client(), new Present(connection, players, limits, lowering));
+			clients.put(connection.client(),
+					new Present(connection, players, limits, lowering, present.software(), present.connectedAt()));
 			publish();
 		}
 	}
@@ -211,9 +219,10 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 
 	/**
 	 * A connected client; {@code limits} is {@code null} until it has reported its engines, {@code lowering} is the
-	 * pending lowering it announced with them (F44), if any.
+	 * pending lowering it announced with them (F44), if any, {@code software} {@code null} when its {@code hello} named none.
 	 */
-	private record Present(Connection connection, List<Player> players, Limits limits, Lowering lowering) {
+	private record Present(Connection connection, List<Player> players, Limits limits, Lowering lowering,
+			String software, Instant connectedAt) {
 	}
 
 	private record Snapshot(Map<String, Present> present) implements Lobby {
@@ -237,6 +246,12 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 		@Override
 		public Optional<Lowering> lowering(String client) {
 			return Optional.ofNullable(present.get(client)).map(Present::lowering);
+		}
+
+		@Override
+		public Optional<ClientInfo> info(String client) {
+			return Optional.ofNullable(present.get(client))
+				.map(found -> new ClientInfo(found.connectedAt(), found.software(), found.connection().protocol()));
 		}
 	}
 }

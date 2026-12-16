@@ -222,7 +222,7 @@ class ClientSocketHandler implements WebSocketHandler {
 		return identify(hello).map(identity -> {
 			var connection = new Connection(identity.client(), identity.clientId(), outbound,
 					new RoundTrips(properties.rttSamples()), registry, properties.maxEnginesPerClient(), hello.protocol());
-			registry.register(connection);
+			registry.register(connection, hello.software());
 			LOG.info("Client {} connected with {}, protocol {}.{}", identity.client(), hello.software(),
 					hello.protocol().major(), hello.protocol().minor());
 			return connection;

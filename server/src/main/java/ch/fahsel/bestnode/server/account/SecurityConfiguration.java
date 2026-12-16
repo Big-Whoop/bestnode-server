@@ -98,7 +98,7 @@ class SecurityConfiguration {
 				if (!access.guestSpectating()) {
 					// a guest sees only the sign-in page
 					exchanges.pathMatchers(HttpMethod.GET, "/api/games/**", "/api/tournaments/**", "/api/rankings/**",
-							"/api/series/**", "/api/clients")
+							"/api/series/**", "/api/clients", "/api/online", "/api/online/**")
 						.authenticated();
 				}
 				exchanges.anyExchange().permitAll();

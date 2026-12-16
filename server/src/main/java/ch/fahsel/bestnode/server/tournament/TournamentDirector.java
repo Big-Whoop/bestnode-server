@@ -68,10 +68,15 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 
 	/**
 	 * How long after the server's start the queued tournaments it found wait (F33), so that the clients are back and
-	 * auto-join and fillers draw from them; and how long replacement games wait for an engine that is away before
-	 * they start without it (F12).
+	 * auto-join and fillers draw from them.
 	 */
 	private static final Duration RESTART_GRACE = Duration.ofMinutes(1);
+
+	/**
+	 * How long after the server's start replacement games wait for an engine that is away before they start without
+	 * it (F12, ADR 0059; Peter, 2026-12-16: 15 minutes).
+	 */
+	private static final Duration REPLACEMENT_GRACE = Duration.ofMinutes(15);
 
 	private final TournamentRepository repository;
 
@@ -204,7 +209,9 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 	@SuppressWarnings("unchecked")
 	public Mono<Set<UUID>> visible(Account viewer) {
 		return ask(tournaments -> tournaments.visible(viewer, access.guestSpectating()))
-			.map(effects -> (Set<UUID>) effects.reply());
+			.mapNotNull(effects -> (Set<UUID>) effects.reply())
+			// no answer in time: nothing private shows rather than ending the viewer's stream
+			.defaultIfEmpty(Set.of());
 	}
 
 	/** Whether the viewer may see the tournament; a game without one is visible to admins alone. */
@@ -275,6 +282,12 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 			case LimitsChange change -> change.requestId();
 			default -> null;
 		};
+	}
+
+	/** What the tournaments hold of the engines now, for the online overview (F43). */
+	public Mono<Presence> presence() {
+		return ask(Tournaments::presence)
+			.map(effects -> effects.reply() instanceof Presence presence ? presence : Presence.NONE);
 	}
 
 	/** Hands a request to the tournaments; the effects come back once they are carried out. */
@@ -364,7 +377,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 				Mono<Input> queuedLater = queued.isEmpty() ? Mono.empty()
 						: Mono.delay(RESTART_GRACE).map(tick -> new Input.QueuedLater(queued));
 				// replacement games whose engine is still away go on without it after the grace (F12)
-				Mono<Input> graceOver = Mono.delay(RESTART_GRACE).map(tick -> new Input.RestartGraceOver());
+				Mono<Input> graceOver = Mono.delay(REPLACEMENT_GRACE).map(tick -> new Input.RestartGraceOver());
 				Flux<Input> inputs = Flux.merge(requests.asFlux(), directory.lobby().map(Input.LobbyChanged::new),
 						ended, updateInputs, queuedLater, graceOver);
 				// One input at a time, each carried out before the next is handled.
@@ -557,7 +570,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 		record QueuedLater(List<UUID> ids) implements Input {
 		}
 
-		/** The clients had {@code RESTART_GRACE} to come back after the start (F12). */
+		/** The clients had {@code REPLACEMENT_GRACE} to come back after the start (F12). */
 		record RestartGraceOver() implements Input {
 		}
 

@@ -15,7 +15,7 @@ export const SYSTEM_DETAILS: Record<ClientSystem, { name: string; files: string;
     name: 'macOS 13 or later',
     files: 'BestNode-Client-<version>-arm64.dmg (Apple silicon) or -x64.dmg (Intel)',
     firstOpen:
-      'Drag BestNode Client to Applications. The first time macOS refuses to open it: open System Settings, Privacy & Security, and click "Open Anyway".',
+      'Drag BestNode-Client to Applications. The first time macOS refuses to open it: open System Settings, Privacy & Security, and click "Open Anyway".',
   },
   linux: {
     name: 'Linux (x86-64 and arm64)',

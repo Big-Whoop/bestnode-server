@@ -95,6 +95,11 @@ final class Connection {
 		return client;
 	}
 
+	/** The protocol version the client speaks, as {@code major.minor} (F43). */
+	String protocol() {
+		return protocol.major() + "." + protocol.minor();
+	}
+
 	/** The client's id in the database, or {@code null} in yolo mode. */
 	UUID clientId() {
 		return clientId;

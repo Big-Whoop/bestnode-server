@@ -1436,6 +1436,86 @@ final class Tournaments {
 		return new Effects().reply(lobby.clients().stream().filter(lobby::connected).collect(Collectors.toSet()));
 	}
 
+	/**
+	 * What the tournaments hold of the engines now, for the online overview (F43): the reservations that the next
+	 * scheduling pass would make (one game's footprint per present active entry of a running tournament that has no
+	 * game running and a game left), the entries that are away, and the entries of tournaments before their start.
+	 */
+	Effects presence() {
+		List<Presence.Reservation> reservations = new ArrayList<>();
+		List<Presence.Absence> absences = new ArrayList<>();
+		List<Presence.Entered> entered = new ArrayList<>();
+		// what the running games use of each client, as the scheduling pass counts it
+		var usage = new Usage(lobby::limits);
+		for (Tournament tournament : tournaments.values()) {
+			tournament.pairings()
+				.stream()
+				.filter(pairing -> pairing.status() == Pairing.Status.PLAYING)
+				.forEach(pairing -> usage.add(seats(tournament, pairing), tournament.settings().ponder()));
+		}
+		deletedGames.values().forEach(stopped -> usage.add(stopped.seats(), stopped.ponder()));
+		Map<String, Footprint> used = new HashMap<>();
+		lobby.clients().forEach(client -> used.put(client, usage.used(client)));
+		for (Tournament tournament : tournaments.values()) {
+			var named = new Presence.Named(tournament.id(), tournament.settings().name());
+			if (tournament.status() == TournamentStatus.REGISTERING) {
+				tournament.activeEntries()
+					.stream()
+					.filter(entry -> entry.engine() != null)
+					.forEach(entry -> entered.add(new Presence.Entered(named, entry.client(), entry.engine())));
+				continue;
+			}
+			if (tournament.status() != TournamentStatus.RUNNING) {
+				continue;
+			}
+			for (Entry entry : tournament.activeEntries()) {
+				List<UUID> games = tournament.pairings()
+					.stream()
+					.filter(pairing -> pairing.status() == Pairing.Status.PLAYING && pairing.involves(entry.id())
+							&& pairing.gameId() != null)
+					.map(Pairing::gameId)
+					.toList();
+				Optional<Usage.Seat> seat = seat(tournament, entry);
+				if (seat.isEmpty()) {
+					if (entry.engine() != null) {
+						absences.add(new Presence.Absence(named, entry.client(), entry.engine(), entry.shownName(),
+								absentSince.get(new EntryKey(tournament.id(), entry.id())), games));
+					}
+					continue;
+				}
+				if (games.isEmpty() && open(tournament, entry)) {
+					reservations.add(new Presence.Reservation(named, entry.client(), entry.engine(),
+							seat.get().footprint(), waitsFor(tournament, entry)));
+				}
+			}
+		}
+		return new Effects().reply(new Presence(List.copyOf(reservations), List.copyOf(absences), List.copyOf(entered),
+				Map.copyOf(used)));
+	}
+
+	/** What the next game of an entry without a running game waits for, as the online overview says it (F43). */
+	private String waitsFor(Tournament tournament, Entry entry) {
+		if (effective(tournament) != null) {
+			return "pause";
+		}
+		Optional<Pairing> next = tournament.pairings()
+			.stream()
+			.filter(pairing -> pairing.involves(entry.id()) && !pairing.bye()
+					&& (pairing.status() == Pairing.Status.PENDING || pairing.status() == Pairing.Status.INTERRUPTED))
+			.findFirst();
+		if (next.isEmpty()) {
+			return "no-game-left";
+		}
+		if (tournament.settings().roundByRound() && next.get().round() > tournament.releasedRound()) {
+			return "next-round";
+		}
+		String opponent = next.get().white().equals(entry.id()) ? next.get().black() : next.get().white();
+		boolean busy = tournament.pairings()
+			.stream()
+			.anyMatch(pairing -> pairing.status() == Pairing.Status.PLAYING && pairing.involves(opponent));
+		return busy ? "opponent-playing" : "room";
+	}
+
 	/** The viewer's own connected clients with their engines, for entering and engine slots. */
 	Effects clients(Account viewer) {
 		if (viewer == null) {
@@ -3920,7 +4000,7 @@ final class Tournaments {
 	 * engine does not count against its client's. When both are away, the game starts all the same and white's clock
 	 * runs, so that it does not hold up the tournament; with available opponents only once no open game of the
 	 * tournament has an engine that is there. Replacement games (F06) start without an engine that is away only once
-	 * the clients had {@code RESTART_GRACE} to come back after the server's start, since the outage is charged to no
+	 * the clients had 15 minutes to come back after the server's start, since the outage is charged to no
 	 * one; they start first, as with both engines there (F06). {@code pending} is false while the tournament starts no
 	 * new game: paused (F24) or past its cutoff (F27). While it is paused after current moves, nothing starts without
 	 * an engine: such a game would be held until that engine is back, and starts when the pause is lifted instead.
