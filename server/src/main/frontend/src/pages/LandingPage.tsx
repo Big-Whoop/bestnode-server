@@ -140,14 +140,14 @@ function FeedItem({ tournament, view }: { tournament: TournamentSummary; view?: 
                   />
                 </span>
               )}
-              <span className="text-muted-foreground w-28 shrink-0 whitespace-nowrap text-xs tabular-nums">
+              <span className="text-muted-foreground min-w-28 shrink-0 whitespace-nowrap text-xs tabular-nums">
                 {tournament.gamesPlayed}/{tournament.games} · {timeControl}
               </span>
             </span>
             {summary && summary.games > 0 && (
               <span className="flex items-center gap-3" title={`White ${summary.whiteWins}, draws ${summary.draws}, Black ${summary.blackWins}`}>
                 <ResultsBar view={view!} className="h-1.5 w-full max-w-64" />
-                <span className="text-muted-foreground w-28 shrink-0 whitespace-nowrap text-xs tabular-nums">
+                <span className="text-muted-foreground min-w-28 shrink-0 whitespace-nowrap text-xs tabular-nums">
                   W {summary.whiteWins} · D {summary.draws} · B {summary.blackWins}
                 </span>
               </span>

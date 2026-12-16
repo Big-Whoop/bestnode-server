@@ -44,7 +44,9 @@ export function GamesBar({ view, className }: { view: TournamentView; className?
   const share = (n: number) => (all ? (100 * n) / all : 0);
   return (
     <span className={cn('bg-pending-track relative block h-2.5 overflow-hidden rounded-full', className)}>
-      <span className="bg-success absolute inset-y-0 left-0" style={{ width: `${share(total.completed + total.failed)}%` }} />
+      <span className="bg-success absolute inset-y-0 left-0" style={{ width: `${share(total.completed)}%` }} />
+      {/* red, the colour of errors, for the games an engine failed in, as in the round segments */}
+      <span className="bg-danger absolute inset-y-0" style={{ left: `${share(total.completed)}%`, width: `${share(total.failed)}%` }} />
       <span className="bg-info-strong absolute inset-y-0" style={{ left: `${share(total.completed + total.failed)}%`, width: `${share(total.running)}%` }} />
     </span>
   );
@@ -98,7 +100,7 @@ function Banner({ view }: { view: TournamentView }) {
               <b className="text-lg">{done}</b> of {all} games
             </span>
             <span className="flex gap-2">
-              {released && playsInRounds(view) && <span className="text-muted-foreground">{roundText(view, released.round)}</span>}
+              {released && playsInRounds(view) && progressOf(view).rounds.length > 1 && <span className="text-muted-foreground">{roundText(view, released.round)}</span>}
               <span className="text-info">{total.running} running</span>
             </span>
           </span>
