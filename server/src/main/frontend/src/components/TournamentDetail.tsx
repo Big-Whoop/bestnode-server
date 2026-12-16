@@ -184,12 +184,15 @@ export function EntryStandings({
   act,
   current,
   single = false,
+  bare = false,
 }: {
   view: TournamentView;
   act: (run: () => Promise<unknown>, confirm?: string) => void;
   current?: string;
   /** In the game page's tournament column: a list of {@link SharedLists}, without the live links (the rounds have them). */
   single?: boolean;
+  /** Inside another card, below a fine line, instead of a card of its own (the start page's tournament). */
+  bare?: boolean;
 }) {
   const [open, setOpen] = useStoredFlag('bestnode.tournamentColumn.standings', true);
   const liveLinks = !single;
@@ -511,12 +514,23 @@ export function EntryStandings({
       </SharedList>
     );
   }
+  const header = (
+    <CardHeader className="flex-wrap">
+      {title}
+      {controls}
+    </CardHeader>
+  );
+  if (bare) {
+    return (
+      <div className="@container border-t border-border" data-standings-bare>
+        {header}
+        {body}
+      </div>
+    );
+  }
   return (
     <Card className="@container">
-      <CardHeader className="flex-wrap">
-        {title}
-        {controls}
-      </CardHeader>
+      {header}
       {body}
     </Card>
   );

@@ -138,12 +138,13 @@ function Featured({ id }: { id: string }) {
     run().catch((problem: Error) => setFailure(problem.message));
   };
   return (
-    <div className="mt-4 flex flex-col gap-3">
+    // one card: the banner, then the standings below a fine line (Peter 2026-12-16)
+    <div className="flex flex-col gap-3">
       <Card>
         <Banner view={view} />
+        <EntryStandings view={view} act={act} bare />
       </Card>
       {failure && <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{failure}</p>}
-      <EntryStandings view={view} act={act} />
     </div>
   );
 }
