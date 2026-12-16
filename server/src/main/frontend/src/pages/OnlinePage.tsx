@@ -47,7 +47,7 @@ function Bar({ label, used, reserved, limit, share, text }: { label: string; use
     <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title={`${label}: ${used} used by games, ${reserved} reserved, of ${limit}`}>
       <span className="w-12 text-right">{label}</span>
       <span className="relative flex h-2 w-24 overflow-hidden rounded bg-pending-track">
-        <span className="bg-info-strong" style={{ width: percent(used) }} />
+        <span className="bg-running-bar" style={{ width: percent(used) }} />
         <span className="bg-pending" style={{ width: percent(reserved) }} />
         {share > 0 && share < 100 && <span className="absolute top-0 bottom-0 w-px bg-foreground/60" style={{ left: `${share}%` }} title={`auto-join share ${share} %`} />}
       </span>
