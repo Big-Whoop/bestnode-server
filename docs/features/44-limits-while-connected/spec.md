@@ -81,8 +81,10 @@ The three choices:
 
 Which games and entries go, so that the dialog can name them and the server does exactly that:
 
-- **Games (now):** until in use fits, the most recently started running game of the client is ended, then the
-  next; if only the auto-join share is exceeded, only games of auto-joined entries. A game with one seat on the
+- **Games (now): the owner picks them** (Peter, 2026-12-16). The dialog lists every running game of the client
+  with what it costs here; the owner ticks the games to end. *Lower the limits* is enabled only once the ticked
+  games free enough: in use without them fits the new limits, and, when the auto-join share is lowered, the
+  auto-joined games without them fit the new share. Nothing is preselected. A game with one seat on the
   client is lost by that seat, termination `abandoned`, reason "its owner lowered the client's limits" (as F22's
   guard, which ends a seat as `abandoned`). A game with both seats on the client costs nobody but its owner: it is
   **aborted** and its pairing goes back to pending and is played again from its start position.
@@ -98,8 +100,13 @@ The new limits are 8 threads and 16 GB." For the share, a second sentence in the
 
 The choices are radio cards, each with what it costs, from `limitsImpact`:
 
-- **Now**: "Ends and loses 2 running games: obsidian-16 vs Stockfish 17 (Cup A, round 4), … Withdraws 1 entry and
-  loses its remaining 6 games: obsidian-16 in Cup B."
+- **Now**: "Withdraws 1 entry and loses its remaining 6 games: obsidian-16 in Cup B." and below it the games to
+  pick from, one row each with a check box: white and black, tournament and round, moves played, started, and its
+  cost here ("4 threads · 4.1 GB", "auto" for an auto-joined seat). Above the rows a meter in the words of the
+  limits: "Free at least 4 threads and 2.4 GB: ticked 4 threads and 4.1 GB ✓" (the missing part in the error
+  colour until enough is ticked, then the success colour). Each ticked row says "ends and is lost" or, with
+  both seats here, "aborted and played again". A game with both seats here is sorted first, since it costs no
+  one else a result.
 - **After the running games**: "Starts no new game beyond the new limits. The limits drop when 3 running games
   have ended (about 12 min by their clocks). Withdraws 1 entry when its game ends: obsidian-16 in Cup B." or
   "Nothing is lost."
@@ -176,11 +183,14 @@ All from client to server unless noted; each answered as named. `Limits` in a me
 
 - `limitsCheck {requestId, limits}` → `limitsImpact {requestId, committed, now, afterGames, afterTournaments}`
   (server to client), where `committed` is `{inUse, reserved, autoInUse, autoReserved}` in footprints, and each
-  choice lists `games` (`gameId`, tournament id and name, round, white and black display names, started) and
-  `entries` (tournament id and name, engine, games left) it would cost; `afterGames` also the running games it
+  choice lists `games` (`gameId`, tournament id and name, round, white and black display names, moves,
+  started, cost on this client, whether both seats are here; for `now` every running game of the client to pick
+  from, with the footprint that must be freed) and `entries` (tournament id and name, engine, games left) it would cost; `afterGames` also the running games it
   waits for; `afterTournaments` the tournaments it waits for.
-- `limitsChange {requestId, limits, when}` with `when` missing (apply at once), `NOW`, `AFTER_GAMES` or
-  `AFTER_TOURNAMENTS` → `limitsState` on success, or `limitsImpact` when the choice now costs more than the
+- `limitsChange {requestId, limits, when, endGames}` with `when` missing (apply at once), `NOW`, `AFTER_GAMES` or
+  `AFTER_TOURNAMENTS`; for `NOW`, `endGames` lists the game ids the owner ticked, and the server refuses a
+  selection that does not free enough (or names a game that is no longer running) with a fresh `limitsImpact`
+  → `limitsState` on success, or `limitsImpact` when the choice now costs more than the
   impact the client last received (the client sends that impact's `requestId`).
 - `limitsState {current, lowering}` (server to client) with `lowering` = `{limits, when, tournaments}` or missing.
 - `Engines.limits` gains `lowering` (the same shape), so a reconnect continues a pending lowering.
@@ -209,8 +219,10 @@ All from client to server unless noted; each answered as named. `Limits` in a me
 3. A lowering that everything committed fits applies at once, without a dialog.
 4. A lowering that does not fit shows the dialog with the committed numbers and, per choice, exactly the games and
    entries the server then ends and withdraws (test: the impact's lists equal what happens).
-5. *Now*: the most recently started games are ended first; one seat on the client loses as `abandoned` with the
-   reason; both seats on the client abort and the pairing is played again; then entries are withdrawn by F22's
+5. *Now*: the dialog lists every running game of the client; *Lower the limits* is enabled only when the ticked
+   games free enough (threads, memory and the share, at the boundary exactly); exactly the ticked games end, a
+   selection that no longer frees enough is refused with a fresh impact; one seat on the client loses as
+   `abandoned` with the reason; both seats on the client abort and the pairing is played again; then entries are withdrawn by F22's
    rule; only auto-joined games and entries when only the share is exceeded.
 6. *After the running games*: no game starts beyond the new limits; no running game is ended; entries that do not
    fit are withdrawn after their game; the lowering is done when in use fits; the client's guard never refuses an
@@ -238,15 +250,15 @@ All from client to server unless noted; each answered as named. `Limits` in a me
 
 ## Open questions
 
-Each with a recommendation; the spec above follows the recommendations.
+All answered (Peter, 2026-12-16): question 2 as below, the rest as recommended. The questions stay below for the record.
 
-1. **Games ended by *Now*:** lost by the client's side as `abandoned`, as you described (recommended); or
+1. **Games ended by *Now*:** lost by the client's side as `abandoned`, as you described (recommended, taken); or
    interrupted and continued later as replacement games from their position (F06), which loses no game but keeps
    the pairing open until there is room again?
-2. **Order of ended games:** most recently started first (recommended: least played is lost), or the games with
-   the largest footprint first (fewest games lost)?
-3. **New tournaments during *after the running tournaments*:** refused until the lowering is done (recommended:
+2. **Order of ended games:** answered (Peter, 2026-12-16): the owner picks the games from a list; OK only once
+   the selection frees enough.
+3. **New tournaments during *after the running tournaments*:** refused until the lowering is done (recommended, taken:
    simple and predictable), or allowed if they fit the new limits together with everything committed?
-4. **Offline lowering:** pending after the running tournaments (recommended), or keep today's silent withdrawal?
-5. **Engines while connected:** stay locked (recommended for this feature), or also open adding an engine (it
+4. **Offline lowering:** pending after the running tournaments (recommended, taken), or keep today's silent withdrawal?
+5. **Engines while connected:** stay locked (recommended for this feature, taken), or also open adding an engine (it
    cannot touch anything running) in a follow-up?
