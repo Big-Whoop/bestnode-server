@@ -561,3 +561,24 @@ export function TournamentFollow({ view }: { view: TournamentView }) {
     </>
   );
 }
+
+/**
+ * The follow dropdown of a tournament on the list of tournaments. The server keeps one follow per page, so a choice
+ * here is stored as the tournament's page would store it and opens that page, which follows from there; the list
+ * itself follows nothing and so never leaves on its own.
+ */
+export function ListedFollow({ view }: { view: TournamentView }) {
+  if (view.status !== 'running') {
+    return null;
+  }
+  const choose = (target: FollowTarget | null) => {
+    if (!target) {
+      return;
+    }
+    window.sessionStorage.removeItem(offKey(view.id));
+    const follow: Follow = { target, from: TOURNAMENT_PAGE, seen: playingIds(view, TOURNAMENT_PAGE), to: null };
+    window.sessionStorage.setItem(storageKey(view.id), JSON.stringify(follow));
+    navigate(`/tournaments/${encodeURIComponent(view.id)}`);
+  };
+  return <FollowSelect view={view} current={TOURNAMENT_PAGE} follow={null} onChange={choose} />;
+}

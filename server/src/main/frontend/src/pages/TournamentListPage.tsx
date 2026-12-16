@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
-import { TournamentFollow } from '@/components/Follow';
+import { ListedFollow } from '@/components/Follow';
 import { Link } from '@/components/Link';
 import { LiveBoards } from '@/components/LiveBoards';
 import { PauseBadge } from '@/components/Pause';
@@ -140,7 +140,7 @@ function RunningCard({ tournament }: { tournament: TournamentSummary }) {
   }
   return (
     <div data-running-card>
-      <TournamentCard view={state.view} error={state.error} act={act} failure={failure} listed follow={<TournamentFollow view={state.view} />} />
+      <TournamentCard view={state.view} error={state.error} act={act} failure={failure} listed follow={<ListedFollow view={state.view} />} />
     </div>
   );
 }
@@ -188,7 +188,7 @@ export function TournamentListPage() {
     ),
   ];
   // the button sits in the header of the first list shown, so that it takes no row of its own
-  const first = sections.find(([, , of]) => of.length > 0)?.[0];
+  const first = sections.find(([key, , of]) => of.length > 0 || (key === 'running' && featured.length > 0))?.[0];
   const empty = data !== undefined && data !== null && tournaments.length === 0;
   const newTournament = account && (
     <Button className="h-7 px-2.5" onClick={() => navigate('/tournaments/new')} data-new-tournament>
@@ -214,11 +214,24 @@ export function TournamentListPage() {
       )}
       {sections.map(([key, title, of]) => (
         <Fragment key={key}>
-          {key === 'running' && featured.map((tournament) => <RunningCard key={tournament.id} tournament={tournament} />)}
+          {key === 'running' && featured.length > 0 && (
+            <>
+              <div className="flex items-center justify-between gap-3 px-3" data-running-heading>
+                <h2 className="font-semibold">Running</h2>
+                <span className="flex items-center gap-3">
+                  <span className="text-muted-foreground text-sm">{running.length}</span>
+                  {key === first ? newTournament : undefined}
+                </span>
+              </div>
+              {featured.map((tournament) => (
+                <RunningCard key={tournament.id} tournament={tournament} />
+              ))}
+            </>
+          )}
           <Section
             title={title}
             tournaments={of}
-            action={key === first ? newTournament : undefined}
+            action={key === first && key !== 'running' ? newTournament : undefined}
             {...(key === 'running' ? { folded: moreFolded, onFold: setMoreFolded } : {})}
           />
           {key === 'running' && <LiveBoards kind="tournaments" />}
