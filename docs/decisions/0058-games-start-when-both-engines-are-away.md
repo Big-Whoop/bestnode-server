@@ -23,7 +23,9 @@ restart held its tournament as well.
   could have played.
 - A replacement game (F06) waits for its engines only during `RESTART_GRACE` (1 minute) after the server's start,
   since the server's outage is charged to no one; after that it starts without an engine that is away, and that
-  engine's clock runs, as with a pending game.
+  engine's clock runs, as with a pending game. It still comes first, as F06 has it, in both round modes.
+- While a tournament is paused after current moves (F24), no game starts without an engine: it would be held until
+  that engine is back. It starts when the pause is lifted.
 - The arbiter no longer needs one ready side to begin: when both sides are away, white's clock starts once the
   game is no longer held for its followers, and nobody is late for `ready`.
 

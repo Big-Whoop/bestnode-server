@@ -3893,15 +3893,20 @@ final class Tournaments {
 	 * runs, so that it does not hold up the tournament; with available opponents only once no open game of the
 	 * tournament has an engine that is there. Replacement games (F06) start without an engine that is away only once
 	 * the clients had {@code RESTART_GRACE} to come back after the server's start, since the outage is charged to no
-	 * one. {@code pending} is false while the tournament starts no new game: paused (F24) or past its cutoff (F27).
+	 * one; they start first, as with both engines there (F06). {@code pending} is false while the tournament starts no
+	 * new game: paused (F24) or past its cutoff (F27). While it is paused after current moves, nothing starts without
+	 * an engine: such a game would be held until that engine is back, and starts when the pause is lifted instead.
 	 */
 	private void startWithoutAway(Effects effects, UUID id, boolean pending, Usage usage, GameCounts counts) {
 		Tournament tournament = tournaments.get(id);
 		boolean roundByRound = tournament.settings().roundByRound();
 		int upTo = roundByRound ? tournament.releasedRound() : Integer.MAX_VALUE;
+		if (frozen(tournament)) {
+			return;
+		}
 		startGames(effects, id, pairing -> {
-			boolean due = pending && pairing.status() == Pairing.Status.PENDING && pairing.round() <= upTo
-					|| replacementsGoOn && pairing.resumable();
+			boolean replacement = replacementsGoOn && pairing.resumable();
+			boolean due = pending && pairing.status() == Pairing.Status.PENDING && pairing.round() <= upTo || replacement;
 			if (!due) {
 				return false;
 			}
@@ -3910,7 +3915,7 @@ final class Tournaments {
 			if (whiteHere && blackHere) {
 				return false;
 			}
-			if (roundByRound) {
+			if (roundByRound || replacement) {
 				return true;
 			}
 			if (whiteHere || blackHere) {
@@ -3920,12 +3925,16 @@ final class Tournaments {
 		}, true, usage, counts);
 	}
 
-	/** Whether no open game of the tournament but {@code except} has an engine that is connected (F12). */
+	/**
+	 * Whether no game of the tournament but {@code except} that is still to start has an engine that is connected
+	 * (F12); a game that can never fit its clients' limits holds nobody back, as in {@link #lowestDue}.
+	 */
 	private boolean onlyAwayLeft(Tournament tournament, Pairing except) {
 		return tournament.pairings()
 			.stream()
 			.filter(pairing -> !pairing.key().equals(except.key()) && !pairing.bye() && active(tournament, pairing))
-			.filter(pairing -> pairing.status() == Pairing.Status.PENDING || pairing.status() == Pairing.Status.INTERRUPTED)
+			.filter(pairing -> pairing.status() == Pairing.Status.PENDING && canEverFit(tournament, pairing)
+					|| pairing.resumable())
 			.noneMatch(pairing -> here(tournament, pairing.white()) || here(tournament, pairing.black()));
 	}
 

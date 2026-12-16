@@ -459,6 +459,20 @@ class ArbiterTests {
 	}
 
 	@Test
+	void aGameWhoseSidesAreBothAwayWaitsForItsFollowersThenRunsWhitesClock() {
+		arbiter = new Arbiter(new GameSetup(GAME, 1, new TestPlayer("white-client", "white-engine"),
+				new TestPlayer("black-client", "black-engine"), Notation.START_FEN, new TimeControl(60_000, 0)),
+				new ArbiterProperties(Duration.ofSeconds(1), Duration.ofSeconds(30), NO_TOLERANCE), color -> roundTrip.get(),
+				Instant.now(), true);
+		arbiter.on(new Input.Disconnected(Color.WHITE), now);
+		arbiter.on(new Input.Disconnected(Color.BLACK), now);
+
+		assertThat(arbiter.on(new Input.Start(), now).deadline()).as("held for the followers").isNull();
+		assertThat(arbiter.on(new Input.ReadyTimedOut(), now).finished()).as("nobody is late for ready").isNull();
+		assertThat(arbiter.on(new Input.Released(), now + 5_000).deadline()).isEqualTo(new Arbiter.Deadline(0, 60_000));
+	}
+
+	@Test
 	void aPresentSideThatIsNotReadyInTimeLosesWhenItsOpponentIsAway() {
 		arbiter = arbiter(Notation.START_FEN, 60_000, 0);
 		arbiter.on(new Input.Disconnected(Color.BLACK), now);
