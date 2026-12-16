@@ -12,6 +12,7 @@ import {
 } from 'chart.js';
 import { useEffect, useRef } from 'react';
 import { graphLimit, graphTicks, type ScoreChart } from '@/lib/gameState';
+import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Filler, Tooltip);
@@ -68,6 +69,8 @@ export function EvalGraph({
   onSelect: (ply: number) => void;
   vertical?: boolean;
 }) {
+  // drawn again in the other theme's colours when the theme changes
+  const { theme } = useTheme();
   const canvas = useRef<HTMLCanvasElement>(null);
   const instance = useRef<Chart<'line', (number | null)[], number> | null>(null);
   const data = useRef(chart);
@@ -166,7 +169,7 @@ export function EvalGraph({
       created.destroy();
       instance.current = null;
     };
-  }, [vertical]);
+  }, [vertical, theme]);
 
   useEffect(() => {
     const created = instance.current;

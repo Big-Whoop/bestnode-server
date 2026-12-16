@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectedFor, filterTree, gameCounts, memory, summary } from '@/lib/online';
+import { connectedFor, filterTree, gameCounts, loweringText, memory, summary } from '@/lib/online';
 import type { OnlineEngine, OnlineUser } from '@/lib/types';
 
 function engine(name: string, state: OnlineEngine['state']): OnlineEngine {
@@ -56,5 +56,18 @@ describe('online overview', () => {
     expect(byEngine[0].clients).toHaveLength(1);
     expect(byEngine[0].clients[0].engines.map((each) => each.name)).toEqual(['Berserk']);
     expect(filterTree(USERS, 'erin', new Set()).map((user) => user.username)).toEqual(['erin']);
+  });
+});
+
+describe('loweringText', () => {
+  const limits = { threads: 8, memoryMb: 16384, autoJoinPercent: 50 };
+
+  it('names the tournaments a lowering waits for', () => {
+    const text = loweringText({ limits, when: 'after-tournaments', tournaments: [{ id: 'a', name: 'Cup A' }, { id: 'b', name: 'Cup B' }] });
+    expect(text).toBe(`lowering to 8 threads · ${memory(16384)} after Cup A, Cup B`);
+  });
+
+  it('says after the running games', () => {
+    expect(loweringText({ limits, when: 'after-games' })).toBe(`lowering to 8 threads · ${memory(16384)} after the running games`);
   });
 });

@@ -240,7 +240,9 @@ public class Online implements SmartLifecycle {
 			if (admin) {
 				builder.software = info.software();
 				builder.protocol = info.protocol();
-				builder.limits = lobby.limits(client).orElse(null);
+				builder.limits = presence.limits().containsKey(client) ? presence.limits().get(client)
+						: lobby.limits(client).orElse(null);
+				builder.lowering = presence.lowerings().get(client);
 				builder.used = presence.used().getOrDefault(client, new Footprint(0, 0));
 				builder.reserved = presence.reservations()
 					.stream()
@@ -289,7 +291,7 @@ public class Online implements SmartLifecycle {
 				ClientBuilder client = clients.get(index);
 				String name = guest ? names.user(user) + " / Client " + (index + 1) : client.name;
 				built.add(new OnlineView.Client(name, client.connectedAt, client.awaySince, client.software,
-						client.protocol, client.limits, client.used, client.reserved, List.copyOf(client.engines)));
+						client.protocol, client.limits, client.used, client.reserved, client.lowering, List.copyOf(client.engines)));
 			}
 			nodes.add(new OnlineView.User(guest ? names.user(user) : user,
 					guest ? null : state.web().users().contains(user), List.copyOf(built)));
@@ -399,6 +401,8 @@ public class Online implements SmartLifecycle {
 		private String protocol;
 
 		private ch.fahsel.bestnode.protocol.Limits limits;
+
+		private ch.fahsel.bestnode.protocol.Lowering lowering;
 
 		private Footprint used;
 

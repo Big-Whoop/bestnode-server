@@ -8,6 +8,12 @@ import ch.fahsel.bestnode.server.book.Book;
 import ch.fahsel.bestnode.server.game.Opening;
 import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Limits;
+import ch.fahsel.bestnode.protocol.LimitsChange;
+import ch.fahsel.bestnode.protocol.LimitsCheck;
+import ch.fahsel.bestnode.protocol.LimitsImpact;
+import ch.fahsel.bestnode.protocol.LimitsState;
+import ch.fahsel.bestnode.protocol.Lowering;
+import ch.fahsel.bestnode.protocol.Message;
 import ch.fahsel.bestnode.protocol.Maintenance;
 import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.protocol.Variant;
@@ -46,6 +52,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -63,6 +70,8 @@ final class Tournaments {
 
 	/** What a player without a measured footprint is taken to use: one thread and one MB (F22). */
 	private static final Footprint LEAST_FOOTPRINT = new Footprint(1, 1);
+
+	private static final Footprint NOTHING = new Footprint(0, 0);
 
 	/**
 	 * How many rounds past the lowest one due games start with available opponents (ADR 0044): enough to fill the
@@ -163,6 +172,18 @@ final class Tournaments {
 
 	/** The connected clients told where the update stands, since they connected or it changed (F27). */
 	private final Set<String> toldClients = new HashSet<>();
+
+	/**
+	 * Per connected client that reported its engines, the limits in force and a pending lowering (F44, ADR 0060); in
+	 * memory only, because the client announces a pending lowering again whenever it connects.
+	 */
+	private final Map<String, ClientLimits> clientLimits = new HashMap<>();
+
+	/** The last impact each client was shown, so that a change never costs more than its owner saw (F44). */
+	private final Map<String, LimitsImpact> shownImpacts = new HashMap<>();
+
+	/** When each running game started, for the games a lowering of the limits lets its owner end (F44). */
+	private final Map<UUID, Instant> gameStarts = new HashMap<>();
 
 	/**
 	 * @param loaded the tournaments from the database; a game that was being played when the server stopped
@@ -1425,7 +1446,7 @@ final class Tournaments {
 		List<Presence.Absence> absences = new ArrayList<>();
 		List<Presence.Entered> entered = new ArrayList<>();
 		// what the running games use of each client, as the scheduling pass counts it
-		var usage = new Usage(lobby::limits);
+		var usage = new Usage(this::limits);
 		for (Tournament tournament : tournaments.values()) {
 			tournament.pairings()
 				.stream()
@@ -1435,6 +1456,14 @@ final class Tournaments {
 		deletedGames.values().forEach(stopped -> usage.add(stopped.seats(), stopped.ponder()));
 		Map<String, Footprint> used = new HashMap<>();
 		lobby.clients().forEach(client -> used.put(client, usage.used(client)));
+		Map<String, Limits> inForce = new HashMap<>();
+		lobby.clients().forEach(client -> limits(client).ifPresent(limits -> inForce.put(client, limits)));
+		Map<String, Lowering> lowerings = new HashMap<>();
+		clientLimits.forEach((client, state) -> {
+			if (state.pending() != null && lobby.reported(client)) {
+				lowerings.put(client, state.pending());
+			}
+		});
 		for (Tournament tournament : tournaments.values()) {
 			var named = new Presence.Named(tournament.id(), tournament.settings().name());
 			if (tournament.status() == TournamentStatus.REGISTERING) {
@@ -1469,7 +1498,7 @@ final class Tournaments {
 			}
 		}
 		return new Effects().reply(new Presence(List.copyOf(reservations), List.copyOf(absences), List.copyOf(entered),
-				Map.copyOf(used)));
+				Map.copyOf(used), Map.copyOf(inForce), Map.copyOf(lowerings)));
 	}
 
 	/** What the next game of an entry without a running game waits for, as the online overview says it (F43). */
@@ -1503,7 +1532,7 @@ final class Tournaments {
 		Set<String> names = new TreeSet<>(lobby.clients());
 		List<ClientView> clients = names.stream()
 			.filter(name -> viewer.yolo() || viewer.owns(name))
-			.map(name -> new ClientView(name, lobby.connected(name), lobby.limits(name).orElse(null),
+			.map(name -> new ClientView(name, lobby.connected(name), limits(name).orElse(null),
 					lobby.players(name)
 						.stream()
 						.map(player -> new EngineView(player.engine().name(), player.engine().idName(),
@@ -1525,6 +1554,7 @@ final class Tournaments {
 		if (stopping) {
 			return effects;
 		}
+		syncLimits(effects, now);
 		for (Tournament tournament : List.copyOf(tournaments.values())) {
 			if (tournament.status() != TournamentStatus.REGISTERING && tournament.status() != TournamentStatus.RUNNING) {
 				continue;
@@ -1579,6 +1609,7 @@ final class Tournaments {
 				: tournament.pairings().stream().filter(candidate -> gameId.equals(candidate.gameId())).findFirst().orElse(null);
 		heldGames.remove(gameId);
 		frozenGames.remove(gameId);
+		gameStarts.remove(gameId);
 		if (game.held() && pairing != null) {
 			// The server stops while an admin's pause holds the game: it stays written and goes on after the start.
 			LOG.info("Tournament {}: game {} stays held across the stop", tournament.settings().name(), pairing.label());
@@ -3340,6 +3371,9 @@ final class Tournaments {
 		if (!lobby.reported(client)) {
 			return Optional.of(client + " has not reported its engines yet");
 		}
+		if (loweringAfterTournaments(client)) {
+			return Optional.of(client + " is lowering its limits after its running tournaments");
+		}
 		Optional<Player> player = lobby.player(client, engine);
 		if (player.isEmpty()) {
 			return Optional.of(client + " does not announce an engine " + engine);
@@ -3435,7 +3469,7 @@ final class Tournaments {
 	 * one of the running tournament that started last.
 	 */
 	private void fitLimits(Effects effects, UUID id, String client, Instant now) {
-		Optional<Limits> limits = lobby.limits(client);
+		Optional<Limits> limits = fittingLimits(client);
 		if (limits.isEmpty()) {
 			return;
 		}
@@ -3713,7 +3747,8 @@ final class Tournaments {
 		if (stopping) {
 			return;
 		}
-		var usage = new Usage(lobby::limits);
+		settleLowerings(effects, now);
+		var usage = new Usage(this::limits);
 		var counts = new GameCounts();
 		for (Tournament tournament : tournaments.values()) {
 			for (Pairing pairing : tournament.pairings()) {
@@ -3773,6 +3808,7 @@ final class Tournaments {
 		}
 		updateLoads(effects, usage);
 		tellClients(effects, now);
+		effects.launches.forEach(launch -> gameStarts.putIfAbsent(launch.setup().id(), now));
 	}
 
 	/**
@@ -3906,7 +3942,7 @@ final class Tournaments {
 	 * game's footprint per entry within its limits, and per auto-joined entry within its auto-join share.
 	 */
 	private Optional<String> admission(String client, Tournament tournament, List<Usage.Seat> extra) {
-		Optional<Limits> limits = lobby.limits(client);
+		Optional<Limits> limits = admissionLimits(client);
 		if (limits.isEmpty()) {
 			return Optional.of(client + " has not reported its engines yet");
 		}
@@ -4131,12 +4167,573 @@ final class Tournaments {
 	 */
 	private int maxParallel(Tournament tournament, Entry entry) {
 		Optional<Player> player = player(entry);
-		Optional<Limits> limits = lobby.limits(entry.client());
+		Optional<Limits> limits = limits(entry.client());
 		if (player.isEmpty() || limits.isEmpty()) {
 			return 1;
 		}
 		Footprint limit = entry.auto() ? limits.get().autoJoined() : limits.get().all();
 		return Math.min(tournament.settings().maxParallelCap(), Usage.gamesThatFit(footprint(player.get()), limit));
+	}
+
+	// Limits while connected (F44, ADR 0060)
+
+	/**
+	 * The limits a client's games are scheduled with: those in force, which the client announced or changed since
+	 * (F44); empty until it has reported its engines.
+	 */
+	private Optional<Limits> limits(String client) {
+		if (!lobby.reported(client)) {
+			return Optional.empty();
+		}
+		ClientLimits state = clientLimits.get(client);
+		return state == null ? lobby.limits(client) : Optional.of(state.current());
+	}
+
+	/** The limits entering, joining and starting are checked against: those of a pending lowering, if any (F44). */
+	private Optional<Limits> admissionLimits(String client) {
+		ClientLimits state = clientLimits.get(client);
+		if (state != null && state.pending() != null && lobby.reported(client)) {
+			return Optional.of(state.pending().limits());
+		}
+		return limits(client);
+	}
+
+	/**
+	 * The limits F22's withdrawal on a reconnect keeps a client's entries within: while a lowering is pending, those
+	 * before it, because the lowering withdraws what it has to itself, after the games or not at all (F44).
+	 */
+	private Optional<Limits> fittingLimits(String client) {
+		ClientLimits state = clientLimits.get(client);
+		if (state != null && state.pending() != null && lobby.reported(client)) {
+			return Optional.of(state.from());
+		}
+		return limits(client);
+	}
+
+	/** Whether the client is lowering its limits after its running tournaments: it enters none meanwhile (F44). */
+	private boolean loweringAfterTournaments(String client) {
+		ClientLimits state = clientLimits.get(client);
+		return state != null && state.pending() != null
+				&& state.pending().when() == Lowering.When.AFTER_TOURNAMENTS;
+	}
+
+	/**
+	 * Follows what the clients announced with their engines (F44): a client that connected, or announced other
+	 * limits, starts with them and continues the lowering it announced; a client that is gone is forgotten.
+	 */
+	private void syncLimits(Effects effects, Instant now) {
+		clientLimits.keySet().removeIf(client -> !lobby.reported(client));
+		shownImpacts.keySet().removeIf(client -> !lobby.reported(client));
+		for (String client : new TreeSet<>(lobby.clients())) {
+			Optional<Limits> announced = lobby.limits(client);
+			if (announced.isEmpty()) {
+				continue;
+			}
+			Lowering lowering = lobby.lowering(client)
+				.filter(each -> each.limits().threads() < announced.get().threads()
+						|| each.limits().memoryMb() < announced.get().memoryMb()
+						|| !Usage.within(announced.get().autoJoined(), each.limits().autoJoined()))
+				.orElse(null);
+			ClientLimits state = clientLimits.get(client);
+			if (state != null && state.announced().equals(announced.get())
+					&& Objects.equals(state.announcedLowering(), lowering)) {
+				continue;
+			}
+			clientLimits.put(client, new ClientLimits(announced.get(), lowering, announced.get(), null, null, Set.of()));
+			if (lowering != null) {
+				LOG.info("Client {} continues lowering its limits to {} {}", client, shown(lowering.limits()),
+						shown(lowering.when()));
+				lower(effects, client, withPick(lowering.limits(), announced.get()), lowering.when(), now);
+				settleLowering(effects, client, now);
+				effects.limitsNotices.add(new Effects.LimitsNotice(client, state(client, null)));
+			}
+		}
+	}
+
+	/** A client asks what changing its limits costs, or changes them (F44). Replies with the message to send it. */
+	Effects limits(String client, Message request, Instant now) {
+		var effects = new Effects();
+		return switch (request) {
+			case LimitsCheck check -> {
+				Optional<String> problem = problem(client, check.limits());
+				LimitsImpact impact = problem.isPresent()
+						? refusedImpact(check.requestId(), check.limits(), problem.get())
+						: impact(client, check.requestId(), withPick(check.limits(), limits(client).orElseThrow()), null);
+				if (problem.isEmpty()) {
+					shownImpacts.put(client, impact);
+				}
+				yield effects.reply(impact);
+			}
+			case LimitsChange change -> changeLimits(effects, client, change, now);
+			default -> effects.reply(refusedImpact(null, null, "not a limits request"));
+		};
+	}
+
+	private Effects changeLimits(Effects effects, String client, LimitsChange change, Instant now) {
+		Optional<String> problem = problem(client, change.limits());
+		if (problem.isPresent()) {
+			return effects.reply(refusedImpact(change.requestId(), change.limits(), problem.get()));
+		}
+		if (stopping) {
+			return effects.reply(refusedImpact(change.requestId(), change.limits(), "the server is stopping"));
+		}
+		Limits before = limits(client).orElseThrow();
+		Limits target = withPick(change.limits(), before);
+		clientLimits.computeIfAbsent(client, each -> new ClientLimits(before, null, before, null, null, Set.of()));
+		LimitsImpact fresh = impact(client, change.requestId(), target, null);
+		if (!fresh.lowering()) {
+			// a raise, or a lowering that everything committed fits: in force at once, a pending lowering ends
+			set(client, state -> new ClientLimits(state.announced(), state.announcedLowering(), target, null, null,
+					Set.of()));
+			LOG.info("Client {} changed its limits from {} to {}", client, shown(before), shown(target));
+			schedule(effects, now);
+			refreshCandidates(effects);
+			return effects.reply(state(client, change.requestId()));
+		}
+		if (change.when() == null) {
+			return effects.reply(refuse(client, fresh, "lowering the limits below what is committed needs a choice"));
+		}
+		LimitsImpact shown = shownImpacts.get(client);
+		if (shown == null || change.impact() == null || !change.impact().equals(shown.requestId())
+				|| !target.equals(shown.limits())) {
+			return effects.reply(refuse(client, fresh, "check what the lowering costs first"));
+		}
+		if (change.when() == Lowering.When.NOW) {
+			return lowerNow(effects, client, change, before, target, fresh, shown, now);
+		}
+		if (change.when() == Lowering.When.AFTER_GAMES
+				&& !keys(shown.afterGames().entries()).containsAll(keys(fresh.afterGames().entries()))) {
+			return effects.reply(refuse(client, fresh, "Updated: the games changed meanwhile."));
+		}
+		LOG.info("Client {} lowers its limits from {} to {} {}", client, shown(before), shown(target),
+				shown(change.when()));
+		lower(effects, client, target, change.when(), now);
+		settleLowering(effects, client, now);
+		schedule(effects, now);
+		refreshCandidates(effects);
+		return effects.reply(state(client, change.requestId()));
+	}
+
+	/**
+	 * Lowers at once (F44): the entries whose reservations do not fit are withdrawn, which ends their running games,
+	 * and the games the owner chose are ended, which must free enough. A game with both seats on the client is
+	 * aborted and played again; one with a single seat there is lost by that seat.
+	 */
+	private Effects lowerNow(Effects effects, String client, LimitsChange change, Limits before, Limits target,
+			LimitsImpact fresh, LimitsImpact shown, Instant now) {
+		if (!keys(shown.now().entries()).containsAll(keys(fresh.now().entries()))) {
+			return effects.reply(refuse(client, fresh, "Updated: the games changed meanwhile."));
+		}
+		Map<UUID, LimitsImpact.Game> running = new LinkedHashMap<>();
+		fresh.now().games().forEach(game -> running.put(game.gameId(), game));
+		Set<UUID> ending = new LinkedHashSet<>(change.endGames());
+		if (!running.keySet().containsAll(ending)) {
+			return effects.reply(refuse(client, fresh, "Updated: a game ended meanwhile."));
+		}
+		running.values().stream().filter(LimitsImpact.Game::forced).forEach(game -> ending.add(game.gameId()));
+		Footprint freed = NOTHING;
+		Footprint autoFreed = NOTHING;
+		for (UUID gameId : ending) {
+			freed = freed.plus(running.get(gameId).cost());
+			autoFreed = autoFreed.plus(running.get(gameId).autoCost());
+		}
+		if (!covers(freed, fresh.now().free()) || !covers(autoFreed, fresh.now().autoFree())) {
+			return effects.reply(refuse(client, fresh, "the games chosen do not free enough"));
+		}
+		String reason = "its owner lowered the limits of " + client;
+		for (EntryKey key : withdrawals(client, target)) {
+			LOG.info("Client {} lowers its limits: {} is withdrawn from {}", client, key.entrant(),
+					tournaments.get(key.tournamentId()).settings().name());
+			withdraw(effects, key.tournamentId(), key.entrant(), reason, now);
+		}
+		for (UUID gameId : ending) {
+			LimitsImpact.Game game = running.get(gameId);
+			if (game.forced()) {
+				continue;
+			}
+			Tournament tournament = tournaments.get(game.tournamentId());
+			Optional<Pairing> pairing = tournament.pairings().stream().filter(each -> gameId.equals(each.gameId())).findFirst();
+			if (pairing.isEmpty()) {
+				continue;
+			}
+			Color loser = game.bothSeats() ? null : clientOf(tournament, pairing.get().white()).equals(client) ? Color.WHITE
+					: Color.BLACK;
+			LOG.info("Client {} lowers its limits: game {} of {} is {}", client, pairing.get().label(),
+					tournament.settings().name(), loser == null ? "aborted and played again" : "lost by " + loser);
+			effects.aborts.add(new Effects.AbortGame(gameId, new GameRunner.Abort(loser, "its owner lowered the client's limits")));
+		}
+		set(client, state -> new ClientLimits(state.announced(), state.announcedLowering(), target, null, null, Set.of()));
+		LOG.info("Client {} lowered its limits from {} to {} now, ending {} games", client, shown(before), shown(target),
+				ending.size());
+		schedule(effects, now);
+		refreshCandidates(effects);
+		return effects.reply(state(client, change.requestId()));
+	}
+
+	/**
+	 * Starts a lowering after the games or after the tournaments (F44). After the games, the new limits are in force
+	 * at once for every new game, and the entries whose reservations do not fit are withdrawn, each once its running
+	 * game has ended. After the tournaments, nothing changes until the tournaments running now have ended for the
+	 * client.
+	 */
+	private void lower(Effects effects, String client, Limits target, Lowering.When when, Instant now) {
+		ClientLimits state = clientLimits.get(client);
+		Limits from = state.pending() == null ? state.current() : state.from();
+		if (when == Lowering.When.AFTER_GAMES) {
+			Set<EntryKey> leaving = new LinkedHashSet<>(withdrawals(client, target));
+			clientLimits.put(client, new ClientLimits(state.announced(), state.announcedLowering(), target,
+					new Lowering(target, when), from, Set.copyOf(leaving)));
+			return;
+		}
+		List<Lowering.Tournament> waited = tournaments.values()
+			.stream()
+			.filter(tournament -> tournament.status() == TournamentStatus.RUNNING)
+			.filter(tournament -> tournament.activeEntriesOf(client).stream().anyMatch(entry -> open(tournament, entry)))
+			.sorted(Comparator.comparing(Tournament::startedAt))
+			.map(tournament -> new Lowering.Tournament(tournament.id(), tournament.settings().name()))
+			.toList();
+		// the limits in force stay as they are, also those of a lowering after the games that this one replaces
+		clientLimits.put(client, new ClientLimits(state.announced(), state.announcedLowering(), state.current(),
+				new Lowering(target, Lowering.When.AFTER_TOURNAMENTS, waited), from, Set.of()));
+	}
+
+	/** Brings every pending lowering forward (F44), before games are scheduled. */
+	private void settleLowerings(Effects effects, Instant now) {
+		for (String client : List.copyOf(clientLimits.keySet())) {
+			ClientLimits state = clientLimits.get(client);
+			if (state != null && state.pending() != null && settleLowering(effects, client, now)) {
+				effects.limitsNotices.add(new Effects.LimitsNotice(client, state(client, null)));
+			}
+		}
+	}
+
+	/**
+	 * Brings a pending lowering forward (F44): after the games, the leaving entries whose game has ended are withdrawn,
+	 * and it is done when they are all gone and the running games fit; after the tournaments, it is done when
+	 * everything committed fits the new limits or the tournaments it waits for have no game left for the client.
+	 *
+	 * @return whether it is done
+	 */
+	private boolean settleLowering(Effects effects, String client, Instant now) {
+		ClientLimits state = clientLimits.get(client);
+		if (state == null || state.pending() == null || stopping) {
+			return false;
+		}
+		Limits target = state.pending().limits();
+		ClientLoad load = load(client);
+		if (state.pending().when() == Lowering.When.AFTER_GAMES) {
+			Set<EntryKey> leaving = new LinkedHashSet<>(state.leaving());
+			for (EntryKey key : state.leaving()) {
+				Tournament tournament = tournaments.get(key.tournamentId());
+				boolean active = tournament != null && tournament.status() == TournamentStatus.RUNNING
+						&& tournament.entry(key.entrant()).map(Entry::active).orElse(false);
+				if (active && playing(tournament, key.entrant())) {
+					continue;
+				}
+				leaving.remove(key);
+				if (active) {
+					LOG.info("Client {} lowers its limits: {} is withdrawn from {} after its game", client,
+							key.entrant(), tournament.settings().name());
+					withdraw(effects, key.tournamentId(), key.entrant(), "its owner lowered the limits of " + client, now);
+				}
+			}
+			boolean done = leaving.isEmpty() && Usage.within(load.inUse(), target.all())
+					&& Usage.within(load.autoInUse(), target.autoJoined());
+			clientLimits.put(client, new ClientLimits(state.announced(), state.announcedLowering(), target,
+					done ? null : state.pending(), done ? null : state.from(), Set.copyOf(leaving)));
+			if (done) {
+				LOG.info("Client {} lowered its limits to {}: the running games fit them", client, shown(target));
+			}
+			return done;
+		}
+		boolean fits = Usage.within(load.inUse().plus(load.reserved()), target.all())
+				&& Usage.within(load.autoInUse().plus(load.autoReserved()), target.autoJoined());
+		boolean over = state.pending()
+			.tournaments()
+			.stream()
+			.map(waited -> tournaments.get(waited.id()))
+			.noneMatch(tournament -> tournament != null && tournament.status() == TournamentStatus.RUNNING
+					&& tournament.activeEntriesOf(client).stream().anyMatch(entry -> open(tournament, entry)));
+		if (!fits && !over) {
+			return false;
+		}
+		clientLimits.put(client, new ClientLimits(state.announced(), state.announcedLowering(), target, null, null,
+				Set.of()));
+		LOG.info("Client {} lowered its limits to {}: {}", client, shown(target),
+				fits ? "everything committed fits them" : "the tournaments it waited for have ended");
+		if (!fits) {
+			// e.g. a tournament that registered before the lowering and started meanwhile (F22's rule)
+			List.copyOf(tournaments.values())
+				.stream()
+				.filter(tournament -> tournament.status() == TournamentStatus.RUNNING)
+				.findFirst()
+				.ifPresent(tournament -> fitLimits(effects, tournament.id(), client, now));
+		}
+		return true;
+	}
+
+	/**
+	 * What lowering a client's limits to {@code target} would cost (F44): what it is committed to, and per choice the
+	 * games and entries that go or that it waits for.
+	 */
+	private LimitsImpact impact(String client, UUID requestId, Limits target, String refused) {
+		// while a lowering is pending, against the limits before it, so that "Lower now" with its limits is a lowering
+		ClientLimits state = clientLimits.get(client);
+		Limits current = state != null && state.pending() != null ? state.from() : limits(client).orElseThrow();
+		ClientLoad load = load(client);
+		boolean lowers = target.threads() < current.threads() || target.memoryMb() < current.memoryMb()
+				|| !Usage.within(current.autoJoined(), target.autoJoined());
+		boolean fits = Usage.within(load.inUse().plus(load.reserved()), target.all())
+				&& Usage.within(load.autoInUse().plus(load.autoReserved()), target.autoJoined());
+		var committed = new LimitsImpact.Committed(load.inUse(), load.reserved(), load.autoInUse(), load.autoReserved(),
+				load.games().size(), load.reservations());
+		if (!lowers || fits) {
+			return new LimitsImpact(requestId, target, false, committed, null, null, null, refused);
+		}
+		List<EntryKey> out = withdrawals(client, target);
+		Set<String> outEntries = new HashSet<>();
+		out.forEach(key -> outEntries.add(key.tournamentId() + "/" + key.entrant()));
+		List<LimitsImpact.Game> games = load.games()
+			.stream()
+			.map(game -> game.shown(outEntries.contains(game.tournament().id() + "/" + clientEntrant(game, client))
+					|| game.bothSeats() && outEntries.contains(game.tournament().id() + "/" + game.pairing().black())))
+			.sorted(Comparator.comparing((LimitsImpact.Game game) -> !game.bothSeats())
+				.thenComparing(game -> game.started() == null ? Instant.MIN : game.started(), Comparator.reverseOrder()))
+			.toList();
+		List<LimitsImpact.Entry> entries = out.stream().map(this::shownEntry).toList();
+		var now = new LimitsImpact.Choice(games, entries, List.of(), above(load.inUse(), target.all()),
+				above(load.autoInUse(), target.autoJoined()));
+		var afterGames = new LimitsImpact.Choice(games.stream().map(Tournaments::unforced).toList(), entries,
+				List.of(), null, null);
+		List<Lowering.Tournament> waited = tournaments.values()
+			.stream()
+			.filter(tournament -> tournament.status() == TournamentStatus.RUNNING)
+			.filter(tournament -> tournament.activeEntriesOf(client).stream().anyMatch(entry -> open(tournament, entry)))
+			.sorted(Comparator.comparing(Tournament::startedAt))
+			.map(tournament -> new Lowering.Tournament(tournament.id(), tournament.settings().name()))
+			.toList();
+		var afterTournaments = new LimitsImpact.Choice(List.of(), List.of(), waited, null, null);
+		return new LimitsImpact(requestId, target, true, committed, now, afterGames, afterTournaments, refused);
+	}
+
+	/** A fresh impact with the reason a change was refused; it is what the owner is shown next. */
+	private LimitsImpact refuse(String client, LimitsImpact fresh, String reason) {
+		LimitsImpact refused = new LimitsImpact(fresh.requestId(), fresh.limits(), fresh.lowering(), fresh.committed(),
+				fresh.now(), fresh.afterGames(), fresh.afterTournaments(), reason);
+		shownImpacts.put(client, refused);
+		LOG.info("Client {} could not change its limits: {}", client, reason);
+		return refused;
+	}
+
+	/** The entries of an impact by tournament and engine, without what may change meanwhile, such as games left. */
+	private static Set<String> keys(List<LimitsImpact.Entry> entries) {
+		return entries.stream().map(entry -> entry.tournamentId() + "/" + entry.engine()).collect(Collectors.toSet());
+	}
+
+	static LimitsImpact refusedImpact(UUID requestId, Limits limits, String reason) {
+		return new LimitsImpact(requestId, limits, false, null, null, null, null, reason);
+	}
+
+	/** Why the client cannot change its limits to these at all. */
+	private Optional<String> problem(String client, Limits limits) {
+		if (!lobby.reported(client)) {
+			return Optional.of(client + " has not reported its engines yet");
+		}
+		if (limits == null || !limits.valid()) {
+			return Optional.of("limits out of range (1 to " + Footprint.MAX_THREADS + " threads, 1 MB to 16 TB, 0 to 100 %)");
+		}
+		return Optional.empty();
+	}
+
+	/**
+	 * The entries a client withdraws when its limits are lowered to {@code target} (F22's rule, F44): while their
+	 * reservations do not fit, the latest present entry with a game left of the tournament that started last; only an
+	 * auto-joined one when only the auto-join share is exceeded.
+	 */
+	private List<EntryKey> withdrawals(String client, Limits target) {
+		List<Usage.Seat> seats = new ArrayList<>(reservations(client, null));
+		List<EntryKey> out = new ArrayList<>();
+		while (Usage.admission(client, target, seats).isPresent()) {
+			Footprint all = seats.stream().map(Usage.Seat::footprint).reduce(NOTHING, Footprint::plus);
+			boolean onlyShare = Usage.within(all, target.all());
+			Optional<EntryKey> latest = tournaments.values()
+				.stream()
+				.filter(tournament -> tournament.status() == TournamentStatus.RUNNING)
+				.sorted(Comparator.comparing(Tournament::startedAt).reversed())
+				.flatMap(tournament -> tournament.activeEntriesOf(client)
+					.reversed()
+					.stream()
+					.filter(entry -> player(entry).isPresent() && open(tournament, entry)
+							&& (!onlyShare || entry.auto()))
+					.map(entry -> new EntryKey(tournament.id(), entry.id())))
+				.filter(key -> !out.contains(key))
+				.findFirst();
+			if (latest.isEmpty()) {
+				break;
+			}
+			out.add(latest.get());
+			seats.removeIf(seat -> seat.entry().equals(latest.get()));
+		}
+		return out;
+	}
+
+	/** What a client is committed to (F44): its running games and the reservations of its entries without one. */
+	private ClientLoad load(String client) {
+		Footprint inUse = NOTHING;
+		Footprint autoInUse = NOTHING;
+		List<LoadedGame> games = new ArrayList<>();
+		Set<EntryKey> playing = new HashSet<>();
+		for (Tournament tournament : tournaments.values()) {
+			for (Pairing pairing : tournament.pairings()) {
+				if (pairing.status() != Pairing.Status.PLAYING || pairing.gameId() == null) {
+					continue;
+				}
+				List<Usage.Seat> here = seats(tournament, pairing).stream()
+					.filter(seat -> seat.client().equals(client))
+					.toList();
+				if (here.isEmpty()) {
+					continue;
+				}
+				here.forEach(seat -> playing.add(seat.entry()));
+				boolean ponder = tournament.settings().ponder();
+				Footprint cost = Usage.cost(here, ponder).get(client);
+				Footprint autoCost = Usage.cost(here.stream().filter(Usage.Seat::auto).toList(), ponder)
+					.getOrDefault(client, NOTHING);
+				inUse = inUse.plus(cost);
+				autoInUse = autoInUse.plus(autoCost);
+				games.add(new LoadedGame(tournament, pairing, cost, autoCost, here.size() == 2,
+						gameStarts.get(pairing.gameId())));
+			}
+		}
+		for (Stopped stopped : deletedGames.values()) {
+			List<Usage.Seat> here = stopped.seats().stream().filter(seat -> seat.client().equals(client)).toList();
+			if (!here.isEmpty()) {
+				inUse = inUse.plus(Usage.cost(here, stopped.ponder()).get(client));
+			}
+		}
+		Footprint reserved = NOTHING;
+		Footprint autoReserved = NOTHING;
+		int reservations = 0;
+		for (Usage.Seat seat : reservations(client, null)) {
+			if (playing.contains(seat.entry())) {
+				continue;
+			}
+			reservations++;
+			reserved = reserved.plus(seat.footprint());
+			if (seat.auto()) {
+				autoReserved = autoReserved.plus(seat.footprint());
+			}
+		}
+		return new ClientLoad(inUse, reserved, autoInUse, autoReserved, games, reservations);
+	}
+
+	/** Whether the entrant plays a game now. */
+	private static boolean playing(Tournament tournament, String entrant) {
+		return tournament.pairings()
+			.stream()
+			.anyMatch(pairing -> pairing.status() == Pairing.Status.PLAYING && pairing.involves(entrant));
+	}
+
+	private LimitsImpact.Entry shownEntry(EntryKey key) {
+		Tournament tournament = tournaments.get(key.tournamentId());
+		Entry entry = tournament.entry(key.entrant()).orElseThrow();
+		int left = (int) tournament.pairings()
+			.stream()
+			.filter(pairing -> pairing.involves(entry.id()) && !pairing.bye()
+					&& (pairing.status() == Pairing.Status.PENDING || pairing.status() == Pairing.Status.INTERRUPTED
+							|| pairing.status() == Pairing.Status.PLAYING))
+			.count();
+		return new LimitsImpact.Entry(tournament.id(), tournament.settings().name(), entry.shownName(), left);
+	}
+
+	private String clientOf(Tournament tournament, String entrant) {
+		return tournament.entry(entrant).map(Entry::client).orElse("");
+	}
+
+	/** The entrant of the game's seat on the client; white's when both are there. */
+	private String clientEntrant(LoadedGame game, String client) {
+		return clientOf(game.tournament(), game.pairing().white()).equals(client) ? game.pairing().white()
+				: game.pairing().black();
+	}
+
+	/** The client's limits as they stand, for its {@code limitsState} (F44). */
+	private LimitsState state(String client, UUID requestId) {
+		ClientLimits state = clientLimits.get(client);
+		if (state == null) {
+			return new LimitsState(requestId, limits(client).orElse(null), null);
+		}
+		return new LimitsState(requestId, state.current(), state.pending());
+	}
+
+	private void set(String client, UnaryOperator<ClientLimits> change) {
+		clientLimits.computeIfPresent(client, (name, state) -> change.apply(state));
+	}
+
+	/** The limits with the pick the client announced: the pick is set with the engines, which stay locked (F44). */
+	private static Limits withPick(Limits limits, Limits announced) {
+		return new Limits(limits.threads(), limits.memoryMb(), limits.autoJoinPercent(), announced.autoJoinPick());
+	}
+
+	private static LimitsImpact.Game unforced(LimitsImpact.Game game) {
+		return new LimitsImpact.Game(game.gameId(), game.tournamentId(), game.tournament(), game.round(), game.white(),
+				game.black(), game.started(), game.cost(), game.autoCost(), game.bothSeats(), false);
+	}
+
+	/** How far {@code used} is above {@code limit}, per dimension, at least nothing. */
+	private static Footprint above(Footprint used, Footprint limit) {
+		return new Footprint(Math.max(0, used.threads() - limit.threads()),
+				Math.max(0, used.memoryMb() - limit.memoryMb()));
+	}
+
+	/** Whether {@code freed} is at least {@code needed} in both dimensions. */
+	private static boolean covers(Footprint freed, Footprint needed) {
+		return needed == null || freed.threads() >= needed.threads() && freed.memoryMb() >= needed.memoryMb();
+	}
+
+	private static String shown(Limits limits) {
+		return limits.threads() + " threads, " + limits.memoryMb() + " MB, auto-join " + limits.autoJoinPercent() + " %";
+	}
+
+	private static String shown(Lowering.When when) {
+		return switch (when) {
+			case NOW -> "now";
+			case AFTER_GAMES -> "after the running games";
+			case AFTER_TOURNAMENTS -> "after the running tournaments";
+		};
+	}
+
+	/**
+	 * A client's limits (F44).
+	 *
+	 * @param announced the limits it announced with its engines
+	 * @param announcedLowering the lowering it announced with them, if any
+	 * @param current the limits in force
+	 * @param pending a pending lowering, or {@code null}
+	 * @param from while a lowering is pending, the limits before it
+	 * @param leaving after the games: the entries withdrawn once their running game has ended
+	 */
+	private record ClientLimits(Limits announced, Lowering announcedLowering, Limits current, Lowering pending,
+			Limits from, Set<EntryKey> leaving) {
+	}
+
+	/** What a client is committed to (F44). */
+	private record ClientLoad(Footprint inUse, Footprint reserved, Footprint autoInUse, Footprint autoReserved,
+			List<LoadedGame> games, int reservations) {
+	}
+
+	/** A running game with a seat on a client, and what it costs there (F44). */
+	private record LoadedGame(Tournament tournament, Pairing pairing, Footprint cost, Footprint autoCost,
+			boolean bothSeats, Instant started) {
+
+		LimitsImpact.Game shown(boolean forced) {
+			return new LimitsImpact.Game(pairing.gameId(), tournament.id(), tournament.settings().name(),
+					pairing.round() + "." + pairing.board(), name(pairing.white()), name(pairing.black()), started, cost,
+					autoCost, bothSeats, forced);
+		}
+
+		private String name(String entrant) {
+			return tournament.entry(entrant).map(Entry::shownName).orElse(entrant);
+		}
 	}
 
 	// Views

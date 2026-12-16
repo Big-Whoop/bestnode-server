@@ -1,4 +1,4 @@
-import type { GameCounts, RoundCounts } from '@/lib/tournamentState';
+import type { GameCounts, Progress, RoundCounts } from '@/lib/tournamentState';
 import { progressOf } from '@/lib/tournamentState';
 import { cycleOf, roundInCycle } from '@/lib/schedule';
 import type { TournamentView } from '@/lib/types';
@@ -72,6 +72,29 @@ function Fill({ counts, title, outlined }: { counts: GameCounts; title?: string;
 const titleOf = (round: RoundCounts) =>
   `Round ${round.round}: ${round.completed} completed, ${round.failed > 0 ? `${round.failed} failed, ` : ''}${round.running} running, ${round.pending} pending`;
 
+/** `Round 5`, `Round 5 of 7` in a Swiss, `Cycle 2, round 3` with cycles. */
+export function roundText(view: Pick<TournamentView, 'settings' | 'roundsPerCycle'>, round: number): string {
+  if ((view.settings.cycles ?? 1) > 1 && view.roundsPerCycle) {
+    return `Cycle ${cycleOf(round, view.roundsPerCycle)}, round ${roundInCycle(round, view.roundsPerCycle)}`;
+  }
+  return view.settings.format === 'swiss' && view.roundsPerCycle ? `Round ${round} of ${view.roundsPerCycle}` : `Round ${round}`;
+}
+
+/** The bar with one segment per round, the released round outlined; one plain bar when the rounds are too many. */
+export function RoundSegments({ progress, className }: { progress: Progress; className?: string }) {
+  return (
+    <div className={cn('flex gap-0.5', className)} data-round-segments>
+      {progress.rounds.length > MOST_SEGMENTS ? (
+        <Fill counts={progress.total} />
+      ) : (
+        progress.rounds.map((round) => (
+          <Fill key={round.round} counts={round} title={titleOf(round)} outlined={progress.released?.round === round.round} />
+        ))
+      )}
+    </div>
+  );
+}
+
 /**
  * A tournament's progress (F11): the games completed, failed, running and pending, of the released round in round
  * by round mode and of the whole tournament otherwise; a bar with one segment per round; the legend in the same
@@ -88,24 +111,10 @@ export function RoundProgress({ view, action }: { view: TournamentView; action?:
   return (
     <div className="flex flex-col gap-1.5 text-sm" data-testid="round-progress">
       <span className="whitespace-nowrap">
-        {released
-          ? (view.settings.cycles ?? 1) > 1 && view.roundsPerCycle
-            ? `Cycle ${cycleOf(released.round, view.roundsPerCycle)}, round ${roundInCycle(released.round, view.roundsPerCycle)}, Games: `
-            : view.settings.format === 'swiss' && view.roundsPerCycle
-              ? `Round ${released.round} of ${view.roundsPerCycle}, Games: `
-              : `Round ${released.round}, Games: `
-          : 'Games: '}
+        {released ? `${roundText(view, released.round)}, Games: ` : 'Games: '}
         <Counts counts={released ?? progress.total} failures={failures} />
       </span>
-      <div className="flex h-2 gap-0.5">
-        {progress.rounds.length > MOST_SEGMENTS ? (
-          <Fill counts={progress.total} />
-        ) : (
-          progress.rounds.map((round) => (
-            <Fill key={round.round} counts={round} title={titleOf(round)} outlined={released?.round === round.round} />
-          ))
-        )}
-      </div>
+      <RoundSegments progress={progress} className="h-2" />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs whitespace-nowrap">
           (<span className={STATE_TEXT.completed}>completed</span> /{' '}

@@ -484,10 +484,15 @@ export function progressOf(view: Pick<TournamentView, 'games' | 'settings' | 'st
   }
   const total = countOf(view.games);
   const open = view.games.filter((game) => game.status === 'pending' || game.status === 'playing' || game.status === 'interrupted');
-  const roundByRound = view.settings.roundMode === 'round-by-round';
+  const roundByRound = playsInRounds(view);
   const lowest = open.length > 0 ? Math.min(...open.map((game) => game.round)) : null;
   const released = roundByRound && view.status === 'running' && lowest != null ? (byRound.find((round) => round.round === lowest) ?? null) : null;
   return { rounds: byRound, total, released };
+}
+
+/** Whether the tournament is played round by round (F11), as a Swiss always is (F36): its progress has a segment per round. */
+export function playsInRounds(view: Pick<TournamentView, 'settings'>): boolean {
+  return view.settings.roundMode === 'round-by-round' || view.settings.format === 'swiss';
 }
 
 /** The game an entry is playing now, if any. */

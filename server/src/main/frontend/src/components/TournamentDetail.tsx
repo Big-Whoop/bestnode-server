@@ -775,22 +775,9 @@ function StartLines({ view }: { view: TournamentView }) {
   );
 }
 
-export function TournamentDetail({
-  view,
-  error,
-  current,
-  single = false,
-  follow,
-}: {
-  view: TournamentView;
-  error?: string | null;
-  current?: string;
-  single?: boolean;
-  /** The game page's follow dropdown, shown in the row of the actions. */
-  follow?: ReactNode;
-}) {
+/** Runs a tournament action, asking first when a confirmation is given; its failure is shown in the card. */
+export function useAct(): [(run: () => Promise<unknown>, confirmation?: string) => void, string | null] {
   const [failure, setFailure] = useState<string | null>(null);
-  const id = view.id;
   const act = (run: () => Promise<unknown>, confirmation?: string) => {
     if (confirmation && !window.confirm(confirmation)) {
       return;
@@ -798,6 +785,31 @@ export function TournamentDetail({
     setFailure(null);
     run().catch((problem: Error) => setFailure(problem.message));
   };
+  return [act, failure];
+}
+
+/**
+ * The tournament's card: the banner (or, beside a game, the name and settings), the actions and every line about its
+ * state. On the list of tournaments (`listed`) the running ones show it too, the name linking to the tournament.
+ */
+export function TournamentCard({
+  view,
+  error,
+  act,
+  failure,
+  single = false,
+  listed = false,
+  follow,
+}: {
+  view: TournamentView;
+  error?: string | null;
+  act: (run: () => Promise<unknown>, confirmation?: string) => void;
+  failure: string | null;
+  single?: boolean;
+  listed?: boolean;
+  follow?: ReactNode;
+}) {
+  const id = view.id;
   const { account, site } = useSession();
   const siteUpdate = useCurrentSiteUpdate();
   // the polled update has every tournament's cutoff, also after the admin changed T; the view's is the snapshot's
@@ -813,7 +825,10 @@ export function TournamentDetail({
   const queued = view.queue?.position ?? 0;
   const waitLine = queued > 0 || starting === 'queue' ? queueLine(view.queue) : '';
   const refused = owner ? refusalLine(view.queue) : '';
-  const [settingsOpen, setSettingsOpen] = useStoredFlag('bestnode.tournament.settings', false);
+  const [storedOpen, setStoredOpen] = useStoredFlag('bestnode.tournament.settings', false);
+  // on the list every card opens its settings by itself; the tournament's page remembers the choice
+  const [listedOpen, setListedOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = listed ? [listedOpen, setListedOpen] : [storedOpen, setStoredOpen];
   const badges = (
     <>
       <span
@@ -837,150 +852,175 @@ export function TournamentDetail({
     </>
   );
   return (
-    <div className={cn('flex flex-col', single ? 'shared-host gap-3' : 'gap-4')}>
-      <Card>
-        <CardHeader className="flex-col items-stretch gap-3">
-          {single ? (
-            <div className="flex min-w-0 flex-col gap-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h1 className="min-w-0 truncate text-lg font-semibold" title={view.settings.name}>
-                  <Link href={`/tournaments/${encodeURIComponent(id)}`} className="hover:underline" data-tournament-link>
-                    {view.settings.name}
-                  </Link>
-                </h1>
-                {badges}
-              </div>
-              <Settings view={view} />
+    <Card>
+      <CardHeader className="flex-col items-stretch gap-3">
+        {single ? (
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <h1 className="min-w-0 truncate text-lg font-semibold" title={view.settings.name}>
+                <Link href={`/tournaments/${encodeURIComponent(id)}`} className="hover:underline" data-tournament-link>
+                  {view.settings.name}
+                </Link>
+              </h1>
+              {badges}
             </div>
-          ) : (
-            <TournamentBanner view={view} badges={badges} settings={<Settings view={view} />} settingsOpen={settingsOpen} onSettings={setSettingsOpen} />
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {account?.admin && (view.status === 'running' || view.status === 'registering') && (
-              <PauseButtons
-                mode={view.pause?.mode}
-                resumable={view.pause?.scope === 'tournament'}
-                onPause={(mode) => act(() => tournamentsApi.pause(id, mode))}
-                onResume={() => act(() => tournamentsApi.resume(id))}
-              />
-            )}
-            {actions.includes('edit') && (
-              <Button variant="outline" onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/edit`)}>
-                Edit
-              </Button>
-            )}
-            {account && (
-              <Button variant="outline" title="A new tournament of yours with these settings; entries are made anew" onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/clone`)}>
-                Clone
-              </Button>
-            )}
-            {mayCreateSeries(account, site) && (
-              <Button
-                variant="outline"
-                title="A series that opens a tournament with these settings on the days and at the times you choose"
-                onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/recurring`)}
-                data-make-recurring
-              >
-                Make recurring
-              </Button>
-            )}
-            {deleting && (
-              <Button
-                variant="outline"
-                className="text-danger"
-                onClick={() =>
-                  act(async () => {
-                    await tournamentsApi.remove(id);
-                    navigate('/tournaments');
-                  }, deleting)
-                }
-                data-delete
-              >
-                Delete
-              </Button>
-            )}
-            {starting === 'start' && actions.includes('start') && (
-              <Button onClick={() => act(() => tournamentsApi.start(id))}>Start</Button>
-            )}
-            {starting === 'queue' && (
-              <Button onClick={() => act(() => tournamentsApi.queue(id))} data-queue>
-                Queue
-              </Button>
-            )}
-            {starting === 'unqueue' && (
-              <Button variant="outline" onClick={() => act(() => tournamentsApi.unqueue(id))} data-unqueue>
-                Leave queue
-              </Button>
-            )}
-            {actions.includes('cancel') && (
-              <Button
-                variant="outline"
-                onClick={() => act(() => tournamentsApi.cancel(id), `Cancel ${view.settings.name}? Running games are stopped and not counted.`)}
-              >
-                Cancel
-              </Button>
-            )}
-            {follow}
+            <Settings view={view} />
           </div>
-        </CardHeader>
-        {/* on the tournament's page the banner shows the games (Peter 2026-12-15) */}
-        {single && view.status !== 'registering' && view.games.length > 0 && (
-          <CardContent>
-            <RoundProgress view={view} />
-          </CardContent>
+        ) : (
+          <TournamentBanner view={view} badges={badges} settings={<Settings view={view} />} settingsOpen={settingsOpen} onSettings={setSettingsOpen} listed={listed} />
         )}
-        {updateLine && (view.status === 'running' || view.status === 'registering') && (
-          <CardContent className="text-sm text-warning" data-update-cutoff>
-            {updateLine}
-          </CardContent>
-        )}
-        <StartLines view={view} />
-        {waitLine && (
-          <CardContent className="text-muted-foreground text-sm" data-queue-line>
-            {waitLine}
-          </CardContent>
-        )}
-        {refused && (
-          <CardContent className="text-sm text-danger" data-queue-refusal>
-            {refused}
-          </CardContent>
-        )}
-        {view.pause && (
-          <CardContent className="flex flex-col gap-1 text-sm text-warning" data-pause-line>
-            <span>{pauseLine(view.pause)}</span>
-            {view.pause.scope === 'site' && account?.admin && (
-              <span className="text-muted-foreground">
-                The site's pause is lifted on the <Link href="/site-settings" className="underline">site settings</Link> page.
-              </span>
-            )}
-          </CardContent>
-        )}
-        {(view.waiting ?? []).length > 0 && (
-          <CardContent className="flex flex-col gap-1 text-sm text-warning" data-waiting>
-            {waitingLines(view.waiting ?? []).map((line) => (
-              <span key={line}>{line}</span>
-            ))}
-          </CardContent>
-        )}
-        {(failure || error) && (
-          <CardContent className="text-sm text-danger">{failure ?? error}</CardContent>
-        )}
-        <AutoJoinCandidates view={view} />
-        {view.status === 'registering' && startingEntries(view) < 2 && owner && (
-          <CardContent className="text-muted-foreground text-sm">The tournament can start with two entries.</CardContent>
-        )}
-        {invitations.length > 0 && (
-          <CardContent className="flex flex-wrap items-center gap-3 bg-info-strong/10 text-sm">
-            <span>
-              {view.owner ?? 'The owner'} invites you to {invitations.length === 1 ? 'a slot' : `${invitations.length} slots`}: enter one of your
-              engines below.
-            </span>
-            <Button variant="ghost" onClick={() => act(() => tournamentsApi.declineInvitation(id), 'Decline the invitation? Your empty slots are removed.')}>
-              Decline
+        <div className="flex flex-wrap items-center gap-2">
+          {account?.admin && (view.status === 'running' || view.status === 'registering') && (
+            <PauseButtons
+              mode={view.pause?.mode}
+              resumable={view.pause?.scope === 'tournament'}
+              onPause={(mode) => act(() => tournamentsApi.pause(id, mode))}
+              onResume={() => act(() => tournamentsApi.resume(id))}
+            />
+          )}
+          {actions.includes('edit') && (
+            <Button variant="outline" onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/edit`)}>
+              Edit
             </Button>
-          </CardContent>
-        )}
-      </Card>
+          )}
+          {account && (
+            <Button variant="outline" title="A new tournament of yours with these settings; entries are made anew" onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/clone`)}>
+              Clone
+            </Button>
+          )}
+          {mayCreateSeries(account, site) && (
+            <Button
+              variant="outline"
+              title="A series that opens a tournament with these settings on the days and at the times you choose"
+              onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/recurring`)}
+              data-make-recurring
+            >
+              Make recurring
+            </Button>
+          )}
+          {deleting && (
+            <Button
+              variant="outline"
+              className="text-danger"
+              onClick={() =>
+                act(async () => {
+                  await tournamentsApi.remove(id);
+                  navigate('/tournaments');
+                }, deleting)
+              }
+              data-delete
+            >
+              Delete
+            </Button>
+          )}
+          {starting === 'start' && actions.includes('start') && (
+            <Button onClick={() => act(() => tournamentsApi.start(id))}>Start</Button>
+          )}
+          {starting === 'queue' && (
+            <Button onClick={() => act(() => tournamentsApi.queue(id))} data-queue>
+              Queue
+            </Button>
+          )}
+          {starting === 'unqueue' && (
+            <Button variant="outline" onClick={() => act(() => tournamentsApi.unqueue(id))} data-unqueue>
+              Leave queue
+            </Button>
+          )}
+          {actions.includes('cancel') && (
+            <Button
+              variant="outline"
+              onClick={() => act(() => tournamentsApi.cancel(id), `Cancel ${view.settings.name}? Running games are stopped and not counted.`)}
+            >
+              Cancel
+            </Button>
+          )}
+          {follow}
+        </div>
+      </CardHeader>
+      {/* on the tournament's page the banner shows the games (Peter 2026-12-15) */}
+      {single && view.status !== 'registering' && view.games.length > 0 && (
+        <CardContent>
+          <RoundProgress view={view} />
+        </CardContent>
+      )}
+      {updateLine && (view.status === 'running' || view.status === 'registering') && (
+        <CardContent className="text-sm text-warning" data-update-cutoff>
+          {updateLine}
+        </CardContent>
+      )}
+      <StartLines view={view} />
+      {waitLine && (
+        <CardContent className="text-muted-foreground text-sm" data-queue-line>
+          {waitLine}
+        </CardContent>
+      )}
+      {refused && (
+        <CardContent className="text-sm text-danger" data-queue-refusal>
+          {refused}
+        </CardContent>
+      )}
+      {view.pause && (
+        <CardContent className="flex flex-col gap-1 text-sm text-warning" data-pause-line>
+          <span>{pauseLine(view.pause)}</span>
+          {view.pause.scope === 'site' && account?.admin && (
+            <span className="text-muted-foreground">
+              The site's pause is lifted on the <Link href="/site-settings" className="underline">site settings</Link> page.
+            </span>
+          )}
+        </CardContent>
+      )}
+      {(view.waiting ?? []).length > 0 && (
+        <CardContent className="flex flex-col gap-1 text-sm text-warning" data-waiting>
+          {waitingLines(view.waiting ?? []).map((line) => (
+            <span key={line}>{line}</span>
+          ))}
+        </CardContent>
+      )}
+      {(failure || error) && (
+        <CardContent className="text-sm text-danger">{failure ?? error}</CardContent>
+      )}
+      <AutoJoinCandidates view={view} />
+      {view.status === 'registering' && startingEntries(view) < 2 && owner && (
+        <CardContent className="text-muted-foreground text-sm">The tournament can start with two entries.</CardContent>
+      )}
+      {invitations.length > 0 && (
+        <CardContent className="flex flex-wrap items-center gap-3 bg-info-strong/10 text-sm">
+          <span>
+            {view.owner ?? 'The owner'} invites you to {invitations.length === 1 ? 'a slot' : `${invitations.length} slots`}: enter one of your
+            engines below.
+          </span>
+          <Button variant="ghost" onClick={() => act(() => tournamentsApi.declineInvitation(id), 'Decline the invitation? Your empty slots are removed.')}>
+            Decline
+          </Button>
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
+export function TournamentDetail({
+  view,
+  error,
+  current,
+  single = false,
+  follow,
+}: {
+  view: TournamentView;
+  error?: string | null;
+  current?: string;
+  single?: boolean;
+  /** The game page's follow dropdown, shown in the row of the actions. */
+  follow?: ReactNode;
+}) {
+  const [act, failure] = useAct();
+  const { account } = useSession();
+  const owner = manages(account, view.owner);
+  const actions = allowedActions(view.status, startingEntries(view)).filter(
+    (action) => owner || action === 'enter' || action === 'remove' || action === 'withdraw',
+  );
+  return (
+    <div className={cn('flex flex-col', single ? 'shared-host gap-3' : 'gap-4')}>
+      <TournamentCard view={view} error={error} act={act} failure={failure} single={single} follow={follow} />
       {!single && <Podium view={view} />}
       {!single && view.status === 'running' && <LiveBoards kind="tournament" tournament={view.id} title="Running games" />}
       <MatchBox view={view} name={displayNames(view.entries)} />

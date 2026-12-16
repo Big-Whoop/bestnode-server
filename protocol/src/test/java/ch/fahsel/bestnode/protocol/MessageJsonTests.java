@@ -60,7 +60,26 @@ class MessageJsonTests {
 				new End(GAME, Color.BLACK, null, null, "engine exited"), new Ping(7), new Pong(7),
 				new Maintenance(Maintenance.Phase.SCHEDULED, Instant.parse("2026-12-20T02:00:00Z"), "0.10.0",
 						Instant.parse("2026-12-20T02:02:00Z")),
-				new Maintenance(Maintenance.Phase.CANCELLED, Instant.parse("2026-12-20T02:00:00Z"), null, null));
+				new Maintenance(Maintenance.Phase.CANCELLED, Instant.parse("2026-12-20T02:00:00Z"), null, null),
+				new Engines(List.of(), LIMITS, new Lowering(new Limits(8, 16_384, 25), Lowering.When.AFTER_TOURNAMENTS)),
+				new LimitsCheck(GAME, new Limits(8, 16_384, 25)),
+				new LimitsChange(GAME, new Limits(8, 16_384, 25), Lowering.When.NOW, List.of(GAME), GAME),
+				new LimitsChange(GAME, new Limits(32, 65_536, 25), null, List.of(), null),
+				new LimitsState(GAME, LIMITS, new Lowering(new Limits(8, 16_384, 25), Lowering.When.AFTER_TOURNAMENTS,
+						List.of(new Lowering.Tournament(GAME, "Cup A")))),
+				new LimitsState(null, LIMITS, null),
+				new LimitsImpact(GAME, new Limits(8, 16_384, 25), true,
+						new LimitsImpact.Committed(new Footprint(12, 18_000), new Footprint(2, 600), new Footprint(0, 0),
+								new Footprint(0, 0), 5, 2),
+						new LimitsImpact.Choice(List.of(new LimitsImpact.Game(GAME, GAME, "Cup A", "4.2", "obsidian",
+								"Stockfish 17", Instant.parse("2026-12-16T09:00:00Z"), new Footprint(4, 4_100),
+								new Footprint(0, 0), false, false)),
+								List.of(new LimitsImpact.Entry(GAME, "Cup B", "obsidian", 6)), List.of(),
+								new Footprint(4, 2_400), new Footprint(0, 0)),
+						new LimitsImpact.Choice(List.of(), List.of(), List.of(), null, null),
+						new LimitsImpact.Choice(List.of(), List.of(), List.of(new Lowering.Tournament(GAME, "Cup A")),
+								null, null),
+						null));
 	}
 
 	@ParameterizedTest
@@ -84,6 +103,13 @@ class MessageJsonTests {
 				"0.10.0", Instant.parse("2026-12-20T02:02:00Z"))))
 			.isEqualTo("{\"type\":\"maintenance\",\"phase\":\"update\",\"at\":\"2026-12-20T02:00:00Z\","
 					+ "\"client\":\"0.10.0\",\"reconnectAt\":\"2026-12-20T02:02:00Z\"}");
+		assertThat(json.writeValueAsString(new LimitsChange(GAME, new Limits(8, 16_384, 25), Lowering.When.AFTER_GAMES,
+				List.of(), null)))
+			.isEqualTo("{\"type\":\"limitsChange\",\"requestId\":\"" + GAME
+					+ "\",\"limits\":{\"threads\":8,\"memoryMb\":16384,\"autoJoinPercent\":25},\"when\":\"after-games\","
+					+ "\"endGames\":[]}");
+		assertThat(json.writeValueAsString(new LimitsState(null, LIMITS, null)))
+			.isEqualTo("{\"type\":\"limitsState\",\"current\":{\"threads\":16,\"memoryMb\":65536,\"autoJoinPercent\":25}}");
 		assertThat(json.writeValueAsString(new UciOption.Spin("Hash", 16, 1, 1024)))
 			.isEqualTo("{\"type\":\"spin\",\"name\":\"Hash\",\"default\":16,\"min\":1,\"max\":1024}");
 		assertThat(json.writeValueAsString(new Hello(Version.current(), "x", null, null))).doesNotContain("token");

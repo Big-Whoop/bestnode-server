@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   failedSide,
   progressOf,
+  playsInRounds,
   liveGameOf,
   allowedActions,
   deleteQuestion,
@@ -353,5 +354,14 @@ describe('shownRounds', () => {
 
   it('shows nothing while no game is being played', () => {
     expect(shownRounds(rounds([played(1, 1, 'g1'), game(2, 1, 'pending')]), true, undefined, true)).toEqual([]);
+  });
+});
+
+describe('plays in rounds', () => {
+  it('is true round by round and in a Swiss, false with available opponents', () => {
+    expect(playsInRounds({ settings: { ...view.settings, roundMode: 'round-by-round' } })).toBe(true);
+    expect(playsInRounds({ settings: { ...view.settings, format: 'swiss', roundMode: 'available-opponents' } })).toBe(true);
+    expect(playsInRounds({ settings: { ...view.settings, roundMode: 'available-opponents' } })).toBe(false);
+    expect(playsInRounds({ settings: { ...view.settings, roundMode: undefined } })).toBe(false);
   });
 });

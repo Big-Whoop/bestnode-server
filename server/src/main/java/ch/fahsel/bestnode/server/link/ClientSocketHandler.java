@@ -2,6 +2,8 @@ package ch.fahsel.bestnode.server.link;
 
 import ch.fahsel.bestnode.protocol.Engines;
 import ch.fahsel.bestnode.protocol.Hello;
+import ch.fahsel.bestnode.protocol.LimitsChange;
+import ch.fahsel.bestnode.protocol.LimitsCheck;
 import ch.fahsel.bestnode.protocol.Message;
 import ch.fahsel.bestnode.protocol.Ping;
 import ch.fahsel.bestnode.protocol.ProtocolVersion;
@@ -9,6 +11,7 @@ import ch.fahsel.bestnode.protocol.Version;
 import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.account.AccountProperties;
 import ch.fahsel.bestnode.server.account.ClientAccounts;
+import ch.fahsel.bestnode.server.game.LimitsDesk;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,11 +49,15 @@ class ClientSocketHandler implements WebSocketHandler {
 
 	private final MessageCodec codec;
 
+	/** Answers the limits questions and changes of connected clients (F44). */
+	private final LimitsDesk desk;
+
 	/** What the server tells in its {@code hello}: {@code bestnode-server 0.10.0} (F28). */
 	private final String software;
 
 	ClientSocketHandler(LinkProperties properties, ClientAccounts clients, AccountProperties accounts,
-			ClientRegistry registry, MessageCodec codec, Optional<BuildProperties> build) {
+			ClientRegistry registry, MessageCodec codec, LimitsDesk desk, Optional<BuildProperties> build) {
+		this.desk = desk;
 		this.software = build.map(info -> SOFTWARE + " " + info.getVersion()).orElse(SOFTWARE);
 		this.properties = properties;
 		this.clients = clients;
@@ -83,6 +90,9 @@ class ClientSocketHandler implements WebSocketHandler {
 							connected.tryEmitValue(signed);
 							return seen(signed, null);
 						});
+					}
+					if (message instanceof LimitsCheck || message instanceof LimitsChange) {
+						return limits(connection, message);
 					}
 					connection.receive(message, frame.getT1());
 					return message instanceof Engines engines ? seen(connection, engines.engines()) : Mono.<Void>empty();
@@ -122,6 +132,18 @@ class ClientSocketHandler implements WebSocketHandler {
 				.takeUntilOther(ended.asMono());
 			return Mono.when(sending, receiving, helloTimer, pinging, closing);
 		});
+	}
+
+	/**
+	 * A client asks what changing its limits costs, or changes them (F44); the answer goes back to it. A client that
+	 * has not reported its engines yet has no limits to change.
+	 */
+	private Mono<Void> limits(Connection connection, Message request) {
+		if (!connection.knows(LimitsCheck.SINCE_MINOR)) {
+			return Mono.error(new LinkRefusal(LinkRefusal.MALFORMED, "limits can change while connected from protocol 0."
+					+ LimitsCheck.SINCE_MINOR));
+		}
+		return desk.limits(connection.client(), request).doOnNext(connection::send).then();
 	}
 
 	/**

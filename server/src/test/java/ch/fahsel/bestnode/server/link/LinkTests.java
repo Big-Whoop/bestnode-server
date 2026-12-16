@@ -10,6 +10,11 @@ import ch.fahsel.bestnode.protocol.Engines;
 import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Hello;
 import ch.fahsel.bestnode.protocol.Limits;
+import ch.fahsel.bestnode.protocol.LimitsChange;
+import ch.fahsel.bestnode.protocol.LimitsCheck;
+import ch.fahsel.bestnode.protocol.LimitsImpact;
+import ch.fahsel.bestnode.protocol.LimitsState;
+import ch.fahsel.bestnode.protocol.Lowering;
 import ch.fahsel.bestnode.protocol.Ping;
 import ch.fahsel.bestnode.protocol.Pong;
 import ch.fahsel.bestnode.protocol.ProtocolVersion;
@@ -111,6 +116,32 @@ class LinkTests {
 		assertThat(lobby.players("tester/two")).extracting(player -> player.engine().name()).containsExactly("sf", "lc0");
 		assertThat(lobby.limits("tester/two")).contains(new Limits(16, 65_536, 25, Limits.AutoJoinPick.ROUND_ROBIN));
 		assertThat(lobby.player("tester/two", "lc0").orElseThrow().engine().footprint()).isEqualTo(FOOTPRINT);
+
+		client.close();
+		assertThat(directory.lobby().filter(l -> !l.connected("tester/two")).blockFirst(WAIT)).isNotNull();
+	}
+
+	@Test
+	void aConnectedClientChecksAndChangesItsLimitsAndAnnouncesAPendingLowering() {
+		var client = TestClient.connect(uri());
+		client.send(new Hello(Version.current(), "test", null, TOKEN_TWO));
+		client.next(Hello.class, WAIT);
+		var lowering = new Lowering(new Limits(8, 32_768, 25), Lowering.When.AFTER_TOURNAMENTS);
+		client.send(new Engines(List.of(measured("sf", "Stockfish 17")), LIMITS, lowering));
+		Lobby lobby = directory.lobby().filter(l -> l.reported("tester/two")).blockFirst(WAIT);
+		assertThat(lobby.lowering("tester/two")).contains(lowering);
+		// nothing is committed, so the pending lowering is done at once (F44)
+		assertThat(client.next(LimitsState.class, WAIT).current()).isEqualTo(new Limits(8, 32_768, 25));
+
+		UUID check = UUID.randomUUID();
+		client.send(new LimitsCheck(check, new Limits(4, 16_384, 25)));
+		LimitsImpact impact = client.next(LimitsImpact.class, WAIT);
+		assertThat(impact.requestId()).isEqualTo(check);
+		assertThat(impact.lowering()).as("nothing is committed").isFalse();
+		client.send(new LimitsChange(UUID.randomUUID(), new Limits(32, 65_536, 50), null, List.of(), null));
+		LimitsState state = client.next(LimitsState.class, WAIT);
+		assertThat(state.current()).isEqualTo(new Limits(32, 65_536, 50));
+		assertThat(state.lowering()).isNull();
 
 		client.close();
 		assertThat(directory.lobby().filter(l -> !l.connected("tester/two")).blockFirst(WAIT)).isNotNull();

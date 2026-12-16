@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.protocol;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /**
@@ -7,11 +8,18 @@ import java.util.List;
  *
  * @param engines the engines in the order of the client's configuration, each with what it reported in its UCI
  *        handshake and, since 0.13, its measured footprint
- * @param limits the client's hard limits (since 0.13; required)
+ * @param limits the client's hard limits (since 0.13; required); with a pending lowering, the limits in force
+ * @param lowering a pending lowering the client continues after a reconnect (since 0.17, F44), or {@code null}
  */
-public record Engines(List<EngineDescription> engines, Limits limits) implements Message {
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public record Engines(List<EngineDescription> engines, Limits limits, Lowering lowering) implements Message {
 
 	public Engines {
 		engines = engines == null ? List.of() : List.copyOf(engines);
+	}
+
+	/** Engines and limits without a pending lowering. */
+	public Engines(List<EngineDescription> engines, Limits limits) {
+		this(engines, limits, null);
 	}
 }

@@ -733,6 +733,15 @@ export interface Limits {
   autoJoinPick?: 'first' | 'round-robin' | 'random' | null;
 }
 
+/** A lowering of a client's limits that waits (F44, ADR 0060). */
+export interface Lowering {
+  /** The limits it lowers to. */
+  limits: Limits;
+  when: 'now' | 'after-games' | 'after-tournaments';
+  /** The tournaments a lowering after the running tournaments waits for. */
+  tournaments?: { id: string; name: string }[] | null;
+}
+
 /** An engine a connected client announces. */
 export interface EngineView {
   /** The engine's key in its client's configuration (F23). */
@@ -1125,6 +1134,8 @@ export interface OnlineClient {
   limits?: Limits | null;
   used?: Footprint | null;
   reserved?: Footprint | null;
+  /** The lowering of its limits that is pending (F44). */
+  lowering?: Lowering | null;
   engines: OnlineEngine[];
 }
 
