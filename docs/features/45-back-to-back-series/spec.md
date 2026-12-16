@@ -107,7 +107,7 @@ once this one runs.
 | Reason | What happens |
 |---|---|
 | Fewer than 2 entries (after auto-join and fillers) | Retried every minute, **without a time limit**; the page says "Waiting for a second entry"; it starts as soon as auto-join or a user brings the second one. Not cancelled (see the open questions). |
-| A user's owner runs another tournament (F05) | It joins the owner's start queue (F33) as in F34, and stays there until F33 starts it; a refused start leaves the queue and goes back to the retries. |
+| The owner, a user, runs another tournament (F05) | It joins the owner's start queue (F33) as in F34, and stays there until F33 starts it; a refused start leaves the queue and goes back to the retries. |
 | The owner is blocked or closed (F42) | Retried every minute as in F34; the series page warns. |
 | Book openings could not be read, the settings changed while starting | Retried every minute. |
 
