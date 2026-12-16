@@ -68,3 +68,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0057](0057-closed-accounts-stay-as-tombstones.md) | Closed accounts stay as tombstones; their usernames are never reused | accepted (F42) |
 | [0058](0058-online-overview-from-memory.md) | The online overview is built in memory; presence is not stored | accepted (F43) |
 | [0059](0059-games-start-when-both-engines-are-away.md) | A game starts even when both engines are away; replacement games wait one minute at most | accepted |
+| [0060](0060-limits-change-while-connected.md) | The limits change while connected; a lowering that does not fit waits or costs what the owner chose | proposed (F44) |
