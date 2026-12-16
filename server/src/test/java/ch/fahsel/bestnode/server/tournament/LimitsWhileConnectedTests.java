@@ -183,6 +183,52 @@ class LimitsWhileConnectedTests {
 	}
 
 	@Test
+	void lowerNowWhileAfterTheGamesIsPendingIsALoweringThatEndsTheChosenGamesAndWithdrawsTheLeavingEntries() {
+		connect(limits(3));
+		tournament("first", 2);
+		UUID second = tournament("second", 2);
+		LimitsImpact later = check(limits(1));
+		state(change(limits(1), Lowering.When.AFTER_GAMES, List.of(), later.requestId()));
+
+		LimitsImpact check = check(limits(1));
+
+		assertThat(check.lowering()).as("measured against the limits before the pending lowering").isTrue();
+		assertThat(check.now().entries()).singleElement()
+			.satisfies(entry -> assertThat(entry.tournamentId()).isEqualTo(second));
+		List<UUID> chosen = check.now().games().stream().filter(game -> !game.forced())
+			.map(LimitsImpact.Game::gameId).toList();
+		Effects now = change(limits(1), Lowering.When.NOW, chosen.subList(0, 1), check.requestId());
+		assertThat(state(now).lowering()).isNull();
+		assertThat(state(now).current().threads()).isEqualTo(1);
+		assertThat(active(second)).isFalse();
+		assertThat(now.aborts).hasSize(2);
+	}
+
+	@Test
+	void afterTheTournamentsReplacingAfterTheGamesKeepsTheLimitsInForce() {
+		connect(limits(4));
+		tournament("t", 8);
+		LimitsImpact first = check(limits(2));
+		state(change(limits(2), Lowering.When.AFTER_GAMES, List.of(), first.requestId()));
+		LimitsImpact second = check(limits(2));
+
+		LimitsState replaced = state(change(limits(2), Lowering.When.AFTER_TOURNAMENTS, List.of(), second.requestId()));
+
+		assertThat(replaced.current().threads()).as("not raised back").isEqualTo(2);
+		assertThat(replaced.lowering().when()).isEqualTo(Lowering.When.AFTER_TOURNAMENTS);
+	}
+
+	@Test
+	void aChangeToOtherLimitsThanTheCheckedOnesIsRefused() {
+		connect(limits(4));
+		tournament("t", 4);
+		LimitsImpact check = check(limits(2));
+
+		assertThat(impact(change(limits(3), Lowering.When.AFTER_GAMES, List.of(), check.requestId())).refused())
+			.contains("check");
+	}
+
+	@Test
 	void afterTheGamesWithdrawsTheLatestEntryOnceItsGameHasEnded() {
 		connect(limits(3));
 		UUID first = tournament("first", 2);

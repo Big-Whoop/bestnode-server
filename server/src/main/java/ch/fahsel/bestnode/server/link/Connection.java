@@ -241,7 +241,8 @@ final class Connection {
 		if (lowering.when() == null || lowering.when() == Lowering.When.NOW) {
 			throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "a pending lowering is after-games or after-tournaments");
 		}
-		return new Lowering(checked(lowering.limits()), lowering.when());
+		Limits limits = checked(lowering.limits());
+		return new Lowering(limits, lowering.when());
 	}
 
 	/** At most 100 characters without control characters: names go into logs and PGN. */

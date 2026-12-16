@@ -1,5 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.protocol.LimitsChange;
+import ch.fahsel.bestnode.protocol.LimitsCheck;
 import ch.fahsel.bestnode.protocol.Message;
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.server.account.AccessProperties;
@@ -261,8 +263,18 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 
 	@Override
 	public Mono<Message> limits(String client, Message request) {
-		return ask(tournaments -> tournaments.limits(client, request, Instant.now())).flatMap(effects ->
-				effects.reply() instanceof Message answer ? Mono.just(answer) : Mono.empty());
+		return ask(tournaments -> tournaments.limits(client, request, Instant.now())).map(effects ->
+				effects.reply() instanceof Message answer ? answer
+						: Tournaments.refusedImpact(requestId(request), null, effects.failure() == null
+								? "the server did not answer" : effects.failure().reason()));
+	}
+
+	private static UUID requestId(Message request) {
+		return switch (request) {
+			case LimitsCheck check -> check.requestId();
+			case LimitsChange change -> change.requestId();
+			default -> null;
+		};
 	}
 
 	/** Hands a request to the tournaments; the effects come back once they are carried out. */

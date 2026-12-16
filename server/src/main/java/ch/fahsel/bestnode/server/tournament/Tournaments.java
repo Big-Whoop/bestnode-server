@@ -4141,7 +4141,11 @@ final class Tournaments {
 			if (announced.isEmpty()) {
 				continue;
 			}
-			Lowering lowering = lobby.lowering(client).orElse(null);
+			Lowering lowering = lobby.lowering(client)
+				.filter(each -> each.limits().threads() < announced.get().threads()
+						|| each.limits().memoryMb() < announced.get().memoryMb()
+						|| !Usage.within(announced.get().autoJoined(), each.limits().autoJoined()))
+				.orElse(null);
 			ClientLimits state = clientLimits.get(client);
 			if (state != null && state.announced().equals(announced.get())
 					&& Objects.equals(state.announcedLowering(), lowering)) {
@@ -4202,14 +4206,15 @@ final class Tournaments {
 			return effects.reply(refuse(client, fresh, "lowering the limits below what is committed needs a choice"));
 		}
 		LimitsImpact shown = shownImpacts.get(client);
-		if (shown == null || change.impact() == null || !change.impact().equals(shown.requestId())) {
+		if (shown == null || change.impact() == null || !change.impact().equals(shown.requestId())
+				|| !target.equals(shown.limits())) {
 			return effects.reply(refuse(client, fresh, "check what the lowering costs first"));
 		}
 		if (change.when() == Lowering.When.NOW) {
 			return lowerNow(effects, client, change, before, target, fresh, shown, now);
 		}
 		if (change.when() == Lowering.When.AFTER_GAMES
-				&& !Set.copyOf(shown.afterGames().entries()).containsAll(fresh.afterGames().entries())) {
+				&& !keys(shown.afterGames().entries()).containsAll(keys(fresh.afterGames().entries()))) {
 			return effects.reply(refuse(client, fresh, "Updated: the games changed meanwhile."));
 		}
 		LOG.info("Client {} lowers its limits from {} to {} {}", client, shown(before), shown(target),
@@ -4228,7 +4233,7 @@ final class Tournaments {
 	 */
 	private Effects lowerNow(Effects effects, String client, LimitsChange change, Limits before, Limits target,
 			LimitsImpact fresh, LimitsImpact shown, Instant now) {
-		if (!Set.copyOf(shown.now().entries()).containsAll(fresh.now().entries())) {
+		if (!keys(shown.now().entries()).containsAll(keys(fresh.now().entries()))) {
 			return effects.reply(refuse(client, fresh, "Updated: the games changed meanwhile."));
 		}
 		Map<UUID, LimitsImpact.Game> running = new LinkedHashMap<>();
@@ -4299,7 +4304,8 @@ final class Tournaments {
 			.sorted(Comparator.comparing(Tournament::startedAt))
 			.map(tournament -> new Lowering.Tournament(tournament.id(), tournament.settings().name()))
 			.toList();
-		clientLimits.put(client, new ClientLimits(state.announced(), state.announcedLowering(), from,
+		// the limits in force stay as they are, also those of a lowering after the games that this one replaces
+		clientLimits.put(client, new ClientLimits(state.announced(), state.announcedLowering(), state.current(),
 				new Lowering(target, Lowering.When.AFTER_TOURNAMENTS, waited), from, Set.of()));
 	}
 
@@ -4383,7 +4389,9 @@ final class Tournaments {
 	 * games and entries that go or that it waits for.
 	 */
 	private LimitsImpact impact(String client, UUID requestId, Limits target, String refused) {
-		Limits current = limits(client).orElseThrow();
+		// while a lowering is pending, against the limits before it, so that "Lower now" with its limits is a lowering
+		ClientLimits state = clientLimits.get(client);
+		Limits current = state != null && state.pending() != null ? state.from() : limits(client).orElseThrow();
 		ClientLoad load = load(client);
 		boolean lowers = target.threads() < current.threads() || target.memoryMb() < current.memoryMb()
 				|| !Usage.within(current.autoJoined(), target.autoJoined());
@@ -4429,7 +4437,12 @@ final class Tournaments {
 		return refused;
 	}
 
-	private static LimitsImpact refusedImpact(UUID requestId, Limits limits, String reason) {
+	/** The entries of an impact by tournament and engine, without what may change meanwhile, such as games left. */
+	private static Set<String> keys(List<LimitsImpact.Entry> entries) {
+		return entries.stream().map(entry -> entry.tournamentId() + "/" + entry.engine()).collect(Collectors.toSet());
+	}
+
+	static LimitsImpact refusedImpact(UUID requestId, Limits limits, String reason) {
 		return new LimitsImpact(requestId, limits, false, null, null, null, null, reason);
 	}
 
