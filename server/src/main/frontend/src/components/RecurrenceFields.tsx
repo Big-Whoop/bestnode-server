@@ -13,6 +13,7 @@ import { when } from '@/lib/update';
 const SCHEDULE_MODES = [
   { value: 'days', label: 'Days and times' },
   { value: 'cron', label: 'Cron expression' },
+  { value: 'backToBack', label: 'Back to back' },
 ] as const;
 
 /**
@@ -24,12 +25,16 @@ export function RecurrenceFields({
   onChange,
   problems,
   admin,
+  follow = null,
 }: {
   form: RecurrenceForm;
   onChange: (form: RecurrenceForm) => void;
   problems: Record<string, string>;
   admin: boolean;
+  /** The running tournament the series is made from, which the first back-to-back tournament may follow (F45). */
+  follow?: { id: string; name: string } | null;
 }) {
+  const backToBack = form.mode === 'backToBack';
   const [preview, setPreview] = useState<SeriesUpcoming[]>([]);
   const rule = ruleOfRecurrence(form);
   const opensBefore = Number(form.opensBefore);
@@ -81,7 +86,29 @@ export function RecurrenceFields({
           {problems['rule.days'] && <span className="text-xs text-danger">{problems['rule.days']}</span>}
         </div>
       )}
+      {backToBack && (
+        <p className="text-muted-foreground text-xs" data-back-to-back>
+          The next tournament takes entries while the one before runs and starts as soon as it ends, after the break.
+        </p>
+      )}
+      {backToBack && (follow || form.firstAfter) && (
+        <Switch
+          checked={form.firstAfter !== ''}
+          label={`First start when ${follow?.name ?? 'the tournament it follows'} ends`}
+          onCheckedChange={(checked) => set({ firstAfter: checked ? (follow?.id ?? form.firstAfter) : '' })}
+        />
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
+        {backToBack && form.firstAfter === '' && (
+          <Field label="First start" problem={problems['rule.firstStart']} hint={`Date and time in ${browserZone()}.`}>
+            <input type="datetime-local" className={input} value={form.firstStart} onChange={(event) => set({ firstStart: event.target.value })} data-first-start />
+          </Field>
+        )}
+        {backToBack && (
+          <Field label="Break (min)" problem={problems['rule.breakMinutes']} hint="0 to 30: how long after one ends the next starts.">
+            <input inputMode="numeric" className={input} value={form.breakMinutes} onChange={(event) => set({ breakMinutes: event.target.value })} data-break />
+          </Field>
+        )}
         {form.mode === 'days' && (
           <Field label="Times" problem={problems['rule.times']} hint="Local times HH:MM, separated by commas.">
             <input className={input} value={form.times} onChange={(event) => set({ times: event.target.value })} />
@@ -90,20 +117,28 @@ export function RecurrenceFields({
         <Field label="Time zone" problem={problems['rule.zone']} hint="An IANA zone such as Europe/Zurich; 20:00 stays 20:00 there in summer and winter.">
           <input className={input} value={form.zone} onChange={(event) => set({ zone: event.target.value })} />
         </Field>
+        {!backToBack && (
         <Field label="First start" problem={problems['rule.first']}>
           <input type="date" className={input} value={form.first} onChange={(event) => set({ first: event.target.value })} />
         </Field>
-        <Field label="Last start" problem={problems['rule.last']} hint="Empty: none.">
+        )}
+        <Field label={backToBack ? "Last day" : "Last start"} problem={problems["rule.last"]} hint={backToBack ? "No tournament opens after it. Empty: none." : "Empty: none."}>
           <input type="date" className={input} value={form.last} onChange={(event) => set({ last: event.target.value })} />
         </Field>
-        <Field label="Opens before (min)" problem={problems.opensBeforeMinutes} hint="When entries open, before each start.">
+        <Field
+          label="Opens before (min)"
+          problem={problems.opensBeforeMinutes}
+          hint={backToBack ? 'When entries open before the first start, or before a start when none runs.' : 'When entries open, before each start.'}
+        >
           <input inputMode="numeric" className={input} value={form.opensBefore} onChange={(event) => set({ opensBefore: event.target.value })} />
         </Field>
-        <Field label="Late start allowed (min)" problem={problems.lateStartMinutes} hint="Then a start that cannot happen is cancelled.">
-          <input inputMode="numeric" className={input} value={form.lateStart} onChange={(event) => set({ lateStart: event.target.value })} />
-        </Field>
+        {!backToBack && (
+          <Field label="Late start allowed (min)" problem={problems.lateStartMinutes} hint="Then a start that cannot happen is cancelled.">
+            <input inputMode="numeric" className={input} value={form.lateStart} onChange={(event) => set({ lateStart: event.target.value })} />
+          </Field>
+        )}
       </div>
-      {admin && (
+      {admin && !backToBack && (
         <div className="flex flex-col gap-1">
           <Switch checked={form.waitForPrevious} label="Wait for the previous one" onCheckedChange={(checked) => set({ waitForPrevious: checked })} />
           <span className="text-muted-foreground text-xs">Admins run several tournaments at once; on, each one starts only once the one before has ended.</span>
@@ -111,14 +146,17 @@ export function RecurrenceFields({
       )}
       {preview.length > 0 && (
         <div className="flex flex-col gap-1 text-sm" data-preview>
-          <span className="font-medium">Next starts</span>
-          {preview.map((upcoming) => (
-            <span key={upcoming.due} className="text-muted-foreground text-xs">
-              {when(upcoming.due)}
-              {form.zone.trim() !== browserZone() ? ` (${localClock(upcoming.due, form.zone.trim())} ${form.zone.trim()})` : ''}, opens at{' '}
-              {clockTime(upcoming.opensAt)}
-            </span>
-          ))}
+          <span className="font-medium">{backToBack ? 'First start' : 'Next starts'}</span>
+          {preview.map((upcoming) =>
+            upcoming.due ? (
+              <span key={upcoming.due} className="text-muted-foreground text-xs">
+                {when(upcoming.due)}
+                {form.zone.trim() !== browserZone() ? ` (${localClock(upcoming.due, form.zone.trim())} ${form.zone.trim()})` : ''}, opens at{' '}
+                {clockTime(upcoming.opensAt)}
+              </span>
+            ) : null,
+          )}
+          {backToBack && <span className="text-muted-foreground text-xs">Then one after the other.</span>}
         </div>
       )}
     </div>

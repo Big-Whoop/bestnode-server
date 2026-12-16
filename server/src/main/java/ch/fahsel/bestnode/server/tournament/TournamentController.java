@@ -251,6 +251,13 @@ public class TournamentController {
 			return Mono.just(ResponseEntity.badRequest().body(problem.get()));
 		}
 		int opensBefore = request.opensBeforeMinutes() == null ? 60 : request.opensBeforeMinutes();
+		if (request.rule().runsBackToBack()) {
+			// only the first start is known; the later ones depend on how long each tournament runs (F45)
+			Instant first = request.rule().firstStart();
+			return Mono.just(ResponseEntity.ok(first == null ? List.of()
+					: List.of(new SeriesView.Upcoming(first, first.minus(Duration.ofMinutes(opensBefore)), false, null,
+							request.name() == null ? null : request.name().strip() + " #1"))));
+		}
 		Instant now = Instant.now();
 		Instant from = request.rule().firstDay().minusSeconds(1);
 		List<SeriesView.Upcoming> upcoming = request.rule()

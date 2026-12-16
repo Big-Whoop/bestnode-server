@@ -761,10 +761,20 @@ function StartLines({ view }: { view: TournamentView }) {
           </Link>
         </CardContent>
       )}
-      {line && (
-        <CardContent className={cn('text-sm', start.waitingReason ? 'text-warning' : 'text-muted-foreground')} data-start-line>
-          {line}
+      {line && view.status === 'registering' && start.afterId ? (
+        <CardContent className="text-muted-foreground text-sm" data-start-line>
+          Starts when{' '}
+          <Link href={`/tournaments/${encodeURIComponent(start.afterId)}`} className="underline">
+            {start.afterName}
+          </Link>{' '}
+          ends{start.breakMinutes ? `, after a break of ${start.breakMinutes} min` : ''}.
         </CardContent>
+      ) : (
+        line && (
+          <CardContent className={cn('text-sm', start.waitingReason ? 'text-warning' : 'text-muted-foreground')} data-start-line>
+            {line}
+          </CardContent>
+        )
       )}
       {start.note && (
         <CardContent className="text-sm text-danger" data-start-note>

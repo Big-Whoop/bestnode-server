@@ -1,6 +1,6 @@
 # 0061: A series may run back to back: the next occurrence starts when the previous one ends
 
-- **Status:** proposed (F45)
+- **Status:** accepted (F45 built)
 - **Date:** 2026-12-16
 - **Decided by:** Peter (2026-12-16, asked for it; approved by merging the F45 spec)
 - **Amends:** [0052](0052-recurring-tournaments-as-series.md) ("the server opens each occurrence some time before

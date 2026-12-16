@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdown, seriesChips, winnersOf, daysInWords, mayCreateSeries, templateOf, defaultRule, localClock, localDate, minutesInWords, parseTimes, recurrenceFormOf, ruleInWords, ruleOfRecurrence, startLine, stateClass } from './series';
+import { backToBackState, countdown, seriesChips, winnersOf, daysInWords, mayCreateSeries, templateOf, defaultRule, localClock, localDate, minutesInWords, parseTimes, recurrenceFormOf, ruleInWords, ruleOfRecurrence, startLine, stateClass } from './series';
 import type { SeriesOccurrence, TournamentSettings, TournamentStatus } from './types';
 
 const time = (iso: string) => iso.slice(11, 16);
@@ -130,5 +130,63 @@ describe('series', () => {
     expect(countdown('2026-12-15T19:12:00Z', now)).toEqual({ value: '1:12', unit: 'h : min' });
     expect(countdown('2026-12-18T19:00:00Z', now)).toEqual({ value: '3', unit: 'days' });
     expect(countdown('2026-12-15T17:00:00Z', now)).toBeNull();
+  });
+});
+
+describe('back-to-back series (F45)', () => {
+  const rule = {
+    days: [],
+    times: [],
+    zone: 'Europe/Zurich',
+    first: null,
+    last: null,
+    backToBack: true,
+    firstStart: '2026-12-16T19:00:00Z',
+    firstAfter: null,
+    breakMinutes: 5,
+  };
+
+  it('says the rule in words', () => {
+    expect(ruleInWords(rule, 60)).toBe(
+      'Back to back, first start 2026-12-16 20:00 (Europe/Zurich), 5 min break; the next opens when one starts, or 1 h ahead when none runs',
+    );
+    expect(ruleInWords({ ...rule, firstStart: null, firstAfter: 'x', breakMinutes: 0 }, 0)).toBe(
+      'Back to back, first start when the tournament it follows ends; the next opens when one starts, or at its start when none runs',
+    );
+  });
+
+  it('says when a tournament starts after the one before', () => {
+    expect(startLine({ afterId: 'a', afterName: 'Nonstop #17', breakMinutes: 5 })).toBe('Starts when Nonstop #17 ends, after a break of 5 min.');
+    expect(startLine({ startsAt: '2026-12-16T19:05:00Z', breakMinutes: 5 }, Date.parse('2026-12-16T19:01:00Z'), () => '20:05')).toBe(
+      'Starts automatically at 20:05 (in 4 min), after a break of 5 min.',
+    );
+  });
+
+  it('keeps the rule through the form', () => {
+    const form = recurrenceFormOf(rule, 60, 30, true);
+    expect(form.mode).toBe('backToBack');
+    expect(form.breakMinutes).toBe('5');
+    const back = ruleOfRecurrence(form);
+    expect(back.backToBack).toBe(true);
+    expect(back.firstStart).toBe('2026-12-16T19:00:00.000Z');
+    expect(back.breakMinutes).toBe(5);
+    expect(back.first).toBeNull();
+    expect(ruleOfRecurrence({ ...form, firstAfter: 't1' })).toMatchObject({ firstStart: null, firstAfter: 't1' });
+  });
+
+  it('says where the series stands', () => {
+    const occurrences = [
+      { due: 'a', state: 'opened', name: 'Nonstop #18', status: 'registering', entries: 3 },
+      { due: 'b', state: 'opened', name: 'Nonstop #17', status: 'running', entries: 8 },
+    ] as SeriesOccurrence[];
+    expect(backToBackState(occurrences)).toBe('#17 running, #18 open, starts when #17 ends');
+    expect(backToBackState([])).toBe('');
+  });
+
+  it('shows back to back and the break as chips', () => {
+    const chips = seriesChips({ settings: { format: 'round-robin', slots: [], openSlots: 0 } as never, waitForPrevious: true, rule });
+    expect(chips).toContain('Back to back');
+    expect(chips).toContain('5 min break');
+    expect(chips).not.toContain('waits for the one before');
   });
 });
