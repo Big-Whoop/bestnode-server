@@ -2645,8 +2645,13 @@ final class Tournaments {
 		if (first != null && first.isAfter(now)) {
 			return first;
 		}
-		if (each.rule().firstAfter() != null && !openedBackToBack(each)) {
-			return breakEnd(each).filter(end -> end.isAfter(now)).orElse(null);
+		Tournament followed = each.rule().firstAfter() == null || openedBackToBack(each) ? null
+				: tournaments.get(each.rule().firstAfter());
+		if (followed != null && followed.endedAt() != null
+				&& now.isBefore(followed.endedAt().plus(each.rule().breakBetween()).plus(START_RETRY))) {
+			// the tournament it follows has just ended: it starts at once, after the break
+			Instant afterBreak = followed.endedAt().plus(each.rule().breakBetween());
+			return afterBreak.isAfter(now) ? afterBreak : null;
 		}
 		return now.plus(Duration.ofMinutes(each.opensBeforeMinutes()));
 	}
@@ -3053,10 +3058,13 @@ final class Tournaments {
 		if (before.isPresent()) {
 			return List.of(new SeriesView.Upcoming(null, now, false, null, name, before.get().settings().name()));
 		}
+		// as it will open: the same start time as backToBackFirstStartsAt gives, at once when it gives none
 		Duration opensBefore = Duration.ofMinutes(each.opensBeforeMinutes());
-		Instant due = !openedBackToBack(each) && each.rule().firstStart() != null ? each.rule().firstStart()
-				: now.plus(opensBefore);
-		Instant opensAt = due.minus(opensBefore).isAfter(now) ? due.minus(opensBefore) : now;
+		Instant due = backToBackFirstStartsAt(each, now);
+		due = due == null ? now : due;
+		Instant first = each.rule().firstStart();
+		Instant opensAt = first != null && first.equals(due) && first.minus(opensBefore).isAfter(now)
+				? first.minus(opensBefore) : now;
 		return List.of(new SeriesView.Upcoming(due, opensAt, false, null, name));
 	}
 
@@ -3068,6 +3076,9 @@ final class Tournaments {
 		}
 		else if (each.state() != Series.State.ENDED) {
 			Optional<Tournament> open = openOccurrence(each.id());
+			// one opened back to back before a change to times still waits for the one before (F45)
+			open.filter(tournament -> backToBackSeries(tournament).isPresent())
+				.ifPresent(tournament -> upcoming.add(backToBackUpcoming(each, tournament)));
 			open.map(tournament -> tournament.settings().startsAt()).filter(Objects::nonNull)
 				.ifPresent(due -> upcoming.add(new SeriesView.Upcoming(due, due.minus(opensBefore), false, open.get().id(),
 						open.get().settings().name())));
@@ -3226,13 +3237,13 @@ final class Tournaments {
 		StartAttempt attempt = startAttempts.get(tournament.id());
 		boolean registering = tournament.status() == TournamentStatus.REGISTERING;
 		boolean waiting = registering && attempt != null && attempt.reason() != null;
-		boolean chained = each != null && each.rule().runsBackToBack();
+		boolean chained = backToBackSeries(tournament).isPresent();
 		Optional<Tournament> before = chained && registering ? runningBefore(each, tournament.id()) : Optional.empty();
 		if (chained && registering) {
 			// it starts when the one before ends, or after its own start time or the break (F45)
 			startsAt = before.isPresent() || waiting ? null : backToBackStartsAt(each, tournament);
 		}
-		boolean breaking = chained && registering && each.rule().breakMinutes() > 0 && (before.isPresent()
+		boolean breaking = chained && registering && each.rule().breakBetween().toMinutes() > 0 && (before.isPresent()
 				|| startsAt != null && breakEnd(each).filter(startsAt::equals).isPresent());
 		return new StartView(registering ? startsAt : null,
 				each == null ? tournament.seriesId() : each.id(), each == null ? null : each.name(),
@@ -3240,7 +3251,7 @@ final class Tournaments {
 				waiting && startsAt != null && !chained ? startsAt.plus(lateStart(tournament)) : null, tournament.note(),
 				numberOf(tournament), before.map(Tournament::id).orElse(null),
 				before.map(other -> other.settings().name()).orElse(null),
-				breaking ? each.rule().breakMinutes() : null);
+				breaking ? (int) each.rule().breakBetween().toMinutes() : null);
 	}
 
 	/** Why a start at a start time waits, and since when it was last tried. */

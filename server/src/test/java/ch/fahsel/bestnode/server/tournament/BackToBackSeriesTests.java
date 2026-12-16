@@ -167,6 +167,9 @@ class BackToBackSeriesTests {
 		assertOk(tournaments.pauseSeries(series.id(), false, ADMIN, FIRST.plus(Duration.ofHours(1))));
 
 		Instant now = FIRST.plus(Duration.ofHours(1)).plusSeconds(5);
+		SeriesView page = (SeriesView) tournaments.seriesOne(series.id(), ADMIN, true, now).reply();
+		assertThat(page.upcoming()).singleElement()
+			.satisfies(upcoming -> assertThat(upcoming.due()).isEqualTo(now.plus(Duration.ofMinutes(60))));
 		TournamentView first = open(work(now), now);
 
 		assertThat(first.settings().startsAt()).isEqualTo(now.plus(Duration.ofMinutes(60)));
@@ -191,6 +194,9 @@ class BackToBackSeriesTests {
 		Instant changed = FIRST.plus(Duration.ofMinutes(10));
 		assertOk(tournaments.updateSeries(series.id(), request(daily), ADMIN, changed, null));
 		assertThat(work(changed.plusSeconds(5)).starts()).isEmpty();
+		assertThat(view(tournaments.view(second)).start().afterName()).isEqualTo("Nonstop #1");
+		assertThat(((SeriesView) tournaments.seriesOne(series.id(), ADMIN, true, changed).reply()).upcoming().getFirst()
+			.after()).isEqualTo("Nonstop #1");
 		Instant ended = FIRST.plus(Duration.ofMinutes(30));
 		assertOk(tournaments.cancel(first, ADMIN, ended));
 		assertThat(work(ended.plusSeconds(5)).starts()).containsExactly(new SeriesWork.Start(second, ADMIN.id()));
