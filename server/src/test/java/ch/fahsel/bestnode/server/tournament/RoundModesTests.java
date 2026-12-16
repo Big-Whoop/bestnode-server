@@ -279,20 +279,51 @@ class RoundModesTests {
 	}
 
 	@Test
-	void availableOpponentsKeepsPlayingWhileTwoEnginesThatMeetAreAway() {
+	void availableOpponentsKeepsPlayingWhileTwoEnginesThatMeetAreAwayAndPlaysTheirGameLast() {
 		tournaments.lobby(clients.connect("a", "b", "c", "d", "e", "f").lobby(), T0);
 		UUID id = started(RoundMode.AVAILABLE_OPPONENTS, "a", "b", "c", "d", "e", "f");
 		tournaments.lobby(clients.disconnect("a").disconnect("b").lobby(), T0);
 		List<GameSetup> running = new ArrayList<>(lastStart.launches.stream().map(Effects.Launch::setup).toList());
+		List<GameSetup> bothAway = new ArrayList<>();
 		for (int step = 0; step < 100 && !running.isEmpty(); step++) {
 			GameSetup done = running.removeFirst();
-			tournaments.gameEnded(played(done), T0.plusSeconds(step)).launches.forEach(launch -> running.add(launch.setup()));
+			for (Effects.Launch launch : tournaments.gameEnded(played(done), T0.plusSeconds(step)).launches) {
+				GameSetup setup = launch.setup();
+				running.add(setup);
+				if (setup.white() instanceof AwayPlayer && setup.black() instanceof AwayPlayer) {
+					// a's and b's game against each other holds nobody back: it starts once nothing else is open
+					assertThat(view(tournaments.view(id)).games())
+						.filteredOn(pairing -> pairing.status() == Pairing.Status.PENDING).isEmpty();
+					bothAway.add(setup);
+				}
+			}
 		}
 
-		// a's and b's game against each other waits for one of them; nothing else does (ADR 0044)
-		assertThat(view(tournaments.view(id)).games()).filteredOn(pairing -> pairing.status() == Pairing.Status.PENDING)
-			.singleElement()
-			.satisfies(pairing -> assertThat(pairing.involves("a/engine") && pairing.involves("b/engine")).isTrue());
+		// both are away, so only the clocks decide it, and the tournament ends (F12)
+		assertThat(bothAway).singleElement();
+		assertThat(view(tournaments.view(id)).status()).isEqualTo(TournamentStatus.FINISHED);
+	}
+
+	@Test
+	void roundByRoundStartsAReleasedGameWhoseEnginesAreBothAwayAndGoesOn() {
+		tournaments.lobby(clients.connect("a", "b", "c", "d").lobby(), T0);
+		UUID id = started(RoundMode.ROUND_BY_ROUND, "a", "b", "c", "d");
+		tournaments.lobby(clients.disconnect("a").disconnect("b").lobby(), T0);
+		List<GameSetup> running = new ArrayList<>(lastStart.launches.stream().map(Effects.Launch::setup).toList());
+		List<GameSetup> bothAway = new ArrayList<>();
+		for (int step = 0; step < 20 && !running.isEmpty(); step++) {
+			GameSetup done = running.removeFirst();
+			for (Effects.Launch launch : tournaments.gameEnded(played(done), T0.plusSeconds(step)).launches) {
+				running.add(launch.setup());
+				if (launch.setup().white() instanceof AwayPlayer && launch.setup().black() instanceof AwayPlayer) {
+					bothAway.add(launch.setup());
+				}
+			}
+		}
+
+		// before F12's fix the round of a against b waited for one of them for good
+		assertThat(bothAway).isNotEmpty();
+		assertThat(view(tournaments.view(id)).status()).isEqualTo(TournamentStatus.FINISHED);
 	}
 
 	@Test

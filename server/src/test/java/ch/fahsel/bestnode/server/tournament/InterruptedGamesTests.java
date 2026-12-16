@@ -9,6 +9,7 @@ import ch.fahsel.bestnode.protocol.Notation;
 import ch.fahsel.bestnode.protocol.Result;
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.protocol.TimeControl;
+import ch.fahsel.bestnode.server.game.AwayPlayer;
 import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.game.Interruption;
@@ -179,6 +180,35 @@ class InterruptedGamesTests {
 		assertThat(connected.launches).singleElement().satisfies(launch -> {
 			assertThat(launch.setup().startFen()).isEqualTo(AFTER_E4);
 			assertThat(launch.setup().continues()).isEqualTo(gameId);
+		});
+	}
+
+	@Test
+	void aReplacementGameWaitsForAnEngineThatIsAwayOnlyUntilTheRestartGraceIsOver() {
+		UUID id = UUID.randomUUID();
+		UUID gameId = UUID.randomUUID();
+		var settings = BergerTests.settings(Format.ROUND_ROBIN, List.of());
+		Tournament stored = new Tournament(id, settings, TournamentStatus.RUNNING, T0, T0, null,
+				List.of(new Entry("a", "engine", "a 1.0", 1, Entry.Status.ACTIVE, null, null, T0, null),
+						new Entry("b", "engine", "b 1.0", 2, Entry.Status.ACTIVE, null, null, T0, null)),
+				List.of(new Pairing(1, 1, 1, "a/engine", "b/engine", Notation.START_FEN, Pairing.Status.PLAYING, null, null,
+						gameId)));
+		var setup = new GameSetup(gameId, id, "t", "1.1.1", new Fakes.FakePlayer("a", Fakes.engine("a 1.0", 0, false), 0),
+				new Fakes.FakePlayer("b", Fakes.engine("b 1.0", 0, false), 0), Notation.START_FEN,
+				new TimeControl(60_000, 1_000), 1, false);
+		var after = new Tournaments(List.of(stored),
+				List.of(new RunningGame(setup, T0, AFTER_E4, 59_000, 60_000, E4)), PROPERTIES, UUID::randomUUID,
+				new Effects(), T0);
+
+		assertThat(after.lobby(new Clients().connect("a").lobby(), T0).launches)
+			.as("b's client may still be on its way back").isEmpty();
+		Effects graceOver = after.restartGraceOver(T0.plusSeconds(60));
+
+		// b never came back: the game goes on without it, and its clock decides (F12)
+		assertThat(graceOver.launches).singleElement().satisfies(launch -> {
+			assertThat(launch.setup().continues()).isEqualTo(gameId);
+			assertThat(launch.setup().black()).isInstanceOf(AwayPlayer.class);
+			assertThat(launch.setup().white()).isNotInstanceOf(AwayPlayer.class);
 		});
 	}
 
