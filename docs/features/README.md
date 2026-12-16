@@ -25,7 +25,7 @@ A feature that touches the client gets a pull request in each repository; the sp
 
 ## Backlog
 
-Built: F01 to F06, F09 to F34, F38 to F42 and the Swiss of F36. Open: F07 (operation), F08 (going public), F35, the knockout of F36 and F37. A spec's `Status` line says where it
+Built: F01 to F06, F09 to F34, F38 to F42 and the Swiss of F36. Open: F07 (operation), F08 (going public), F35, F43, the knockout of F36 and F37. A spec's `Status` line says where it
 stands.
 
 Tournaments (F04) come before accounts (F05), decided by Peter on 2026-12-12: tournaments are usable
@@ -78,3 +78,4 @@ numbers in merged specs stay valid.
 | F40 | Tournament form | The create and change form on one page in eight sections (format, entries, clock, openings, engines and hardware, adjudication, standings, start and audience) with a contents list, a summary that stays in view (game count, duration, errors), one line in words per section, templates to start from, and Delete in change mode. |
 | F41 | Own engines out of own tournaments | Per tournament the owner ticks whose engines auto-join adds: Same client, My other clients, Other users (default Other users only, so auto-join leaves the owner's engines out); engines added by hand are never refused. |
 | F42 | Closing accounts and user administration | A user closes their own account; admins list, search, edit, block, unblock and delete users on a *Users* page; a closed account stays as a tombstone with its username on past games, its e-mail, secrets and clients erased, its entries withdrawn and its unstarted tournaments deleted. |
+| F43 | Online overview | A live *Online* page: connected users, clients and engines, each engine idle, reserved, starting, playing, on move or held, with its game or tournament; clients' limits in use; engines that running tournaments wait for while their client is away. |
