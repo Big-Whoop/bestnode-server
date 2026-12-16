@@ -209,12 +209,12 @@ export function Podium({ view }: { view: TournamentView }) {
   );
 }
 
-/** Elo as a bar from the middle, as on the start page: above the field's mean the running blue, below it grey. */
+/** Elo as a bar from the middle, as on the start page: above the field's mean the progress bars' running blue, below it grey. */
 function EloBar({ elo, widest }: { elo: number; widest: number }) {
   return (
     <span className="bg-track relative block h-2 flex-1 rounded-full">
       <span
-        className={cn('absolute inset-y-0 rounded-full', elo >= 0 ? 'bg-info-strong left-1/2' : 'bg-pending right-1/2')}
+        className={cn('absolute inset-y-0 rounded-full', elo >= 0 ? 'bg-running-bar left-1/2' : 'bg-pending right-1/2')}
         style={{ width: `${(50 * Math.min(Math.abs(elo), widest)) / widest}%` }}
       />
     </span>
