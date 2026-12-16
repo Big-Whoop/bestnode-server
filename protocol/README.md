@@ -21,6 +21,14 @@ an unknown `type` is refused. Frames are at most 64 KB.
    client gets no more game before it (`"free"`), the update starts now (`"update"`) or was cancelled
    (`"cancelled"`), with `at`, the needed `client` version and `reconnectAt`, before which the client does not
    connect again (F27, ADR 0046). The client answers nothing.
+6. Since 0.17 a connected client may change its limits (F44, ADR 0060). It asks with `limitsCheck {requestId,
+   limits}`; the server answers `limitsImpact`: what the client is committed to (running games and reservations)
+   and, when the new limits are lower than that, what lowering `now`, `afterGames` and `afterTournaments` would cost
+   (running games to choose from, entries withdrawn, tournaments waited for). The client then sends `limitsChange
+   {requestId, limits, when, endGames, impact}` and gets `limitsState {requestId, current, lowering}`, or a fresh
+   `limitsImpact` with `refused` when the change would cost more than the impact it names. The server sends
+   `limitsState` again whenever the limits in force or a pending lowering change; the client's guard uses `current`.
+   A client continues a pending lowering after a reconnect by sending it as `lowering` in `engines`.
 
 ## A game
 
@@ -42,7 +50,7 @@ line itself from these typed fields, never from text the server sent.
 
 ## Versions and refusals
 
-`ProtocolVersion` is `MAJOR.MINOR` (now 0.15). Client and server agree on the major version in `hello`; a newer minor
+`ProtocolVersion` is `MAJOR.MINOR` (now 0.17). Client and server agree on the major version in `hello`; a newer minor
 version only adds. Since 0.13 the server refuses older clients, whose limits it cannot read; an operator may ask for a newer minor
 with `bestnode.link.minimum-protocol` (F27).
 

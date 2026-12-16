@@ -9,6 +9,7 @@ import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Hold;
 import ch.fahsel.bestnode.protocol.Info;
 import ch.fahsel.bestnode.protocol.Limits;
+import ch.fahsel.bestnode.protocol.Lowering;
 import ch.fahsel.bestnode.protocol.Message;
 import ch.fahsel.bestnode.protocol.Pong;
 import ch.fahsel.bestnode.protocol.Ready;
@@ -119,7 +120,8 @@ final class Connection {
 	/** Handles a message from the client that arrived at {@code at}; called on the session's thread only. */
 	void receive(Message message, long at) {
 		switch (message) {
-			case Engines engines -> registry.engines(this, checked(engines.engines()), checked(engines.limits()));
+			case Engines engines -> registry.engines(this, checked(engines.engines()), checked(engines.limits()),
+					checked(engines.lowering()));
 			case Pong pong -> {
 				if (!roundTrips.answered(pong.nonce(), at)) {
 					LOG.debug("Client {} answered an unknown ping {}", client, pong.nonce());
@@ -226,6 +228,20 @@ final class Connection {
 					+ Footprint.MAX_THREADS + " threads, 1 MB to 16 TB, 0 to 100 %)");
 		}
 		return limits;
+	}
+
+	/**
+	 * A lowering announced with the engines (F44): its limits in range, after the games or after the tournaments;
+	 * the server works out which tournaments it waits for.
+	 */
+	private static Lowering checked(Lowering lowering) {
+		if (lowering == null) {
+			return null;
+		}
+		if (lowering.when() == null || lowering.when() == Lowering.When.NOW) {
+			throw new LinkRefusal(LinkRefusal.INVALID_ENGINES, "a pending lowering is after-games or after-tournaments");
+		}
+		return new Lowering(checked(lowering.limits()), lowering.when());
 	}
 
 	/** At most 100 characters without control characters: names go into logs and PGN. */

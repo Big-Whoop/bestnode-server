@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.game;
 
 import ch.fahsel.bestnode.protocol.Limits;
+import ch.fahsel.bestnode.protocol.Lowering;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -34,4 +35,9 @@ public interface Lobby {
 	 * {@link Limits#ONE_GAME} for a client that sent none (ADR 0019).
 	 */
 	Optional<Limits> limits(String client);
+
+	/** The lowering a connected client announced with its engines (F44), if any. */
+	default Optional<Lowering> lowering(String client) {
+		return Optional.empty();
+	}
 }

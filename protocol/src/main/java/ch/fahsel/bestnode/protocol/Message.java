@@ -20,8 +20,13 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 		@JsonSubTypes.Type(value = Stop.class, name = "stop"),
 		@JsonSubTypes.Type(value = Hold.class, name = "hold"), @JsonSubTypes.Type(value = End.class, name = "end"),
 		@JsonSubTypes.Type(value = Ping.class, name = "ping"), @JsonSubTypes.Type(value = Pong.class, name = "pong"),
-		@JsonSubTypes.Type(value = Maintenance.class, name = "maintenance") })
+		@JsonSubTypes.Type(value = Maintenance.class, name = "maintenance"),
+		@JsonSubTypes.Type(value = LimitsCheck.class, name = "limitsCheck"),
+		@JsonSubTypes.Type(value = LimitsChange.class, name = "limitsChange"),
+		@JsonSubTypes.Type(value = LimitsImpact.class, name = "limitsImpact"),
+		@JsonSubTypes.Type(value = LimitsState.class, name = "limitsState") })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public sealed interface Message permits Hello, Engines, SeatMessage, Ping, Pong, Maintenance {
+public sealed interface Message permits Hello, Engines, SeatMessage, Ping, Pong, Maintenance, LimitsCheck, LimitsChange,
+		LimitsImpact, LimitsState {
 }

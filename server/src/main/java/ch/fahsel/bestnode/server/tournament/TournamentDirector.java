@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.protocol.Message;
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.server.account.AccessProperties;
 import ch.fahsel.bestnode.server.book.BookUse;
@@ -11,6 +12,7 @@ import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameEvents;
 import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.game.GameSetup;
+import ch.fahsel.bestnode.server.game.LimitsDesk;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.Pausing;
 import ch.fahsel.bestnode.server.game.PlayerDirectory;
@@ -44,7 +46,7 @@ import reactor.util.concurrent.Queues;
  * {@code link} closes the clients.
  */
 @Component
-public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, UserTournaments {
+public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, UserTournaments, LimitsDesk {
 
 	private static final Logger LOG = LoggerFactory.getLogger(TournamentDirector.class);
 
@@ -257,6 +259,12 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 				? (Set<String>) clients : Set.of());
 	}
 
+	@Override
+	public Mono<Message> limits(String client, Message request) {
+		return ask(tournaments -> tournaments.limits(client, request, Instant.now())).flatMap(effects ->
+				effects.reply() instanceof Message answer ? Mono.just(answer) : Mono.empty());
+	}
+
 	/** Hands a request to the tournaments; the effects come back once they are carried out. */
 	Mono<Effects> ask(Function<Tournaments, Effects> request) {
 		return Mono.defer(() -> {
@@ -432,6 +440,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 					notices.maintenance(notice.client(), notice.message());
 				}
 			}
+			effects.limitsNotices.forEach(notice -> notices.limits(notice.client(), notice.state()));
 			effects.queuedStarts.forEach(this::startQueued);
 			if (effects.updateTimerChanged) {
 				updateTimer.tryEmitNext(Optional.ofNullable(effects.updateAt));

@@ -2,6 +2,9 @@ package ch.fahsel.bestnode.server.link;
 
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.protocol.Limits;
+import ch.fahsel.bestnode.protocol.LimitsCheck;
+import ch.fahsel.bestnode.protocol.LimitsState;
+import ch.fahsel.bestnode.protocol.Lowering;
 import ch.fahsel.bestnode.protocol.Maintenance;
 import ch.fahsel.bestnode.server.game.ClientNotices;
 import ch.fahsel.bestnode.server.game.Lobby;
@@ -74,7 +77,7 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 			closeForStop(connection);
 			return;
 		}
-		Present former = clients.put(connection.client(), new Present(connection, List.of(), null));
+		Present former = clients.put(connection.client(), new Present(connection, List.of(), null, null));
 		publish();
 		if (former != null) {
 			LOG.info("Client {} connected again; its former connection is closed", connection.client());
@@ -161,6 +164,14 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 	}
 
 	@Override
+	public synchronized void limits(String client, LimitsState state) {
+		Present present = clients.get(client);
+		if (present != null && present.connection().knows(LimitsCheck.SINCE_MINOR)) {
+			present.connection().send(state);
+		}
+	}
+
+	@Override
 	public synchronized void goingAway() {
 		goingAway = true;
 	}
@@ -176,11 +187,12 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 		return DEFAULT_PHASE - 512;
 	}
 
-	synchronized void engines(Connection connection, List<EngineDescription> engines, Limits limits) {
+	synchronized void engines(Connection connection, List<EngineDescription> engines, Limits limits,
+			Lowering lowering) {
 		Present present = clients.get(connection.client());
 		if (present != null && present.connection() == connection) {
 			List<Player> players = engines.stream().map(connection::player).toList();
-			clients.put(connection.client(), new Present(connection, players, limits));
+			clients.put(connection.client(), new Present(connection, players, limits, lowering));
 			publish();
 		}
 	}
@@ -197,8 +209,11 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 		lobbies.tryEmitNext(new Snapshot(Map.copyOf(clients)));
 	}
 
-	/** A connected client; {@code limits} is {@code null} until it has reported its engines. */
-	private record Present(Connection connection, List<Player> players, Limits limits) {
+	/**
+	 * A connected client; {@code limits} is {@code null} until it has reported its engines, {@code lowering} is the
+	 * pending lowering it announced with them (F44), if any.
+	 */
+	private record Present(Connection connection, List<Player> players, Limits limits, Lowering lowering) {
 	}
 
 	private record Snapshot(Map<String, Present> present) implements Lobby {
@@ -217,6 +232,11 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 		@Override
 		public Optional<Limits> limits(String client) {
 			return Optional.ofNullable(present.get(client)).map(Present::limits);
+		}
+
+		@Override
+		public Optional<Lowering> lowering(String client) {
+			return Optional.ofNullable(present.get(client)).map(Present::lowering);
 		}
 	}
 }

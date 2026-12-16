@@ -4,6 +4,7 @@ import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Limits;
+import ch.fahsel.bestnode.protocol.Lowering;
 import ch.fahsel.bestnode.protocol.UciOption;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.Player;
@@ -103,19 +104,24 @@ final class Fakes {
 
 		/** A client with several engines and its limits, on a new connection. */
 		Clients connect(String client, Limits limits, EngineDescription... engines) {
+			return connect(client, limits, null, engines);
+		}
+
+		/** A client with several engines, its limits and the lowering it continues (F44), on a new connection. */
+		Clients connect(String client, Limits limits, Lowering lowering, EngineDescription... engines) {
 			int connection = ++connections;
 			List<Player> players = new ArrayList<>();
 			for (EngineDescription engine : engines) {
 				players.add(new FakePlayer(client, engine, connection));
 			}
-			present.put(client, new Present(List.copyOf(players), limits));
+			present.put(client, new Present(List.copyOf(players), limits, lowering));
 			return this;
 		}
 
 		/** A client with one engine that speaks a protocol older than 0.8 (F14). */
 		Clients connectOld(String client, EngineDescription engine) {
 			++connections;
-			present.put(client, new Present(List.of(new OldClientPlayer(client, engine)), ONE_GAME));
+			present.put(client, new Present(List.of(new OldClientPlayer(client, engine)), ONE_GAME, null));
 			return this;
 		}
 
@@ -149,10 +155,15 @@ final class Fakes {
 				public Optional<Limits> limits(String client) {
 					return Optional.ofNullable(copy.get(client)).map(Present::limits);
 				}
+
+				@Override
+				public Optional<Lowering> lowering(String client) {
+					return Optional.ofNullable(copy.get(client)).map(Present::lowering);
+				}
 			};
 		}
 
-		private record Present(List<Player> players, Limits limits) {
+		private record Present(List<Player> players, Limits limits, Lowering lowering) {
 		}
 	}
 }

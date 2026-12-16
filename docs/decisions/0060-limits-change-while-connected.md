@@ -1,8 +1,8 @@
 # 0060: The limits change while connected; a lowering that does not fit waits or costs what the owner chose
 
-- **Status:** proposed (F44)
+- **Status:** accepted (F44 spec merged 2026-12-16)
 - **Date:** 2026-12-16
-- **Decided by:** Peter (2026-12-16, asked for it; approved by merging the F44 spec)
+- **Decided by:** Peter (2026-12-16, asked for it and chose that the owner picks the games to end; merged the F44 spec)
 - **Amends:** [0035](0035-hard-limits-and-measured-footprints.md) ("the client's configuration is locked while it
   is connected")
 
@@ -20,7 +20,8 @@ tournaments, saying that this can cost games and tournaments.
 - The three limits (threads, memory, auto-join share) can change while connected; engines, auto-join criteria
   and the pick mode stay locked (ADR 0035).
 - A raise, and a lowering that everything committed (running games and reservations) fits, apply at once.
-- Any other lowering is applied only with the owner's choice: **now** (games that do not fit are ended and lost,
+- Any other lowering is applied only with the owner's choice: **now** (the running games the owner picks, until
+  enough is freed, are ended and lost,
   entries whose reservations do not fit withdrawn), **after the running games** (no new game beyond the new
   limits, entries that do not fit withdrawn after their game) or **after the running tournaments** (nothing lost,
   no new entries meanwhile). The server computes what each choice costs and the client shows exactly that.
