@@ -67,3 +67,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0056](0056-admins-delete-tournaments-in-every-state.md) | Owners delete tournaments before the start, admins in every state | accepted |
 | [0057](0057-closed-accounts-stay-as-tombstones.md) | Closed accounts stay as tombstones; their usernames are never reused | accepted (F42) |
 | [0058](0058-online-overview-from-memory.md) | The online overview is built in memory; presence is not stored | proposed (F43) |
+| [0059](0059-games-start-when-both-engines-are-away.md) | A game starts even when both engines are away; replacement games wait one minute at most | accepted |

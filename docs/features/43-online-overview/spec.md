@@ -65,7 +65,7 @@ and the row says how many games it has in each state ("on move in 1, playing in 
 | **Idle** | None of the above: connected, free for new tournaments and auto-join. | — | `muted-foreground` |
 
 What a reserved engine waits for comes from the tournament's waiting games (`WaitingGame`, the same text as on the
-tournament page): "next round" (round by round, F11), "opponent away: `user/client`" (F12), "room on `user/client`"
+tournament page): "next round" (round by round, F11), "room on `user/client`"
 (the client's limits are used up, F22), "pause" (F24, drain), or "no game left" when its games are all played and
 the tournament still runs.
 
@@ -98,9 +98,9 @@ Filters above the list: a text filter (user, client, engine), and state chips (*
 since.
 
 **Away.** Engines that a running tournament counts on although their client is not connected (F12): engine,
-`user/client`, tournament (link), away since, and the games that wait for it now. Empty: "No running tournament
-waits for an engine." This is the list that makes "tournaments wait for disconnected engines" visible; what the
-tournament does about it is not changed here.
+`user/client`, tournament (link), away since, and its games that run without it now, with its clock running (F12, ADR 0059).
+Empty: "No running tournament misses an engine." This makes visible which engines tournaments play without; what
+the tournament does about it is ADR 0059's and not changed here.
 
 On a phone the cards stack; the engine rows wrap to two lines (name and badge, then what it refers to).
 
@@ -154,7 +154,7 @@ dropped at the next change.
     } ]
   } ],
   "away": [ { "engine": "Berserk 13", "client": "carol/laptop", "since": "2026-12-16T09:12:00Z",
-              "tournament": { "id": "…", "name": "Blitz Cup" }, "waiting": ["Berserk 13 – Stockfish 17"] } ]
+              "tournament": { "id": "…", "name": "Blitz Cup" }, "games": [ { "id": "…", "clockMs": 41200 } ] } ]
 }
 ```
 
@@ -169,7 +169,7 @@ A component `Online` in `live` holds the state of the page and publishes it:
   (`PlayerDirectory.lobby()`; the lobby gains `connectedAt`, `software` and `protocol` per client);
 - games and whose turn from `GameEvents` (`GameStarted`, `PlayStarted`, `MoveMade`, `GameHeld`, `GameResumed`,
   `GameEnded`, `GameInterrupted`, `SeatAway`, `SeatBack`);
-- reservations, entered tournaments, away entries and waiting games from the tournaments: the director publishes
+- reservations, entered tournaments, away entries and what waiting games wait for, from the tournaments: the director publishes
   after each scheduling pass what it reserved per client and entry and what each waiting game waits for (a new
   `Flux` beside the tournament events, built from the `Usage` and `WaitingGame` it already computes);
 - web presence from the filter above.
@@ -191,7 +191,7 @@ view from the latest state filtered by what the viewer may see. No table, no mig
    "on move in 1, playing in 1".
 7. A game held by an admin pause after the current moves shows both engines as **held**.
 8. An entry of a running tournament whose client disconnected is listed under **Away** with its tournament, away
-   since and the games waiting for it, and disappears from there when the client is back.
+   since and its games running without it, and disappears from there when the client is back.
 9. The threads and memory bars of a client show used, reserved and free out of its hard limits, and they agree with
    what the director's `Usage` computed in its last pass.
 10. A guest (guest spectating on) sees clients, engines and *Away*, not *Users*; a signed-in user also sees

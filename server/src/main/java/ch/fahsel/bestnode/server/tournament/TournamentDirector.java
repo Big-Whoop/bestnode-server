@@ -64,7 +64,8 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 
 	/**
 	 * How long after the server's start the queued tournaments it found wait (F33), so that the clients are back and
-	 * auto-join and fillers draw from them.
+	 * auto-join and fillers draw from them; and how long replacement games wait for an engine that is away before
+	 * they start without it (F12).
 	 */
 	private static final Duration RESTART_GRACE = Duration.ofMinutes(1);
 
@@ -342,8 +343,10 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 				restart.queuedStarts.clear();
 				Mono<Input> queuedLater = queued.isEmpty() ? Mono.empty()
 						: Mono.delay(RESTART_GRACE).map(tick -> new Input.QueuedLater(queued));
+				// replacement games whose engine is still away go on without it after the grace (F12)
+				Mono<Input> graceOver = Mono.delay(RESTART_GRACE).map(tick -> new Input.RestartGraceOver());
 				Flux<Input> inputs = Flux.merge(requests.asFlux(), directory.lobby().map(Input.LobbyChanged::new),
-						ended, updateInputs, queuedLater);
+						ended, updateInputs, queuedLater, graceOver);
 				// One input at a time, each carried out before the next is handled.
 				tournaments.refreshPauses(restart);
 				return carryOut(new Handled(restart, null), launches, aborts, freezes, updateTimer, updating)
@@ -373,6 +376,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 				case Input.Held(UUID gameId, boolean held) -> new Handled(tournaments.held(gameId, held), null);
 				case Input.Tick() -> new Handled(tournaments.tick(now), null);
 				case Input.UpdateNow() -> new Handled(tournaments.updateNow(now), null);
+				case Input.RestartGraceOver() -> new Handled(tournaments.restartGraceOver(now), null);
 				case Input.QueuedLater(List<UUID> ids) -> {
 					var later = new Effects();
 					later.queuedStarts.addAll(ids);
@@ -530,6 +534,10 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 
 		/** The queued tournaments the server found at its start, once the clients had time to come back (F33). */
 		record QueuedLater(List<UUID> ids) implements Input {
+		}
+
+		/** The clients had {@code RESTART_GRACE} to come back after the start (F12). */
+		record RestartGraceOver() implements Input {
 		}
 
 		/** The server stops: interrupt and store the running games, then run {@code stopped} (F06). */

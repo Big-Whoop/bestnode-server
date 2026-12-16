@@ -209,7 +209,7 @@ final class Arbiter {
 			return Step.NOTHING;
 		}
 		return switch (input) {
-			case Input.Start start -> start();
+			case Input.Start start -> start(now);
 			case Input.GoSent goSent -> goSent(now);
 			case Input.FromSeat(Color color, SeatMessage message) -> fromSeat(color, message, now);
 			case Input.Disconnected(Color color) -> away(color, now);
@@ -231,8 +231,11 @@ final class Arbiter {
 		return latestInfo.get(color);
 	}
 
-	/** Assigns the seats of the sides that are there; a side that is away is assigned when it is back (F12). */
-	private Step start() {
+	/**
+	 * Assigns the seats of the sides that are there; a side that is away is assigned when it is back (F12). When both
+	 * are away, nobody needs to get ready: white's clock starts once the game is no longer held for its followers.
+	 */
+	private Step start(long now) {
 		if (restored != null) {
 			return restore();
 		}
@@ -248,6 +251,10 @@ final class Arbiter {
 			else {
 				messages.add(new Outgoing(color, assign(color)));
 			}
+		}
+		if (readyToPlay()) {
+			Step go = play(now);
+			return new Step(go.messages(), concat(events, go.events()), go.goSent(), go.deadline(), go.finished());
 		}
 		return new Step(messages, events, false, null, null);
 	}
@@ -313,10 +320,10 @@ final class Arbiter {
 
 	/**
 	 * Whether every side is ready or away, and the game is no longer held for its followers: a side that is away
-	 * does not hold up the game (F12).
+	 * does not hold up the game (F12), even when both are away and only the clocks decide.
 	 */
 	private boolean readyToPlay() {
-		return !held && !ready.isEmpty() && ready.size() + absent.size() >= 2;
+		return !held && ready.size() + absent.size() >= 2;
 	}
 
 	/** The game need no longer wait for its followers; it starts if its engines are ready. */
@@ -690,8 +697,8 @@ final class Arbiter {
 		List<Color> late = Arrays.stream(Color.values())
 			.filter(color -> !ready.contains(color) && !absent.contains(color))
 			.toList();
-		if (late.isEmpty() && !ready.isEmpty()) {
-			// every engine is ready; the game is held for its followers, which ends by itself
+		if (late.isEmpty()) {
+			// every engine is ready or away; the game is held for its followers, which ends by itself
 			return Step.NOTHING;
 		}
 		if (late.size() != 1) {
