@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { connectedFor, filterTree, gameCounts, memory, summary } from '@/lib/online';
+import type { OnlineEngine, OnlineUser } from '@/lib/types';
+
+function engine(name: string, state: OnlineEngine['state']): OnlineEngine {
+  return { name, displayName: name, state, games: [], reservations: [], entered: [] };
+}
+
+const USERS: OnlineUser[] = [
+  {
+    username: 'peter',
+    onSite: true,
+    clients: [
+      { name: 'peter/ryzen', connectedAt: '2026-12-16T07:00:00Z', engines: [engine('Stockfish', 'on-move'), engine('Berserk', 'reserved')] },
+      { name: 'peter/laptop', connectedAt: '2026-12-16T09:00:00Z', engines: [engine('Koivisto', 'idle')] },
+    ],
+  },
+  { username: 'bob', clients: [{ name: 'bob/box', connectedAt: '2026-12-16T08:00:00Z', engines: [engine('Integral', 'playing')] }] },
+  { username: 'erin', onSite: true, clients: [] },
+];
+
+describe('online overview', () => {
+  it('counts the states busiest first', () => {
+    expect(summary([engine('a', 'idle'), engine('b', 'on-move'), engine('c', 'idle')])).toBe('1 on move, 2 idle');
+  });
+
+  it('counts the parallel games of an engine per state', () => {
+    const game = (state: OnlineEngine['state']) => ({ id: state, state, clockRunning: false, hidden: false });
+    expect(gameCounts({ ...engine('a', 'on-move'), games: [game('playing'), game('on-move')] })).toBe('on move in 1, playing in 1');
+    expect(gameCounts({ ...engine('a', 'on-move'), games: [game('on-move')] })).toBeNull();
+  });
+
+  it('says how long a client is connected', () => {
+    const now = Date.parse('2026-12-16T09:14:00Z');
+    expect(connectedFor('2026-12-16T07:00:00Z', now)).toBe('for 2 h 14 min');
+    expect(connectedFor('2026-12-16T09:02:00Z', now)).toBe('for 12 min');
+    expect(connectedFor('2026-12-13T09:00:00Z', now)).toBe('for 3 d');
+    expect(connectedFor('2026-12-16T09:13:30Z', now)).toBe('just now');
+  });
+
+  it('writes memory in GB from 1 GB', () => {
+    expect(memory(512)).toBe('512 MB');
+    expect(memory(2048)).toBe('2 GB');
+  });
+
+  it('keeps the engines in the chosen states with their parents', () => {
+    const tree = filterTree(USERS, '', new Set(['idle']));
+    expect(tree.map((user) => user.username)).toEqual(['peter']);
+    expect(tree[0].clients.map((client) => client.name)).toEqual(['peter/laptop']);
+  });
+
+  it('keeps a matching user with all their engines and matching engines elsewhere', () => {
+    expect(filterTree(USERS, 'bob', new Set()).map((user) => user.username)).toEqual(['bob']);
+    const byEngine = filterTree(USERS, 'berserk', new Set());
+    expect(byEngine.map((user) => user.username)).toEqual(['peter']);
+    expect(byEngine[0].clients).toHaveLength(1);
+    expect(byEngine[0].clients[0].engines.map((each) => each.name)).toEqual(['Berserk']);
+    expect(filterTree(USERS, 'erin', new Set()).map((user) => user.username)).toEqual(['erin']);
+  });
+});

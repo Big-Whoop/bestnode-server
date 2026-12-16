@@ -1,6 +1,6 @@
 # F43: Online overview
 
-- **Status:** approved
+- **Status:** built
 - **Repositories:** server (the client and the protocol do not change)
 - **Builds on:** F02/F09 (clients and their engines in the lobby), F05 (accounts, sessions), F12 (away engines),
   F20 (parallel games), F22 (hard limits, footprints, reservations), F23 (display names), F24 (held games), F26 (one

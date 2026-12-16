@@ -7,6 +7,7 @@ import ch.fahsel.bestnode.server.game.ClientNotices;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.PlayerDirectory;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,12 +70,18 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 	 * client is back before the server noticed that it was gone (F06).
 	 */
 	synchronized void register(Connection connection) {
+		register(connection, null);
+	}
+
+	/** Adds a client with the software it named in its {@code hello} (F43). */
+	synchronized void register(Connection connection, String software) {
 		if (stopped) {
 			// A client that reconnects at once while the server stops: it is closed again and comes back later.
 			closeForStop(connection);
 			return;
 		}
-		Present former = clients.put(connection.client(), new Present(connection, List.of(), null));
+		Present former = clients.put(connection.client(),
+				new Present(connection, List.of(), null, software, Instant.now()));
 		publish();
 		if (former != null) {
 			LOG.info("Client {} connected again; its former connection is closed", connection.client());
@@ -180,7 +187,7 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 		Present present = clients.get(connection.client());
 		if (present != null && present.connection() == connection) {
 			List<Player> players = engines.stream().map(connection::player).toList();
-			clients.put(connection.client(), new Present(connection, players, limits));
+			clients.put(connection.client(), new Present(connection, players, limits, present.software(), present.connectedAt()));
 			publish();
 		}
 	}
@@ -197,8 +204,12 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 		lobbies.tryEmitNext(new Snapshot(Map.copyOf(clients)));
 	}
 
-	/** A connected client; {@code limits} is {@code null} until it has reported its engines. */
-	private record Present(Connection connection, List<Player> players, Limits limits) {
+	/**
+	 * A connected client; {@code limits} is {@code null} until it has reported its engines, {@code software} when its
+	 * {@code hello} named none.
+	 */
+	private record Present(Connection connection, List<Player> players, Limits limits, String software,
+			Instant connectedAt) {
 	}
 
 	private record Snapshot(Map<String, Present> present) implements Lobby {
@@ -217,6 +228,12 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 		@Override
 		public Optional<Limits> limits(String client) {
 			return Optional.ofNullable(present.get(client)).map(Present::limits);
+		}
+
+		@Override
+		public Optional<ClientInfo> info(String client) {
+			return Optional.ofNullable(present.get(client))
+				.map(found -> new ClientInfo(found.connectedAt(), found.software(), found.connection().protocol()));
 		}
 	}
 }
