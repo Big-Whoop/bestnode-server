@@ -11,6 +11,7 @@ import { LandingPage } from '@/pages/LandingPage';
 import { GamePage } from '@/pages/GamePage';
 import { SiteSettingsPage } from '@/pages/SiteSettingsPage';
 import { UserPage, UsersPage } from '@/pages/UsersPage';
+import { OnlinePage } from '@/pages/OnlinePage';
 import { SeriesListPage, SeriesPage } from '@/pages/SeriesPages';
 import { BooksPage } from '@/pages/BooksPage';
 import { RankingsPage } from '@/pages/RankingsPage';
@@ -18,7 +19,7 @@ import { RankedSetupPage } from '@/pages/RankedSetupPage';
 import { TournamentFormPage } from '@/pages/TournamentFormPage';
 import { TournamentListPage } from '@/pages/TournamentListPage';
 import { TournamentPage } from '@/pages/TournamentPage';
-import { accountApi } from '@/lib/api';
+import { accountApi, onlineApi, usePolled } from '@/lib/api';
 import { navigate, route, usePath, type Route } from '@/lib/router';
 import { SessionProvider, useSession } from '@/lib/session';
 
@@ -76,6 +77,8 @@ function Page({ path }: { path: string }) {
       return <SiteSettingsPage />;
     case 'users':
       return <UsersPage />;
+    case 'online':
+      return <OnlinePage />;
     case 'user':
       return <UserPage key={current.id} id={current.id} />;
     case 'books':
@@ -190,6 +193,26 @@ function UserMenu() {
   );
 }
 
+/** *Online* in the header with the number of connected clients (F43); hidden when the viewer may not see it. */
+function OnlineLink({ active }: { active: boolean }) {
+  const { data } = usePolled(() => onlineApi.get(), 30_000);
+  if (!data) {
+    return null;
+  }
+  return (
+    <span className="flex items-center gap-1">
+      <Link href="/online" className={active ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'}>
+        Online
+      </Link>
+      {data.clients > 0 && (
+        <span className="rounded-full bg-info-strong px-1.5 text-xs text-primary-foreground" title={`${data.clients} connected ${data.clients === 1 ? 'client' : 'clients'}`}>
+          {data.clients}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function Shell() {
   const path = usePath();
   const [update, setUpdate] = useSiteUpdate();
@@ -212,6 +235,7 @@ function Shell() {
           {link('/tournaments', path.startsWith('/tournaments'), 'Tournaments')}
           {link('/series', path.startsWith('/series'), 'Series')}
           {link('/rankings', path.startsWith('/rankings'), 'Rankings')}
+          <OnlineLink active={path === '/online'} />
           <UpdateNotice update={update} />
           <span className="ml-auto">{link('/play', path === '/play', 'Play with your engines')}</span>
         </nav>

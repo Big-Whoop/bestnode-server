@@ -49,6 +49,8 @@ class UiRoutes {
 			.GET("/opening-books", page)
 			// the client's download and setup (F25)
 			.GET("/play", page)
+			// who is connected (F43)
+			.GET("/online", page)
 			// rankings and a setup's page (F18)
 			.GET("/rankings", page)
 			.GET("/rankings/{variant}", page)

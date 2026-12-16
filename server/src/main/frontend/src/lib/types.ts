@@ -1068,3 +1068,78 @@ export interface UserEdit {
   admin?: boolean;
   confirmed?: boolean;
 }
+
+/** An engine's state on the online page (F43), busiest first. */
+export type OnlineState = 'on-move' | 'playing' | 'starting' | 'held' | 'away' | 'reserved' | 'idle';
+
+/** A tournament on the online page. */
+export interface OnlineTournament {
+  id: string;
+  name: string;
+}
+
+/** One of an engine's running games on the online page. */
+export interface OnlineGame {
+  /** Null when the viewer may not see the game. */
+  id?: string | null;
+  state: OnlineState;
+  /** `name (user/client)`; null when the viewer may not see the game. */
+  opponent?: string | null;
+  /** The engine's clock when the overview was built. */
+  clockMs?: number | null;
+  clockRunning: boolean;
+  tournament?: OnlineTournament | null;
+  /** A game in a tournament the viewer may not see. */
+  hidden: boolean;
+}
+
+/** A running tournament an engine waits in for its next game. */
+export interface OnlineReservation {
+  tournament?: OnlineTournament | null;
+  waitsFor?: 'next-round' | 'pause' | 'no-game-left' | 'opponent-playing' | 'room' | null;
+  hidden: boolean;
+}
+
+export interface OnlineEngine {
+  name: string;
+  displayName: string;
+  state: OnlineState;
+  /** Admins only. */
+  footprint?: Footprint | null;
+  games: OnlineGame[];
+  reservations: OnlineReservation[];
+  entered: OnlineTournament[];
+}
+
+export interface OnlineClient {
+  /** `user/client`; for guests `User 1 / Client 1`. */
+  name: string;
+  connectedAt?: string | null;
+  /** Since when a running tournament misses it; set only while it is away. */
+  awaySince?: string | null;
+  /** Admins only from here. */
+  software?: string | null;
+  protocol?: string | null;
+  limits?: Limits | null;
+  used?: Footprint | null;
+  reserved?: Footprint | null;
+  engines: OnlineEngine[];
+}
+
+export interface OnlineUser {
+  /** The username; for guests `User 1` to `User n`. */
+  username: string;
+  /** Whether they have the site open; absent for guests. */
+  onSite?: boolean | null;
+  clients: OnlineClient[];
+}
+
+/** The online overview (F43): users, their clients and their engines, as the viewer may see them. */
+export interface OnlineView {
+  at: string;
+  /** The connected clients. */
+  clients: number;
+  /** The guests' open live streams; admins only. */
+  guests?: number | null;
+  users: OnlineUser[];
+}

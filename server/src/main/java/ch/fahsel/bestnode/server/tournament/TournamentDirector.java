@@ -257,6 +257,12 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 				? (Set<String>) clients : Set.of());
 	}
 
+	/** What the tournaments hold of the engines now, for the online overview (F43). */
+	public Mono<Presence> presence() {
+		return ask(Tournaments::presence)
+			.map(effects -> effects.reply() instanceof Presence presence ? presence : Presence.NONE);
+	}
+
 	/** Hands a request to the tournaments; the effects come back once they are carried out. */
 	Mono<Effects> ask(Function<Tournaments, Effects> request) {
 		return Mono.defer(() -> {
