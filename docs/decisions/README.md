@@ -66,4 +66,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0055](0055-hardware-classes.md) | Hardware classes cap threads and hash per engine; the client lowers them per game | accepted (F37) |
 | [0056](0056-admins-delete-tournaments-in-every-state.md) | Owners delete tournaments before the start, admins in every state | accepted |
 | [0057](0057-closed-accounts-stay-as-tombstones.md) | Closed accounts stay as tombstones; their usernames are never reused | accepted (F42) |
-| [0058](0058-games-start-when-both-engines-are-away.md) | A game starts even when both engines are away; replacement games wait one minute at most | accepted |
+| [0059](0059-games-start-when-both-engines-are-away.md) | A game starts even when both engines are away; replacement games wait one minute at most | accepted |

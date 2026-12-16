@@ -1,4 +1,4 @@
-# 0058: A game starts even when both engines are away; replacement games wait one minute at most
+# 0059: A game starts even when both engines are away; replacement games wait one minute at most
 
 - **Status:** accepted
 - **Date:** 2026-12-16

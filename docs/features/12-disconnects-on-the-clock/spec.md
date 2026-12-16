@@ -124,7 +124,7 @@ with a budget at its start (3 gains).
   the away side's clock runs from the moment it is to move. If the away client comes back in time, it gets
   `assign` and `go` with the clocks as they are; otherwise it loses on time. When both engines are away, the
   game starts all the same and white's clock runs; with available opponents only once no other open game has an
-  engine that is there (ADR 0058, 2026-12-16; it waited before).
+  engine that is there (ADR 0059, 2026-12-16; it waited before).
 - An engine that is away does not count against its client's limits.
 
 ### Server restart
@@ -132,7 +132,7 @@ with a budget at its start (3 gains).
 Unchanged from F06: running games are interrupted by the server, stored, and continued first as replacement
 games from their position when both clients are back. The server's outage is charged to no one. A client that is
 not back one minute after the server's start no longer holds its replacement game: it starts without it, and its
-clock runs (ADR 0058).
+clock runs (ADR 0059).
 
 ### Upgrade
 
