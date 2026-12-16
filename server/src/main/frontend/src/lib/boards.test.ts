@@ -9,6 +9,7 @@ import {
   storageKey,
   storedSettings,
   formatEval,
+  endedOnTiles,
   heldOrder,
   kept,
   matches,
@@ -227,6 +228,28 @@ describe('the order on screen', () => {
     expect(heldOrder(['a', 'e', 'f'], ['a', 'f'], 3, false)).toEqual(['a', 'f']);
     // a changed filter or sort starts again from the sort
     expect(heldOrder(['a', 'b'], ['b', 'a'], 3, true)).toEqual(['b', 'a']);
+  });
+
+  it('leaves an ended game on its held tile while no game waits for one', () => {
+    // b has ended and left, nobody waits: b keeps its tile, c stays where it is
+    let order = heldOrder(['a', 'b', 'c'], ['a', 'c'], 3, false, new Set(['b']));
+    expect(order).toEqual(['a', 'b', 'c']);
+    // d starts: it takes b's tile
+    order = heldOrder(order, ['d', 'a', 'c'], 3, false, new Set(['b']));
+    expect(order).toEqual(['a', 'd', 'c']);
+    // an ended game not on a tile does not come back, and a changed filter or sort starts again from the sort
+    expect(heldOrder(['a', 'c', 'x'], ['a', 'c'], 2, false, new Set(['x']))).toEqual(['a', 'c']);
+    expect(heldOrder(['a', 'b', 'c'], ['a', 'c'], 3, true, new Set(['b']))).toEqual(['a', 'c']);
+  });
+
+  it('remembers the ended games on the tiles after they leave the stream', () => {
+    const running = entry(board('a'), 0, null);
+    const ended = entry(board('b', { state: 'ended' }), 0, 1_000);
+    const gone = entry(board('c', { state: 'ended' }), 0, 2_000);
+    const boards = new Map([['a', running], ['b', ended], ['d', entry(board('d', { state: 'ended' }), 0, 3_000)]]);
+    const remembered = endedOnTiles(['a', 'b', 'c', 'd'], 3, boards, new Map([['c', gone]]));
+    expect([...remembered.keys()]).toEqual(['b', 'c']);
+    expect(remembered.get('c')).toBe(gone);
   });
 
   it('keeps an ended game for 10 s', () => {
