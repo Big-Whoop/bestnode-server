@@ -91,15 +91,10 @@ function Section({
   title,
   tournaments,
   action,
-  folded,
-  onFold,
 }: {
   title: string;
   tournaments: TournamentSummary[];
   action?: ReactNode;
-  /** A section that folds: its rows hidden while folded, a button in its header shows them. */
-  folded?: boolean;
-  onFold?: (folded: boolean) => void;
 }) {
   const now = useNow(30_000, tournaments.some((tournament) => tournament.status === 'running'));
   if (tournaments.length === 0) {
@@ -111,17 +106,14 @@ function Section({
         <h2 className="font-semibold">{title}</h2>
         <span className="flex items-center gap-3">
           <span className="text-muted-foreground text-sm">{tournaments.length}</span>
-          {onFold && <FoldButton folded={folded ?? false} onFold={onFold} />}
           {action}
         </span>
       </CardHeader>
-      {!folded && (
-        <div className="divide-y divide-border text-sm">
-          {tournaments.map((tournament) => (
-            <TournamentRow key={tournament.id} tournament={tournament} now={now} />
-          ))}
-        </div>
-      )}
+      <div className="divide-y divide-border text-sm">
+        {tournaments.map((tournament) => (
+          <TournamentRow key={tournament.id} tournament={tournament} now={now} />
+        ))}
+      </div>
     </Card>
   );
 }
@@ -147,7 +139,11 @@ function RunningBanner({ tournament, now }: { tournament: TournamentSummary; now
   const [settingsOpen, setSettingsOpen] = useState(false);
   const view = state.view;
   if (!view || state.deleted) {
-    return <TournamentRow tournament={tournament} now={now} />;
+    return (
+      <div className="text-sm">
+        <TournamentRow tournament={tournament} now={now} />
+      </div>
+    );
   }
   const badges = (
     <>
@@ -180,7 +176,7 @@ function RunningBanner({ tournament, now }: { tournament: TournamentSummary; now
 function RunningSection({ running, action }: { running: TournamentSummary[]; action?: ReactNode }) {
   const [folded, setFolded] = useStoredFlag('bestnode.tournaments.running-folded', false);
   const [moreShown, setMoreShown] = useStoredFlag('bestnode.tournaments.more-running-shown', false);
-  const now = useNow(30_000, true);
+  const now = useNow(30_000, running.length > 0);
   if (running.length === 0) {
     return null;
   }
@@ -211,7 +207,7 @@ function RunningSection({ running, action }: { running: TournamentSummary[]; act
               {moreShown ? `Hide the other ${rest.length} ▴` : `${rest.length} more running ▾`}
             </button>
           )}
-          {moreShown && (
+          {moreShown && rest.length > 0 && (
             <div className="divide-y divide-border text-sm">
               {rest.map((tournament) => (
                 <TournamentRow key={tournament.id} tournament={tournament} now={now} />
