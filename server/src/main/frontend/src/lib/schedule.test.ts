@@ -7,9 +7,11 @@ import type { Pairing } from './types';
 describe('schedule (F17)', () => {
   it('names the schedule, leaving out one game and one cycle', () => {
     expect(scheduleText({ format: 'round-robin' })).toBe('Round robin');
-    expect(scheduleText({ format: 'round-robin', gamesPerEncounter: 2, cycles: 3 })).toBe('Round robin · 2 games · 3 cycles');
+    expect(scheduleText({ format: 'round-robin', gamesPerEncounter: 2, cycles: 3 })).toBe('Double round robin · 3 cycles');
+    expect(scheduleText({ format: 'round-robin', gamesPerEncounter: 3 })).toBe('Triple round robin');
+    expect(scheduleText({ format: 'round-robin', gamesPerEncounter: 6 })).toBe('Round robin · 6 games');
     expect(scheduleText({ format: 'gauntlet', gamesPerEncounter: 2, cycles: 50 }, ['Stockfish 17'], 5)).toBe(
-      'Gauntlet: Stockfish 17 vs 5 · 2 games · 50 cycles',
+      'Double gauntlet: Stockfish 17 vs 5 · 50 cycles',
     );
     expect(scheduleText({ format: 'gauntlet' })).toBe('Gauntlet');
   });

@@ -28,8 +28,11 @@ export function cycleCount(settings: Pick<TournamentSettings, 'cycles'>): number
   return settings.cycles ?? 1;
 }
 
+/** The games per encounter that have a name: a double round robin, a triple gauntlet. */
+const MULTIPLES: Record<number, string> = { 2: 'Double', 3: 'Triple', 4: 'Quadruple' };
+
 /**
- * The schedule in words (F17): `Round robin · 2 games · 3 cycles`, or `Gauntlet: Stockfish vs 5 · 2 games`. One game
+ * The schedule in words (F17): `Double round robin · 3 cycles`, `Round robin · 6 games`, or `Double gauntlet: Stockfish vs 5`. One game
  * and one cycle are not mentioned; `challengers` are the challengers' names, `field` the number of the others.
  */
 export function scheduleText(
@@ -44,13 +47,12 @@ export function scheduleText(
     const shown = rounds != null && field > 1 ? Math.min(rounds, field - 1) : rounds;
     return ['Swiss', shown != null ? `${shown} round${shown === 1 ? '' : 's'}` : null, games > 1 ? `${games} games` : null].filter(Boolean).join(' · ');
   }
-  const format =
-    settings.format === 'gauntlet'
-      ? challengers.length > 0
-        ? `Gauntlet: ${challengers.join(', ')} vs ${field}`
-        : 'Gauntlet'
-      : FORMATS[settings.format] ?? FORMATS['round-robin'];
-  return [format, games > 1 ? `${games} games` : null, cycles > 1 ? `${cycles} cycles` : null].filter(Boolean).join(' · ');
+  // two games per encounter is a double round robin (or gauntlet), not "· 2 games" (Peter 2026-12-16)
+  const times = MULTIPLES[games];
+  const named = settings.format === 'gauntlet' ? 'Gauntlet' : (FORMATS[settings.format] ?? FORMATS['round-robin']);
+  const kind = times ? `${times} ${named.charAt(0).toLowerCase()}${named.slice(1)}` : named;
+  const format = settings.format === 'gauntlet' && challengers.length > 0 ? `${kind}: ${challengers.join(', ')} vs ${field}` : kind;
+  return [format, games > 1 && !times ? `${games} games` : null, cycles > 1 ? `${cycles} cycles` : null].filter(Boolean).join(' · ');
 }
 
 /** The games a schedule has, byes not counted (F17): `entrants` entries of which `challengers` challengers. */
