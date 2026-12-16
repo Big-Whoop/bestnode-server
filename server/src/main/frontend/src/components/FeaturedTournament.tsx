@@ -8,7 +8,8 @@ import { hasTimeOdds, settingsShortForm } from '@/lib/clock';
 import { largestRunning } from '@/lib/landing';
 import { openingsText } from '@/lib/openings';
 import { gauntletText } from '@/lib/schedule';
-import { progressOf } from '@/lib/tournamentState';
+import { RoundSegments, roundText } from '@/components/RoundProgress';
+import { playsInRounds, progressOf } from '@/lib/tournamentState';
 import type { TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -29,9 +30,16 @@ export function chipsOf(view: TournamentView): string[] {
   ].filter((chip): chip is string => chip != null);
 }
 
-/** Completed green, running blue, the rest the pending track. */
+/**
+ * Completed green, running blue, the rest the pending track; one segment per round, the released round outlined, when
+ * the tournament is played in rounds (Peter 2026-12-16).
+ */
 export function GamesBar({ view, className }: { view: TournamentView; className?: string }) {
-  const { total } = progressOf(view);
+  const progress = progressOf(view);
+  if (playsInRounds(view) && progress.rounds.length > 1) {
+    return <RoundSegments progress={progress} className={cn('h-2.5', className)} />;
+  }
+  const { total } = progress;
   const all = total.completed + total.failed + total.running + total.pending;
   const share = (n: number) => (all ? (100 * n) / all : 0);
   return (
@@ -59,7 +67,7 @@ export function ResultsBar({ view, className }: { view: TournamentView; classNam
 }
 
 function Banner({ view }: { view: TournamentView }) {
-  const { total } = progressOf(view);
+  const { total, released } = progressOf(view);
   const done = total.completed + total.failed;
   const all = done + total.running + total.pending;
   const summary = view.standings.summary;
@@ -89,7 +97,10 @@ function Banner({ view }: { view: TournamentView }) {
             <span>
               <b className="text-lg">{done}</b> of {all} games
             </span>
-            <span className="text-info">{total.running} running</span>
+            <span className="flex gap-2">
+              {released && playsInRounds(view) && <span className="text-muted-foreground">{roundText(view, released.round)}</span>}
+              <span className="text-info">{total.running} running</span>
+            </span>
           </span>
           <GamesBar view={view} />
         </div>

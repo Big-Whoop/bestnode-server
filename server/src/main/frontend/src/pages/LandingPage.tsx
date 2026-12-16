@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { FeaturedTournament } from '@/components/FeaturedTournament';
+import { FeaturedTournament, GamesBar, ResultsBar } from '@/components/FeaturedTournament';
 import { Link } from '@/components/Link';
 import { LiveBoards } from '@/components/LiveBoards';
 import { Logo } from '@/components/Logo';
@@ -113,8 +113,12 @@ function FeedItem({ tournament, view }: { tournament: TournamentSummary; view?: 
   const [badge, badgeClass] = STATUS_BADGE[status];
   const leader = view ? leaderOf(view) : null;
   const timeControl = settingsShortForm(s);
+  const summary = view?.standings.summary;
   return (
-    <Link href={`/tournaments/${encodeURIComponent(tournament.id)}`} className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-4 px-4 py-3 hover:bg-muted">
+    <Link
+      href={`/tournaments/${encodeURIComponent(tournament.id)}`}
+      className="grid flex-1 grid-cols-[5.5rem_1fr_auto] items-center gap-4 px-4 py-3 hover:bg-muted"
+    >
       <span className={cn('justify-self-start rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase', badgeClass)}>{badge}</span>
       <span className="flex min-w-0 flex-col gap-1">
         <span className="truncate text-base font-semibold">{s.name}</span>
@@ -123,16 +127,31 @@ function FeedItem({ tournament, view }: { tournament: TournamentSummary; view?: 
             {tournament.entries} entered{s.openSlots > 0 ? ` · ${s.openSlots} slots open` : ''} · {timeControl}
           </span>
         ) : (
-          <span className="flex items-center gap-3">
-            <span className="bg-track h-1.5 w-full max-w-64 overflow-hidden rounded-full">
-              <span
-                className="bg-info-strong block h-full rounded-full"
-                style={{ width: `${tournament.games ? (100 * tournament.gamesPlayed) / tournament.games : 0}%` }}
-              />
+          <span className="flex flex-col gap-1.5" data-feed-bars>
+            <span className="flex items-center gap-3">
+              {view ? (
+                <GamesBar view={view} className="h-1.5 w-full max-w-64" />
+              ) : (
+                // before the tournament's view is in: the played share in the completed green
+                <span className="bg-pending-track h-1.5 w-full max-w-64 overflow-hidden rounded-full">
+                  <span
+                    className="bg-success block h-full"
+                    style={{ width: `${tournament.games ? (100 * tournament.gamesPlayed) / tournament.games : 0}%` }}
+                  />
+                </span>
+              )}
+              <span className="text-muted-foreground w-28 shrink-0 whitespace-nowrap text-xs tabular-nums">
+                {tournament.gamesPlayed}/{tournament.games} · {timeControl}
+              </span>
             </span>
-            <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-              {tournament.gamesPlayed}/{tournament.games} · {timeControl}
-            </span>
+            {summary && summary.games > 0 && (
+              <span className="flex items-center gap-3" title={`White ${summary.whiteWins}, draws ${summary.draws}, Black ${summary.blackWins}`}>
+                <ResultsBar view={view!} className="h-1.5 w-full max-w-64" />
+                <span className="text-muted-foreground w-28 shrink-0 whitespace-nowrap text-xs tabular-nums">
+                  W {summary.whiteWins} · D {summary.draws} · B {summary.blackWins}
+                </span>
+              </span>
+            )}
           </span>
         )}
       </span>
@@ -162,14 +181,15 @@ function Tournaments() {
   const { data: views } = usePolled(() => Promise.all(ids.map((id) => tournamentsApi.get(id).catch(() => null))), 10_000, [ids.join(',')]);
   const byId = new Map((views ?? []).filter((view): view is TournamentView => view != null).map((view) => [view.id, view]));
   return (
-    <Card>
+    <Card className="flex flex-col">
       <Header title={<h2 className="font-semibold">Tournaments</h2>}>
         <More href="/tournaments" label="All tournaments" />
       </Header>
       {feed.length === 0 ? (
         <CardContent className="text-muted-foreground px-4 text-sm">No tournament yet.</CardContent>
       ) : (
-        <div className="divide-y divide-border">
+        // the rows share the box's height, which the latest results beside it set
+        <div className="flex flex-1 flex-col divide-y divide-border">
           {feed.map((t) => (
             <FeedItem key={t.id} tournament={t} view={byId.get(t.id)} />
           ))}
@@ -179,10 +199,10 @@ function Tournaments() {
   );
 }
 
-/** The best setups of the ranking (F18), their Elo as a bar from the middle. */
+/** The six best setups of the ranking (F18), their Elo as a bar from the middle. */
 function BestSetups() {
   const { data } = usePolled(() => rankingsApi.ranking('standard'), 60_000, []);
-  const rows = (data?.setups ?? []).filter((row) => row.elo != null && row.place != null).slice(0, 5);
+  const rows = (data?.setups ?? []).filter((row) => row.elo != null && row.place != null).slice(0, 6);
   const widest = Math.max(1, ...rows.map((row) => Math.abs(row.elo!)));
   return (
     <Card>

@@ -2,7 +2,7 @@
 // and place changes, and the latest results. Only the palette's theme tokens.
 import type { ReactNode } from 'react';
 import { Chip, chipsOf, GamesBar, ResultsBar } from '@/components/FeaturedTournament';
-import { RoundSegments, roundText } from '@/components/RoundProgress';
+import { roundText } from '@/components/RoundProgress';
 import { Link } from '@/components/Link';
 import { Card, CardHeader } from '@/components/ui/card';
 import { formatElo, formatError } from '@/lib/elo';
@@ -144,7 +144,7 @@ export function TournamentBanner({
                 {total.running > 0 && <span className="text-info">{total.running} running</span>}
               </span>
             </span>
-            {segmented ? <RoundSegments progress={progress} className="h-2.5" /> : <GamesBar view={view} />}
+            <GamesBar view={view} />
           </div>
           {summary && summary.games > 0 && (
             <div className="flex flex-col gap-1">
