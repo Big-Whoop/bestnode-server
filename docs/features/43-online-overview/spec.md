@@ -1,6 +1,6 @@
 # F43: Online overview
 
-- **Status:** draft
+- **Status:** approved
 - **Repositories:** server (the client and the protocol do not change)
 - **Builds on:** F02/F09 (clients and their engines in the lobby), F05 (accounts, sessions), F12 (away engines),
   F20 (parallel games), F22 (hard limits, footprints, reservations), F23 (display names), F24 (held games), F26 (one
@@ -96,14 +96,14 @@ The page is **one tree**, because that is the structure (Peter, 2026-12-16): **u
   states when folded ("1 on move, 1 reserved, 3 idle"). Users with a connected client come first, sorted by name;
   then users who only have the site open, without children. Guests are one line under the tree: "N guests
   watching" (open live streams of people not signed in).
-- **Client node**: `user/client`, connected since (relative, "for 2 h 14 min", exact time in the tooltip), software
-  and protocol version from its `hello` (`bestnode-client 0.9.4, protocol 0.16`), and a bar each for threads and
-  memory: used by running games, reserved, free, out of its hard limits, the auto-join share as a mark (F22).
+- **Client node**: `user/client`, connected since (relative, "for 2 h 14 min", exact time in the tooltip), and for
+  **admins only** the software and protocol version from its `hello` (`bestnode-client 0.9.4, protocol 0.16`) and a
+  bar each for threads and memory: used by running games, reserved, free, out of its hard limits, the auto-join share as a mark (F22).
   Colours: running `info-strong`, reserved `pending`, free `pending-track`. A client that has not reported its
   engines yet shows "starting its engines".
 - **Engine leaf**, in the order the client reported them: display name, the state as a badge, what it refers to (game
-  with opponent and clock, or tournament and what it waits for), its footprint, and the games it plays at once out of
-  how many it may (F20).
+  with opponent and clock, or tournament and what it waits for), and for admins only its footprint and the games it
+  plays at once out of how many it may (F20).
 - **Away clients**: a client that is not connected but has an entry in a running tournament (F12) stays in the
   tree under its user, muted, with "away since"; only its engines with such an entry are listed, each as **away**
   (`warning`) with its tournament (link) and its games that run without it, its clock running (ADR 0059). A user
@@ -121,12 +121,13 @@ indent is smaller and an engine leaf wraps to two lines (name and badge, then wh
 - **Guests** (if the site allows guest spectating, F05) see the same tree, with the **users numbered** instead of
   named: *User 1* to *User n*, and their clients as *User 1 / Client 1*, *Client 2*, … (Peter, 2026-12-16).
   Engines keep their display names; an opponent is shown the same way ("vs Integral v8 (User 2 / Client 1)"), and
-  software versions are left out. A guest sees no "on the site" and no users without a client. The numbers are
+  client details are left out (as for every non-admin). A guest sees no "on the site" and no users without a client. The numbers are
   given in the order the users' first clients connected and stay while a user has a client connected, so a user
   does not change number with every update; they are not tied to a person beyond that.
   Links to games and tournaments stay: those pages show names to guests as before.
 - **Signed-in users** see the names and "on the site".
-- **Admins** also see the guests line and an "online" column on the *Users* page.
+- **Admins** also see the client details (software, protocol, limits, bars, footprints, parallel games), the guests
+  line and an "online" column on the *Users* page.
 - A game or tournament the viewer may not see is shown as "private tournament", without link and opponent.
 
 In yolo mode there are no accounts: the tree has the one user `yolo` with its clients, without web presence.
@@ -172,8 +173,8 @@ dropped at the next change.
 }
 ```
 
-For guests `username` is `User 1` … `User n`, client names `Client 1` …, opponents likewise, and `guests`, `onSite` and
-`software` are left out; `tournament` is `null` with
+For non-admins `software`, `protocol`, `limits`, `used`, `reserved`, `footprint`, `parallel` and `guests` are left
+out; for guests also `onSite`, and `username` is `User 1` … `User n`, client names `Client 1` …, opponents likewise; `tournament` is `null` with
 `"private": true` for what the viewer may not see.
 
 ### Where it is built
@@ -194,8 +195,8 @@ view from the latest state filtered by what the viewer may see. No table, no mig
 
 ## Acceptance criteria
 
-1. A client that connects appears on `/online` within 2 seconds with its `user/client`, connected-since, software
-   and protocol version; when it disconnects it disappears within 2 seconds.
+1. A client that connects appears on `/online` within 2 seconds with its `user/client` and connected-since, for
+   admins also its software and protocol version; when it disconnects it disappears within 2 seconds.
 2. An engine of a connected client with no entry in a running tournament and no game is **idle**.
 3. An engine with an entry in a running tournament and no game is **reserved**, names the tournament and what its
    next game waits for, and its footprint counts in the client's "reserved" bar.
@@ -207,7 +208,7 @@ view from the latest state filtered by what the viewer may see. No table, no mig
 7. A game held by an admin pause after the current moves shows both engines as **held**.
 8. An entry of a running tournament whose client disconnected stays in the tree, muted, as **away** with its tournament, away
    since and its games running without it, and disappears from there when the client is back.
-9. The threads and memory bars of a client show used, reserved and free out of its hard limits, and they agree with
+9. For admins, the threads and memory bars of a client show used, reserved and free out of its hard limits, and they agree with
    what the director's `Usage` computed in its last pass.
 10. A guest (guest spectating on) sees the same tree with users numbered *User 1* … *User n*, clients numbered per
     user and opponents named the same way, no username anywhere on the page or in the stream; a user keeps their
@@ -225,6 +226,8 @@ view from the latest state filtered by what the viewer may see. No table, no mig
 16. All architecture rules hold; no test is disabled.
 17. The tree folds and unfolds per user and client, *Fold all* and *Unfold all* work, and the filter and state chips
     keep the matching engines with their parents.
+18. A signed-in user who is not an admin sees no software, protocol version, limits, bars or footprints, neither on
+    the page nor in the stream.
 
 ## Decisions
 
@@ -238,20 +241,15 @@ view from the latest state filtered by what the viewer may see. No table, no mig
 - **No actions on the page**: it answers "who is there and what are they doing"; acting stays where permissions are
   already checked.
 - **Read-only, public where the names are already public**: names of clients and engines appear on every game, so
-  showing them online adds only "now"; usernames of web visitors are not public.
+  showing them online adds only "now"; guests see users numbered (Peter, 2026-12-16).
+- **Client details for admins only** (Peter, 2026-12-16): software and protocol version, hard limits, the threads
+  and memory bars, footprints and parallel games say something about a person's machines; others see the tree,
+  the states and what each engine plays.
+- **"Reserved" only in running tournaments** (Peter, 2026-12-16): it is the F22 reservation; entries in registering
+  or queued tournaments leave an engine idle.
 
 ## Open questions
 
-1. **Guests:** settled (Peter, 2026-12-16): the same tree with numbered users. Proposal on top: clients numbered
-   per user too and opponents shown the same way, otherwise the username would show in `peter/ryzen`; links to
-   games and tournaments stay, whose pages show names to guests as before. Agreed?
-2. **"Reserved" as you meant it?** Proposal: an engine is reserved while it has an entry in a running tournament
-   and no game, i.e. it waits for its next game there. Engines entered only in tournaments that have not started
-   count as idle (with the tournaments listed). Or should an entry in a registering or queued tournament also count
-   as reserved?
-3. **Web users at all?** Proposal: count signed-in users who had the site open in the last 5 minutes as online,
-   in memory only, shown as user nodes without clients. Or only users with a connected client?
-4. **Header link for everyone?** Proposal: *Online* in the header with the number of connected clients as badge.
-   Or only in the user menu?
-5. **Client details:** software and protocol version and limits shown to everyone, or only to admins and the
-   client's owner?
+None. Answered by Peter on 2026-12-16: one tree user → clients → engines, guests see users numbered (clients
+and opponents numbered too); "reserved" only in running tournaments; signed-in web users count as online; *Online*
+in the header for everyone; software, protocol version, limits, bars and footprints only for admins.

@@ -1,8 +1,8 @@
 # 0058: The online overview is built in memory; presence is not stored
 
-- **Status:** proposed (F43)
+- **Status:** accepted (F43)
 - **Date:** 2026-12-16
-- **Decided by:** Peter (with the F43 spec)
+- **Decided by:** Peter (2026-12-16, F43's answers)
 
 ## Context
 
