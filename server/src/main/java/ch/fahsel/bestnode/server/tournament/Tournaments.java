@@ -1446,7 +1446,7 @@ final class Tournaments {
 		List<Presence.Absence> absences = new ArrayList<>();
 		List<Presence.Entered> entered = new ArrayList<>();
 		// what the running games use of each client, as the scheduling pass counts it
-		var usage = new Usage(lobby::limits);
+		var usage = new Usage(this::limits);
 		for (Tournament tournament : tournaments.values()) {
 			tournament.pairings()
 				.stream()
@@ -1456,6 +1456,14 @@ final class Tournaments {
 		deletedGames.values().forEach(stopped -> usage.add(stopped.seats(), stopped.ponder()));
 		Map<String, Footprint> used = new HashMap<>();
 		lobby.clients().forEach(client -> used.put(client, usage.used(client)));
+		Map<String, Limits> inForce = new HashMap<>();
+		lobby.clients().forEach(client -> limits(client).ifPresent(limits -> inForce.put(client, limits)));
+		Map<String, Lowering> lowerings = new HashMap<>();
+		clientLimits.forEach((client, state) -> {
+			if (state.pending() != null && lobby.reported(client)) {
+				lowerings.put(client, state.pending());
+			}
+		});
 		for (Tournament tournament : tournaments.values()) {
 			var named = new Presence.Named(tournament.id(), tournament.settings().name());
 			if (tournament.status() == TournamentStatus.REGISTERING) {
@@ -1490,7 +1498,7 @@ final class Tournaments {
 			}
 		}
 		return new Effects().reply(new Presence(List.copyOf(reservations), List.copyOf(absences), List.copyOf(entered),
-				Map.copyOf(used)));
+				Map.copyOf(used), Map.copyOf(inForce), Map.copyOf(lowerings)));
 	}
 
 	/** What the next game of an entry without a running game waits for, as the online overview says it (F43). */

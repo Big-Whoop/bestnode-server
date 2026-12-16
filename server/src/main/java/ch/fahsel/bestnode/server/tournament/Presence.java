@@ -1,6 +1,8 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import ch.fahsel.bestnode.protocol.Footprint;
+import ch.fahsel.bestnode.protocol.Limits;
+import ch.fahsel.bestnode.protocol.Lowering;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -16,12 +18,20 @@ import java.util.UUID;
  * @param absences the active entries of running tournaments whose clients are away (F12)
  * @param entered the active entries of tournaments that register or are queued
  * @param used what the running games use of each connected client, as the scheduling pass counts it (F22)
+ * @param limits the limits in force on each connected client, which it may have changed since it connected (F44)
+ * @param lowerings the lowering pending on a connected client, by client (F44)
  */
 public record Presence(List<Reservation> reservations, List<Absence> absences, List<Entered> entered,
-		Map<String, Footprint> used) {
+		Map<String, Footprint> used, Map<String, Limits> limits, Map<String, Lowering> lowerings) {
 
 	/** Nothing held, as before the director answered. */
 	public static final Presence NONE = new Presence(List.of(), List.of(), List.of(), Map.of());
+
+	/** Without limits changed while connected. */
+	public Presence(List<Reservation> reservations, List<Absence> absences, List<Entered> entered,
+			Map<String, Footprint> used) {
+		this(reservations, absences, entered, used, Map.of(), Map.of());
+	}
 
 	/** A tournament as the overview names it. */
 	public record Named(UUID id, String name) {

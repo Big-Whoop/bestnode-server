@@ -3,7 +3,7 @@ import { Link } from '@/components/Link';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { useOnlineStream } from '@/lib/api';
 import { formatClock } from '@/lib/clock';
-import { CHIPS, connectedFor, engineCount, filterTree, gameCounts, memory, STATE_LABEL, summary, waitsFor } from '@/lib/online';
+import { CHIPS, connectedFor, engineCount, filterTree, gameCounts, loweringText, memory, STATE_LABEL, summary, waitsFor } from '@/lib/online';
 import { useSession } from '@/lib/session';
 import type { Footprint, OnlineClient, OnlineEngine, OnlineGame, OnlineState, OnlineUser } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -160,6 +160,7 @@ function ClientNode({ client, open, toggle, now, elapsed, admin }: { client: Onl
           </span>
         )}
         {!away && client.engines.length === 0 && <span className="text-xs text-muted-foreground">starting its engines</span>}
+        {admin && client.lowering && <span className="text-xs text-warning">{loweringText(client.lowering)}</span>}
         {open && admin && client.limits && client.used && client.reserved ? (
           <span className="ml-auto flex flex-wrap gap-x-4">
             <Bar

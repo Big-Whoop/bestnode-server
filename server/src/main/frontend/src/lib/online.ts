@@ -1,4 +1,4 @@
-import type { OnlineClient, OnlineEngine, OnlineReservation, OnlineState, OnlineUser } from '@/lib/types';
+import type { Lowering, OnlineClient, OnlineEngine, OnlineReservation, OnlineState, OnlineUser } from '@/lib/types';
 
 /** The states, busiest first (F43). */
 export const STATES: OnlineState[] = ['on-move', 'playing', 'starting', 'held', 'away', 'reserved', 'idle'];
@@ -32,6 +32,16 @@ export function waitsFor(reservation: OnlineReservation): string {
     default:
       return 'waits for its next game';
   }
+}
+
+/** "lowering to 8 threads · 16 GB after Cup A, Cup B": a client's pending lowering (F44). */
+export function loweringText(lowering: Lowering): string {
+  const to = `lowering to ${lowering.limits.threads} threads · ${memory(lowering.limits.memoryMb)}`;
+  if (lowering.when === 'after-games') {
+    return `${to} after the running games`;
+  }
+  const names = (lowering.tournaments ?? []).map((tournament) => tournament.name);
+  return names.length > 0 ? `${to} after ${names.join(', ')}` : `${to} after the running tournaments`;
 }
 
 /** "2 on move, 1 idle": the engines' states counted, busiest first. */
