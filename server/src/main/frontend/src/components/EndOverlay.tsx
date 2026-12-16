@@ -21,14 +21,20 @@ export function EndOverlay({
 }) {
   const content = (
     <>
-      <div className={cn('font-semibold tabular-nums', large ? 'text-3xl' : 'text-lg')}>{result}</div>
-      {reason && <div className={cn('text-muted-foreground', large ? 'mt-1 text-sm' : 'text-[11px]')}>{reason}</div>}
+      <span className={cn('block font-semibold tabular-nums', large ? 'text-3xl' : 'text-lg')}>{result}</span>
+      {reason && <span className={cn('text-muted-foreground block', large ? 'mt-1 text-sm' : 'text-[11px]')}>{reason}</span>}
     </>
   );
   return (
     <div className="absolute inset-0 z-[4] flex items-center justify-center" data-end-overlay>
       {onHide ? (
-        <button type="button" className={cn(CARD, large ? 'px-6 py-3' : 'px-3 py-1.5', 'cursor-pointer')} title="Hide to see the final position" onClick={onHide}>
+        <button
+          type="button"
+          className={cn(CARD, large ? 'px-6 py-3' : 'px-3 py-1.5', 'focus-visible:ring-ring cursor-pointer focus-visible:ring-2 focus-visible:outline-none')}
+          title="Hide to see the final position"
+          aria-label={`${result}${reason ? `, ${reason}` : ''}. Hide to see the final position`}
+          onClick={onHide}
+        >
           {content}
         </button>
       ) : (

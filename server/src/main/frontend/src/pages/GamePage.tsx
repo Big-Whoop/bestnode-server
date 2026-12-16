@@ -55,9 +55,8 @@ export function GamePage({ id }: { id: string }) {
   const [fold, setFold] = useState<Fold>('middle');
   const [tournament, setTournament] = useState<TournamentView | null>(null);
   const boardColumn = useRef<HTMLDivElement>(null);
-  // the result card over the final position, until it is clicked away; again for the next game
+  // the result card over the final position, until it is clicked away; it comes back after stepping back
   const [endHidden, setEndHidden] = useState(false);
-  useEffect(() => setEndHidden(false), [id]);
   const [stackHeight, setStackHeight] = useState<number | null>(null);
 
   // The middle and the tournament column are as high as the players' bars and the board between them, and reach
@@ -94,6 +93,12 @@ export function GamePage({ id }: { id: string }) {
   const chart = useMemo(() => (view ? scoreChart(view) : null), [view?.moves]);
   const ply = shownPly(state);
   const follows = following(state);
+  const atEnd = view != null && ply >= view.moves.length;
+  useEffect(() => {
+    if (!atEnd) {
+      setEndHidden(false);
+    }
+  }, [atEnd]);
 
   // Stepping back shows the moves wide, back to live the tournament; the switch bar swaps them by hand.
   useEffect(() => {
@@ -135,9 +140,9 @@ export function GamePage({ id }: { id: string }) {
   const { header } = view;
   // over the final position of an ended game, as on the live boards: the result and why the game ended
   const end =
-    view.status !== 'running' && view.end && ply >= view.moves.length && !endHidden
+    view.status !== 'running' && view.end && atEnd && !endHidden
       ? {
-          result: view.end.result ?? (view.end.interrupted ? 'Interrupted' : 'not counted'),
+          result: view.end.result ?? (view.end.interrupted ? 'Interrupted' : 'Not counted'),
           reason: view.end.reason || view.end.termination,
           onHide: () => setEndHidden(true),
         }
