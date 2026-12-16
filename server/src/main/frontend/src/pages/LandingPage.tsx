@@ -239,7 +239,7 @@ function BestSetups() {
                 </span>
                 <span className="bg-track relative h-2 rounded-full">
                   <span
-                    className={cn('absolute inset-y-0 rounded-full', elo >= 0 ? 'bg-info-strong left-1/2' : 'bg-pending right-1/2')}
+                    className={cn('absolute inset-y-0 rounded-full', elo >= 0 ? 'bg-running-bar left-1/2' : 'bg-pending right-1/2')}
                     style={{ width: `${(50 * Math.abs(elo)) / widest}%` }}
                   />
                 </span>
