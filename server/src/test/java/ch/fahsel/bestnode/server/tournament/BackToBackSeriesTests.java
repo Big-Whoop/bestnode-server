@@ -140,7 +140,7 @@ class BackToBackSeriesTests {
 		Instant opens = FIRST.minus(Duration.ofMinutes(60));
 		UUID first = open(work(opens), opens).id();
 
-		Instant cancelled = FIRST.minus(Duration.ofMinutes(10));
+		Instant cancelled = FIRST.plus(Duration.ofMinutes(10));
 		assertOk(tournaments.delete(first, ADMIN));
 		assertThat(seriesView(series.id()).upcoming()).singleElement()
 			.satisfies(upcoming -> assertThat(upcoming.name()).isEqualTo("Nonstop #2"));
@@ -158,6 +158,57 @@ class BackToBackSeriesTests {
 		TournamentView third = open(work(resumed), resumed);
 		assertThat(third.settings().name()).isEqualTo("Nonstop #3");
 		assertThat(third.settings().startsAt()).isEqualTo(resumed.plus(Duration.ofMinutes(60)));
+	}
+
+	@Test
+	void aFirstStartThatPassedWhilePausedIsNotUsed() {
+		SeriesView series = series(ADMIN, rule(FIRST, null, 0));
+		assertOk(tournaments.pauseSeries(series.id(), true, ADMIN, T0));
+		assertOk(tournaments.pauseSeries(series.id(), false, ADMIN, FIRST.plus(Duration.ofHours(1))));
+
+		Instant now = FIRST.plus(Duration.ofHours(1)).plusSeconds(5);
+		TournamentView first = open(work(now), now);
+
+		assertThat(first.settings().startsAt()).isEqualTo(now.plus(Duration.ofMinutes(60)));
+	}
+
+	@Test
+	void aChangeOfKindGoesOnInBothDirections() {
+		connect("bob/pc", "carol/pc", "dave/pc", "erin/pc");
+		SeriesView series = series(ADMIN, rule(FIRST, null, 0));
+		Instant opens = FIRST.minus(Duration.ofMinutes(60));
+		UUID first = open(work(opens), opens).id();
+		enter(first, BOB, "bob/pc");
+		enter(first, CAROL, "carol/pc");
+		assertOk(tournaments.start(first, ADMIN, FIRST));
+		UUID second = open(work(FIRST.plusSeconds(5)), FIRST.plusSeconds(5)).id();
+		enter(second, DAVE, "dave/pc");
+		enter(second, ERIN, "erin/pc");
+
+		// to times: the open one still starts when the one before ends, then the times take over
+		var daily = new SeriesRule(List.of("mon", "tue", "wed", "thu", "fri", "sat", "sun"), List.of("20:00"),
+				"Europe/Zurich", "2026-12-14", null);
+		Instant changed = FIRST.plus(Duration.ofMinutes(10));
+		assertOk(tournaments.updateSeries(series.id(), request(daily), ADMIN, changed, null));
+		assertThat(work(changed.plusSeconds(5)).starts()).isEmpty();
+		Instant ended = FIRST.plus(Duration.ofMinutes(30));
+		assertOk(tournaments.cancel(first, ADMIN, ended));
+		assertThat(work(ended.plusSeconds(5)).starts()).containsExactly(new SeriesWork.Start(second, ADMIN.id()));
+		assertOk(tournaments.start(second, ADMIN, ended.plusSeconds(5)));
+		Instant nextDue = FIRST.plus(Duration.ofDays(1));
+		assertThat(work(nextDue.minus(Duration.ofMinutes(60))).opens()).extracting(SeriesWork.Open::due)
+			.containsExactly(nextDue);
+
+		// and back: the new first start counts again
+		Instant again = nextDue.plus(Duration.ofDays(1));
+		assertOk(tournaments.cancel(second, ADMIN, nextDue.minus(Duration.ofMinutes(61))));
+		assertOk(tournaments.updateSeries(series.id(), request(rule(again, null, 0)), ADMIN,
+				nextDue.minus(Duration.ofMinutes(61)), null));
+		assertThat(work(again.minus(Duration.ofMinutes(61))).opens()).isEmpty();
+		Instant opensAgain = again.minus(Duration.ofMinutes(60));
+		TournamentView third = open(work(opensAgain), opensAgain);
+		assertThat(third.settings().name()).isEqualTo("Nonstop #3");
+		assertThat(third.settings().startsAt()).isEqualTo(again);
 	}
 
 	@Test

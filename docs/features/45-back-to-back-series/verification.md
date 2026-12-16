@@ -17,8 +17,8 @@
 | 7 | After a cancel while nothing runs, or a resume, the next opens with `startsAt = now + opensBefore` | `BackToBackSeriesTests#whenNothingRunsTheNextOpensWithItsRegistrationTime` | pass |
 | 8 | "First start when this tournament ends" | `BackToBackSeriesTests#theFirstCanFollowARunningTournament` (also: another user's or an unknown tournament is a 400) | pass |
 | 9 | A user's occurrence whose owner runs another goes through F33's queue | By construction: a refused start goes through `startRefused`, which queues it as in F34 (`SeriesTests#anOwnerWhoRunsAnotherGetsTheDueOneQueued`); a queued one is left to F33 | pass |
-| 10 | Pause, End and the last date; a change applies from the next one to open | `#whenNothingRunsTheNextOpensWithItsRegistrationTime` (pause/resume), `#theLastDateEndsTheSeries`, `#theRuleIsChecked` (a change keeps a first start now past) | pass |
-| 11 | A restart never opens one twice and keeps the numbering | `BackToBackSeriesTests#aRestartKeepsTheNumbers`; `series_due.number` (migration V28) | pass |
+| 10 | Pause, End and the last date; a change applies from the next one to open, also of the kind of rule | `#whenNothingRunsTheNextOpensWithItsRegistrationTime` (pause/resume), `#aFirstStartThatPassedWhilePausedIsNotUsed`, `#theLastDateEndsTheSeries`, `#theRuleIsChecked`, `#aChangeOfKindGoesOnInBothDirections` (to times: the open one still starts when the one before ends; back: the new first start counts) | pass |
+| 11 | A restart never opens one twice and keeps the numbering | `BackToBackSeriesTests#aRestartKeepsTheNumbers`; `TournamentRepositoryTests#aBackToBackSeriesKeepsItsRuleAndNumbers` (rule JSON and `series_due.number`, migration V28) | pass |
 | 12 | Days-and-times and cron series as before | `SeriesTests`, `SeriesRuleTests` unchanged and green | pass |
 | 13 | Only existing named colour tokens; ArchUnit unchanged | `palette.test.ts` unchanged and green; no new class names of colours; the ArchUnit rules pass unchanged | pass |
 
@@ -38,4 +38,11 @@ Screenshots of the series page, light and dark, rendered from the built web UI w
   the previous one are hidden for this kind.
 - **The tournament's stream** is told when the tournament an open occurrence waits for ends, or its start time
   changes, by the scheduler's tick, so that its page switches from "Starts when … ends" to the countdown.
+- **The first start counts only while it is ahead**: when it passed while the series was paused or the server was
+  down, the first one opens with `now + opensBefore` like any start when nothing runs. When the tournament the first
+  one follows has already ended at the next tick, it starts at once (after the break).
+- **While a start waits for entries**, the view's `startsAt` is empty (the list sorts it after those with a start
+  time) and the page shows the reason.
+- **The series page** shows "Back to back: #17 running, #18 open, starts when #17 ends" under the rule, built from its
+  tournaments.
 - **A deleted previous occurrence** counts as ended, but no break follows it (a deleted tournament has no end time).

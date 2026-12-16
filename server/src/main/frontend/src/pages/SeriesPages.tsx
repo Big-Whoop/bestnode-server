@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { seriesApi, usePolled } from '@/lib/api';
 import { durationShort } from '@/lib/duration';
 import { navigate } from '@/lib/router';
-import { browserZone, countdown, localClock, mayCreateSeries, ruleInWords, seriesChips, stateClass, stateWord, winnersOf } from '@/lib/series';
+import { browserZone, countdown, localClock, mayCreateSeries, ruleInWords, seriesChips, stateClass, stateWord, winnersOf, backToBackState } from '@/lib/series';
 import { useSession } from '@/lib/session';
 import { when } from '@/lib/update';
 import { useNow } from '@/lib/useNow';
@@ -115,6 +115,11 @@ export function SeriesPage({ id }: { id: string }) {
             <p className="text-lg" data-rule>
               {ruleInWords(series.rule, series.opensBeforeMinutes)}
             </p>
+            {series.rule.backToBack && backToBackState(series.occurrences) && (
+              <p className="text-info text-sm" data-back-to-back-state>
+                Back to back: {backToBackState(series.occurrences)}
+              </p>
+            )}
             <div className="flex flex-wrap gap-1.5">
               {seriesChips(series).map((chip) => (
                 <Chip key={chip}>{chip}</Chip>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdown, seriesChips, winnersOf, daysInWords, mayCreateSeries, templateOf, defaultRule, localClock, localDate, minutesInWords, parseTimes, recurrenceFormOf, ruleInWords, ruleOfRecurrence, startLine, stateClass } from './series';
+import { backToBackState, countdown, seriesChips, winnersOf, daysInWords, mayCreateSeries, templateOf, defaultRule, localClock, localDate, minutesInWords, parseTimes, recurrenceFormOf, ruleInWords, ruleOfRecurrence, startLine, stateClass } from './series';
 import type { SeriesOccurrence, TournamentSettings, TournamentStatus } from './types';
 
 const time = (iso: string) => iso.slice(11, 16);
@@ -172,6 +172,15 @@ describe('back-to-back series (F45)', () => {
     expect(back.breakMinutes).toBe(5);
     expect(back.first).toBeNull();
     expect(ruleOfRecurrence({ ...form, firstAfter: 't1' })).toMatchObject({ firstStart: null, firstAfter: 't1' });
+  });
+
+  it('says where the series stands', () => {
+    const occurrences = [
+      { due: 'a', state: 'opened', name: 'Nonstop #18', status: 'registering', entries: 3 },
+      { due: 'b', state: 'opened', name: 'Nonstop #17', status: 'running', entries: 8 },
+    ] as SeriesOccurrence[];
+    expect(backToBackState(occurrences)).toBe('#17 running, #18 open, starts when #17 ends');
+    expect(backToBackState([])).toBe('');
   });
 
   it('shows back to back and the break as chips', () => {

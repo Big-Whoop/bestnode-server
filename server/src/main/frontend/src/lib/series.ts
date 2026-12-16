@@ -222,10 +222,28 @@ export function recurrenceFormOf(rule: SeriesRule, opensBefore: number, lateStar
     opensBefore: String(opensBefore),
     lateStart: String(lateStart),
     waitForPrevious,
-    firstStart: rule.firstStart ? isoToLocalInput(rule.firstStart) : `${fallback.first}T${fallback.times[0] ?? '20:00'}`,
+    // a datetime-local field reads in the browser's zone, so its default comes from there too
+    firstStart: rule.firstStart ? isoToLocalInput(rule.firstStart) : defaultFirstStart(),
     firstAfter: rule.firstAfter ?? '',
     breakMinutes: String(rule.breakMinutes ?? 0),
   };
+}
+
+/** The default first start of a back-to-back series: the next full hour, in the browser's zone. */
+function defaultFirstStart(now: number = Date.now()): string {
+  return isoToLocalInput(new Date(now + 3_600_000 - (now % 3_600_000)).toISOString());
+}
+
+/**
+ * Where a back-to-back series stands, from its tournaments (F45): "#17 running, #18 open, starts when #17 ends", or
+ * empty when neither runs nor is open.
+ */
+export function backToBackState(occurrences: SeriesOccurrence[]): string {
+  const running = occurrences.find((each) => each.status === 'running');
+  const open = occurrences.find((each) => each.status === 'registering');
+  const short = (name?: string | null) => (name && /#\d+$/.test(name) ? name.slice(name.lastIndexOf('#')) : (name ?? ''));
+  const parts = [running && `${short(running.name)} running`, open && `${short(open.name)} open${running ? `, starts when ${short(running.name)} ends` : ''}`];
+  return parts.filter(Boolean).join(', ');
 }
 
 /** An instant as the value of a `datetime-local` field in the browser's zone. */
