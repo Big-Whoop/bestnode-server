@@ -1,10 +1,13 @@
 import { Fragment, type ReactNode } from 'react';
+import { TournamentFollow } from '@/components/Follow';
 import { Link } from '@/components/Link';
 import { LiveBoards } from '@/components/LiveBoards';
 import { PauseBadge } from '@/components/Pause';
+import { useStoredFlag } from '@/components/SharedList';
+import { TournamentCard, useAct } from '@/components/TournamentDetail';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { pauseApi, tournamentsApi, usePolled } from '@/lib/api';
+import { pauseApi, tournamentsApi, usePolled, useTournamentStream } from '@/lib/api';
 import { settingsShortForm } from '@/lib/clock';
 import { durationShort } from '@/lib/duration';
 import { openingsText } from '@/lib/openings';
@@ -77,7 +80,20 @@ function TournamentRow({ tournament, now }: { tournament: TournamentSummary; now
   );
 }
 
-function Section({ title, tournaments, action }: { title: string; tournaments: TournamentSummary[]; action?: ReactNode }) {
+function Section({
+  title,
+  tournaments,
+  action,
+  folded,
+  onFold,
+}: {
+  title: string;
+  tournaments: TournamentSummary[];
+  action?: ReactNode;
+  /** A section that folds: its rows hidden while folded, a button in its header shows them. */
+  folded?: boolean;
+  onFold?: (folded: boolean) => void;
+}) {
   const now = useNow(30_000, tournaments.some((tournament) => tournament.status === 'running'));
   if (tournaments.length === 0) {
     return null;
@@ -88,15 +104,44 @@ function Section({ title, tournaments, action }: { title: string; tournaments: T
         <h2 className="font-semibold">{title}</h2>
         <span className="flex items-center gap-3">
           <span className="text-muted-foreground text-sm">{tournaments.length}</span>
+          {onFold && (
+            <button type="button" className="text-muted-foreground text-sm hover:text-foreground" onClick={() => onFold(!folded)} aria-expanded={!folded} data-fold>
+              {folded ? 'Show ▾' : 'Hide ▴'}
+            </button>
+          )}
           {action}
         </span>
       </CardHeader>
-      <div className="divide-y divide-border text-sm">
-        {tournaments.map((tournament) => (
-          <TournamentRow key={tournament.id} tournament={tournament} now={now} />
-        ))}
-      </div>
+      {!folded && (
+        <div className="divide-y divide-border text-sm">
+          {tournaments.map((tournament) => (
+            <TournamentRow key={tournament.id} tournament={tournament} now={now} />
+          ))}
+        </div>
+      )}
     </Card>
+  );
+}
+
+/** How many running tournaments the list shows with their card, as on their page (Peter 2026-12-16); the rest fold. */
+const FEATURED_RUNNING = 3;
+
+/** A running tournament's card, live, with the actions of its page; its row until the stream's first view. */
+function RunningCard({ tournament }: { tournament: TournamentSummary }) {
+  const state = useTournamentStream(tournament.id);
+  const [act, failure] = useAct();
+  const now = useNow(30_000, true);
+  if (!state.view || state.deleted) {
+    return (
+      <Card className="text-sm">
+        <TournamentRow tournament={tournament} now={now} />
+      </Card>
+    );
+  }
+  return (
+    <div data-running-card>
+      <TournamentCard view={state.view} error={state.error} act={act} failure={failure} listed follow={<TournamentFollow view={state.view} />} />
+    </div>
   );
 }
 
@@ -123,16 +168,24 @@ function shown(tournaments: TournamentSummary[], status: TournamentStatus): Tour
   return [...of].sort((a, b) => at(a) - at(b));
 }
 
-/** Every tournament by status, the live boards below the running ones; refreshed every 10 s. */
+/**
+ * Every tournament by status, the live boards below the running ones; refreshed every 10 s. The first running
+ * tournaments show their card, live, the others fold in a list below them.
+ */
 export function TournamentListPage() {
   const { account } = useSession();
   const { data, error } = usePolled(tournamentsApi.list, 10_000, [account?.username]);
   const tournaments = data ?? [];
   const invitations = tournaments.filter((t) => t.invited && t.status === 'registering');
   const { data: site } = usePolled(pauseApi.site, 10_000, []);
+  const [moreFolded, setMoreFolded] = useStoredFlag('bestnode.tournaments.more-running-folded', true);
+  const running = shown(tournaments, 'running');
+  const featured = running.slice(0, FEATURED_RUNNING);
   const sections: [string, string, TournamentSummary[]][] = [
     ['invitations', 'Invitations', invitations],
-    ...SECTIONS.map(([status, title]): [string, string, TournamentSummary[]] => [status, title, shown(tournaments, status)]),
+    ...SECTIONS.map(([status, title]): [string, string, TournamentSummary[]] =>
+      status === 'running' ? [status, 'More running', running.slice(FEATURED_RUNNING)] : [status, title, shown(tournaments, status)],
+    ),
   ];
   // the button sits in the header of the first list shown, so that it takes no row of its own
   const first = sections.find(([, , of]) => of.length > 0)?.[0];
@@ -161,7 +214,13 @@ export function TournamentListPage() {
       )}
       {sections.map(([key, title, of]) => (
         <Fragment key={key}>
-          <Section title={title} tournaments={of} action={key === first ? newTournament : undefined} />
+          {key === 'running' && featured.map((tournament) => <RunningCard key={tournament.id} tournament={tournament} />)}
+          <Section
+            title={title}
+            tournaments={of}
+            action={key === first ? newTournament : undefined}
+            {...(key === 'running' ? { folded: moreFolded, onFold: setMoreFolded } : {})}
+          />
           {key === 'running' && <LiveBoards kind="tournaments" />}
         </Fragment>
       ))}

@@ -2,13 +2,14 @@
 // and place changes, and the latest results. Only the palette's theme tokens.
 import type { ReactNode } from 'react';
 import { Chip, chipsOf, GamesBar, ResultsBar } from '@/components/FeaturedTournament';
+import { RoundSegments, roundText } from '@/components/RoundProgress';
 import { Link } from '@/components/Link';
 import { Card, CardHeader } from '@/components/ui/card';
 import { formatElo, formatError } from '@/lib/elo';
 import { leaderOf } from '@/lib/landing';
 import { displayNames, ownerLine, partsOf } from '@/lib/names';
 import { formOf, latestPairings, podiumOf, type FormResult } from '@/lib/tournamentStory';
-import { formatPoints, progressOf } from '@/lib/tournamentState';
+import { formatPoints, playsInRounds, progressOf } from '@/lib/tournamentState';
 import type { TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -61,8 +62,25 @@ export function MoveMark({ move, round }: { move: number | undefined; round: num
  * The top of the tournament's card: the name big with its badges, the settings as chips (all of them folded below),
  * and once games run the games bar, White's and Black's results and who leads.
  */
-export function TournamentBanner({ view, badges, settings, settingsOpen, onSettings }: { view: TournamentView; badges: ReactNode; settings: ReactNode; settingsOpen: boolean; onSettings: (open: boolean) => void }) {
-  const { total } = progressOf(view);
+export function TournamentBanner({
+  view,
+  badges,
+  settings,
+  settingsOpen,
+  onSettings,
+  listed = false,
+}: {
+  view: TournamentView;
+  badges: ReactNode;
+  settings: ReactNode;
+  settingsOpen: boolean;
+  onSettings: (open: boolean) => void;
+  /** On the list of tournaments: no way back to it, the name links to the tournament instead. */
+  listed?: boolean;
+}) {
+  const progress = progressOf(view);
+  const { total, released } = progress;
+  const segmented = playsInRounds(view) && progress.rounds.length > 1;
   const done = total.completed + total.failed;
   const all = done + total.running + total.pending;
   const summary = view.standings.summary;
@@ -71,13 +89,25 @@ export function TournamentBanner({ view, badges, settings, settingsOpen, onSetti
   return (
     <div className={cn('grid gap-x-8 gap-y-3', started && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]')} data-banner>
       <div className="flex min-w-0 flex-col gap-2">
-        <Link href="/tournaments" className="text-muted-foreground w-fit text-xs hover:text-foreground">
-          ← Tournaments{view.owner ? ` · by ${view.owner}` : ''}
-        </Link>
+        {listed ? (
+          view.owner && <span className="text-muted-foreground text-xs">by {view.owner}</span>
+        ) : (
+          <Link href="/tournaments" className="text-muted-foreground w-fit text-xs hover:text-foreground">
+            ← Tournaments{view.owner ? ` · by ${view.owner}` : ''}
+          </Link>
+        )}
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <h1 className="min-w-0 truncate text-3xl font-bold" title={view.settings.name}>
-            {view.settings.name}
-          </h1>
+          {listed ? (
+            <h2 className="min-w-0 truncate text-2xl font-bold" title={view.settings.name}>
+              <Link href={`/tournaments/${encodeURIComponent(view.id)}`} className="hover:underline" data-tournament-link>
+                {view.settings.name}
+              </Link>
+            </h2>
+          ) : (
+            <h1 className="min-w-0 truncate text-3xl font-bold" title={view.settings.name}>
+              {view.settings.name}
+            </h1>
+          )}
           {badges}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -105,9 +135,16 @@ export function TournamentBanner({ view, badges, settings, settingsOpen, onSetti
               <span>
                 <b className="text-lg">{done}</b> of {all} games
               </span>
-              {total.running > 0 && <span className="text-info">{total.running} running</span>}
+              <span className="flex gap-2">
+                {segmented && released && (
+                  <span className="text-muted-foreground" data-banner-round>
+                    {roundText(view, released.round)}
+                  </span>
+                )}
+                {total.running > 0 && <span className="text-info">{total.running} running</span>}
+              </span>
             </span>
-            <GamesBar view={view} />
+            {segmented ? <RoundSegments progress={progress} className="h-2.5" /> : <GamesBar view={view} />}
           </div>
           {summary && summary.games > 0 && (
             <div className="flex flex-col gap-1">
