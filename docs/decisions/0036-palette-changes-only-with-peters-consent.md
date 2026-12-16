@@ -51,3 +51,7 @@ itself.
   there). Questions: "Welche Light-Farben soll ich genau so in die Palette übernehmen?", answer: "B Hellblau";
   "Darf ich die Farben, die B Hellblau ersetzt und die dann nirgends mehr gebraucht werden, aus der Palette
   entfernen?", answer: "Ja, entfernen".
+- 2026-12-16: `sky-78` `#6ac1fc` (OKLCH hue 240) added for the blue arrows in the dark theme: `bright-blue-75`
+  has the board's hue (262) and only differs in lightness, so the arrows blended into the light squares.
+  Question: "Darf ich #6ac1fc als neue Palettenfarbe sky-78 für die blauen Pfeile aufnehmen?", answer: "Ja,
+  aufnehmen". `bright-blue-75` stays for the logo.

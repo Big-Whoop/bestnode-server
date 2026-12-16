@@ -55,6 +55,7 @@ const APPROVED: Record<string, string> = {
   'blue-78': '#9fb8e5',
   'bright-blue-62': '#4680f1',
   'bright-blue-75': '#7fb0ff',
+  'sky-78': '#6ac1fc', // Peter 2026-12-16: the dark theme's blue arrows, a hue apart from the board
   'indigo-39': '#2727af',
   'indigo-50': '#4b4bd7',
   'indigo-68': '#7f8cf9',
