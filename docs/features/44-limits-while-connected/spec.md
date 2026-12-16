@@ -1,6 +1,6 @@
 # F44: Changing the limits while connected
 
-- **Status:** approved
+- **Status:** built (server #161, client #50)
 - **Repositories:** client, server, protocol (the spec lives here, in server)
 - **Builds on:** F12 (away engines, the clock), F22 (hard limits, footprints, reservations, the lock while
   connected), F33 (queued start), F34 (series), F43 (online overview).
