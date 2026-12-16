@@ -844,7 +844,9 @@ export function TournamentDetail({
             <div className="flex min-w-0 flex-col gap-2">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <h1 className="min-w-0 truncate text-lg font-semibold" title={view.settings.name}>
-                  {view.settings.name}
+                  <Link href={`/tournaments/${encodeURIComponent(id)}`} className="hover:underline" data-tournament-link>
+                    {view.settings.name}
+                  </Link>
                 </h1>
                 {badges}
               </div>
