@@ -47,7 +47,7 @@ export function GamesBar({ view, className }: { view: TournamentView; className?
       <span className="bg-success absolute inset-y-0 left-0" style={{ width: `${share(total.completed)}%` }} />
       {/* red, the colour of errors, for the games an engine failed in, as in the round segments */}
       <span className="bg-danger absolute inset-y-0" style={{ left: `${share(total.completed)}%`, width: `${share(total.failed)}%` }} />
-      <span className="bg-info-strong absolute inset-y-0" style={{ left: `${share(total.completed + total.failed)}%`, width: `${share(total.running)}%` }} />
+      <span className="bg-running-bar absolute inset-y-0" style={{ left: `${share(total.completed + total.failed)}%`, width: `${share(total.running)}%` }} />
     </span>
   );
 }

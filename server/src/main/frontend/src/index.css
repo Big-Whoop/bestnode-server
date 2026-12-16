@@ -70,6 +70,7 @@
  */
 @theme {
   --color-info-strong: var(--indigo-50);
+  --color-running-bar: var(--indigo-50); /* running games in a progress bar, beside the pending grey */
   --color-background: var(--ice-86); /* light: a little colour, no near-white cards (Peter, 2026-12-16) */
   --color-foreground: var(--slate-24);
   --color-card: var(--ice-93);
@@ -129,6 +130,7 @@
 
 :root[data-theme='dark'] {
   --color-info-strong: var(--blue-48); /* running: the graph's blue */
+  --color-running-bar: var(--bright-blue-62); /* Peter 2026-12-16: blue-48 was too close to the pending grey */
   --color-background: var(--slate-20);
   --color-foreground: var(--slate-94);
   --color-card: var(--slate-27);
