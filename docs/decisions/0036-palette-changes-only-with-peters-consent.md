@@ -46,3 +46,8 @@ itself.
 - 2026-12-14: `bright-blue-75` `#7fb0ff` added for the blue arrows in the dark theme, the value Peter had
   approved. Question: "Darf ich #7fb0ff als neue Palettenfarbe für die blauen Pfeile (dunkel) aufnehmen?",
   answer: "Ja, #7fb0ff aufnehmen".
+- 2026-12-16: the light theme's page, cards and muted surfaces become `ice-86` `#c1d2ef`, `ice-93` `#dee8fb` and
+  `ice-90` `#d0ddf5` (added), and `slate-92` and `slate-96` are removed (in the client also `slate-88`, unused
+  there). Questions: "Welche Light-Farben soll ich genau so in die Palette übernehmen?", answer: "B Hellblau";
+  "Darf ich die Farben, die B Hellblau ersetzt und die dann nirgends mehr gebraucht werden, aus der Palette
+  entfernen?", answer: "Ja, entfernen".

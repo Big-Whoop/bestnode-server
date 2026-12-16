@@ -8,7 +8,8 @@
 
 /*
  * The palette: every colour the UI uses, by name. A name is the colour family and its OKLCH lightness in
- * percent. Slate (neutrals tinted towards the board's blue), mist and graphite (near white and neutral greys:
+ * percent. Slate (neutrals tinted towards the board's blue), ice (the
+ * light theme's page and cards: the same blue with a little more colour), mist and graphite (near white and neutral greys:
  * black's bar and pending games), blue (board, graph, running), indigo (the accent), and green, amber and red
  * for completed, warnings and errors at matching lightness and chroma; no pure black or white except the graph's series lines (ADR 0017).
  * The theme tokens below take only these names; palette.test.ts fails on a colour literal anywhere else. The
@@ -27,9 +28,10 @@
   --slate-84: #c2cbdb;
   --slate-88: #cdd8ec;
   --slate-91: #d7e2f6;
-  --slate-92: #dfe6f4;
   --slate-94: #e7ebf3;
-  --slate-96: #eef2f9;
+  --ice-86: #c1d2ef;
+  --ice-90: #d0ddf5;
+  --ice-93: #dee8fb;
   --mist-95: #edeef1;
   --mist-99: #f8faff;
   --graphite-16: #0c0d10;
@@ -67,13 +69,13 @@
  */
 @theme {
   --color-info-strong: var(--indigo-50);
-  --color-background: var(--slate-92);
+  --color-background: var(--ice-86); /* light: a little colour, no near-white cards (Peter, 2026-12-16) */
   --color-foreground: var(--slate-24);
-  --color-card: var(--mist-99);
+  --color-card: var(--ice-93);
   --color-card-foreground: var(--slate-24);
-  --color-muted: var(--slate-96);
+  --color-muted: var(--ice-90);
   --color-muted-foreground: var(--slate-44);
-  --color-border: var(--slate-84);
+  --color-border: var(--slate-80);
   --color-primary: var(--indigo-50);
   --color-primary-foreground: var(--mist-99);
   --color-ring: var(--indigo-50);
@@ -82,7 +84,7 @@
   --color-info-foreground: var(--mist-99);
   --color-warning: var(--amber-56);
   --color-danger: var(--red-53);
-  --color-track: var(--slate-88);
+  --color-track: var(--slate-84);
   --color-pending: var(--graphite-40);
   --color-pending-track: var(--graphite-88);
   --color-brand: var(--indigo-50);

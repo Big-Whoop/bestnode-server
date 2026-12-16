@@ -36,9 +36,10 @@ const APPROVED: Record<string, string> = {
   'slate-84': '#c2cbdb',
   'slate-88': '#cdd8ec',
   'slate-91': '#d7e2f6',
-  'slate-92': '#dfe6f4',
   'slate-94': '#e7ebf3',
-  'slate-96': '#eef2f9',
+  'ice-86': '#c1d2ef', // Peter 2026-12-16: light theme B (ice-86/90/93 added, slate-92/96 removed), two card questions
+  'ice-90': '#d0ddf5',
+  'ice-93': '#dee8fb',
   'mist-95': '#edeef1',
   'mist-99': '#f8faff',
   'graphite-16': '#0c0d10',
