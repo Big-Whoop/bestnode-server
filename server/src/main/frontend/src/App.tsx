@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@/components/Link';
 import { Logo } from '@/components/Logo';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { SiteUpdateChanged, SiteUpdateContext, UpdateNotice, useSiteUpdate } from '@/components/UpdateNotice';
 import { AccountPage } from '@/pages/AccountPage';
 import { ConfirmPage, PasswordForgottenPage, RegisterPage, ResetPage, SetupPage, SignInPage } from '@/pages/AuthPages';
@@ -239,7 +240,8 @@ function Shell() {
           <UpdateNotice update={update} />
           <span className="ml-auto">{link('/play', path === '/play', 'Play with your engines')}</span>
         </nav>
-        <div className="ml-auto sm:ml-0">
+        <div className="ml-auto flex items-center gap-3 sm:ml-0">
+          <ThemeToggle />
           <UserMenu />
         </div>
       </header>

@@ -3,6 +3,9 @@
 @import '@lichess-org/chessground/assets/chessground.brown.css';
 @import '@lichess-org/chessground/assets/chessground.cburnett.css';
 
+/* Tailwind's dark: follows the chosen theme, not only the system's (theme.ts). */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
 /*
  * The palette: every colour the UI uses, by name. A name is the colour family and its OKLCH lightness in
  * percent. Slate (neutrals tinted towards the board's blue), mist and graphite (near white and neutral greys:
@@ -58,8 +61,9 @@
 }
 
 /*
- * The theme tokens, light and dark (the dark theme follows the system): the Tailwind colours (bg-card,
- * text-success, ...), then the board, graph, arrows and players' bars.
+ * The theme tokens, light and dark (dark where the root's data-theme says so: the system's theme or the one the
+ * reader chose in the header, theme.ts): the Tailwind colours (bg-card, text-success, ...), then the board, graph,
+ * arrows and players' bars.
  */
 @theme {
   --color-info-strong: var(--indigo-50);
@@ -120,56 +124,54 @@
   --logo-black-outline: var(--slate-24);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-info-strong: var(--blue-48); /* running: the graph's blue */
-    --color-background: var(--slate-20);
-    --color-foreground: var(--slate-94);
-    --color-card: var(--slate-27);
-    --color-card-foreground: var(--slate-94);
-    --color-muted: var(--slate-33);
-    --color-muted-foreground: var(--slate-80);
-    --color-border: var(--slate-40);
-    --color-primary: var(--indigo-50);
-    --color-primary-foreground: var(--mist-99);
-    --color-ring: var(--indigo-68);
-    --color-success: var(--green-75);
-    --color-info: var(--blue-74);
-    --color-info-foreground: var(--mist-99);
-    --color-warning: var(--amber-80);
-    --color-danger: var(--red-72);
-    --color-track: var(--slate-40);
-    --color-pending: var(--graphite-74); /* pending games: neutral grey, the slates read as running's blue */
-    --color-pending-track: var(--graphite-40);
-    --board-light: var(--blue-56);
-    --board-dark: var(--slate-27); /* the cards' background */
-    --board-coord-on-light: var(--slate-88);
-    --board-coord-on-dark: var(--slate-80);
-    --board-black-piece-outline: var(--slate-80);
-    --graph-background: var(--blue-48);
-    --graph-text: var(--slate-94);
-    --graph-grid: var(--glare-14);
-    --graph-marker: var(--amber-80);
-    --arrow-best: var(--green-75);
-    --arrow-good: var(--bright-blue-75); /* Peter's approved arrow blue, apart from the grey reply arrow (ADR 0036) */
-    --arrow-bad: var(--red-72);
-    --arrow-reply: var(--slate-72);
-    --bar-white-background: var(--slate-94);
-    --bar-white-foreground: var(--slate-20);
-    --bar-white-muted: var(--slate-88);
-    --bar-white-muted-foreground: var(--slate-44);
-    --bar-white-border: var(--slate-80);
-    --bar-black-background: var(--graphite-16);
-    --bar-black-foreground: var(--slate-94);
-    --bar-black-muted: var(--graphite-24);
-    --bar-black-muted-foreground: var(--graphite-74);
-    --bar-black-border: var(--graphite-32);
-    --board-last-move: color-mix(in oklab, var(--blue-74) 35%, transparent);
-    --color-brand: var(--indigo-68);
-    --logo-limb: var(--slate-94);
-    --logo-white-outline: var(--slate-94);
-    --logo-black-outline: var(--slate-80);
-  }
+:root[data-theme='dark'] {
+  --color-info-strong: var(--blue-48); /* running: the graph's blue */
+  --color-background: var(--slate-20);
+  --color-foreground: var(--slate-94);
+  --color-card: var(--slate-27);
+  --color-card-foreground: var(--slate-94);
+  --color-muted: var(--slate-33);
+  --color-muted-foreground: var(--slate-80);
+  --color-border: var(--slate-40);
+  --color-primary: var(--indigo-50);
+  --color-primary-foreground: var(--mist-99);
+  --color-ring: var(--indigo-68);
+  --color-success: var(--green-75);
+  --color-info: var(--blue-74);
+  --color-info-foreground: var(--mist-99);
+  --color-warning: var(--amber-80);
+  --color-danger: var(--red-72);
+  --color-track: var(--slate-40);
+  --color-pending: var(--graphite-74); /* pending games: neutral grey, the slates read as running's blue */
+  --color-pending-track: var(--graphite-40);
+  --board-light: var(--blue-56);
+  --board-dark: var(--slate-27); /* the cards' background */
+  --board-coord-on-light: var(--slate-88);
+  --board-coord-on-dark: var(--slate-80);
+  --board-black-piece-outline: var(--slate-80);
+  --graph-background: var(--blue-48);
+  --graph-text: var(--slate-94);
+  --graph-grid: var(--glare-14);
+  --graph-marker: var(--amber-80);
+  --arrow-best: var(--green-75);
+  --arrow-good: var(--bright-blue-75); /* Peter's approved arrow blue, apart from the grey reply arrow (ADR 0036) */
+  --arrow-bad: var(--red-72);
+  --arrow-reply: var(--slate-72);
+  --bar-white-background: var(--slate-94);
+  --bar-white-foreground: var(--slate-20);
+  --bar-white-muted: var(--slate-88);
+  --bar-white-muted-foreground: var(--slate-44);
+  --bar-white-border: var(--slate-80);
+  --bar-black-background: var(--graphite-16);
+  --bar-black-foreground: var(--slate-94);
+  --bar-black-muted: var(--graphite-24);
+  --bar-black-muted-foreground: var(--graphite-74);
+  --bar-black-border: var(--graphite-32);
+  --board-last-move: color-mix(in oklab, var(--blue-74) 35%, transparent);
+  --color-brand: var(--indigo-68);
+  --logo-limb: var(--slate-94);
+  --logo-white-outline: var(--slate-94);
+  --logo-black-outline: var(--slate-80);
 }
 
 body {
@@ -378,10 +380,8 @@ body {
 }
 
 /* In the dark theme the black side's turn glows in the graph's blue. */
-@media (prefers-color-scheme: dark) {
-  .player-bar-black {
-    --turn-glow: var(--graph-background);
-  }
+:root[data-theme='dark'] .player-bar-black {
+  --turn-glow: var(--graph-background);
 }
 
 @keyframes player-turn {

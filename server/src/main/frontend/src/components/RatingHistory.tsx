@@ -2,6 +2,7 @@ import { CategoryScale, Chart, type ChartConfiguration, Filler, LinearScale, Lin
 import { useEffect, useRef } from 'react';
 import { formatElo, formatError } from '@/lib/elo';
 import { dayText, historySeries, type IdNameMark } from '@/lib/rankings';
+import { useTheme } from '@/lib/theme';
 import type { HistoryPoint } from '@/lib/types';
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Filler, Tooltip);
@@ -16,6 +17,8 @@ function themeColor(name: string): string {
  * `id name` changed. Colours are the theme's: the line in the primary colour, the band in the track colour.
  */
 export function RatingHistory({ history, marks }: { history: HistoryPoint[]; marks: IdNameMark[] }) {
+  // drawn again in the other theme's colours when the theme changes
+  const { theme } = useTheme();
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     if (!canvas.current) {
@@ -80,7 +83,7 @@ export function RatingHistory({ history, marks }: { history: HistoryPoint[]; mar
     };
     const created = new Chart(canvas.current, config);
     return () => created.destroy();
-  }, [history, marks]);
+  }, [history, marks, theme]);
   return (
     <div className="relative h-56 w-full" aria-label="rating history">
       <canvas ref={canvas} />
