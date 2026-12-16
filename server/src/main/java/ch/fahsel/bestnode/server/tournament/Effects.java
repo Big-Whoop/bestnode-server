@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.protocol.LimitsState;
 import ch.fahsel.bestnode.protocol.Maintenance;
 import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameEvent;
@@ -41,6 +42,9 @@ final class Effects {
 
 	/** Messages about a scheduled update, for clients (F27). */
 	final List<Notice> notices = new ArrayList<>();
+
+	/** The limits in force and pending lowerings that changed, for their clients (F44). */
+	final List<LimitsNotice> limitsNotices = new ArrayList<>();
 
 	/** Whether T of the scheduled update changed, or the update ended (F27); then {@link #updateAt} holds it. */
 	boolean updateTimerChanged;
@@ -191,6 +195,10 @@ final class Effects {
 	 * (F27).
 	 */
 	record Notice(String client, Maintenance message) {
+	}
+
+	/** A {@code limitsState} for a client (F44). */
+	record LimitsNotice(String client, LimitsState state) {
 	}
 
 	/** A running game is to be held after the move under way, or to go on (F24). */

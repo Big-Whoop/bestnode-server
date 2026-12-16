@@ -7,6 +7,7 @@ import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.EngineDescription;
 import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Limits;
+import ch.fahsel.bestnode.protocol.Lowering;
 import ch.fahsel.bestnode.protocol.Notation;
 import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.protocol.Variant;
@@ -138,6 +139,25 @@ class OnlineTests {
 		OnlineView.Client client = view.users().getFirst().clients().getFirst();
 		assertThat(client.reserved()).isEqualTo(ONE);
 		assertThat(client.used()).isEqualTo(new Footprint(8, 4096));
+	}
+
+	@Test
+	void adminsSeeTheLimitsInForceAndAPendingLowering() {
+		lobby.connect("peter/ryzen", Instant.now(), "berserk");
+		var inForce = new Limits(12, 16384, 50);
+		var lowering = new Lowering(new Limits(8, 8192, 50), Lowering.When.AFTER_TOURNAMENTS,
+				List.of(new Lowering.Tournament(CUP, "Blitz Cup")));
+		var presence = new Presence(List.of(), List.of(), List.of(), Map.of(), Map.of("peter/ryzen", inForce),
+				Map.of("peter/ryzen", lowering));
+
+		OnlineView.Client client = view(presence, ADMIN, Set.of(CUP)).users().getFirst().clients().getFirst();
+
+		assertThat(client.limits()).isEqualTo(inForce);
+		assertThat(client.lowering()).isEqualTo(lowering);
+		assertThat(view(presence, CAROL, Set.of(CUP)).users()
+			.stream()
+			.flatMap(user -> user.clients().stream())
+			.map(OnlineView.Client::lowering)).containsOnlyNulls();
 	}
 
 	@Test

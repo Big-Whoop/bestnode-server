@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.live;
 
 import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Limits;
+import ch.fahsel.bestnode.protocol.Lowering;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.List;
@@ -40,10 +41,11 @@ public record OnlineView(Instant at, int clients, Integer guests, List<User> use
 	 * @param limits its hard limits; admins only
 	 * @param used what its running games use; admins only
 	 * @param reserved what the entries of running tournaments keep on it; admins only
+	 * @param lowering the lowering of its limits that is pending (F44); admins only
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record Client(String name, Instant connectedAt, Instant awaySince, String software, String protocol,
-			Limits limits, Footprint used, Footprint reserved, List<Engine> engines) {
+			Limits limits, Footprint used, Footprint reserved, Lowering lowering, List<Engine> engines) {
 	}
 
 	/**
