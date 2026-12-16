@@ -19,6 +19,14 @@ public interface Player {
 	 */
 	Seat seat(UUID gameId, Color color);
 
+	/**
+	 * The processor, threads and hash of the engine as its client reported them (F46), or {@code null} where they are
+	 * unknown, as for an engine that is away.
+	 */
+	default Features features() {
+		return null;
+	}
+
 	/** The name the engine is shown under (F23): its display name, else its {@code id name}, else its key. */
 	default String shownName() {
 		return engine().shownName();

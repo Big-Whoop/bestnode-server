@@ -66,14 +66,14 @@ export interface WeekChange {
 }
 
 /** Each listed setup's change since the ranking a week ago (Peter 2026-12-15). */
-export function weekChanges(ranking: Pick<RankingView, 'setups' | 'weekAgo'>): Map<string, WeekChange> {
+export function weekChanges(ranking: Pick<RankingView, 'setups' | 'weekAgo'>): Map<number, WeekChange> {
   const before = new Map((ranking.weekAgo ?? []).map((past, index) => [past.setup, { place: index + 1, elo: past.elo }]));
   const listed = ranking.setups.filter((row) => row.place != null && row.elo != null && !row.provisional);
-  const changes = new Map<string, WeekChange>();
+  const changes = new Map<number, WeekChange>();
   listed.forEach((row, index) => {
-    const then = before.get(row.setup);
+    const then = before.get(row.id);
     if (then) {
-      changes.set(row.setup, { places: then.place - (index + 1), elo: row.elo! - then.elo });
+      changes.set(row.id, { places: then.place - (index + 1), elo: row.elo! - then.elo });
     }
   });
   return changes;
@@ -84,7 +84,7 @@ export function climberOf(ranking: Pick<RankingView, 'setups' | 'weekAgo'>): { r
   const changes = weekChanges(ranking);
   let best: { row: SetupRow; change: WeekChange } | null = null;
   for (const row of ranking.setups) {
-    const change = changes.get(row.setup);
+    const change = changes.get(row.id);
     if (change && change.elo >= 1 && (!best || change.elo > best.change.elo)) {
       best = { row, change };
     }
@@ -96,4 +96,47 @@ export function climberOf(ranking: Pick<RankingView, 'setups' | 'weekAgo'>): { r
 export function axisOf(rows: { elo: number | null; eloError: number | null }[]): number {
   const edges = rows.filter((row) => row.elo != null).map((row) => Math.abs(row.elo!) + Math.min(row.eloError ?? 0, 400));
   return Math.max(100, Math.ceil(Math.max(0, ...edges) / 100) * 100);
+}
+
+/**
+ * A processor's name without what every name carries: `AMD Ryzen 9 7950X 16-Core Processor` as `AMD Ryzen 9 7950X`,
+ * `Intel(R) Core(TM) i9-14900K CPU @ 3.20GHz` as `Intel Core i9-14900K` (F46).
+ */
+export function shortProcessor(processor: string): string {
+  return processor
+    .replace(/\((R|TM|C)\)/gi, '')
+    .replace(/@\s*[\d.]+\s*GHz/gi, '')
+    .replace(/\b\d+-Core\b/gi, '')
+    .replace(/\b(Processor|CPU)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** A memory size in MB as `512 MB` or, from 1024 MB on, `1 GB` or `1.5 GB`. */
+function sizeText(mb: number): string {
+  return mb >= 1024 ? `${Number((mb / 1024).toFixed(1))} GB` : `${mb} MB`;
+}
+
+/**
+ * What makes a setup, in one line (F46): `Stockfish 17 · 16 threads · 1 GB hash · AMD Ryzen 9 7950X`, leaving out what is
+ * unknown; `short` shortens the processor's name.
+ */
+export function featuresText(
+  row: Pick<SetupRow, 'version' | 'threads' | 'hashMb' | 'processor'>,
+  short = true,
+): string {
+  const parts: string[] = [];
+  if (row.version) {
+    parts.push(row.version);
+  }
+  if (row.threads != null) {
+    parts.push(`${row.threads} ${row.threads === 1 ? 'thread' : 'threads'}`);
+  }
+  if (row.hashMb != null) {
+    parts.push(`${sizeText(row.hashMb)} hash`);
+  }
+  if (row.processor) {
+    parts.push(short ? shortProcessor(row.processor) : row.processor);
+  }
+  return parts.join(' · ');
 }

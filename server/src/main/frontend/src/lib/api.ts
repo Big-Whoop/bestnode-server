@@ -325,6 +325,7 @@ export const booksApi = {
 /** An entry's path: `user/client/engine` with each part encoded; entries from before F09 have no engine. */
 export const rankingsApi = {
   ranking: (variant: Variant) => call<RankingView>('GET', `/api/rankings/${variant}`),
+  /** A setup's page by its id (F46), or the last played setup of an engine by `<user>/<client>/<engine>`. */
   setup: (variant: Variant, setup: string) =>
     call<SetupView>('GET', `/api/rankings/${variant}/setups/${setup.split('/').map(encodeURIComponent).join('/')}`),
 };

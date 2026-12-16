@@ -17,6 +17,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -25,6 +26,9 @@ class GameStoreTests {
 
 	@Autowired
 	private GameStore store;
+
+	@Autowired
+	private DatabaseClient database;
 
 	@DynamicPropertySource
 	static void database(DynamicPropertyRegistry registry) {
@@ -46,6 +50,49 @@ class GameStoreTests {
 		assertThat(store.games(0, 100).collectList().block(Duration.ofSeconds(10)))
 			.extracting(summary -> summary.header().id())
 			.contains(setup.id());
+	}
+
+	@Test
+	void storesWhatEachSideRanWithForItsSetup() {
+		var white = new TestPlayer("w", new EngineDescription("sf", "SF 17", null, List.of(), 16L, 1024L, null, null,
+				null), (game, color) -> null);
+		var setup = new GameSetup(UUID.randomUUID(), 1, new Featured(white, new Features("Ryzen 9", 16L, 1024L)),
+				new TestPlayer("b", "two"), Notation.START_FEN, new TimeControl(60_000, 0));
+		var game = new FinishedGame(setup, Result.DRAW, Termination.NORMAL, "stalemate", List.of(), Instant.now(),
+				Instant.now(), true);
+
+		store.save(game).block(Duration.ofSeconds(10));
+
+		assertThat(database.sql("""
+				select white_features_known, white_processor, white_threads, white_hash_mb, black_features_known
+				from game where id = :id
+				""")
+			.bind("id", setup.id())
+			.map(row -> row.get("white_features_known", Boolean.class) + " " + row.get("white_processor", String.class)
+					+ " " + row.get("white_threads", Long.class) + " " + row.get("white_hash_mb", Long.class) + " "
+					+ row.get("black_features_known", Boolean.class))
+			.one()
+			.block(Duration.ofSeconds(10))).as("a side that is away or a test player: unknown")
+			.isEqualTo("true Ryzen 9 16 1024 false");
+	}
+
+	/** A player that reports what it runs with (F46). */
+	private record Featured(Player player, Features features) implements Player {
+
+		@Override
+		public String client() {
+			return player.client();
+		}
+
+		@Override
+		public EngineDescription engine() {
+			return player.engine();
+		}
+
+		@Override
+		public Seat seat(UUID gameId, Color color) {
+			return player.seat(gameId, color);
+		}
 	}
 
 	@Test

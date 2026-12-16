@@ -194,11 +194,12 @@ class ClientRegistry implements PlayerDirectory, ClientNotices, SmartLifecycle {
 		return DEFAULT_PHASE - 512;
 	}
 
+	/** The engines a client reported, with the processor it runs on, or {@code null} when unknown (F46). */
 	synchronized void engines(Connection connection, List<EngineDescription> engines, Limits limits,
-			Lowering lowering) {
+			Lowering lowering, String processor) {
 		Present present = clients.get(connection.client());
 		if (present != null && present.connection() == connection) {
-			List<Player> players = engines.stream().map(connection::player).toList();
+			List<Player> players = engines.stream().map(engine -> connection.player(engine, processor)).toList();
 			clients.put(connection.client(),
 					new Present(connection, players, limits, lowering, present.software(), present.connectedAt()));
 			publish();

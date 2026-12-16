@@ -8,6 +8,7 @@ import { rankingsApi, tournamentsApi, useGames, usePolled } from '@/lib/api';
 import { settingsShortForm } from '@/lib/clock';
 import { ago, feedOf, latestResults, leaderOf, sidesOf } from '@/lib/landing';
 import { namedOf, ownerLine, shownNameOf } from '@/lib/names';
+import { featuresText } from '@/lib/rankings';
 import { setupPath } from '@/lib/router';
 import { useSession } from '@/lib/session';
 import type { GameListEntry, TournamentSummary, TournamentView } from '@/lib/types';
@@ -210,7 +211,7 @@ function BestSetups() {
         title={
           <div>
             <h2 className="font-semibold">Best setups</h2>
-            <p className="text-muted-foreground text-xs">engine + the machine it runs on, by Elo over the last 180 days</p>
+            <p className="text-muted-foreground text-xs">engine version + the machine it runs on, by Elo over all rated games</p>
           </div>
         }
       >
@@ -224,16 +225,16 @@ function BestSetups() {
             const elo = row.elo!;
             return (
               <Link
-                key={row.setup}
-                href={setupPath('standard', row.setup)}
+                key={row.id}
+                href={setupPath('standard', row.id)}
                 className="grid grid-cols-[2rem_1fr_minmax(3rem,7rem)_4.5rem] items-center gap-3 px-4 py-2 text-sm hover:bg-muted"
               >
                 <span className={cn('text-right text-lg font-bold tabular-nums', index === 0 ? 'text-warning' : 'text-muted-foreground')}>{row.place}</span>
                 <span className="min-w-0">
-                  <span className="block truncate font-semibold">{row.displayName || row.lastIdName || row.engine}</span>
+                  <span className="block truncate font-semibold">{row.displayName || row.version || row.engine}</span>
                   <span className="text-muted-foreground block truncate text-xs">
-                    {row.machine ? `${row.machine} · ` : ''}
                     {ownerLine(row.client)}
+                    {featuresText(row) ? ` · ${featuresText(row)}` : ''}
                   </span>
                 </span>
                 <span className="bg-track relative h-2 rounded-full">

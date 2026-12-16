@@ -69,12 +69,16 @@ public class GameStore {
 				insert into game (id, tournament_id, event, round, white_client, white_engine, white_engine_id_name,
 				    white_display_name, black_client, black_engine, black_engine_id_name, black_display_name, start_fen, initial_ms, increment_ms, started_at, ended_at, result, termination, pgn,
 				    continues, start_white_ms, start_black_ms, reason, variant, adjudication, opening, white_load, black_load,
-				    play_started_at, time_control, black_time_control, start_white_clock_moves, start_black_clock_moves)
+				    play_started_at, time_control, black_time_control, start_white_clock_moves, start_black_clock_moves,
+				    white_features_known, white_processor, white_threads, white_hash_mb, black_features_known,
+				    black_processor, black_threads, black_hash_mb)
 				values (:id, :tournamentId, :event, :round, :whiteClient, :whiteEngine, :whiteEngineIdName, :whiteDisplayName,
 				    :blackClient, :blackEngine, :blackEngineIdName, :blackDisplayName, :startFen, :initialMs, :incrementMs, :startedAt, :endedAt, :result, :termination, :pgn,
 				    :continues, :startWhiteMs, :startBlackMs, :reason, :variant, cast(:adjudication as jsonb),
 				    cast(:opening as jsonb), :whiteLoad, :blackLoad, :playStartedAt, cast(:timeControl as jsonb),
-				    cast(:blackTimeControl as jsonb), :startWhiteClockMoves, :startBlackClockMoves)
+				    cast(:blackTimeControl as jsonb), :startWhiteClockMoves, :startBlackClockMoves,
+				    :whiteFeaturesKnown, :whiteProcessor, :whiteThreads, :whiteHashMb, :blackFeaturesKnown,
+				    :blackProcessor, :blackThreads, :blackHashMb)
 				""")
 			.bind("id", setup.id())
 			.bind("round", setup.round())
@@ -117,6 +121,8 @@ public class GameStore {
 		insert = nullable(insert, "blackEngineIdName", setup.black().engine().idName());
 		insert = nullable(insert, "whiteDisplayName", setup.white().shownName());
 		insert = nullable(insert, "blackDisplayName", setup.black().shownName());
+		insert = features(insert, "white", setup.white().features());
+		insert = features(insert, "black", setup.black().features());
 		Flux<Long> moves = Flux.range(0, game.moves().size())
 			.concatMap(index -> insertMove(setup.id(), index + 1, game.moves().get(index)));
 		return insert.then().thenMany(moves).then().as(transaction::transactional);
@@ -147,6 +153,15 @@ public class GameStore {
 	private static DatabaseClient.GenericExecuteSpec number(DatabaseClient.GenericExecuteSpec spec, String name,
 			Long value) {
 		return value == null ? spec.bindNull(name, Long.class) : spec.bind(name, value);
+	}
+
+	/** Binds what a side ran with (F46): its processor, threads and hash, or that they are unknown. */
+	private static DatabaseClient.GenericExecuteSpec features(DatabaseClient.GenericExecuteSpec spec, String side,
+			Features features) {
+		DatabaseClient.GenericExecuteSpec bound = spec.bind(side + "FeaturesKnown", features != null);
+		bound = nullable(bound, side + "Processor", features == null ? null : features.processor());
+		bound = number(bound, side + "Threads", features == null ? null : features.threads());
+		return number(bound, side + "HashMb", features == null ? null : features.hashMb());
 	}
 
 	private static DatabaseClient.GenericExecuteSpec nullable(DatabaseClient.GenericExecuteSpec spec, String name,

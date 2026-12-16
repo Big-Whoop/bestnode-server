@@ -1,10 +1,10 @@
 # F46: Setups by fixed features, all rated games
 
-- **Status:** draft (questions answered, waiting for the merge)
+- **Status:** built ([verification](verification.md))
 - **Repositories:** server, client, protocol (0.18)
 - **Builds on:** F18 part 2 (rankings, `RankingStore`, `rating_snapshot`), F23 (engine key and shown name), F25 (the
   client knows its processor), F36 (Swiss seeding reads the rankings), F42 (closed accounts left out).
-- **Decision record:** [ADR 0062](../../decisions/0062-setups-by-fixed-features.md) (proposed), which amends
+- **Decision record:** [ADR 0062](../../decisions/0062-setups-by-fixed-features.md), which amends
   [ADR 0030](../../decisions/0030-elo-estimates.md) (the 180-day window and the setup as user, client, engine) and
   the consequence of [ADR 0034](../../decisions/0034-engine-display-names.md) that a setup keeps its rating across
   engine updates.

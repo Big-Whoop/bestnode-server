@@ -164,6 +164,11 @@ export function route(path: string): Route {
   if (rankings) {
     return { page: 'rankings', variant: (rankings[1] ?? 'standard') as 'standard' | 'chess960', tab: rankings[2] === 'users' ? 'users' : 'setups' };
   }
+  const setupId = /^\/rankings\/(standard|chess960)\/setups\/(\d+)\/?$/.exec(path);
+  if (setupId) {
+    return { page: 'setup', variant: setupId[1] as 'standard' | 'chess960', setup: setupId[2] };
+  }
+  // a link from before F46 names the engine, `<user>/<client>/<engine>`: it shows that engine's setup that played last
   const setup = /^\/rankings\/(standard|chess960)\/setups\/([^/]+)\/([^/]+)\/([^/]+)\/?$/.exec(path);
   if (setup && [setup[2], setup[3], setup[4]].every(decodable)) {
     return {
@@ -190,7 +195,10 @@ export function rankingsPath(variant: 'standard' | 'chess960', tab: 'setups' | '
   return tab === 'users' ? `/rankings/${variant}/users` : variant === 'standard' ? '/rankings' : `/rankings/${variant}`;
 }
 
-/** The path of a setup's page, `<user>/<client>/<engine>` (F18). */
-export function setupPath(variant: 'standard' | 'chess960', setup: string): string {
+/** The path of a setup's page: by its id (F46), or, as links from before F46, by `<user>/<client>/<engine>` (F18). */
+export function setupPath(variant: 'standard' | 'chess960', setup: number | string): string {
+  if (typeof setup === 'number') {
+    return `/rankings/${variant}/setups/${setup}`;
+  }
   return `/rankings/${variant}/setups/${setup.split('/').map(encodeURIComponent).join('/')}`;
 }

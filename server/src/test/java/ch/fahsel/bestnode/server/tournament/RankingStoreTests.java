@@ -20,11 +20,11 @@ import org.springframework.test.context.DynamicPropertySource;
 import reactor.core.publisher.Flux;
 import tools.jackson.databind.json.JsonMapper;
 
-/** What the rankings read from and write to PostgreSQL (F18 part 2). */
+/** What the rankings read from and write to PostgreSQL (F18 part 2, F46). */
 @SpringBootTest
 class RankingStoreTests {
 
-	/** Long before any game the other tests play, so that the window holds only this test's games. */
+	/** Long before any game the other tests play. */
 	private static final Instant T0 = Instant.parse("2001-03-01T10:00:00Z");
 
 	@Autowired
@@ -45,7 +45,7 @@ class RankingStoreTests {
 	}
 
 	@Test
-	void readsOnlyCountedGamesOfRatedTournamentsOfTheVariantInTheWindow() {
+	void readsAllCountedGamesOfRatedTournamentsOfTheVariantWithTheirSetups() {
 		String before = store.fingerprint().block(Duration.ofSeconds(10));
 		UUID rated = tournament("Rated", true, Variant.STANDARD);
 		UUID unrated = tournament("Unrated", false, Variant.STANDARD);
@@ -64,16 +64,24 @@ class RankingStoreTests {
 				List.of(played(chess960, 1, "u1/pc/a", "u2/pc/b", Outcome.WHITE_WINS, T0)))))
 			.block(Duration.ofSeconds(10));
 
-		List<Rankings.RatedGame> standard = store.games(Variant.STANDARD, T0, T0.plus(Duration.ofDays(180)))
+		store.assignSetups().block(Duration.ofSeconds(10));
+		List<Rankings.RatedGame> standard = store.games(Variant.STANDARD)
+			.filter(game -> game.tournament().equals(rated) || game.tournament().equals(unrated))
 			.collectList()
 			.block(Duration.ofSeconds(10));
-		List<Rankings.RatedGame> fischer = store.games(Variant.CHESS960, T0, T0.plus(Duration.ofDays(180)))
+		List<Rankings.RatedGame> fischer = store.games(Variant.CHESS960)
+			.filter(game -> game.tournament().equals(chess960))
 			.collectList()
 			.block(Duration.ofSeconds(10));
 
-		assertThat(standard).as("not the unrated, the forfeit or the game after the window")
+		assertThat(standard).as("not the unrated or the forfeit, but a game of any age")
 			.extracting(Rankings.RatedGame::round, Rankings.RatedGame::whiteHalves)
-			.containsExactly(org.assertj.core.groups.Tuple.tuple(1, 2), org.assertj.core.groups.Tuple.tuple(2, 1));
+			.containsExactly(org.assertj.core.groups.Tuple.tuple(1, 2), org.assertj.core.groups.Tuple.tuple(2, 1),
+					org.assertj.core.groups.Tuple.tuple(3, 0));
+		assertThat(standard.get(0).whiteSetup()).as("one setup per entrant and id name")
+			.isEqualTo(standard.get(1).blackSetup())
+			.isEqualTo(standard.get(2).whiteSetup())
+			.isNotEqualTo(standard.get(0).blackSetup());
 		assertThat(standard.getFirst()).satisfies(game -> {
 			assertThat(game.tournament()).isEqualTo(rated);
 			assertThat(game.visibility()).isEqualTo(Visibility.PUBLIC);
@@ -85,9 +93,68 @@ class RankingStoreTests {
 	}
 
 	@Test
+	void givesEachSetOfFeaturesItsOwnSetupAndCompletesSetupsWithUnknownValues() {
+		String engine = "u7/pc/" + UUID.randomUUID();
+		var legacy = new RankingStore.Side(engine, "SF 17", null);
+		var eight = new RankingStore.Side(engine, "SF 17", new RankingStore.SideFeatures("Ryzen", 8L, 256L));
+		var sixteen = new RankingStore.Side(engine, "SF 17", new RankingStore.SideFeatures("Ryzen", 16L, 256L));
+		var newer = new RankingStore.Side(engine, "SF 18", new RankingStore.SideFeatures("Ryzen", 8L, 256L));
+		var oldClient = new RankingStore.Side(engine, "SF 18", new RankingStore.SideFeatures(null, 4L, 64L));
+		var oldClientUpdated = new RankingStore.Side(engine, "SF 18", new RankingStore.SideFeatures("Ryzen", 4L, 64L));
+
+		long before = setupOf(legacy);
+		long completed = setupOf(eight);
+		long other = setupOf(sixteen);
+		long back = setupOf(eight);
+		long version = setupOf(newer);
+		long unknownProcessor = setupOf(oldClient);
+		long updated = setupOf(oldClientUpdated);
+
+		assertThat(completed).as("the first game that knows the values completes the setup").isEqualTo(before);
+		assertThat(other).as("other threads, another setup").isNotEqualTo(completed);
+		assertThat(back).as("switching back continues the old one").isEqualTo(completed);
+		assertThat(version).as("another version, another setup").isNotIn(completed, other);
+		assertThat(unknownProcessor).isNotIn(completed, other, version);
+		assertThat(updated).as("an updated client completes its setup's processor").isEqualTo(unknownProcessor);
+		assertThat(store.setups().filter(setup -> setup.entrant().equals(engine)).collectList()
+			.block(Duration.ofSeconds(10)))
+			.extracting(Rankings.Setup::version, Rankings.Setup::processor, Rankings.Setup::threads,
+					Rankings.Setup::optionsKnown)
+			.containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("SF 17", "Ryzen", 8L, true),
+					org.assertj.core.groups.Tuple.tuple("SF 17", "Ryzen", 16L, true),
+					org.assertj.core.groups.Tuple.tuple("SF 18", "Ryzen", 8L, true),
+					org.assertj.core.groups.Tuple.tuple("SF 18", "Ryzen", 4L, true));
+		assertThat(setupOf(new RankingStore.Side(engine, "SF 17", null)))
+			.as("an engine that was away plays as its setup that played last; none played yet, so the latest")
+			.isIn(completed, other);
+	}
+
+	@Test
+	void assignsTheSetupsOfNewGamesFromWhatTheirSidesRanWith() {
+		UUID rated = tournament("Rated features", true, Variant.STANDARD);
+		String white = "u6/pc/" + UUID.randomUUID();
+		String black = "u6/pc/" + UUID.randomUUID();
+		var pairings = new ArrayList<Pairing>();
+		pairings.add(played(rated, 1, white, black, Outcome.WHITE_WINS, T0, "Ryzen", 8L));
+		pairings.add(played(rated, 2, black, white, Outcome.DRAW, T0.plusSeconds(60), "Ryzen", 16L));
+		pairings.add(played(rated, 3, white, black, Outcome.DRAW, T0.plusSeconds(120), "Ryzen", 8L));
+		repository.write(List.of(new Effects.SavePairings(rated, pairings))).block(Duration.ofSeconds(10));
+
+		store.assignSetups().block(Duration.ofSeconds(10));
+		List<Rankings.RatedGame> games = store.games(Variant.STANDARD)
+			.filter(game -> game.tournament().equals(rated))
+			.collectList()
+			.block(Duration.ofSeconds(10));
+
+		assertThat(games).hasSize(3);
+		assertThat(games.get(0).whiteSetup()).isEqualTo(games.get(2).whiteSetup())
+			.isNotEqualTo(games.get(1).blackSetup());
+	}
+
+	@Test
 	void keepsOneSnapshotPerSetupAndDay() {
 		LocalDate day = LocalDate.parse("2001-03-02");
-		String setup = "u9/pc/" + UUID.randomUUID();
+		long setup = setupOf(new RankingStore.Side("u9/pc/" + UUID.randomUUID(), "SF", null));
 
 		Flux.concat(store.snapshot(day, Variant.STANDARD, row(setup, 10.0, 80.0, 20)),
 				store.snapshot(day, Variant.STANDARD, row(setup, 12.5, 70.0, 22)),
@@ -107,8 +174,8 @@ class RankingStoreTests {
 	void readsTheListedSetupsOfTheLastSnapshotDayOnOrBeforeADay() {
 		// a variant of its own would need one; the days are far from the other tests' so that only these count
 		LocalDate day = LocalDate.parse("1990-06-10");
-		String best = "u8/pc/" + UUID.randomUUID();
-		String other = "u8/pc/" + UUID.randomUUID();
+		long best = setupOf(new RankingStore.Side("u8/pc/" + UUID.randomUUID(), "SF", null));
+		long other = setupOf(new RankingStore.Side("u8/pc/" + UUID.randomUUID(), "SF", null));
 		Flux.concat(store.snapshot(day.minusDays(3), Variant.CHESS960, row(best, 30.0, 50.0, 30)),
 				store.snapshot(day.minusDays(3), Variant.CHESS960, row(other, 40.0, 50.0, 30)),
 				store.snapshot(day.minusDays(1), Variant.CHESS960, row(best, 50.0, 50.0, 31)),
@@ -150,19 +217,22 @@ class RankingStoreTests {
 
 	@Test
 	void writesRankingsAndSetupPagesAsTheWebUiReadsThem() {
-		Rankings.SetupRow row = row("u9/pc/sf", 12.5, 70.0, 22);
-		var ranking = new RankingController.RankingView("standard", T0, T0, T0, List.of(row),
-				List.of(new Rankings.UserRow(1, "u9", "u9/pc/sf", 12.5, 70.0, false, "SF 18")),
-				List.of(new RankingStore.PastRating(LocalDate.parse("2001-02-23"), "u9/pc/sf", 4.0)));
+		Rankings.SetupRow row = row(42, 12.5, 70.0, 22);
+		var ranking = new RankingController.RankingView("standard", T0, List.of(row),
+				List.of(new Rankings.UserRow(1, "u9", 42, 12.5, 70.0, false, "SF 18")),
+				List.of(new RankingStore.PastRating(LocalDate.parse("2001-02-23"), 42, 4.0)));
 		var page = new RankingController.SetupView("standard", row,
 				List.of(new RankingStore.HistoryPoint(LocalDate.parse("2001-03-02"), 12.5, 70.0, 22)),
-				List.of(new RankingController.IdName("SF 18", "SF 18", T0, T0, 22)), List.of(), 1);
+				List.of(new RankingController.IdName("SF 18", "SF 18", T0, T0, 22)), List.of(), 1, List.of(row));
 
-		assertThat(json.writeValueAsString(ranking)).contains("\"setup\":\"u9/pc/sf\"", "\"eloError\":70.0",
-				"\"provisional\":false", "\"users\":[{\"place\":1,\"user\":\"u9\"",
-				"\"weekAgo\":[{\"day\":\"2001-02-23\",\"setup\":\"u9/pc/sf\",\"elo\":4.0}]");
+		assertThat(json.writeValueAsString(ranking)).contains("\"id\":42", "\"setup\":\"u9/pc/sf\"",
+				"\"version\":\"SF 18\"", "\"processor\":\"AMD Ryzen 9 7950X 16-Core Processor\"", "\"threads\":16",
+				"\"hashMb\":1024", "\"eloError\":70.0", "\"provisional\":false",
+				"\"users\":[{\"place\":1,\"user\":\"u9\",\"setup\":42",
+				"\"weekAgo\":[{\"day\":\"2001-02-23\",\"setup\":42,\"elo\":4.0}]");
 		assertThat(json.writeValueAsString(page)).contains("\"history\":[{\"day\":\"2001-03-02\",\"elo\":12.5",
-				"\"idNames\":[{\"displayName\":\"SF 18\",\"idName\":\"SF 18\"", "\"otherTournaments\":1");
+				"\"idNames\":[{\"displayName\":\"SF 18\",\"idName\":\"SF 18\"", "\"otherTournaments\":1",
+				"\"otherSetups\":[{");
 	}
 
 	private UUID tournament(String name, boolean rated, Variant variant) {
@@ -175,16 +245,32 @@ class RankingStoreTests {
 		return id;
 	}
 
+	private long setupOf(RankingStore.Side side) {
+		return store.setupOf(side).block(Duration.ofSeconds(10));
+	}
+
 	private Pairing played(UUID tournament, int round, String white, String black, Outcome outcome, Instant endedAt) {
+		return played(tournament, round, white, black, outcome, endedAt, null, null);
+	}
+
+	/** A game whose white ran with {@code threads} on {@code processor}; black likewise with 1 thread. */
+	private Pairing played(UUID tournament, int round, String white, String black, Outcome outcome, Instant endedAt,
+			String processor, Long threads) {
 		UUID game = UUID.randomUUID();
-		database.sql("""
+		var insert = database.sql("""
 				insert into game (id, tournament_id, round, white_client, white_engine, white_engine_id_name, black_client,
 				                  black_engine, black_engine_id_name, start_fen, initial_ms, increment_ms, started_at,
-				                  ended_at, result, termination, pgn)
+				                  ended_at, result, termination, pgn, white_features_known, white_processor,
+				                  white_threads, black_features_known, black_processor, black_threads)
 				values (:id, :tournament, :round, 'pc', 'e', :whiteName, 'pc', 'e', :blackName, :fen, 30000, 0,
-				        :ended, :ended, :result, 'normal', '')
+				        :ended, :ended, :result, 'normal', '', :known, :processor, :threads, :known, :processor,
+				        :blackThreads)
 				""")
-			.bind("id", game)
+			.bind("known", threads != null);
+		insert = processor == null ? insert.bindNull("processor", String.class) : insert.bind("processor", processor);
+		insert = threads == null ? insert.bindNull("threads", Long.class).bindNull("blackThreads", Long.class)
+				: insert.bind("threads", threads).bind("blackThreads", 1L);
+		insert.bind("id", game)
 			.bind("tournament", tournament)
 			.bind("round", round + ".1.1")
 			.bind("whiteName", "Engine " + white)
@@ -197,7 +283,8 @@ class RankingStoreTests {
 		return new Pairing(round, 1, 1, white, black, Notation.START_FEN, Pairing.Status.PLAYED, outcome, "normal", game);
 	}
 
-	private static Rankings.SetupRow row(String setup, double elo, double error, int games) {
-		return new Rankings.SetupRow(1, setup, "u9", "pc", "e", null, null, elo, error, games, 0.5, false, true, null, "e");
+	private static Rankings.SetupRow row(long setup, double elo, double error, int games) {
+		return new Rankings.SetupRow(1, setup, "u9/pc/sf", "u9", "u9/pc", "sf", null, "SF 18",
+				"AMD Ryzen 9 7950X 16-Core Processor", 16L, 1024L, elo, error, games, 0.5, false, true, null, "SF 18");
 	}
 }

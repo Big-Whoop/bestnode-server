@@ -365,7 +365,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 				var tournaments = new Tournaments(loaded.getT1(), loaded.getT2(), loaded.getT3(), properties,
 						UUID::randomUUID, restart, Instant.now());
 				tournaments.updateProperties(update);
-				tournaments.ratings(rankings::ratings);
+				tournaments.ratings(rankings::rating);
 				tournaments.restoreSeries(loaded.getT6(), loaded.getT7());
 				tournaments.restoreBlocked(loaded.getT8());
 				tournaments.restoreUpdate(loaded.getT4().orElse(null), Instant.now(), restart, loaded.getT5().orElse(null));

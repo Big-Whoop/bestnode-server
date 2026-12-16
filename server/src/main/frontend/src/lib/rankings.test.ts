@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { axisOf, climberOf, dayText, historySeries, idNameMarks, pointsText, ratingText, weekChanges } from './rankings';
+import { axisOf, climberOf, dayText, featuresText, historySeries, idNameMarks, pointsText, ratingText, shortProcessor, weekChanges } from './rankings';
 import type { SetupRow } from './types';
 
 describe('rankings', () => {
@@ -37,19 +37,31 @@ describe('rankings', () => {
   });
 
   it('counts the places gained and the Elo won in a week, and finds the climber', () => {
-    const row = (setup: string, elo: number, place: number, provisional = false) => ({ setup, elo, place, provisional, eloError: 20 }) as SetupRow;
+    const row = (id: number, elo: number, place: number, provisional = false) => ({ id, elo, place, provisional, eloError: 20 }) as SetupRow;
     const ranking = {
-      setups: [row('a', 100, 1), row('b', 60, 2), row('c', 10, 3), row('new', 5, 4), row('p', 0, 5, true)],
+      setups: [row(1, 100, 1), row(2, 60, 2), row(3, 10, 3), row(4, 5, 4), row(5, 0, 5, true)],
       weekAgo: [
-        { day: '2026-12-08', setup: 'b', elo: 80 },
-        { day: '2026-12-08', setup: 'c', elo: -20 },
-        { day: '2026-12-08', setup: 'a', elo: -30 },
-        { day: '2026-12-08', setup: 'gone', elo: -40 },
+        { day: '2026-12-08', setup: 2, elo: 80 },
+        { day: '2026-12-08', setup: 3, elo: -20 },
+        { day: '2026-12-08', setup: 1, elo: -30 },
+        { day: '2026-12-08', setup: 9, elo: -40 },
       ],
     };
-    expect(Object.fromEntries(weekChanges(ranking))).toEqual({ a: { places: 2, elo: 130 }, b: { places: -1, elo: -20 }, c: { places: -1, elo: 30 } });
-    expect(climberOf(ranking)?.row.setup).toBe('a');
+    expect(Object.fromEntries(weekChanges(ranking))).toEqual({ 1: { places: 2, elo: 130 }, 2: { places: -1, elo: -20 }, 3: { places: -1, elo: 30 } });
+    expect(climberOf(ranking)?.row.id).toBe(1);
     expect(climberOf({ setups: ranking.setups, weekAgo: [] })).toBeNull();
+  });
+
+  it('writes what makes a setup in one line (F46)', () => {
+    expect(featuresText({ version: 'Stockfish 17', threads: 16, hashMb: 1024, processor: 'AMD Ryzen 9 7950X 16-Core Processor' })).toBe(
+      'Stockfish 17 · 16 threads · 1 GB hash · AMD Ryzen 9 7950X',
+    );
+    expect(featuresText({ version: 'SF', threads: 1, hashMb: 1536, processor: 'AMD Ryzen 9 7950X 16-Core Processor' }, false)).toBe(
+      'SF · 1 thread · 1.5 GB hash · AMD Ryzen 9 7950X 16-Core Processor',
+    );
+    expect(featuresText({ version: 'Integral v8', threads: null, hashMb: 256, processor: null })).toBe('Integral v8 · 256 MB hash');
+    expect(shortProcessor('Intel(R) Core(TM) i9-14900K CPU @ 3.20GHz')).toBe('Intel Core i9-14900K');
+    expect(shortProcessor('Apple M3 Max')).toBe('Apple M3 Max');
   });
 
   it('scales the interval chart to the widest interval', () => {

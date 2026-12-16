@@ -1,32 +1,40 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Problem } from '@/components/Form';
 import { Link } from '@/components/Link';
 import { RatingHistory } from '@/components/RatingHistory';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { rankingsApi, usePolled } from '@/lib/api';
-import { dayText, idNameMarks, pointsText, ratingText } from '@/lib/rankings';
-import { rankingsPath } from '@/lib/router';
+import { dayText, featuresText, idNameMarks, pointsText, ratingText } from '@/lib/rankings';
+import { rankingsPath, setupPath } from '@/lib/router';
 import { ownerLine, partsOf } from '@/lib/names';
 import type { SetupView, Variant } from '@/lib/types';
 
 /**
- * One setup in a ranking (F18): its rating and place, the daily rating with its interval and the points where the
- * engine's `id name` changed, the names it played with, and the rated tournaments of the window.
+ * One setup in a ranking (F18): its rating and place, what makes it (F46: version, threads, hash, processor), the daily
+ * rating with its interval, the names it played under, its rated tournaments and the engine's other setups. `setup` is
+ * its id, or `<user>/<client>/<engine>` from a link before F46, which shows the engine's setup that played last and
+ * puts its id in the address.
  */
 export function RankedSetupPage({ variant, setup }: { variant: Variant; setup: string }) {
   const { data: view, error } = usePolled(() => rankingsApi.setup(variant, setup), 60_000, [variant, setup]);
   const marks = useMemo(() => (view ? idNameMarks(view) : []), [view]);
   const row = view?.setup;
+  const engine = row?.setup ?? (setup.includes('/') ? setup : undefined);
+  useEffect(() => {
+    if (row && setup.includes('/')) {
+      window.history.replaceState(null, '', setupPath(variant, row.id));
+    }
+  }, [row, setup, variant]);
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <Link href={rankingsPath(variant)} className="text-muted-foreground text-sm hover:text-foreground">
           ← Rankings {variant === 'chess960' ? '(Chess960)' : ''}
         </Link>
-        <h1 className="min-w-0 truncate text-xl font-semibold" title={`key ${setup}`}>
-          {setupName(view, setup)}
+        <h1 className="min-w-0 truncate text-xl font-semibold" title={engine ? `key ${engine}` : undefined}>
+          {setupName(view, engine)}
         </h1>
-        <span className="text-muted-foreground text-sm">{ownerLine(partsOf(setup).client)}</span>
+        {engine && <span className="text-muted-foreground text-sm">{ownerLine(partsOf(engine).client)}</span>}
       </div>
       <Problem text={error} />
       {view && (
@@ -47,6 +55,24 @@ export function RankedSetupPage({ variant, setup }: { variant: Variant; setup: s
                     <span className="text-muted-foreground">Games </span>
                     {row.games} ({Math.round(row.score * 100)} %)
                   </span>
+                  {row.version && (
+                    <span>
+                      <span className="text-muted-foreground">Version </span>
+                      {row.version}
+                    </span>
+                  )}
+                  <span>
+                    <span className="text-muted-foreground">Threads </span>
+                    {row.threads ?? '—'}
+                  </span>
+                  <span>
+                    <span className="text-muted-foreground">Hash </span>
+                    {row.hashMb != null ? `${row.hashMb} MB` : '—'}
+                  </span>
+                  <span>
+                    <span className="text-muted-foreground">Processor </span>
+                    {row.processor ?? 'unknown'}
+                  </span>
                   {row.machine && (
                     <span>
                       <span className="text-muted-foreground">Machine </span>
@@ -59,7 +85,7 @@ export function RankedSetupPage({ variant, setup }: { variant: Variant; setup: s
                   </span>
                 </>
               ) : (
-                <span className="text-muted-foreground">No rated game in the last 180 days.</span>
+                <span className="text-muted-foreground">No rated game in this variant.</span>
               )}
             </CardContent>
           </Card>
@@ -79,7 +105,7 @@ export function RankedSetupPage({ variant, setup }: { variant: Variant; setup: s
           <div className="grid gap-3 md:grid-cols-2">
             <Card>
               <CardHeader>
-                <h2 className="font-semibold">Names and engine versions</h2>
+                <h2 className="font-semibold">Names</h2>
               </CardHeader>
               <table className="w-full text-sm tabular-nums">
                 <tbody>
@@ -127,6 +153,29 @@ export function RankedSetupPage({ variant, setup }: { variant: Variant; setup: s
               )}
             </Card>
           </div>
+          {(view.otherSetups?.length ?? 0) > 0 && (
+            <Card>
+              <CardHeader>
+                <h2 className="font-semibold">Other setups of this engine</h2>
+                <span className="text-muted-foreground text-xs">another version, processor, threads or hash</span>
+              </CardHeader>
+              <table className="w-full text-sm tabular-nums" data-other-setups>
+                <tbody>
+                  {view.otherSetups!.map((other) => (
+                    <tr key={other.id} className="border-b border-border last:border-0">
+                      <td className="w-full max-w-0 px-3 py-1.5">
+                        <Link href={setupPath(variant, other.id)} className="block truncate hover:underline" title={featuresText(other, false)}>
+                          {featuresText(other) || `Setup ${other.id}`}
+                        </Link>
+                      </td>
+                      <td className="px-2 py-1.5 text-right whitespace-nowrap">{other.connected ? ratingText(other) : '—'}</td>
+                      <td className="text-muted-foreground px-3 py-1.5 text-right whitespace-nowrap">{other.games} games</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
         </>
       )}
     </div>
@@ -134,7 +183,7 @@ export function RankedSetupPage({ variant, setup }: { variant: Variant; setup: s
 }
 
 /** The name a setup is shown under (F23): that of its last game, else its key's engine part. */
-function setupName(view: SetupView | null | undefined, setup: string): string {
+function setupName(view: SetupView | null | undefined, engine: string | undefined): string {
   const last = view?.idNames.length ? [...view.idNames].sort((a, b) => a.last.localeCompare(b.last)).at(-1) : undefined;
-  return view?.setup?.displayName ?? last?.displayName ?? last?.idName ?? partsOf(setup).engine;
+  return view?.setup?.displayName ?? last?.displayName ?? last?.idName ?? (engine ? partsOf(engine).engine : 'Setup');
 }

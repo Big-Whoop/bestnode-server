@@ -3,6 +3,7 @@ package ch.fahsel.bestnode.server.tournament;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.fahsel.bestnode.protocol.Variant;
+import ch.fahsel.bestnode.server.game.Features;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -71,13 +72,30 @@ class RankingsLifecycleTests {
 			.as("twice per listed setup: the fake has the same games in both variants")
 			.containsExactlyInAnyOrder("u1/pc/a", "u2/pc/b", "u1/pc/a", "u2/pc/b");
 		assertThat(store.snapshots).allSatisfy(snapshot -> assertThat(snapshot.day()).isEqualTo(LocalDate.parse("2026-12-13")));
-		assertThat(store.from.get()).isEqualTo(now.minus(Duration.ofDays(180)));
+		assertThat(store.assigned.get()).as("the new games' setups are assigned first").isTrue();
+	}
+
+	@Test
+	void seedsAnEngineByTheSetupOfItsFeaturesElseByItsSetupThatPlayedLast() {
+		Instant t = Instant.parse("2026-12-10T10:00:00Z");
+		var eight = new Rankings.SetupRow(1, 1, "u1/pc/sf", "u1", "u1/pc", "sf", null, "SF 17", "Ryzen", 8L, 256L, 50.0,
+				20.0, 30, 0.6, false, true, t.plusSeconds(60), "SF");
+		var sixteen = new Rankings.SetupRow(2, 2, "u1/pc/sf", "u1", "u1/pc", "sf", null, "SF 17", "Ryzen", 16L, 256L,
+				80.0, 20.0, 30, 0.7, false, true, t, "SF");
+		var ranking = new Rankings.Ranking(t, List.of(sixteen, eight), List.of(), List.of());
+
+		assertThat(RankingsLifecycle.rating(ranking, "u1/pc/sf", "SF 17", new Features("Ryzen", 16L, 256L)))
+			.isEqualTo(80.0);
+		assertThat(RankingsLifecycle.rating(ranking, "u1/pc/sf", "SF 18", new Features("Ryzen", 16L, 256L)))
+			.as("a new version without a rating yet: the setup that played last").isEqualTo(50.0);
+		assertThat(RankingsLifecycle.rating(ranking, "u1/pc/sf", "SF 17", null)).isEqualTo(50.0);
+		assertThat(RankingsLifecycle.rating(ranking, "u2/pc/sf", "SF 17", null)).isNull();
 	}
 
 	private static Rankings.RatedGame game(int round, String white, String black, int whiteHalves) {
 		return new Rankings.RatedGame(UUID.nameUUIDFromBytes(new byte[] { 1 }), "Cup", Visibility.PUBLIC, round, 1,
 				white.compareTo(black) < 0 ? 1 : 2, white, black, whiteHalves, Instant.parse("2026-12-10T10:00:00Z"),
-				null, null);
+				null, null, null, null, white.charAt(1) - '0', black.charAt(1) - '0');
 	}
 
 	private static final class FakeStore extends RankingStore {
@@ -92,7 +110,7 @@ class RankingsLifecycleTests {
 
 		final List<Snapshot> snapshots = new ArrayList<>();
 
-		final AtomicReference<Instant> from = new AtomicReference<>();
+		final AtomicReference<Boolean> assigned = new AtomicReference<>(false);
 
 		FakeStore() {
 			super(null);
@@ -116,8 +134,19 @@ class RankingsLifecycleTests {
 		}
 
 		@Override
-		Flux<Rankings.RatedGame> games(Variant variant, Instant start, Instant end) {
-			from.set(start);
+		Mono<Void> assignSetups() {
+			return Mono.fromRunnable(() -> assigned.set(true));
+		}
+
+		@Override
+		Flux<Rankings.Setup> setups() {
+			return Flux.fromIterable(List.of(new Rankings.Setup(1, "u1/pc/a", null, null, null, null, false),
+					new Rankings.Setup(2, "u2/pc/b", null, null, null, null, false),
+					new Rankings.Setup(3, "u3/pc/c", null, null, null, null, false)));
+		}
+
+		@Override
+		Flux<Rankings.RatedGame> games(Variant variant) {
 			return Flux.fromIterable(games);
 		}
 

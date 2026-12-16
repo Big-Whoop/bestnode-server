@@ -48,4 +48,14 @@ class ConnectionTests {
 		return new Connection("a", null, Sinks.many().unicast().<Message>onBackpressureBuffer(), new RoundTrips(5),
 				new ClientRegistry(new ClientRevocations()), 8, protocol);
 	}
+
+	@Test
+	void takesTheProcessorAClientNamesOrTreatsItAsUnknown() {
+		assertThat(Connection.processor(" AMD Ryzen 9 7950X 16-Core Processor "))
+			.isEqualTo("AMD Ryzen 9 7950X 16-Core Processor");
+		assertThat(Connection.processor(null)).isNull();
+		assertThat(Connection.processor("  ")).isNull();
+		assertThat(Connection.processor("x\ny")).isNull();
+		assertThat(Connection.processor("x".repeat(101))).isNull();
+	}
 }
