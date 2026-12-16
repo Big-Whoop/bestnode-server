@@ -132,3 +132,52 @@ describe('series', () => {
     expect(countdown('2026-12-15T17:00:00Z', now)).toBeNull();
   });
 });
+
+describe('back-to-back series (F45)', () => {
+  const rule = {
+    days: [],
+    times: [],
+    zone: 'Europe/Zurich',
+    first: null,
+    last: null,
+    backToBack: true,
+    firstStart: '2026-12-16T19:00:00Z',
+    firstAfter: null,
+    breakMinutes: 5,
+  };
+
+  it('says the rule in words', () => {
+    expect(ruleInWords(rule, 60)).toBe(
+      'Back to back, first start 2026-12-16 20:00 (Europe/Zurich), 5 min break; the next opens when one starts, or 1 h ahead when none runs',
+    );
+    expect(ruleInWords({ ...rule, firstStart: null, firstAfter: 'x', breakMinutes: 0 }, 0)).toBe(
+      'Back to back, first start when the tournament it follows ends; the next opens when one starts, or at its start when none runs',
+    );
+  });
+
+  it('says when a tournament starts after the one before', () => {
+    expect(startLine({ afterId: 'a', afterName: 'Nonstop #17', breakMinutes: 5 })).toBe('Starts when Nonstop #17 ends, after a break of 5 min.');
+    expect(startLine({ startsAt: '2026-12-16T19:05:00Z', breakMinutes: 5 }, Date.parse('2026-12-16T19:01:00Z'), () => '20:05')).toBe(
+      'Starts automatically at 20:05 (in 4 min), after a break of 5 min.',
+    );
+  });
+
+  it('keeps the rule through the form', () => {
+    const form = recurrenceFormOf(rule, 60, 30, true);
+    expect(form.mode).toBe('backToBack');
+    expect(form.breakMinutes).toBe('5');
+    const back = ruleOfRecurrence(form);
+    expect(back.backToBack).toBe(true);
+    expect(back.firstStart).toBe('2026-12-16T19:00:00.000Z');
+    expect(back.breakMinutes).toBe(5);
+    expect(back.first).toBeNull();
+    expect(ruleOfRecurrence({ ...form, firstAfter: 't1' })).toMatchObject({ firstStart: null, firstAfter: 't1' });
+  });
+
+  it('shows back to back and the break as chips', () => {
+    const chips = seriesChips({ settings: { format: 'round-robin', slots: [], openSlots: 0 } as never, waitForPrevious: true, rule });
+    expect(chips).toContain('Back to back');
+    expect(chips).toContain('5 min break');
+    expect(chips).not.toContain('waits for the one before');
+  });
+});

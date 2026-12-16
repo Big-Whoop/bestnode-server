@@ -162,8 +162,9 @@ export function SeriesPage({ id }: { id: string }) {
               </Button>
             )}
             <span className="text-muted-foreground ml-auto text-xs">
-              A start may be up to {series.lateStartMinutes} min late
-              {series.waitForPrevious ? '; each one waits until the one before has ended' : ''}.
+              {series.rule.backToBack
+                ? 'Each one starts when the one before ends; one with too few entries waits until a second comes.'
+                : `A start may be up to ${series.lateStartMinutes} min late${series.waitForPrevious ? '; each one waits until the one before has ended' : ''}.`}
             </span>
           </div>
         )}
@@ -190,19 +191,21 @@ export function SeriesPage({ id }: { id: string }) {
               <div className="divide-y divide-border text-sm">
                 {series.upcoming.map((upcoming) => (
                   <UpcomingRow
-                    key={upcoming.due}
+                    key={upcoming.due ?? upcoming.name ?? 'next'}
                     upcoming={upcoming}
                     zone={series.rule.zone}
-                    manages={manages}
+                    manages={manages && !series.rule.backToBack}
                     now={now}
                     onSkip={(skip) =>
+                      upcoming.due &&
                       act(
-                        () => (skip ? seriesApi.skip(id, upcoming.due) : seriesApi.unskip(id, upcoming.due)),
+                        () => (skip ? seriesApi.skip(id, upcoming.due!) : seriesApi.unskip(id, upcoming.due!)),
                         skip && upcoming.tournamentId ? `Skip ${upcoming.name ?? 'this start'}? Its open tournament is cancelled.` : undefined,
                       )
                     }
                   />
                 ))}
+                {series.rule.backToBack && <div className="text-muted-foreground px-4 py-2 text-xs">Then one after the other.</div>}
               </div>
             </Card>
           )}
@@ -232,7 +235,7 @@ export function SeriesPage({ id }: { id: string }) {
 
 /** The next start, big: a countdown, its tournament once open, and a way in. */
 function NextStart({ next, zone, now }: { next: SeriesUpcoming; zone: string; now: number }) {
-  const left = countdown(next.due, now);
+  const left = next.due ? countdown(next.due, now) : null;
   return (
     <div className="bg-muted flex items-center gap-5 self-end rounded-lg px-5 py-4" data-next-start>
       {left && (
@@ -248,7 +251,7 @@ function NextStart({ next, zone, now }: { next: SeriesUpcoming; zone: string; no
           {next.tournamentId && <OccurrenceBadge kind="open">open</OccurrenceBadge>}
         </span>
         <span className="text-muted-foreground text-sm">
-          <Moment iso={next.due} zone={zone} />
+          {next.due ? <Moment iso={next.due} zone={zone} /> : `starts when ${next.after ?? 'the one before'} ends`}
         </span>
         {!next.tournamentId && <span className="text-muted-foreground text-xs">opens {when(next.opensAt, now)}</span>}
       </div>
@@ -372,6 +375,26 @@ function UpcomingRow({
   now: number;
   onSkip: (skip: boolean) => void;
 }) {
+  if (!upcoming.due) {
+    // back to back (F45): it starts when the running one ends
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2" data-upcoming>
+        <span className="min-w-0">
+          <span className="font-medium">{upcoming.name}</span>
+          <span className="text-muted-foreground block text-xs">
+            starts when {upcoming.after ?? 'the one before'} ends{upcoming.tournamentId ? ' · open for entries' : ''}
+          </span>
+        </span>
+        {upcoming.tournamentId ? (
+          <Link href={`/tournaments/${encodeURIComponent(upcoming.tournamentId)}`} className="text-brand text-sm font-medium">
+            Enter →
+          </Link>
+        ) : (
+          <OccurrenceBadge kind="muted">planned</OccurrenceBadge>
+        )}
+      </div>
+    );
+  }
   const date = new Date(upcoming.due);
   return (
     <div className={cn('grid grid-cols-[3.25rem_minmax(0,1fr)_auto_auto] items-center gap-3 px-4 py-2', upcoming.skipped && 'text-muted-foreground')} data-upcoming>

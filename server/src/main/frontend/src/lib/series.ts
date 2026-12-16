@@ -46,11 +46,28 @@ export function minutesInWords(minutes: number): string {
  * first and last dates when they matter.
  */
 export function ruleInWords(rule: SeriesRule, opensBeforeMinutes: number, today: string = localDate(Date.now(), rule.zone)): string {
+  if (rule.backToBack) {
+    return backToBackInWords(rule, opensBeforeMinutes);
+  }
   const opens = opensBeforeMinutes > 0 ? `opens ${minutesInWords(opensBeforeMinutes)} before` : 'opens at the start';
-  const from = rule.first > today ? `, from ${rule.first}` : '';
+  const from = rule.first && rule.first > today ? `, from ${rule.first}` : '';
   const to = rule.last ? `, until ${rule.last}` : '';
   const when = rule.cron ? `Cron ${rule.cron}` : `${daysInWords(rule.days)} at ${list(rule.times)}`;
   return `${when}, ${rule.zone}${from}${to}; ${opens}`;
+}
+
+/**
+ * A back-to-back rule in one line (F45): "Back to back, first start 2026-12-16 20:00 (Europe/Zurich), 5 min break;
+ * the next opens when one starts".
+ */
+export function backToBackInWords(rule: SeriesRule, opensBeforeMinutes: number): string {
+  const first = rule.firstStart
+    ? `first start ${localDate(Date.parse(rule.firstStart), rule.zone)} ${localClock(rule.firstStart, rule.zone)} (${rule.zone})`
+    : 'first start when the tournament it follows ends';
+  const pause = rule.breakMinutes ? `, ${minutesInWords(rule.breakMinutes)} break` : '';
+  const to = rule.last ? `, until ${rule.last}` : '';
+  const opens = opensBeforeMinutes > 0 ? `${minutesInWords(opensBeforeMinutes)} ahead` : 'at its start';
+  return `Back to back, ${first}${pause}${to}; the next opens when one starts, or ${opens} when none runs`;
 }
 
 /** The colour of a series' state badge: active is blue like running, paused amber, ended grey (spec F34). */
@@ -120,13 +137,18 @@ export function startLine(start: StartView | null | undefined, now: number = Dat
   if (!start) {
     return '';
   }
+  if (start.afterName) {
+    const pause = start.breakMinutes ? `, after a break of ${minutesInWords(start.breakMinutes)}` : '';
+    return `Starts when ${start.afterName} ends${pause}.`;
+  }
   if (start.waitingReason) {
     const cancel = start.until ? `, cancelled at ${time(start.until)} if it still cannot start` : '';
     return `Waiting to start: ${start.waitingReason}${cancel}.`;
   }
   if (start.startsAt) {
     const left = until(start.startsAt, now);
-    return `Starts automatically at ${time(start.startsAt)} (${left === 'now' ? 'now' : `in ${left}`}).`;
+    const pause = start.breakMinutes ? `, after a break of ${minutesInWords(start.breakMinutes)}` : '';
+    return `Starts automatically at ${time(start.startsAt)} (${left === 'now' ? 'now' : `in ${left}`})${pause}.`;
   }
   return '';
 }
@@ -160,8 +182,8 @@ function list(items: string[]): string {
   return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
-/** How a series form says when it starts: by weekdays and times, or by a cron expression. */
-export type ScheduleMode = 'days' | 'cron';
+/** How a series form says when it starts: by weekdays and times, by a cron expression, or back to back (F45). */
+export type ScheduleMode = 'days' | 'cron' | 'backToBack';
 
 /** The recurrence fields of a series form (F34), as typed. */
 export interface RecurrenceForm {
@@ -175,6 +197,12 @@ export interface RecurrenceForm {
   opensBefore: string;
   lateStart: string;
   waitForPrevious: boolean;
+  /** Back to back: the first start as a local date and time `YYYY-MM-DDTHH:MM`, in the browser's zone. */
+  firstStart: string;
+  /** Back to back: the running tournament the first one follows, instead of the first start; empty for none. */
+  firstAfter: string;
+  /** Back to back: the break between two tournaments in minutes. */
+  breakMinutes: string;
 }
 
 /**
@@ -182,23 +210,48 @@ export interface RecurrenceForm {
  * them starts from something valid.
  */
 export function recurrenceFormOf(rule: SeriesRule, opensBefore: number, lateStart: number, waitForPrevious: boolean): RecurrenceForm {
-  const fallback = rule.cron ? defaultRule(Date.now(), rule.zone) : rule;
+  const fallback = rule.cron || rule.backToBack ? defaultRule(Date.now(), rule.zone) : rule;
   return {
-    mode: rule.cron ? 'cron' : 'days',
+    mode: rule.backToBack ? 'backToBack' : rule.cron ? 'cron' : 'days',
     cron: rule.cron ?? '',
     days: fallback.days,
     times: fallback.times.join(', '),
     zone: rule.zone,
-    first: rule.first,
+    first: rule.first ?? fallback.first ?? '',
     last: rule.last ?? '',
     opensBefore: String(opensBefore),
     lateStart: String(lateStart),
     waitForPrevious,
+    firstStart: rule.firstStart ? isoToLocalInput(rule.firstStart) : `${fallback.first}T${fallback.times[0] ?? '20:00'}`,
+    firstAfter: rule.firstAfter ?? '',
+    breakMinutes: String(rule.breakMinutes ?? 0),
   };
+}
+
+/** An instant as the value of a `datetime-local` field in the browser's zone. */
+function isoToLocalInput(iso: string): string {
+  const date = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /** The rule the fields describe. */
 export function ruleOfRecurrence(form: RecurrenceForm): SeriesRule {
+  if (form.mode === 'backToBack') {
+    const local = form.firstStart ? new Date(form.firstStart) : null;
+    const firstStart = !form.firstAfter && local && !Number.isNaN(local.getTime()) ? local.toISOString() : null;
+    return {
+      days: [],
+      times: [],
+      zone: form.zone.trim(),
+      first: null,
+      last: form.last || null,
+      backToBack: true,
+      firstStart,
+      firstAfter: form.firstAfter || null,
+      breakMinutes: Number(form.breakMinutes || 0),
+    };
+  }
   if (form.mode === 'cron') {
     return { days: [], times: [], zone: form.zone.trim(), first: form.first, last: form.last || null, cron: form.cron.trim().replace(/\s+/g, ' ') };
   }
@@ -210,7 +263,7 @@ export const DAY_LABELS: Record<string, string> = { mon: 'Mon', tue: 'Tue', wed:
 const FORMATS: Record<TournamentSettings['format'], string> = { 'round-robin': 'Round robin', gauntlet: 'Gauntlet', swiss: 'Swiss' };
 
 /** A series' settings as the chips of its page's banner (Peter 2026-12-15); when it opens is in the rule's line. */
-export function seriesChips(series: Pick<SeriesView, 'settings' | 'waitForPrevious'>): string[] {
+export function seriesChips(series: Pick<SeriesView, 'settings' | 'waitForPrevious'> & { rule?: SeriesRule }): string[] {
   const s = series.settings;
   const slots = s.slots.length + (s.openSlots ?? 0);
   return [
@@ -220,7 +273,9 @@ export function seriesChips(series: Pick<SeriesView, 'settings' | 'waitForPrevio
     slots > 0 ? `${slots} slot${slots === 1 ? '' : 's'}` : null,
     s.rated ? 'Rated' : null,
     s.autoJoin ? 'Auto-join' : null,
-    series.waitForPrevious ? 'waits for the one before' : null,
+    series.rule?.backToBack ? 'Back to back' : null,
+    series.rule?.backToBack && series.rule.breakMinutes ? `${series.rule.breakMinutes} min break` : null,
+    !series.rule?.backToBack && series.waitForPrevious ? 'waits for the one before' : null,
   ].filter((chip): chip is string => chip != null);
 }
 

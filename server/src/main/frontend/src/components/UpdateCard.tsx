@@ -107,8 +107,14 @@ export function UpdateCard() {
             <ul className="flex flex-col gap-0.5 text-sm" data-update-series>
               {occurrences.map((occurrence) => (
                 <li key={`${occurrence.name}-${occurrence.due}`}>
-                  {occurrence.name} (series): opens {when(occurrence.opensAt)}, starts {clockTime(occurrence.due)}
-                  {new Date(occurrence.due) >= new Date(iso) ? ', after the update' : ''}
+                  {occurrence.due ? (
+                    <>
+                      {occurrence.name} (series): opens {when(occurrence.opensAt)}, starts {clockTime(occurrence.due)}
+                      {new Date(occurrence.due) >= new Date(iso) ? ', after the update' : ''}
+                    </>
+                  ) : (
+                    `${occurrence.name} (series) may start before the update, when ${occurrence.after ?? 'the one before'} ends`
+                  )}
                 </li>
               ))}
             </ul>

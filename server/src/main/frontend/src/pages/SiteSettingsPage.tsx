@@ -47,7 +47,7 @@ export function SiteSettingsPage() {
     const horizon = Date.now() + 24 * 3_600_000;
     seriesApi
       .list()
-      .then((all) => setSoon(all.filter((each) => each.state === 'active' && each.nextStart && Date.parse(each.nextStart) <= horizon)))
+      .then((all) => setSoon(all.filter((each) => each.state === 'active' && (each.rule.backToBack || (each.nextStart && Date.parse(each.nextStart) <= horizon)))))
       .catch(() => setSoon([]));
   }, [pause]);
   if (account && !account.admin) {
@@ -119,7 +119,7 @@ export function SiteSettingsPage() {
               <ul className="text-muted-foreground flex flex-col gap-0.5">
                 {soon.map((each) => (
                   <li key={each.id}>
-                    {each.name}: {when(each.nextStart!)}
+                    {each.name}: {each.nextStart ? when(each.nextStart) : 'back to back, when the running one ends'}
                   </li>
                 ))}
               </ul>
