@@ -21,7 +21,7 @@ or tournament it is busy with, and the engines that running tournaments wait for
 
 In:
 
-- A page *Online* (`/online`) with three parts: **Users**, **Clients and engines**, **Away**.
+- A page *Online* (`/online`): one tree **user → clients → engines**, with the clients that are away under their user.
 - One state per engine, derived from the lobby, the running games and the tournaments' reservations, with what it
   refers to (game, tournament).
 - Per client: connected since, software and protocol version, hard limits and what its games and reservations use
@@ -75,48 +75,61 @@ tournaments); such an engine is **idle**, and the row lists the tournaments it i
 ### The page
 
 `/online`, linked as *Online* in the header next to *Rankings*, with the number of connected clients as a badge.
-Three cards, each with a count in its title:
+The page is **one tree**, because that is the structure (Peter, 2026-12-16): **user → clients → engines**.
 
-**Users.** One row per online user: username (admins: link to the user on the *Users* page, F42), the number of
-connected clients and engines, and "on the site" when the user has the site open. Users who only have the site
-open and no client are listed below the others. Guests are one line: "N guests watching" (open live streams of
-people not signed in).
+```
+▾ peter                         2 clients · 5 engines · on the site
+  ▾ peter/ryzen                 for 2 h 14 min · bestnode-client 0.9.4 · threads ▮▮▮▯▯ memory ▮▮▯▯▯
+      Stockfish 17              [on move]   Blitz Cup · vs Integral v8 (bob/box) · 1:01
+      Berserk 13                [reserved]  Blitz Cup · waits for the next round
+      Ethereal 14               [idle]
+  ▸ peter/laptop                for 12 min · 2 engines idle
+▾ carol                         1 client · away in 1 tournament
+  ▾ carol/laptop                [away since 09:12]
+      Berserk 13                [away]      Blitz Cup · clock runs in 1 game
+▸ dave                          on the site
+3 guests watching
+```
 
-**Clients and engines.** One block per connected client, sorted by user, then client:
+- **User node**: the username (admins: link to the user on the *Users* page, F42), the number of connected clients
+  and engines, "on the site" when the user has the site open (see "Web presence"), and a summary of their engines'
+  states when folded ("1 on move, 1 reserved, 3 idle"). Users with a connected client come first, sorted by name;
+  then users who only have the site open, without children. Guests are one line under the tree: "N guests
+  watching" (open live streams of people not signed in).
+- **Client node**: `user/client`, connected since (relative, "for 2 h 14 min", exact time in the tooltip), software
+  and protocol version from its `hello` (`bestnode-client 0.9.4, protocol 0.16`), and a bar each for threads and
+  memory: used by running games, reserved, free, out of its hard limits, the auto-join share as a mark (F22).
+  Colours: running `info-strong`, reserved `pending`, free `pending-track`. A client that has not reported its
+  engines yet shows "starting its engines".
+- **Engine leaf**, in the order the client reported them: display name, the state as a badge, what it refers to (game
+  with opponent and clock, or tournament and what it waits for), its footprint, and the games it plays at once out of
+  how many it may (F20).
+- **Away clients**: a client that is not connected but has an entry in a running tournament (F12) stays in the
+  tree under its user, muted, with "away since"; only its engines with such an entry are listed, each as **away**
+  (`warning`) with its tournament (link) and its games that run without it, its clock running (ADR 0059). A user
+  whose clients are all away is listed with them. This makes visible which engines tournaments play without; what
+  the tournament does about it is ADR 0059's and not changed here.
 
-- Header line: `user/client`, connected since (relative, "for 2 h 14 min", exact time in the tooltip), software and
-  protocol version from its `hello` (`bestnode-client 0.9.4, protocol 0.16`).
-- A bar each for threads and memory: used by running games, reserved, free, out of its hard limits; the auto-join
-  share as a mark (F22). Colours: running `info-strong`, reserved `pending`, free `pending-track`.
-- One row per engine in the order the client reported them: display name, the state as a badge, what it refers to
-  (game with opponent and clock, or tournament and what it waits for), its footprint, and the games it plays at
-  once out of how many it may (F20).
-- A client that has not reported its engines yet shows "starting its engines".
-
-Filters above the list: a text filter (user, client, engine), and state chips (*On move*, *Playing*, *Reserved*,
-*Idle*) that show only clients with an engine in that state. Sort: by user (default), by busiest, by connected
-since.
-
-**Away.** Engines that a running tournament counts on although their client is not connected (F12): engine,
-`user/client`, tournament (link), away since, and its games that run without it now, with its clock running (F12, ADR 0059).
-Empty: "No running tournament misses an engine." This makes visible which engines tournaments play without; what
-the tournament does about it is ADR 0059's and not changed here.
-
-On a phone the cards stack; the engine rows wrap to two lines (name and badge, then what it refers to).
+Unfolding: users and clients are unfolded by default up to 20 engines on the page, folded beyond; *Unfold all* and
+*Fold all* above the tree; what the viewer folds is kept in the browser (`localStorage`). Above the tree: a text
+filter (user, client, engine), which keeps the matching nodes and their parents, and state chips (*On move*,
+*Playing*, *Reserved*, *Idle*, *Away*), which keep the engines in that state and their parents. On a phone the
+indent is smaller and an engine leaf wraps to two lines (name and badge, then what it refers to).
 
 ### Who sees what
 
-- **Everyone who may spectate** (a guest if the site allows guest spectating, F05) sees *Clients and engines* and
-  *Away*: client and engine names are already public on every game and standings, and the page names only games
-  and tournaments the viewer may see. An engine busy in a game or tournament the viewer may not see shows its state
-  with "private tournament" instead of the link.
-- **Signed-in users** additionally see *Users* with the usernames of online users.
-- **Admins** additionally see web presence ("on the site") and the guests line, and the "online" column on the
-  *Users* page.
+- **Guests** (if the site allows guest spectating, F05) see the same tree, with the **users numbered** instead of
+  named: *User 1* to *User n*, and their clients as *User 1 / Client 1*, *Client 2*, … (Peter, 2026-12-16).
+  Engines keep their display names; an opponent is shown the same way ("vs Integral v8 (User 2 / Client 1)"), and
+  software versions are left out. A guest sees no "on the site" and no users without a client. The numbers are
+  given in the order the users' first clients connected and stay while a user has a client connected, so a user
+  does not change number with every update; they are not tied to a person beyond that.
+  Links to games and tournaments stay: those pages show names to guests as before.
+- **Signed-in users** see the names and "on the site".
+- **Admins** also see the guests line and an "online" column on the *Users* page.
+- A game or tournament the viewer may not see is shown as "private tournament", without link and opponent.
 
-(This split is proposal 1 of the open questions.)
-
-In yolo mode there are no accounts: *Users* lists the clients' user part (`yolo`) only, without web presence.
+In yolo mode there are no accounts: the tree has the one user `yolo` with its clients, without web presence.
 
 ### Web presence
 
@@ -137,9 +150,8 @@ dropped at the next change.
 ```json
 {
   "at": "2026-12-16T09:30:00Z",
-  "users": [ { "username": "peter", "clients": 2, "engines": 5, "onSite": true } ],
   "guests": 3,
-  "clients": [ {
+  "users": [ { "username": "peter", "onSite": true, "clients": [ {
     "name": "peter/ryzen", "connectedAt": "2026-12-16T07:16:00Z",
     "software": "bestnode-client 0.9.4", "protocol": "0.16",
     "limits": { "threads": 32, "memoryMb": 32768, "autoJoinPercent": 50 },
@@ -152,13 +164,16 @@ dropped at the next change.
       "reservations": [ ],
       "entered": [ ]
     } ]
-  } ],
-  "away": [ { "engine": "Berserk 13", "client": "carol/laptop", "since": "2026-12-16T09:12:00Z",
-              "tournament": { "id": "…", "name": "Blitz Cup" }, "games": [ { "id": "…", "clockMs": 41200 } ] } ]
+  }, {
+    "name": "peter/laptop", "awaySince": "2026-12-16T09:12:00Z",
+    "engines": [ { "name": "berserk", "displayName": "Berserk 13", "state": "away",
+                   "tournament": { "id": "…", "name": "Blitz Cup" }, "games": [ { "id": "…", "clockMs": 41200 } ] } ]
+  } ] } ]
 }
 ```
 
-`users`, `guests` and `onSite` are left out for those who may not see them; `tournament` is `null` with
+For guests `username` is `User 1` … `User n`, client names `Client 1` …, opponents likewise, and `guests`, `onSite` and
+`software` are left out; `tournament` is `null` with
 `"private": true` for what the viewer may not see.
 
 ### Where it is built
@@ -190,12 +205,14 @@ view from the latest state filtered by what the viewer may see. No table, no mig
 6. An engine with two parallel games, on move in one and waiting in the other, is **on move** and the row says
    "on move in 1, playing in 1".
 7. A game held by an admin pause after the current moves shows both engines as **held**.
-8. An entry of a running tournament whose client disconnected is listed under **Away** with its tournament, away
+8. An entry of a running tournament whose client disconnected stays in the tree, muted, as **away** with its tournament, away
    since and its games running without it, and disappears from there when the client is back.
 9. The threads and memory bars of a client show used, reserved and free out of its hard limits, and they agree with
    what the director's `Usage` computed in its last pass.
-10. A guest (guest spectating on) sees clients, engines and *Away*, not *Users*; a signed-in user also sees
-    *Users*; an admin also sees "on the site" and the guests count.
+10. A guest (guest spectating on) sees the same tree with users numbered *User 1* … *User n*, clients numbered per
+    user and opponents named the same way, no username anywhere on the page or in the stream; a user keeps their
+    number while a client of theirs stays connected. A signed-in user sees the names and "on the site"; an admin
+    also the guests count.
 11. An engine playing in a tournament the viewer may not see shows its state with "private tournament" and no link
     or opponent.
 12. A signed-in user with the page open is "on the site"; 5 minutes after their last request with no stream open,
@@ -206,6 +223,8 @@ view from the latest state filtered by what the viewer may see. No table, no mig
 15. Header link and badge, filters and sorting work on desktop and on a phone; only existing palette tokens are used
     (`palette.test.ts` unchanged).
 16. All architecture rules hold; no test is disabled.
+17. The tree folds and unfolds per user and client, *Fold all* and *Unfold all* work, and the filter and state chips
+    keep the matching engines with their parents.
 
 ## Decisions
 
@@ -223,15 +242,15 @@ view from the latest state filtered by what the viewer may see. No table, no mig
 
 ## Open questions
 
-1. **Who sees the page?** Proposal: as above, everyone who may spectate sees clients, engines and *Away*;
-   signed-in users also see *Users*; only admins see who has the site open and the guests count. Alternative:
-   the whole page for admins only, under *Admin* next to *Users*.
+1. **Guests:** settled (Peter, 2026-12-16): the same tree with numbered users. Proposal on top: clients numbered
+   per user too and opponents shown the same way, otherwise the username would show in `peter/ryzen`; links to
+   games and tournaments stay, whose pages show names to guests as before. Agreed?
 2. **"Reserved" as you meant it?** Proposal: an engine is reserved while it has an entry in a running tournament
    and no game, i.e. it waits for its next game there. Engines entered only in tournaments that have not started
    count as idle (with the tournaments listed). Or should an entry in a registering or queued tournament also count
    as reserved?
 3. **Web users at all?** Proposal: count signed-in users who had the site open in the last 5 minutes as online,
-   in memory only. Or should *Users* mean only users with a connected client?
+   in memory only, shown as user nodes without clients. Or only users with a connected client?
 4. **Header link for everyone?** Proposal: *Online* in the header with the number of connected clients as badge.
    Or only in the user menu?
 5. **Client details:** software and protocol version and limits shown to everyone, or only to admins and the
