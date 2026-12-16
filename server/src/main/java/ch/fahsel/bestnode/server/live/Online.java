@@ -113,9 +113,11 @@ public class Online implements SmartLifecycle {
 	 */
 	Flux<State> follow() {
 		return Flux.defer(() -> {
+			// the running games are this subscription's: a restart starts from the games that start from then on
+			running.clear();
 			Flux<Lobby> lobbies = directory.lobby().cache(1);
 			return follow(lobbies, Flux.merge(lobbies,
-					games.events().filter(this::apply),
+					games.events().onBackpressureBuffer().concatMap(this::applied),
 					tournamentEvents.events(),
 					web.changes(),
 					Flux.interval(properties.refresh())), director::presence);
@@ -130,7 +132,12 @@ public class Online implements SmartLifecycle {
 				.sample(properties.interval())
 				.onBackpressureLatest()
 				.concatMap(change -> Mono.zip(lobbies.next(), presence.get())
-					.map(both -> build(both.getT1(), both.getT2(), now(), numbers)), 1)
+					.map(both -> build(both.getT1(), both.getT2(), now(), numbers))
+					.onErrorResume(error -> {
+						// one failed build must not end the overview: the next change builds it again
+						LOG.warn("Online overview not built: {}", error.getMessage(), error);
+						return Mono.empty();
+					}), 1)
 				.doOnNext(states::tryEmitNext);
 		});
 	}
@@ -150,6 +157,16 @@ public class Online implements SmartLifecycle {
 	}
 
 	/** Takes a game event; whether it changed what the overview shows. */
+	private Mono<GameEvent> applied(GameEvent event) {
+		return Mono.fromCallable(() -> apply(event))
+			.filter(Boolean::booleanValue)
+			.map(changed -> event)
+			.onErrorResume(error -> {
+				LOG.warn("Online overview skipped an event of game {}: {}", event.gameId(), error.getMessage(), error);
+				return Mono.empty();
+			});
+	}
+
 	boolean apply(GameEvent event) {
 		if (event instanceof GameEvent.GameStarted started) {
 			running.put(started.gameId(), new RunningGame(started.header()));
@@ -336,7 +353,7 @@ public class Online implements SmartLifecycle {
 			.flatMap(game -> game.side(absence.client(), absence.engine())
 				.map(color -> game(game, color, sees, names))
 				.map(each -> new OnlineView.Game(each.id(), "away", each.opponent(), each.clockMs(), each.clockRunning(),
-						each.tournament(), each.hidden()))
+						each.tournament(), each.hidden(), each.heldSince()))
 				.stream())
 			.toList();
 		List<OnlineView.Reservation> reservations = List.of(visible
@@ -348,13 +365,13 @@ public class Online implements SmartLifecycle {
 	private static OnlineView.Game game(GameSnapshot game, Color color, Predicate<UUID> sees, Names names) {
 		GameHeader header = game.header();
 		if (!sees.test(header.tournamentId())) {
-			return new OnlineView.Game(null, game.state(color), null, null, false, null, true);
+			return new OnlineView.Game(null, game.state(color), null, null, false, null, true, game.heldSince());
 		}
 		Competitor opponent = color == Color.WHITE ? header.black() : header.white();
 		OnlineView.Tournament tournament = header.tournamentId() == null ? null
 				: new OnlineView.Tournament(header.tournamentId(), header.event());
 		return new OnlineView.Game(header.id(), game.state(color), shown(opponent) + " (" + names.client(opponent.client()) + ")",
-				game.clockMs(color), game.clockRunning(color), tournament, false);
+				game.clockMs(color), game.clockRunning(color), tournament, false, game.heldSince());
 	}
 
 	private static String shown(Competitor competitor) {
@@ -465,7 +482,8 @@ public class Online implements SmartLifecycle {
 	 * @param playing whether its clocks have started: it is past {@code ready}
 	 * @param running the side whose clock runs, or {@code null}
 	 */
-	record GameSnapshot(GameHeader header, boolean playing, boolean held, Color running, long whiteMs, long blackMs) {
+	record GameSnapshot(GameHeader header, boolean playing, Instant heldSince, Color running, long whiteMs,
+			long blackMs) {
 
 		/** The side the engine plays in this game, if it plays in it. */
 		Optional<Color> side(String client, String engine) {
@@ -479,7 +497,7 @@ public class Online implements SmartLifecycle {
 		}
 
 		String state(Color color) {
-			if (held) {
+			if (heldSince != null) {
 				return "held";
 			}
 			if (!playing) {
@@ -493,7 +511,7 @@ public class Online implements SmartLifecycle {
 		}
 
 		boolean clockRunning(Color color) {
-			return playing && !held && running == color;
+			return playing && heldSince == null && running == color;
 		}
 	}
 
@@ -504,7 +522,7 @@ public class Online implements SmartLifecycle {
 
 		private boolean playing;
 
-		private boolean held;
+		private Instant heldSince;
 
 		private Color toMove;
 
@@ -540,11 +558,11 @@ public class Online implements SmartLifecycle {
 				}
 				case GameEvent.GameHeld gameHeld -> {
 					stopClock(Instant.now());
-					held = true;
+					heldSince = gameHeld.since();
 					return true;
 				}
 				case GameEvent.GameResumed resumed -> {
-					held = false;
+					heldSince = null;
 					clocksAt = Instant.now();
 					return true;
 				}
@@ -555,7 +573,7 @@ public class Online implements SmartLifecycle {
 		}
 
 		private void stopClock(Instant now) {
-			if (playing && !held) {
+			if (playing && heldSince == null) {
 				long elapsed = Math.max(0, Duration.between(clocksAt, now).toMillis());
 				if (toMove == Color.WHITE) {
 					whiteMs = Math.max(0, whiteMs - elapsed);
@@ -568,10 +586,11 @@ public class Online implements SmartLifecycle {
 		}
 
 		synchronized GameSnapshot snapshot(Instant now) {
-			long elapsed = playing && !held ? Math.max(0, Duration.between(clocksAt, now).toMillis()) : 0;
+			long elapsed = playing && heldSince == null ? Math.max(0, Duration.between(clocksAt, now).toMillis()) : 0;
 			long white = toMove == Color.WHITE ? Math.max(0, whiteMs - elapsed) : whiteMs;
 			long black = toMove == Color.BLACK ? Math.max(0, blackMs - elapsed) : blackMs;
-			return new GameSnapshot(header, playing, held, playing && !held ? toMove : null, white, black);
+			return new GameSnapshot(header, playing, heldSince, playing && heldSince == null ? toMove : null, white,
+					black);
 		}
 	}
 }

@@ -60,7 +60,8 @@ public class WebPresence implements WebFilter {
 			.getHeaders()
 			.getAccept()
 			.stream()
-			.anyMatch(MediaType.TEXT_EVENT_STREAM::isCompatibleWith);
+			// only a stream asked for by name: fetch sends */* and is no open page
+			.anyMatch(type -> type.isConcrete() && MediaType.TEXT_EVENT_STREAM.includes(type));
 		return ReactiveSecurityContextHolder.getContext()
 			.map(SecurityContext::getAuthentication)
 			.map(Authentication::getPrincipal)
@@ -106,8 +107,8 @@ public class WebPresence implements WebFilter {
 		}
 		else {
 			guestStreams++;
-			changes.tryEmitNext(true);
 		}
+		changes.tryEmitNext(true);
 	}
 
 	private synchronized void closed(Optional<String> user) {
@@ -116,7 +117,7 @@ public class WebPresence implements WebFilter {
 		}
 		else {
 			guestStreams = Math.max(0, guestStreams - 1);
-			changes.tryEmitNext(true);
 		}
+		changes.tryEmitNext(true);
 	}
 }

@@ -74,10 +74,11 @@ public record OnlineView(Instant at, int clients, Integer guests, List<User> use
 	 * @param clockRunning whether its clock runs
 	 * @param tournament its tournament, or {@code null}
 	 * @param hidden whether the viewer may not see the game: a private tournament
+	 * @param heldSince since when an admin pause holds the game (F24), or {@code null}
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record Game(UUID id, String state, String opponent, Long clockMs, boolean clockRunning,
-			Tournament tournament, boolean hidden) {
+			Tournament tournament, boolean hidden, Instant heldSince) {
 	}
 
 	/**

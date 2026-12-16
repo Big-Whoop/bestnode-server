@@ -42,7 +42,6 @@ export function summary(engines: OnlineEngine[]): string {
     .join(', ');
 }
 
-/** "for 2 h 14 min": how long since `iso`, at `now`. */
 /** With parallel games, how many games the engine is in per state, such as "on move in 1, playing in 1". */
 export function gameCounts(engine: OnlineEngine): string | null {
   if (engine.games.length < 2) {
@@ -55,6 +54,7 @@ export function gameCounts(engine: OnlineEngine): string | null {
     .join(', ');
 }
 
+/** "for 2 h 14 min": how long since `iso`, at `now`. */
 export function connectedFor(iso: string, now: number): string {
   const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
   if (minutes < 1) {

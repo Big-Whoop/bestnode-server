@@ -59,6 +59,17 @@ class WebPresenceTests {
 		assertThat(presence.now(Instant.now()).users()).isEmpty();
 	}
 
+	@Test
+	void aRequestThatTakesAnythingIsNoOpenStream() {
+		var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/online").accept(MediaType.ALL));
+		Sinks.Empty<Void> handled = Sinks.empty();
+
+		StepVerifier.create(presence.filter(exchange, served -> handled.asMono()))
+			.then(() -> assertThat(presence.now(Instant.now()).guests()).isZero())
+			.then(handled::tryEmitEmpty)
+			.verifyComplete();
+	}
+
 	private Mono<Void> request(String path, boolean stream, Account account, Mono<Void> handled) {
 		var builder = MockServerHttpRequest.get(path);
 		if (stream) {

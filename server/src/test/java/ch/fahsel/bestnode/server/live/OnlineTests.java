@@ -14,6 +14,7 @@ import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.game.Competitor;
 import ch.fahsel.bestnode.server.game.GameEvent;
 import ch.fahsel.bestnode.server.game.GameHeader;
+import ch.fahsel.bestnode.server.game.GamePause;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.PlayedMove;
 import ch.fahsel.bestnode.server.game.Player;
@@ -90,8 +91,14 @@ class OnlineTests {
 				"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1", 59_000, 60_000));
 		assertThat(states(Set.of(CUP))).containsEntry("stockfish", "playing").containsEntry("integral", "on-move");
 
-		online.apply(new GameEvent.GameHeld(game, Instant.now()));
+		Instant held = Instant.parse("2026-12-16T09:30:00Z");
+		online.apply(new GameEvent.GameHeld(game, held));
 		assertThat(states(Set.of(CUP))).containsEntry("stockfish", "held").containsEntry("integral", "held");
+		assertThat(engine(view(Presence.NONE, ADMIN, Set.of(CUP)), "peter/ryzen", "stockfish").games()).singleElement()
+			.satisfies(each -> assertThat(each.heldSince()).isEqualTo(held));
+		online.apply(new GameEvent.GameResumed(game, new GamePause(1, held, Instant.now())));
+		assertThat(states(Set.of(CUP))).containsEntry("integral", "on-move");
+		online.apply(new GameEvent.GameHeld(game, held));
 
 		online.apply(new GameEvent.GameEnded(game, null, null, "done", 1, 1));
 		assertThat(states(Set.of(CUP))).containsEntry("stockfish", "idle").containsEntry("integral", "idle");

@@ -79,6 +79,7 @@ function GameText({ game, elapsed }: { game: OnlineGame; elapsed: number }) {
       {game.tournament && ' · '}
       {game.id ? <Link href={`/games/${encodeURIComponent(game.id)}`}>vs {game.opponent}</Link> : <>vs {game.opponent}</>}
       {clock != null && <span className={cn('ml-2 tabular-nums', game.clockRunning && 'font-semibold text-info')}>{formatClock(clock)}</span>}
+      {game.heldSince && <span className="ml-2 text-xs">held since {new Date(game.heldSince).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
     </span>
   );
 }
@@ -238,9 +239,13 @@ export function OnlinePage() {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+  const signedIn = account != null;
   useEffect(() => {
-    window.localStorage.setItem(FOLDED_KEY, JSON.stringify(folded));
-  }, [folded]);
+    // guests see numbers that pass from one user to another, so only signed-in viewers keep their folds
+    if (signedIn) {
+      window.localStorage.setItem(FOLDED_KEY, JSON.stringify(folded));
+    }
+  }, [folded, signedIn]);
   if (error && !view) {
     return (
       <Card className="mx-auto max-w-md">
@@ -253,7 +258,10 @@ export function OnlinePage() {
   }
   const many = engineCount(view.users) > UNFOLD_UP_TO;
   const isFolded = (key: string) => folded[key] ?? many;
-  const toggle = (key: string) => setFolded({ ...folded, [key]: !isFolded(key) });
+  const present = new Set(view.users.flatMap((user) => [`user:${user.username}`, ...user.clients.map((client) => `client:${client.name}`)]));
+  // folds of users and clients that are gone are dropped with the next change
+  const toggle = (key: string) =>
+    setFolded({ ...Object.fromEntries(Object.entries(folded).filter(([each]) => present.has(each))), [key]: !isFolded(key) });
   const keys = view.users.flatMap((user) => [`user:${user.username}`, ...user.clients.map((client) => `client:${client.name}`)]);
   const setAll = (value: boolean) => setFolded(Object.fromEntries(keys.map((key) => [key, value])));
   const users = filterTree(view.users, query, states);

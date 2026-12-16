@@ -200,7 +200,9 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 	@SuppressWarnings("unchecked")
 	public Mono<Set<UUID>> visible(Account viewer) {
 		return ask(tournaments -> tournaments.visible(viewer, access.guestSpectating()))
-			.map(effects -> (Set<UUID>) effects.reply());
+			.mapNotNull(effects -> (Set<UUID>) effects.reply())
+			// no answer in time: nothing private shows rather than ending the viewer's stream
+			.defaultIfEmpty(Set.of());
 	}
 
 	/** Whether the viewer may see the tournament; a game without one is visible to admins alone. */

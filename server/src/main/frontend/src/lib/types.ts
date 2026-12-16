@@ -1091,6 +1091,8 @@ export interface OnlineGame {
   tournament?: OnlineTournament | null;
   /** A game in a tournament the viewer may not see. */
   hidden: boolean;
+  /** Since when an admin pause holds the game (F24). */
+  heldSince?: string | null;
 }
 
 /** A running tournament an engine waits in for its next game. */

@@ -14,13 +14,13 @@
 | 4 | Assigned game without `ready` is **starting** | `OnlineTests#theEngineWhoseClockRunsIsOnMoveItsOpponentPlayingAndTheySwapWithEveryMove` (before `PlayStarted`) | pass |
 | 5 | On move / playing, swapping with every move within 2 s | `OnlineTests#theEngineWhoseClockRunsIsOnMoveItsOpponentPlayingAndTheySwapWithEveryMove`; end-to-end: swaps seen on the page during real games | pass |
 | 6 | Two parallel games: **on move**, "on move in 1, playing in 1" | `OnlineTests#anEngineWithTwoGamesIsOnMoveWhenItIsToMoveInOne`; the text from `gameCounts` in `online.ts` (`online.test.ts`); end-to-end with two parallel games per engine | pass |
-| 7 | Held game shows both engines **held** | `OnlineTests#theEngineWhoseClockRunsIsOnMoveItsOpponentPlayingAndTheySwapWithEveryMove` (`GameHeld`) | pass |
+| 7 | Held game shows both engines **held** | `OnlineTests#theEngineWhoseClockRunsIsOnMoveItsOpponentPlayingAndTheySwapWithEveryMove` (`GameHeld` with its *held since*, `GameResumed`) | pass |
 | 8 | Away entry stays in the tree, muted, with tournament, away since and games; gone when back | `OnlineTests#anAwayEntryStaysInTheTreeUnderItsUserWithItsTournament`, `PresenceTests#anEntryWhoseClientIsGoneIsAwayWithTheGamesItPlaysWithoutIt`; end-to-end: client killed, *away* shown after 536 to 824 ms (screenshot `13-real-away-dark.png`) | pass |
 | 9 | Admin bars: used, reserved, free of the hard limits, agreeing with the director's `Usage` | "used" is computed by `Tournaments#presence` with the same `Usage` the scheduler uses, "reserved" from the same footprints; `OnlineTests#anEntryWithoutAGameInARunningTournamentIsReservedAndCountsOnItsClient` | pass |
-| 10 | Guests: *User n*, clients numbered per user, opponents too, no username in page or stream; numbers stable; signed-in see names, admins guests count | `OnlineTests#guestsSeeUsersAndClientsNumberedAndNoUsernameAnywhere` (the whole view's text searched for every username), `#aUserKeepsTheirNumberWhileAClientOfTheirsIsConnected`, `#signedInViewersSeeWhoHasTheSiteOpenAndAdminsTheGuests` | pass |
+| 10 | Guests: *User n*, clients numbered per user, opponents too, no username in page or stream; numbers stable; signed-in see names, admins guests count | `OnlineTests#guestsSeeUsersAndClientsNumberedAndNoUsernameAnywhere` (the whole view's text searched for every username), `#aUserKeepsTheirNumberWhileAClientOfTheirsIsConnected`, `#signedInViewersSeeWhoHasTheSiteOpenAndAdminsTheGuests`; with guest spectating off a guest gets `401` on `/api/online` and `/api/online/events` (`GuestSpectatingTests#aGuestSeesNothingButTheSiteAndTheSignIn`) | pass |
 | 11 | Game in a tournament the viewer may not see: state, "private tournament", no link or opponent | `OnlineTests#aGameInATournamentTheViewerMayNotSeeShowsOnlyItsState` | pass |
 | 12 | Signed-in with the page open is "on the site"; not 5 minutes after the last request without a stream | `WebPresenceTests#aSignedInUserIsOnTheSiteForFiveMinutesAfterTheirLastRequest`, `#anOpenStreamKeepsAUserOnTheSiteAndCountsGuestsUntilItCloses`, `#pagesOutsideTheApiAreNotCounted` | pass |
-| 13 | At most one `online` event per second; a slow reader holds nothing back | `OnlineTests#manyChangesBuildTheOverviewAtMostOncePerIntervalAndASlowViewerGetsTheNewest` (1000 changes in 3 s build 4 states; a reader requesting one at a time gets the newest) | pass |
+| 13 | At most one `online` event per second; a slow reader holds nothing back | `OnlineTests#manyChangesBuildTheOverviewAtMostOncePerIntervalAndASlowViewerGetsTheNewest` (1000 changes in 3 s build 4 states; a reader of `Online#updates` requesting one at a time gets the newest). The controller's per-viewer cut (`concatMap` with one ask per state) is covered by `OnlineControllerTests#streamsASnapshotFirst`, not under load | pass |
 | 14 | Nothing written to the database | No migration and no repository in the pull request | pass |
 | 15 | Header link and badge, filters on desktop and phone; only existing palette tokens | Screenshots `01`–`05` (mock) and `10`–`13` (real server) in the project files; `palette.test.ts` unchanged and green | pass |
 | 16 | Architecture rules hold, no test disabled | `ArchitectureTests` (23), full `./gradlew build` | pass |
@@ -36,6 +36,9 @@
 - **Director flux.** Instead of the director publishing a flux of reservations, `Online` asks the director for its
   `Presence` (one `ask`) each time it rebuilds, at most once per second plus every 30 s. Same data, no second copy of
   the director's state.
+- **No game left.** An entry of a running tournament whose games are all played reserves nothing in the
+  director's `Usage` (F22), so its engine shows as *idle*, not *reserved, no game left*.
+- **Room.** "Waits for room on `user/client`" is written as "room on a client", so that it names no other user.
 - **Header badge** is polled every 30 s (`/api/online`) instead of following the stream on every page, so it can be up
   to 30 s behind; the page itself is live.
 
