@@ -87,6 +87,12 @@ final class Tournaments {
 
 	private final Map<UUID, Long> versions = new HashMap<>();
 
+	/**
+	 * Whether replacement games (F06) start without an engine that is away (F12): only once the clients had time to
+	 * come back after the server's start, since the server's outage is charged to no one.
+	 */
+	private boolean replacementsGoOn;
+
 	/** Since when an entry of a running tournament is away, by tournament and entrant; only shown (F12). */
 	private final Map<EntryKey, Instant> absentSince = new HashMap<>();
 
@@ -1974,6 +1980,17 @@ final class Tournaments {
 		return now.plusMillis(longestMs).plus(MIN_UPDATE_LEAD);
 	}
 
+	/**
+	 * The clients had time to come back after the server's start: replacement games whose engine is still away start
+	 * without it from now on, and its clock runs (F12).
+	 */
+	Effects restartGraceOver(Instant now) {
+		replacementsGoOn = true;
+		var effects = new Effects();
+		schedule(effects, now);
+		return effects;
+	}
+
 	/** Time passes while an update is scheduled: cutoffs pass, clients may become free, early access may start. */
 	Effects tick(Instant now) {
 		var effects = new Effects();
@@ -3649,6 +3666,7 @@ final class Tournaments {
 			.map(Tournament::id)
 			.toList();
 		running.forEach(id -> startGames(effects, id, Pairing::resumable, false, usage, counts));
+		List<UUID> all = running;
 		// Round by round, only the released round's games start (F11); its replacement games are always released.
 		// With available opponents, only games up to LOOK_AHEAD rounds past the lowest one due (ADR 0044).
 		// A paused tournament starts no new game (F24); its replacement games, above, continue games that were running.
@@ -3670,8 +3688,8 @@ final class Tournaments {
 					|| pairing.round() <= reach.getOrDefault(pairing.white(), 0)
 							&& pairing.round() <= reach.getOrDefault(pairing.black(), 0)), false, usage, counts);
 		}
-		for (UUID id : running) {
-			startWithoutAway(effects, id, usage, counts);
+		for (UUID id : all) {
+			startWithoutAway(effects, id, running.contains(id), usage, counts);
 		}
 		updateLoads(effects, usage);
 		tellClients(effects, now);
@@ -3868,27 +3886,47 @@ final class Tournaments {
 	}
 
 	/**
-	 * Starts the pending games of one tournament that are due although one engine is away (F12): round by round,
-	 * those of the released round; with available opponents, only once the present engine has nothing else left
-	 * that it could play with a present opponent. The present engine must be free and within its client's limits;
-	 * the away engine does not count against its client's. When both are away, the game waits.
+	 * Starts the games of one tournament that are due although an engine is away (F12): round by round, those of
+	 * the released round; with available opponents, only once the present engine has nothing else left that it
+	 * could play with a present opponent. The present engine must be free and within its client's limits; the away
+	 * engine does not count against its client's. When both are away, the game starts all the same and white's clock
+	 * runs, so that it does not hold up the tournament; with available opponents only once no open game of the
+	 * tournament has an engine that is there. Replacement games (F06) start without an engine that is away only once
+	 * the clients had {@code RESTART_GRACE} to come back after the server's start, since the outage is charged to no
+	 * one. {@code pending} is false while the tournament starts no new game: paused (F24) or past its cutoff (F27).
 	 */
-	private void startWithoutAway(Effects effects, UUID id, Usage usage, GameCounts counts) {
+	private void startWithoutAway(Effects effects, UUID id, boolean pending, Usage usage, GameCounts counts) {
 		Tournament tournament = tournaments.get(id);
 		boolean roundByRound = tournament.settings().roundByRound();
 		int upTo = roundByRound ? tournament.releasedRound() : Integer.MAX_VALUE;
 		startGames(effects, id, pairing -> {
-			if (pairing.status() != Pairing.Status.PENDING || pairing.round() > upTo) {
+			boolean due = pending && pairing.status() == Pairing.Status.PENDING && pairing.round() <= upTo
+					|| replacementsGoOn && pairing.resumable();
+			if (!due) {
 				return false;
 			}
 			boolean whiteHere = here(tournament, pairing.white());
 			boolean blackHere = here(tournament, pairing.black());
-			if (whiteHere == blackHere) {
+			if (whiteHere && blackHere) {
 				return false;
 			}
-			String present = whiteHere ? pairing.white() : pairing.black();
-			return roundByRound || nothingElseFor(tournament, present, pairing);
+			if (roundByRound) {
+				return true;
+			}
+			if (whiteHere || blackHere) {
+				return nothingElseFor(tournament, whiteHere ? pairing.white() : pairing.black(), pairing);
+			}
+			return onlyAwayLeft(tournament, pairing);
 		}, true, usage, counts);
+	}
+
+	/** Whether no open game of the tournament but {@code except} has an engine that is connected (F12). */
+	private boolean onlyAwayLeft(Tournament tournament, Pairing except) {
+		return tournament.pairings()
+			.stream()
+			.filter(pairing -> !pairing.key().equals(except.key()) && !pairing.bye() && active(tournament, pairing))
+			.filter(pairing -> pairing.status() == Pairing.Status.PENDING || pairing.status() == Pairing.Status.INTERRUPTED)
+			.noneMatch(pairing -> here(tournament, pairing.white()) || here(tournament, pairing.black()));
 	}
 
 	/** Whether an entrant's engine is connected. */

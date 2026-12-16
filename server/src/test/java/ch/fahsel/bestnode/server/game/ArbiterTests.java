@@ -443,6 +443,22 @@ class ArbiterTests {
 	}
 
 	@Test
+	void aGameWhoseSidesAreBothAwayRunsWhitesClockAndWhiteLosesOnTime() {
+		arbiter = arbiter(Notation.START_FEN, 60_000, 0);
+		arbiter.on(new Input.Disconnected(Color.WHITE), now);
+		arbiter.on(new Input.Disconnected(Color.BLACK), now);
+
+		Step start = arbiter.on(new Input.Start(), now);
+
+		assertThat(start.messages()).as("nobody to assign").isEmpty();
+		assertThat(start.deadline()).isEqualTo(new Arbiter.Deadline(0, 60_000));
+		assertThat(arbiter.on(new Input.ReadyTimedOut(), now).finished()).as("nobody is late for ready").isNull();
+		FinishedGame finished = arbiter.on(new Input.DeadlineReached(0), now + 61_000).finished();
+		assertThat(finished.result()).isEqualTo(Result.BLACK_WINS);
+		assertThat(finished.termination()).isEqualTo(Termination.TIME_FORFEIT);
+	}
+
+	@Test
 	void aPresentSideThatIsNotReadyInTimeLosesWhenItsOpponentIsAway() {
 		arbiter = arbiter(Notation.START_FEN, 60_000, 0);
 		arbiter.on(new Input.Disconnected(Color.BLACK), now);
