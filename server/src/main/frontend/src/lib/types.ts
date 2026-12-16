@@ -603,6 +603,13 @@ export interface StartView {
   until?: string | null;
   /** Why it was cancelled before its start, or null. */
   note?: string | null;
+  /** Its number in a back-to-back series (F45). */
+  seriesNumber?: number | null;
+  /** The running tournament whose end it waits for (F45). */
+  afterId?: string | null;
+  afterName?: string | null;
+  /** The break after that end, while it waits for the end or during the break (F45). */
+  breakMinutes?: number | null;
 }
 
 /** When a series has its occurrences (F34): weekdays and local times, or a cron expression, in an IANA zone. */
@@ -610,21 +617,33 @@ export interface SeriesRule {
   days: string[];
   times: string[];
   zone: string;
-  first: string;
+  /** The first date of a rule by days and times or cron; null for a back-to-back rule. */
+  first?: string | null;
   last?: string | null;
   /** Five cron fields or a macro such as `@daily`; when set, days and times are empty. */
   cron?: string | null;
+  /** True for a back-to-back series (F45): each tournament starts when the one before ends. */
+  backToBack?: boolean | null;
+  /** When the first tournament of a back-to-back series starts. */
+  firstStart?: string | null;
+  /** The running tournament the first one of a back-to-back series follows, instead of a first start. */
+  firstAfter?: string | null;
+  /** The break between two tournaments of a back-to-back series, 0 to 30 minutes. */
+  breakMinutes?: number | null;
 }
 
 export type SeriesState = 'active' | 'paused' | 'ended';
 
 /** A start of a series ahead (F34). */
 export interface SeriesUpcoming {
-  due: string;
+  /** When it starts; null while that waits for another tournament's end (F45). */
+  due: string | null;
   opensAt: string;
   skipped: boolean;
   tournamentId?: string | null;
   name?: string | null;
+  /** The running tournament whose end it waits for (F45). */
+  after?: string | null;
 }
 
 /** A due time of a series that has come (F34). */

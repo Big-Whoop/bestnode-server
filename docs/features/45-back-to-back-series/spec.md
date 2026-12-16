@@ -1,6 +1,6 @@
 # F45: Back-to-back series
 
-- **Status:** draft (questions answered, waiting for the merge)
+- **Status:** built (see [verification](verification.md))
 - **Repositories:** server (the client and the protocol do not change)
 - **Builds on:** F34 (series, occurrences, `startsAt`, the scheduler, the series page; cron in PR 150), F33 (queued
   start for owners who are not admins), F05 (one running tournament per owner), F21 and F30 (auto-join and fillers

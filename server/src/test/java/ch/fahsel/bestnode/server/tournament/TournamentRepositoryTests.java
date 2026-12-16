@@ -170,6 +170,29 @@ class TournamentRepositoryTests {
 			.filter(each -> each.seriesId().equals(seriesId))).hasSize(1);
 	}
 
+	@Test
+	void aBackToBackSeriesKeepsItsRuleAndNumbers() {
+		UUID seriesId = UUID.randomUUID();
+		var settings = new TournamentSettings("Nonstop " + seriesId, null, null, null, null, null, null, List.of(), 2, null,
+				null).withDefaults(new TournamentProperties(64, 10_000));
+		var rule = SeriesRule.ofBackToBack(Instant.parse("2026-12-14T19:00:00Z"), null, 5, "Europe/Zurich", "2027-01-31");
+		var series = new Series(seriesId, null, null, "Nonstop " + seriesId, settings, rule, 60, 30, true,
+				Series.State.ACTIVE, T0, T0, T0);
+		Instant opened = Instant.parse("2026-12-14T18:00:00Z");
+
+		repository.write(List.of(new Effects.SaveSeries(series),
+				new Effects.SaveDue(new SeriesDue(seriesId, opened, SeriesDue.State.OPENED, null, 7))))
+			.block(Duration.ofSeconds(10));
+
+		Series loaded = repository.series().block(Duration.ofSeconds(10)).stream()
+			.filter(candidate -> candidate.id().equals(seriesId)).findFirst().orElseThrow();
+		assertThat(loaded.rule()).isEqualTo(rule);
+		assertThat(loaded.rule().runsBackToBack()).isTrue();
+		assertThat(repository.dues().block(Duration.ofSeconds(10)).stream()
+			.filter(each -> each.seriesId().equals(seriesId)))
+			.containsExactly(new SeriesDue(seriesId, opened, SeriesDue.State.OPENED, null, 7));
+	}
+
 	private Tournament load(UUID id) {
 		return repository.load()
 			.block(Duration.ofSeconds(10))

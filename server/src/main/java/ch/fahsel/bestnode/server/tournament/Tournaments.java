@@ -122,6 +122,16 @@ final class Tournaments {
 	/** Why a tournament due at its start time has not started yet, by tournament; in memory only (F34). */
 	private final Map<UUID, StartAttempt> startAttempts = new HashMap<>();
 
+	/**
+	 * What the page of each open occurrence of a back-to-back series last showed (F45): the tournament it waits for, or
+	 * its start time, so that its stream is told when the one before ends.
+	 */
+	private final Map<UUID, ShownStart> shownBackToBack = new HashMap<>();
+
+	/** What the page of an open back-to-back occurrence shows: the tournament it waits for, or its start time. */
+	private record ShownStart(UUID after, Instant startsAt) {
+	}
+
 	/** The owners who are blocked (F42): their tournaments do not start at their start time until they are unblocked. */
 	private final Set<UUID> blockedOwners = new HashSet<>();
 
@@ -447,6 +457,7 @@ final class Tournaments {
 		versions.remove(id);
 		shownCandidates.remove(id);
 		startAttempts.remove(id);
+		shownBackToBack.remove(id);
 		if (running) {
 			refreshCandidates(effects);
 		}
@@ -2339,6 +2350,14 @@ final class Tournaments {
 		var effects = new Effects();
 		List<SeriesWork.Start> starts = new ArrayList<>();
 		for (Tournament tournament : List.copyOf(tournaments.values())) {
+			if (tournament.status() != TournamentStatus.REGISTERING) {
+				shownBackToBack.remove(tournament.id());
+			}
+			Optional<Series> chain = backToBackSeries(tournament);
+			if (chain.isPresent() && tournament.status() == TournamentStatus.REGISTERING) {
+				startBackToBack(effects, tournament, chain.get(), now).ifPresent(starts::add);
+				continue;
+			}
 			Instant startsAt = tournament.settings().startsAt();
 			if (tournament.status() != TournamentStatus.REGISTERING || startsAt == null || now.isBefore(startsAt)) {
 				continue;
@@ -2371,6 +2390,13 @@ final class Tournaments {
 		List<SeriesWork.Open> opens = new ArrayList<>();
 		for (Series each : List.copyOf(series.values())) {
 			if (each.state() != Series.State.ACTIVE || openOccurrence(each.id()).isPresent()) {
+				continue;
+			}
+			if (each.rule().runsBackToBack()) {
+				if (backToBackOpens(effects, each, now)) {
+					opens.add(new SeriesWork.Open(each.id(), now, each.ownerId(),
+							each.settings().openings() == null ? null : each.settings().openings().book()));
+				}
 				continue;
 			}
 			nextToOpen(effects, each, now).ifPresent(due -> opens.add(new SeriesWork.Open(each.id(), due, each.ownerId(),
@@ -2440,18 +2466,38 @@ final class Tournaments {
 	Effects openOccurrence(UUID seriesId, Instant due, Account owner, Book book, Instant now) {
 		var effects = new Effects();
 		Series each = series.get(seriesId);
-		if (each == null || each.state() != Series.State.ACTIVE || openOccurrence(seriesId).isPresent()
-				|| duesOf(seriesId).containsKey(due) || nextToOpen(effects, each, now).filter(due::equals).isEmpty()) {
+		if (each == null || each.state() != Series.State.ACTIVE || openOccurrence(seriesId).isPresent()) {
+			return effects.reply(null);
+		}
+		boolean chained = each.rule().runsBackToBack();
+		if (chained) {
+			if (!backToBackOpens(effects, each, now)) {
+				return effects.reply(null);
+			}
+			// the instant it opens is its key; one opened in the same instant before (and cancelled) keeps its own
+			while (duesOf(seriesId).containsKey(due)) {
+				due = due.plusMillis(1);
+			}
+		}
+		else if (duesOf(seriesId).containsKey(due) || nextToOpen(effects, each, now).filter(due::equals).isEmpty()) {
+			return effects.reply(null);
+		}
+		Integer number = chained ? nextNumber(each) : null;
+		Instant startsAt = chained ? backToBackFirstStartsAt(each, now) : due;
+		if (owner == null && chained) {
+			// tried again at every tick, so not recorded as missed each time
+			LOG.debug("Series {} cannot open its next tournament: its owner is gone", each.name());
 			return effects.reply(null);
 		}
 		if (owner == null) {
-			recordDue(effects, new SeriesDue(seriesId, due, SeriesDue.State.MISSED, null));
+			recordDue(effects, new SeriesDue(seriesId, due, SeriesDue.State.MISSED, null, number));
 			LOG.warn("Series {} cannot open its start at {}: its owner is gone", each.name(), due);
 			return effects.reply(null);
 		}
-		String name = occurrenceName(each, due);
+		String base = chained ? each.name() + " #" + number : occurrenceName(each, due);
+		String name = base;
 		for (int n = 2; nameTaken(name, null, each.ownerId()).isPresent(); n++) {
-			name = occurrenceName(each, due) + " (" + n + ")";
+			name = base + " (" + n + ")";
 		}
 		// engine slots name the owner's engines; one of another user's (a changed owner) is left out
 		List<Slot> slots = each.settings().slots().stream()
@@ -2461,11 +2507,15 @@ final class Tournaments {
 		TournamentSettings template = each.settings().withSlots(slots, each.settings().openSlots());
 		// a series stored before F41 lets everyone in, as before
 		template = template.engineJoin() == null ? template.withEngineJoin(EngineJoin.ALL) : template;
-		TournamentSettings settings = named(withSlotIds(template.withName(name).withStartsAt(due).withDefaults(properties),
+		TournamentSettings settings = named(withSlotIds(template.withName(name).withStartsAt(startsAt).withDefaults(properties),
 				List.of()), book);
 		Optional<Failure> problem = settings.problem(properties).or(() -> bookProblem(settings, book, each.ownerId()));
+		if (problem.isPresent() && chained) {
+			LOG.debug("Series {} cannot open its next tournament: {}", each.name(), problem.get().reason());
+			return effects.reply(null);
+		}
 		if (problem.isPresent()) {
-			recordDue(effects, new SeriesDue(seriesId, due, SeriesDue.State.MISSED, null));
+			recordDue(effects, new SeriesDue(seriesId, due, SeriesDue.State.MISSED, null, number));
 			LOG.warn("Series {} cannot open its start at {}: {}", each.name(), due, problem.get().reason());
 			return effects.reply(null);
 		}
@@ -2475,8 +2525,9 @@ final class Tournaments {
 		tournaments.put(tournament.id(), tournament);
 		versions.put(tournament.id(), 0L);
 		effects.writes.add(new Effects.SaveTournament(tournament));
-		recordDue(effects, new SeriesDue(seriesId, due, SeriesDue.State.OPENED, tournament.id()));
-		LOG.info("Series {} opened {} ({}), starting at {}", each.name(), name, tournament.id(), due);
+		recordDue(effects, new SeriesDue(seriesId, due, SeriesDue.State.OPENED, tournament.id(), number));
+		LOG.info("Series {} opened {} ({}), starting {}", each.name(), name, tournament.id(),
+				startsAt == null ? "when the one before ends" : "at " + startsAt);
 		fillEngineSlots(effects, tournament.id(), now);
 		refreshCandidates(effects);
 		event(effects, tournament.id(), TournamentEvent.STATUS, status(tournament));
@@ -2507,6 +2558,179 @@ final class Tournaments {
 			LOG.info("Tournament {} could not start at its start time: {}", tournament.settings().name(), reason);
 		}
 		return effects.reply(null);
+	}
+
+	// Back-to-back series (F45, ADR 0061)
+
+	/** The back-to-back series a tournament is an occurrence of, if it is one (F45). */
+	private Optional<Series> backToBackSeries(Tournament tournament) {
+		// one opened back to back without a start time still starts when the one before ends after a change to times
+		return Optional.ofNullable(tournament.seriesId())
+			.map(series::get)
+			.filter(each -> each.rule().runsBackToBack()
+					|| tournament.settings().startsAt() == null && numberOf(tournament) != null);
+	}
+
+	/**
+	 * The running tournament an occurrence of a back-to-back series waits for: a running occurrence of the series other
+	 * than {@code self}, or the running tournament its rule follows.
+	 */
+	private Optional<Tournament> runningBefore(Series each, UUID self) {
+		return tournaments.values()
+			.stream()
+			.filter(other -> each.id().equals(other.seriesId()) && other.status() == TournamentStatus.RUNNING
+					&& !other.id().equals(self))
+			.findFirst()
+			.or(() -> Optional.ofNullable(each.rule().firstAfter())
+				.map(tournaments::get)
+				.filter(other -> other.status() == TournamentStatus.RUNNING));
+	}
+
+	/** When the end of the series' last tournament that ran plus the break is, if one has run (F45). */
+	private Optional<Instant> breakEnd(Series each) {
+		UUID followed = each.rule().firstAfter();
+		return tournaments.values()
+			.stream()
+			.filter(other -> each.id().equals(other.seriesId()) || other.id().equals(followed))
+			.filter(other -> other.startedAt() != null && other.endedAt() != null)
+			.map(Tournament::endedAt)
+			.max(Comparator.naturalOrder())
+			.map(ended -> ended.plus(each.rule().breakBetween()));
+	}
+
+	/**
+	 * When an open occurrence of a back-to-back series may start once no tournament before it runs: its own start time
+	 * or the end of the break, whichever is later; {@code null} when neither holds it.
+	 */
+	private Instant backToBackStartsAt(Series each, Tournament tournament) {
+		Instant own = tournament.settings().startsAt();
+		Instant afterBreak = breakEnd(each).orElse(null);
+		if (own == null || afterBreak != null && afterBreak.isAfter(own)) {
+			return afterBreak;
+		}
+		return own;
+	}
+
+	/**
+	 * Whether a back-to-back series without an open occurrence opens one now (F45): while one before it runs, from
+	 * {@code opensBefore} ahead of the first start, and at once when nothing of the series runs. A series past its last
+	 * date ends instead.
+	 */
+	private boolean backToBackOpens(Effects effects, Series each, Instant now) {
+		if (each.rule().pastLast(now)) {
+			Series ended = each.withState(Series.State.ENDED, each.after(), now);
+			series.put(ended.id(), ended);
+			effects.writes.add(new Effects.SaveSeries(ended));
+			LOG.info("Series {} ended after its last date", each.name());
+			return false;
+		}
+		Instant first = each.rule().firstStart();
+		if (runningBefore(each, null).isPresent() || first == null || !first.isAfter(now)) {
+			return true;
+		}
+		return !now.isBefore(first.minus(Duration.ofMinutes(each.opensBeforeMinutes())));
+	}
+
+	/**
+	 * The start time an occurrence of a back-to-back series gets when it opens: none while one before it runs (it
+	 * starts when that one ends), the first start while it is ahead, at once (after the break) when the tournament the
+	 * first one follows has just ended, else {@code opensBefore} from now.
+	 */
+	private Instant backToBackFirstStartsAt(Series each, Instant now) {
+		if (runningBefore(each, null).isPresent()) {
+			return null;
+		}
+		Instant first = each.rule().firstStart();
+		if (first != null && first.isAfter(now)) {
+			return first;
+		}
+		Tournament followed = each.rule().firstAfter() == null || openedBackToBack(each) ? null
+				: tournaments.get(each.rule().firstAfter());
+		if (followed != null && followed.endedAt() != null
+				&& now.isBefore(followed.endedAt().plus(each.rule().breakBetween()).plus(START_RETRY))) {
+			// the tournament it follows has just ended: it starts at once, after the break
+			Instant afterBreak = followed.endedAt().plus(each.rule().breakBetween());
+			return afterBreak.isAfter(now) ? afterBreak : null;
+		}
+		return now.plus(Duration.ofMinutes(each.opensBeforeMinutes()));
+	}
+
+	/** Whether the series opened an occurrence as a back-to-back series, which numbers them. */
+	private boolean openedBackToBack(Series each) {
+		return duesOf(each.id()).values().stream().anyMatch(due -> due.number() != null);
+	}
+
+	/** The next occurrence's number in a back-to-back series, one more than the highest so far. */
+	private int nextNumber(Series each) {
+		return duesOf(each.id()).values()
+			.stream()
+			.map(SeriesDue::number)
+			.filter(Objects::nonNull)
+			.max(Integer::compare)
+			.orElse(0) + 1;
+	}
+
+	/**
+	 * An open occurrence of a back-to-back series to start now, if any (F45): once no tournament before it runs and
+	 * its start time and the break have passed, retried every minute without a limit while its start is refused.
+	 */
+	private Optional<SeriesWork.Start> startBackToBack(Effects effects, Tournament tournament, Series each, Instant now) {
+		Optional<Tournament> before = runningBefore(each, tournament.id());
+		ShownStart shown = new ShownStart(before.map(Tournament::id).orElse(null),
+				before.isPresent() ? null : backToBackStartsAt(each, tournament));
+		if (!shown.equals(shownBackToBack.put(tournament.id(), shown))) {
+			event(effects, tournament.id(), TournamentEvent.STATUS, status(tournament));
+		}
+		if (tournament.queued() || before.isPresent()) {
+			// F33 starts a queued one when the owner's running tournament ends
+			return Optional.empty();
+		}
+		Instant at = backToBackStartsAt(each, tournament);
+		if (at != null && now.isBefore(at)) {
+			return Optional.empty();
+		}
+		if (tournament.ownerId() != null && blockedOwners.contains(tournament.ownerId())) {
+			noteAttempt(effects, tournament, new StartAttempt(now, "the owner is blocked"));
+			return Optional.empty();
+		}
+		StartAttempt attempt = startAttempts.get(tournament.id());
+		if (attempt != null && now.isBefore(attempt.at().plus(START_RETRY))) {
+			return Optional.empty();
+		}
+		startAttempts.put(tournament.id(), new StartAttempt(now, attempt == null ? null : attempt.reason()));
+		return Optional.of(new SeriesWork.Start(tournament.id(), tournament.ownerId()));
+	}
+
+	/** The number of an occurrence in its back-to-back series, or {@code null}. */
+	private Integer numberOf(Tournament tournament) {
+		return tournament.seriesId() == null ? null : duesOf(tournament.seriesId()).values()
+			.stream()
+			.filter(due -> tournament.id().equals(due.tournamentId()))
+			.map(SeriesDue::number)
+			.filter(Objects::nonNull)
+			.findFirst()
+			.orElse(null);
+	}
+
+	/** Why a back-to-back rule cannot be taken now (F45): its first start's distance, the tournament it follows. */
+	private Optional<Failure> backToBackProblem(SeriesRule rule, Series existing, Account actor, Instant now) {
+		if (rule == null || !rule.runsBackToBack()) {
+			return Optional.empty();
+		}
+		SeriesRule before = existing == null ? null : existing.rule();
+		if (rule.firstStart() != null && (before == null || !rule.firstStart().equals(before.firstStart()))
+				&& startsAtProblem(rule.firstStart(), now).isPresent()) {
+			return Optional.of(Failure.invalid("rule.firstStart", "at least 1 minute and at most 90 days ahead"));
+		}
+		if (rule.firstAfter() != null && (before == null || !rule.firstAfter().equals(before.firstAfter()))) {
+			Tournament followed = tournaments.get(rule.firstAfter());
+			boolean mine = followed != null && (actor.admin() || actor.yolo() && followed.ownerId() == null
+					|| actor.id().equals(followed.ownerId()));
+			if (!mine || followed.status() != TournamentStatus.RUNNING) {
+				return Optional.of(Failure.invalid("rule.firstAfter", "a running tournament of yours"));
+			}
+		}
+		return Optional.empty();
 	}
 
 	/** Remembers why a start waits, and tells the tournament's stream when the reason changed. */
@@ -2618,11 +2842,12 @@ final class Tournaments {
 				return effects.fail(Failure.conflict("you have " + own + " series; end one first"));
 			}
 		}
-		Optional<Failure> problem = seriesProblem(request, null, actor.yolo() ? null : actor.id(), actor, book);
+		Optional<Failure> problem = seriesProblem(request, null, actor.yolo() ? null : actor.id(), actor, book)
+			.or(() -> backToBackProblem(request.rule(), null, actor, now));
 		if (problem.isPresent()) {
 			return effects.fail(problem.get());
 		}
-		Instant first = request.rule().firstDay().minusSeconds(1);
+		Instant first = request.rule().runsBackToBack() ? now : request.rule().firstDay().minusSeconds(1);
 		var created = new Series(ids.get(), actor.yolo() ? null : actor.id(), actor.yolo() ? null : actor.username(),
 				request.name().strip(), newTemplate(request, book), request.rule(), opensBefore(request),
 				lateStart(request), request.waitForPrevious() == null || request.waitForPrevious(), Series.State.ACTIVE,
@@ -2641,7 +2866,8 @@ final class Tournaments {
 		if (denied.isPresent()) {
 			return effects.fail(denied.get());
 		}
-		Optional<Failure> problem = seriesProblem(request, id, each.ownerId(), actor, book);
+		Optional<Failure> problem = seriesProblem(request, id, each.ownerId(), actor, book)
+			.or(() -> backToBackProblem(request.rule(), each, actor, now));
 		if (problem.isPresent()) {
 			return effects.fail(problem.get());
 		}
@@ -2724,6 +2950,9 @@ final class Tournaments {
 		if (denied.isPresent()) {
 			return effects.fail(denied.get());
 		}
+		if (each.rule().runsBackToBack()) {
+			return effects.fail(Failure.conflict("a back-to-back series has no start times to skip; cancel its open tournament"));
+		}
 		if (due == null || each.rule().next(due.minusNanos(1)).filter(due::equals).isEmpty()) {
 			return effects.fail(Failure.invalid("dueTime", "not a start time of the series"));
 		}
@@ -2784,6 +3013,13 @@ final class Tournaments {
 			if (each.state() != Series.State.ACTIVE) {
 				continue;
 			}
+			if (each.rule().runsBackToBack()) {
+				// the open one may start whenever the one before it ends (F45)
+				openOccurrence(each.id()).map(open -> backToBackUpcoming(each, open))
+					.filter(upcoming -> upcoming.due() == null || !upcoming.due().isAfter(until))
+					.ifPresent(found::add);
+				continue;
+			}
 			Instant cursor = cursor(each, now);
 			for (Instant due : each.rule().upcoming(cursor, UPCOMING)) {
 				if (due.isAfter(until)) {
@@ -2796,15 +3032,52 @@ final class Tournaments {
 				}
 			}
 		}
-		found.sort(Comparator.comparing(SeriesView.Upcoming::due));
+		found.sort(Comparator.comparing(SeriesView.Upcoming::due, Comparator.nullsFirst(Comparator.naturalOrder())));
 		return found;
+	}
+
+	/** The open occurrence of a back-to-back series as its series page lists it (F45). */
+	private SeriesView.Upcoming backToBackUpcoming(Series each, Tournament open) {
+		Optional<Tournament> before = runningBefore(each, open.id());
+		return new SeriesView.Upcoming(before.isPresent() ? null : backToBackStartsAt(each, open), open.createdAt(), false,
+				open.id(), open.settings().name(), before.map(tournament -> tournament.settings().name()).orElse(null));
+	}
+
+	/** What comes next in a back-to-back series (F45): its open occurrence, or the one it opens next. */
+	private List<SeriesView.Upcoming> backToBackUpcoming(Series each, Instant now) {
+		Optional<Tournament> open = openOccurrence(each.id());
+		if (open.isPresent()) {
+			return List.of(backToBackUpcoming(each, open.get()));
+		}
+		if (each.state() != Series.State.ACTIVE) {
+			return List.of();
+		}
+		String name = each.name() + " #" + nextNumber(each);
+		Optional<Tournament> before = runningBefore(each, null);
+		if (before.isPresent()) {
+			return List.of(new SeriesView.Upcoming(null, now, false, null, name, before.get().settings().name()));
+		}
+		// as it will open: the same start time as backToBackFirstStartsAt gives, at once when it gives none
+		Duration opensBefore = Duration.ofMinutes(each.opensBeforeMinutes());
+		Instant due = backToBackFirstStartsAt(each, now);
+		due = due == null ? now : due;
+		Instant first = each.rule().firstStart();
+		Instant opensAt = first != null && first.equals(due) && first.minus(opensBefore).isAfter(now)
+				? first.minus(opensBefore) : now;
+		return List.of(new SeriesView.Upcoming(due, opensAt, false, null, name));
 	}
 
 	private SeriesView seriesView(Series each, Instant now) {
 		Duration opensBefore = Duration.ofMinutes(each.opensBeforeMinutes());
 		List<SeriesView.Upcoming> upcoming = new ArrayList<>();
-		if (each.state() != Series.State.ENDED) {
+		if (each.state() != Series.State.ENDED && each.rule().runsBackToBack()) {
+			upcoming.addAll(backToBackUpcoming(each, now));
+		}
+		else if (each.state() != Series.State.ENDED) {
 			Optional<Tournament> open = openOccurrence(each.id());
+			// one opened back to back before a change to times still waits for the one before (F45)
+			open.filter(tournament -> backToBackSeries(tournament).isPresent())
+				.ifPresent(tournament -> upcoming.add(backToBackUpcoming(each, tournament)));
 			open.map(tournament -> tournament.settings().startsAt()).filter(Objects::nonNull)
 				.ifPresent(due -> upcoming.add(new SeriesView.Upcoming(due, due.minus(opensBefore), false, open.get().id(),
 						open.get().settings().name())));
@@ -2845,7 +3118,7 @@ final class Tournaments {
 		return new SeriesView(each.id(), each.name(), each.owner(), each.state(), each.settings(), each.rule(),
 				each.opensBeforeMinutes(), each.lateStartMinutes(), each.waitForPrevious(), each.createdAt(),
 				each.changedAt(), upcoming.stream().filter(due -> !due.skipped()).map(SeriesView.Upcoming::due)
-					.findFirst().orElse(null),
+					.filter(Objects::nonNull).findFirst().orElse(null),
 				upcoming, occurrences.stream().limit(100).toList(), warning);
 	}
 
@@ -2874,10 +3147,12 @@ final class Tournaments {
 			return rule;
 		}
 		int opensBefore = opensBefore(request);
-		if (opensBefore < 0 || opensBefore > MAX_OPENS_BEFORE || opensBefore >= request.rule().shortestGapMinutes()) {
-			return Optional.of(Failure.invalid("opensBeforeMinutes", "0 to " + MAX_OPENS_BEFORE
-					+ " minutes, and less than the shortest gap between two starts ("
-					+ request.rule().shortestGapMinutes() + " minutes)"));
+		if (opensBefore < 0 || opensBefore > MAX_OPENS_BEFORE
+				|| !request.rule().runsBackToBack() && opensBefore >= request.rule().shortestGapMinutes()) {
+			return Optional.of(Failure.invalid("opensBeforeMinutes", request.rule().runsBackToBack()
+					? "0 to " + MAX_OPENS_BEFORE + " minutes"
+					: "0 to " + MAX_OPENS_BEFORE + " minutes, and less than the shortest gap between two starts ("
+							+ request.rule().shortestGapMinutes() + " minutes)"));
 		}
 		int late = lateStart(request);
 		if (late < 0 || late > MAX_LATE_START) {
@@ -2959,12 +3234,23 @@ final class Tournaments {
 			return null;
 		}
 		StartAttempt attempt = startAttempts.get(tournament.id());
-		boolean waiting = tournament.status() == TournamentStatus.REGISTERING && attempt != null
-				&& attempt.reason() != null;
-		return new StartView(tournament.status() == TournamentStatus.REGISTERING ? startsAt : null,
+		boolean registering = tournament.status() == TournamentStatus.REGISTERING;
+		boolean waiting = registering && attempt != null && attempt.reason() != null;
+		boolean chained = backToBackSeries(tournament).isPresent();
+		Optional<Tournament> before = chained && registering ? runningBefore(each, tournament.id()) : Optional.empty();
+		if (chained && registering) {
+			// it starts when the one before ends, or after its own start time or the break (F45)
+			startsAt = before.isPresent() || waiting ? null : backToBackStartsAt(each, tournament);
+		}
+		boolean breaking = chained && registering && each.rule().breakBetween().toMinutes() > 0 && (before.isPresent()
+				|| startsAt != null && breakEnd(each).filter(startsAt::equals).isPresent());
+		return new StartView(registering ? startsAt : null,
 				each == null ? tournament.seriesId() : each.id(), each == null ? null : each.name(),
 				waiting ? attempt.reason() : null,
-				waiting && startsAt != null ? startsAt.plus(lateStart(tournament)) : null, tournament.note());
+				waiting && startsAt != null && !chained ? startsAt.plus(lateStart(tournament)) : null, tournament.note(),
+				numberOf(tournament), before.map(Tournament::id).orElse(null),
+				before.map(other -> other.settings().name()).orElse(null),
+				breaking ? (int) each.rule().breakBetween().toMinutes() : null);
 	}
 
 	/** Why a start at a start time waits, and since when it was last tried. */

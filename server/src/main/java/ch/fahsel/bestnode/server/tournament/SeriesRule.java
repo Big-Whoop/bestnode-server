@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.scheduling.support.CronExpression;
 
@@ -32,8 +33,19 @@ import org.springframework.scheduling.support.CronExpression;
  * @param cron a cron expression with five fields (minute, hour, day of month, month, day of week) or a macro such as
  *     {@code @daily}, read by Spring's {@link CronExpression}; when it is set, it replaces the days and times, which
  *     are then empty; {@code null} for days and times
+ * @param backToBack {@code true} for a back-to-back series (F45, ADR 0061): each occurrence starts when the one before
+ *     ends; days, times and cron are then empty, and the first date is not used
+ * @param firstStart when the first occurrence of a back-to-back series starts, or {@code null}
+ * @param firstAfter the running tournament after which the first occurrence of a back-to-back series starts, instead
+ *     of a first start, or {@code null}
+ * @param breakMinutes how long after the previous occurrence ended the next one starts, 0 to {@value #MAX_BREAK}, for
+ *     a back-to-back series; {@code null} otherwise
  */
-public record SeriesRule(List<String> days, List<String> times, String zone, String first, String last, String cron) {
+public record SeriesRule(List<String> days, List<String> times, String zone, String first, String last, String cron,
+		Boolean backToBack, Instant firstStart, UUID firstAfter, Integer breakMinutes) {
+
+	/** The longest break between two occurrences of a back-to-back series, in minutes. */
+	static final int MAX_BREAK = 30;
 
 	/** The most start times per day. */
 	static final int MAX_TIMES = 24;
@@ -56,6 +68,15 @@ public record SeriesRule(List<String> days, List<String> times, String zone, Str
 
 	public SeriesRule {
 		cron = cron == null || cron.isBlank() ? null : cron.strip().replaceAll("\\s+", " ");
+		backToBack = Boolean.TRUE.equals(backToBack) ? Boolean.TRUE : null;
+		if (backToBack == null) {
+			firstStart = null;
+			firstAfter = null;
+			breakMinutes = null;
+		}
+		else if (breakMinutes == null) {
+			breakMinutes = 0;
+		}
 		if (cron != null) {
 			days = null;
 			times = null;
@@ -76,8 +97,37 @@ public record SeriesRule(List<String> days, List<String> times, String zone, Str
 		this(days, times, zone, first, last, null);
 	}
 
+	/** A rule by weekdays and local times, or by a cron expression. */
+	public SeriesRule(List<String> days, List<String> times, String zone, String first, String last, String cron) {
+		this(days, times, zone, first, last, cron, null, null, null, null);
+	}
+
+	/** A back-to-back rule (F45): the first start, or the running tournament after which it starts. */
+	static SeriesRule ofBackToBack(Instant firstStart, UUID firstAfter, int breakMinutes, String zone, String last) {
+		return new SeriesRule(null, null, zone, null, last, null, true, firstStart, firstAfter, breakMinutes);
+	}
+
+	/** Whether each occurrence starts when the one before ends (F45), instead of at due times. */
+	boolean runsBackToBack() {
+		return backToBack != null;
+	}
+
+	/** The break between two occurrences of a back-to-back series; zero for other rules. */
+	Duration breakBetween() {
+		return Duration.ofMinutes(breakMinutes == null ? 0 : breakMinutes);
+	}
+
+	/** Whether no occurrence may open any more at {@code now}: the last date has passed in the rule's zone. */
+	boolean pastLast(Instant now) {
+		return last != null && date(last).map(until -> !now.isBefore(until.plusDays(1).atStartOfDay(zoneId().orElseThrow())
+			.toInstant())).orElse(false);
+	}
+
 	/** The first problem of the rule, if any, naming its field. */
 	Optional<Failure> problem() {
+		if (backToBack != null) {
+			return backToBackProblem();
+		}
 		if (cron != null && cronExpression().isEmpty()) {
 			return Optional.of(Failure.invalid("rule.cron",
 					"five fields (minute hour day-of-month month day-of-week) or a macro such as @daily"));
@@ -105,6 +155,28 @@ public record SeriesRule(List<String> days, List<String> times, String zone, Str
 		if (cron != null && shortestGapMinutes() < MIN_CRON_GAP_MINUTES) {
 			return Optional.of(Failure.invalid("rule.cron",
 					"starts at least " + MIN_CRON_GAP_MINUTES + " minutes apart, at most once an hour"));
+		}
+		return Optional.empty();
+	}
+
+	/** The first problem of a back-to-back rule (F45), naming its field; the first start's distance is checked elsewhere. */
+	private Optional<Failure> backToBackProblem() {
+		if (!days.isEmpty() || !times.isEmpty() || cron != null) {
+			return Optional.of(Failure.invalid("rule", "back to back takes no days, times or cron expression"));
+		}
+		if (zoneId().isEmpty()) {
+			return Optional.of(Failure.invalid("rule.zone", "an IANA time zone such as Europe/Zurich"));
+		}
+		if ((firstStart == null) == (firstAfter == null)) {
+			return Optional.of(Failure.invalid("rule.firstStart", "a first start, or the running tournament it follows"));
+		}
+		if (breakMinutes < 0 || breakMinutes > MAX_BREAK) {
+			return Optional.of(Failure.invalid("rule.breakMinutes", "0 to " + MAX_BREAK + " minutes"));
+		}
+		if (last != null && date(last)
+			.filter(until -> firstStart == null || !until.isBefore(firstStart.atZone(zoneId().orElseThrow()).toLocalDate()))
+			.isEmpty()) {
+			return Optional.of(Failure.invalid("rule.last", "a date as YYYY-MM-DD, not before the first start"));
 		}
 		return Optional.empty();
 	}

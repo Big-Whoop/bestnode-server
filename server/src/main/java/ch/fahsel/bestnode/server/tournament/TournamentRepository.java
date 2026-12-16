@@ -322,9 +322,10 @@ class TournamentRepository {
 
 	/** What became of the series' due times (F34). */
 	Mono<List<SeriesDue>> dues() {
-		return database.sql("select series_id, due, state, tournament_id from series_due")
+		return database.sql("select series_id, due, state, tournament_id, number from series_due")
 			.map(row -> new SeriesDue(row.get("series_id", UUID.class), row.get("due", Instant.class),
-					SeriesDue.State.of(row.get("state", String.class)), row.get("tournament_id", UUID.class)))
+					SeriesDue.State.of(row.get("state", String.class)), row.get("tournament_id", UUID.class),
+					row.get("number", Integer.class)))
 			.all()
 			.collectList();
 	}
@@ -357,11 +358,13 @@ class TournamentRepository {
 
 	private Mono<Void> saveDue(SeriesDue due) {
 		var spec = database.sql("""
-				insert into series_due (series_id, due, state, tournament_id) values (:series, :due, :state, :tournament)
-				on conflict (series_id, due) do update set state = excluded.state, tournament_id = excluded.tournament_id
+				insert into series_due (series_id, due, state, tournament_id, number)
+				values (:series, :due, :state, :tournament, :number)
+				on conflict (series_id, due) do update set state = excluded.state, tournament_id = excluded.tournament_id,
+				    number = excluded.number
 				""").bind("series", due.seriesId()).bind("due", due.due()).bind("state", due.state().value());
-		return (due.tournamentId() == null ? spec.bindNull("tournament", UUID.class)
-				: spec.bind("tournament", due.tournamentId())).then();
+		spec = due.tournamentId() == null ? spec.bindNull("tournament", UUID.class) : spec.bind("tournament", due.tournamentId());
+		return (due.number() == null ? spec.bindNull("number", Integer.class) : spec.bind("number", due.number())).then();
 	}
 
 	/** The start positions of a Swiss by position number, from 1 (F36). */

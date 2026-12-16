@@ -14,7 +14,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code V28} (F46): the counted games of rated tournaments get one setup per entrant and {@code id name} with the
+ * {@code V29} (F46): the counted games of rated tournaments get one setup per entrant and {@code id name} with the
  * hardware unknown; the snapshots are copied to the setup of the {@code id name} the entrant played last.
  */
 class SetupMigrationTests {
@@ -22,7 +22,7 @@ class SetupMigrationTests {
 	@Test
 	void givesRatedGamesSetupsPerEntrantAndIdNameAndMovesTheSnapshots() throws SQLException {
 		String url = EmbeddedDatabase.jdbcUrl("setups");
-		Flyway.configure().dataSource(url, "postgres", "postgres").target("27").load().migrate();
+		Flyway.configure().dataSource(url, "postgres", "postgres").target("28").load().migrate();
 		try (Connection connection = DriverManager.getConnection(url, "postgres", "postgres");
 				Statement statement = connection.createStatement()) {
 			statement.execute("""

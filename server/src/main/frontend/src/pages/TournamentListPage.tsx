@@ -65,6 +65,11 @@ function TournamentRow({ tournament, now }: { tournament: TournamentSummary; now
             Starts {startsColumn(tournament.start.startsAt)} ·{' '}
           </span>
         )}
+        {tournament.status === 'registering' && !tournament.start?.startsAt && tournament.start?.afterName && (
+          <span className="text-muted-foreground" data-starts>
+            Starts after {tournament.start.afterName} ·{' '}
+          </span>
+        )}
         {tournament.entries} entries
         {tournament.status !== 'registering' && ` · ${tournament.gamesPlayed}/${tournament.games} games`}
         {duration && (

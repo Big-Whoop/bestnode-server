@@ -111,6 +111,8 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
+  // Make recurring on a running tournament: the first of a back-to-back series may follow it (F45)
+  const [follow, setFollow] = useState<{ id: string; name: string } | null>(null);
   // bumped when a template or one of the user's tournaments replaces the form, so that sections with choices of their own start over
   const [replaced, setReplaced] = useState(0);
   const { data: clients } = usePolled(() => (account ? tournamentsApi.clients() : Promise.resolve([])), null, [account?.username]);
@@ -151,6 +153,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
         loaded({ form: { ...cloned, name: `${cloned.name} (copy)` }, startMode: 'manual', startsAt: '', recurrence: newRecurrence() });
       } else {
         const template = seriesTemplateOf(source.settings, owner, source.start?.seriesId != null);
+        setFollow(source.status === 'running' ? { id: source.id, name: source.settings.name } : null);
         loaded({ form: formOf(template, { owner }), startMode: 'series', startsAt: '', recurrence: newRecurrence() });
       }
     };
@@ -446,6 +449,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
                 onChange={(recurrence) => setStart({ recurrence })}
                 problems={problems}
                 admin={account?.admin ?? false}
+                follow={follow}
               />
             )}
             {state.startMode !== 'series' && !account?.admin && (

@@ -30,13 +30,20 @@ public record SeriesView(UUID id, String name, String owner, Series.State state,
 	/**
 	 * A start ahead.
 	 *
-	 * @param due when it starts
+	 * @param due when it starts, or {@code null} while that depends on another tournament's end (F45)
 	 * @param opensAt when it opens for entries
 	 * @param skipped whether it is skipped
 	 * @param tournamentId its tournament once it is open, else {@code null}
 	 * @param name the name its tournament gets
+	 * @param after the running tournament whose end it waits for in a back-to-back series (F45), or {@code null}; its
+	 *        {@code due} is then {@code null}
 	 */
-	public record Upcoming(Instant due, Instant opensAt, boolean skipped, UUID tournamentId, String name) {
+	public record Upcoming(Instant due, Instant opensAt, boolean skipped, UUID tournamentId, String name, String after) {
+
+		/** A start at a due time (F34). */
+		public Upcoming(Instant due, Instant opensAt, boolean skipped, UUID tournamentId, String name) {
+			this(due, opensAt, skipped, tournamentId, name, null);
+		}
 	}
 
 	/**
