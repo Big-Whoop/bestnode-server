@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Panel, Problem, useSubmit } from '@/components/Form';
+import { Field, input, Notice, Panel, Problem, useSubmit } from '@/components/Form';
 import { PauseBadge, PauseButtons } from '@/components/Pause';
 import { ContactCard } from '@/components/ContactCard';
 import { SitePagesCard } from '@/components/SitePagesCard';
@@ -15,10 +15,12 @@ import { useSession } from '@/lib/session';
 
 /**
  * The site's settings, for admins: whether anyone may register, the pause (F24), the site's own pages and the contact
- * form (F47), the scheduled update (F27), and the tablebases the server has and downloads (F16, F32).
+ * form (F47), where admin notifications go (F50), the scheduled update (F27), and the tablebases the server has and
+ * downloads (F16, F32).
  */
 export function SiteSettingsPage() {
-  const { account, refresh } = useSession();
+  const { account, site, refresh } = useSession();
+  const [notifications, setNotifications] = useState<{ address: string; mailWorks: boolean } | null>(null);
   const [open, setOpen] = useState<boolean | null>(null);
   const [usersSeries, setUsersSeries] = useState<boolean | null>(null);
   const [soon, setSoon] = useState<SeriesView[]>([]);
@@ -37,6 +39,7 @@ export function SiteSettingsPage() {
       .then((settings) => {
         setOpen(settings.registrationOpen);
         setUsersSeries(settings.usersMayCreateSeries);
+        setNotifications({ address: settings.adminNotificationAddress ?? '', mailWorks: settings.mailWorks });
       })
       .catch((error: Error) => setLoadFailure(error.message));
   }, []);
@@ -144,8 +147,65 @@ export function SiteSettingsPage() {
       )}
       <SitePagesCard onChanged={() => void refresh()} />
       <ContactCard onChanged={() => void refresh()} />
+      {notifications && !site?.yolo && <AdminNotificationsSection saved={notifications.address} mailWorks={notifications.mailWorks} />}
       <UpdateCard />
       <TablebaseCard onChanged={() => void refresh()} />
     </Panel>
+  );
+}
+
+/** The address that admin notifications go to, with a test mail (F50). */
+function AdminNotificationsSection({ saved: initial, mailWorks }: { saved: string; mailWorks: boolean }) {
+  const [saved, setSaved] = useState(initial);
+  const [address, setAddress] = useState(initial);
+  const [sent, setSent] = useState<string | null>(null);
+  const submit = useSubmit();
+  const changed = address.trim().toLowerCase() !== saved;
+  return (
+    <form
+      className="flex flex-col gap-2"
+      data-admin-notifications
+      onSubmit={(event) => {
+        event.preventDefault();
+        setSent(null);
+        void submit.run(async () => {
+          const answer = await accountApi.saveAdminNotificationAddress(address.trim());
+          const stored = answer.adminNotificationAddress ?? '';
+          setSaved(stored);
+          setAddress(stored);
+        });
+      }}
+    >
+      <span className="text-sm font-semibold">Admin notifications</span>
+      <Field
+        label="Notification address"
+        problem={submit.problems.adminNotificationAddress}
+        hint="New confirmed registrations are mailed to this address. Leave empty for none."
+      >
+        <input className={input} type="email" value={address} onChange={(e) => setAddress(e.target.value)} />
+      </Field>
+      {!mailWorks && <span className="text-sm text-warning">This server cannot send mail: its operator has not set up a mail server.</span>}
+      <Problem text={submit.failure} />
+      {sent && <Notice>A test mail was sent to {sent}.</Notice>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={submit.busy || !changed}>
+          Save
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={submit.busy || changed || saved === ''}
+          onClick={() => {
+            setSent(null);
+            void submit.run(async () => {
+              await accountApi.testAdminNotification();
+              setSent(saved);
+            });
+          }}
+        >
+          Send test mail
+        </Button>
+      </div>
+    </form>
   );
 }

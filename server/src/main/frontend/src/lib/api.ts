@@ -408,6 +408,11 @@ export const accountApi = {
   /** Lets users who are no admins create series, or not (F34). */
   saveUsersMayCreateSeries: (usersMayCreateSeries: boolean) =>
     call<SiteSettings>('PUT', '/api/site-settings', { usersMayCreateSeries }),
+  /** Sets the admin notification address, "" for none (F50). */
+  saveAdminNotificationAddress: (adminNotificationAddress: string) =>
+    call<SiteSettings>('PUT', '/api/site-settings', { adminNotificationAddress }),
+  /** Sends a test mail to the admin notification address (F50). */
+  testAdminNotification: () => call<void>('POST', '/api/site-settings/test-notification'),
   /** What closing the signed-in user's account would do (F42). */
   closure: () => call<Closure>('GET', '/api/account/closure'),
   /** Closes the signed-in user's account (F42). */
@@ -474,6 +479,10 @@ export interface SiteSettings {
   registrationOpen: boolean;
   /** Whether users who are no admins may create series (F34). */
   usersMayCreateSeries: boolean;
+  /** Where admin notifications go, null for none (F50). */
+  adminNotificationAddress: string | null;
+  /** Whether the server can send mail. */
+  mailWorks: boolean;
 }
 
 /** Recurring tournaments (F34). */
