@@ -16,6 +16,7 @@ import { useGameStream } from '@/lib/api';
 import { type ArrowMode, arrowOptions, arrows, storedArrowMode } from '@/lib/arrows';
 import { following, lineRows, lineSlots, panelAnalysis, scoreChart, shownAnalysis, shownEval, shownPly, shownPonder, terminationText } from '@/lib/gameState';
 import { positions } from '@/lib/positions';
+import { reasonText } from '@/lib/reason';
 import { displayNames, entrantOf, namedOf } from '@/lib/names';
 import { loadBadge } from '@/lib/parallel';
 import { navigate } from '@/lib/router';
@@ -145,7 +146,7 @@ export function GamePage({ id }: { id: string }) {
     view.status !== 'running' && view.end && atEnd && !endHidden
       ? {
           result: view.end.result ?? (view.end.interrupted ? t('gamePage.interrupted') : t('gamePage.notCounted')),
-          reason: view.end.reason || (view.end.termination && terminationText(view.end.termination)),
+          reason: reasonText(view.end.reason) || (view.end.termination && terminationText(view.end.termination)),
           onHide: () => setEndHidden(true),
         }
       : null;

@@ -4,6 +4,7 @@ import { Link } from '@/components/Link';
 import { Card, CardContent } from '@/components/ui/card';
 import { fetchGames, tournamentsApi, usePolled } from '@/lib/api';
 import { moveNumber } from '@/lib/positions';
+import { reasonText } from '@/lib/reason';
 import { forgetInterrupted, sawInterrupted } from '@/lib/reconnect';
 import { navigate } from '@/lib/router';
 import type { GameView } from '@/lib/types';
@@ -64,7 +65,7 @@ export function GameInterruption({ id, view }: { id: string; view: GameView }) {
         {interrupted && (
           <p className="font-medium">
             {t('interruption.at', { number: stoppedAt.number })}
-            {view.end?.reason ? `: ${view.end.reason}` : ''}
+            {view.end?.reason ? `: ${reasonText(view.end.reason)}` : ''}
           </p>
         )}
         {interrupted && replacement && (

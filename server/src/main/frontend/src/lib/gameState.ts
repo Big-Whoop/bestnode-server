@@ -1,5 +1,6 @@
 import { has, t } from './i18n';
 import { bookPlies } from './openings';
+import { reasonText } from './reason';
 import { formatScore, graphValue, resultShare, whiteView, winShare } from './score';
 import type { Analysis, AwayView, Clocks, Color, GameEnd, GameHeader, GameView, LoadView, MoveView, PonderView } from './types';
 
@@ -303,7 +304,7 @@ export function endText(end: GameEnd | null | undefined): string {
   if (!end) {
     return '';
   }
-  const why = end.reason ? ` (${end.reason})` : '';
+  const why = end.reason ? ` (${reasonText(end.reason)})` : '';
   const termination = terminationText(end.termination);
   if (end.result) {
     return t('game.end.result', { result: end.result, termination }) + why;

@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { chess960Label, positionShort } from '@/lib/chess960';
 import { afterBook, openingLabel, openingShort, perPairing } from '@/lib/openings';
 import { displayNames } from '@/lib/names';
+import { reasonText } from '@/lib/reason';
 import { cycleCount, cycleOf } from '@/lib/schedule';
 import { failedSide, gameResult, labelOf, progressOf, rounds, shownRounds, type GameCounts } from '@/lib/tournamentState';
 import type { Pairing, TournamentSettings, TournamentView } from '@/lib/types';
@@ -83,7 +84,7 @@ export function GameRow({
           game.status !== 'playing' && 'tabular-nums',
           (game.status === 'interrupted' || failed) && 'text-danger',
         )}
-        title={game.status === 'interrupted' ? (game.resume?.reason ?? undefined) : failure}
+        title={game.status === 'interrupted' ? (reasonText(game.resume?.reason) || undefined) : failure}
       >
         {game.status === 'playing' ? (hold ?? t('rounds.live')) : gameResult(game)}
       </span>
