@@ -62,9 +62,9 @@ Not in:
 
 ### The grid
 
-- The **grid button** in the header (an icon and `4 × 1`) opens a picker of 4 × 4 cells. Hovering shows `c × r = n`,
-  a click sets columns × rows. A cell is allowed when columns ≤ 4, rows ≤ 4 and columns × rows ≤ 12; the cells
-  beyond (4 × 4) are dashed and disabled. Screenshot 05.
+- The **grid button** in the header (an icon and `4 × 1`) opens a picker of 5 × 3 cells. Hovering shows `c × r = n`,
+  a click sets columns × rows; every cell can be chosen, so up to 5 columns, 3 rows and 15 boards (Peter 2026-12-17;
+  first a 4 × 4 picker with columns × rows ≤ 12). Screenshot 05 shows the old picker.
 - Every board is square and as large as both the width and the height of the widget allow for the chosen columns and
   rows. The grid is centred. The size depends only on the grid and the window, not on how many games there are: with
   fewer games than cells, the empty cells stay empty and empty rows at the end collapse, so the boards do not jump in

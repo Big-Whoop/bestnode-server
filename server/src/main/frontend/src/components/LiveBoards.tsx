@@ -223,6 +223,7 @@ function GridPicker({ cols, rows, onPick }: { cols: number; rows: number; onPick
           {hc} × {hr} = {hc * hr}
         </span>
       </div>
+      {/* grid-cols-5 is MAX_COLUMNS: Tailwind needs the class written out. */}
       <div className="grid grid-cols-5 gap-1" onMouseLeave={() => setHover(null)}>
         {PICKER_ROWS.flatMap((r) =>
           PICKER_COLUMNS.map((c) => {
