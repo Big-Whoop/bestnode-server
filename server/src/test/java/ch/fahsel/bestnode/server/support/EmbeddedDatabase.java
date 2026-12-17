@@ -70,7 +70,8 @@ public final class EmbeddedDatabase {
 	private static synchronized EmbeddedPostgres start() {
 		if (postgres == null) {
 			try {
-				postgres = EmbeddedPostgres.builder().start();
+				// every test class with a database of its own keeps a cached Spring context and its pool open
+				postgres = EmbeddedPostgres.builder().setServerConfig("max_connections", "300").start();
 			}
 			catch (IOException e) {
 				throw new UncheckedIOException("embedded PostgreSQL did not start", e);
