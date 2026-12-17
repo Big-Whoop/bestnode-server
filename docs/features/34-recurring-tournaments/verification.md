@@ -69,8 +69,8 @@ Screenshots, light and dark, rendered from the built web UI with the API answers
   week) or a macro such as `@daily`, read by Spring's `CronExpression` (so day of month and day of week must both
   match, unlike classic cron, which takes either). It is matched against local times in the zone exactly like days and
   times: a time in the spring gap moves forward by the gap, one that exists twice in autumn is due once. The shortest
-  gap (for `opensBeforeMinutes`, which must be shorter) is measured by the local clock over its starts within a year
-  of the first date; there is no other lower bound, so `*/5 * * * *` starts every five minutes (Peter 2026-12-17; it
+  gap (for `opensBeforeMinutes`, which must be shorter) is measured by the local clock over its first 9,000 starts
+  within a year of the first date (cron fields combine, so the shortest gap of a day repeats every day); there is no other lower bound, so `*/5 * * * *` starts every five minutes (Peter 2026-12-17; it
   was at least 60 minutes before), and an expression
   that never matches between the first and last date is a 400 on `rule.cron`. An occurrence's name carries its time when the
   expression can start twice a day. Stored in the rule's JSON, no migration. The form has a choice "Days and times" or
