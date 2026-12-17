@@ -2988,7 +2988,7 @@ final class Tournaments {
 				cancelUnstarted(effects, open.get(), "skipped by " + actor.username(), now);
 			}
 			else if (known != null) {
-				return effects.fail(Failure.conflict("server.tournaments.thisStartAlready", "state", known.state().value()));
+				return effects.fail(Failure.conflict("server.tournaments.thisStartAlready." + known.state().value()));
 			}
 			else if (!due.isAfter(now)) {
 				return effects.fail(Failure.conflict("server.tournaments.thisStartHasPassed"));
