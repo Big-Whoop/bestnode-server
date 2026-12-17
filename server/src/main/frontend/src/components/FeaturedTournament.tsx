@@ -33,12 +33,13 @@ export function chipsOf(view: TournamentView): string[] {
 }
 
 /**
- * Completed green, running blue, the rest the pending track; one segment per round, the released round outlined, when
- * the tournament is played in rounds (Peter 2026-12-16).
+ * Completed green, running blue, the rest the pending track; one segment per round (Peter 2026-12-16), with available
+ * opponents too, as on the game page (Peter 2026-12-17); the released round outlined when the tournament is played in
+ * rounds.
  */
 export function GamesBar({ view, className }: { view: TournamentView; className?: string }) {
   const progress = progressOf(view);
-  if (playsInRounds(view) && progress.rounds.length > 1) {
+  if (progress.rounds.length > 1) {
     return <RoundSegments progress={progress} className={cn('h-2.5', className)} />;
   }
   const { total } = progress;
