@@ -2,6 +2,7 @@ import { useEffect, useReducer, useState } from 'react';
 import { initialState, reduce, type GameState } from './gameState';
 import { initialTournamentState, reduceTournament, type TournamentState } from './tournamentState';
 import { reduceBoards, type BoardStreamState, type BoardView } from './boards';
+import { LOST, reloadWhenServerBack } from './reconnect';
 import type {
   OnlineView,
   Account,
@@ -87,10 +88,13 @@ export function useGames(intervalMs = 10_000): { running: GameListEntry[]; finis
   return state;
 }
 
+/** What a page says when a stream that everyone may see fails at once. */
+const FAILED = 'The connection to the server failed. Reload the page to try again.';
+
 /** What a page says when its stream fails at once: a 404, since what a viewer may not see does not exist for them (F05). */
 const NOT_VISIBLE = 'Not found: it does not exist, or you may not see it. Signing in may help.';
 
-/** Follows a game over SSE; `EventSource` reconnects by itself and gets a new snapshot. Closes when it ends. */
+/** Follows a game over SSE; `EventSource` reconnects by itself and gets a new snapshot, and once the browser gives up the page reloads when the server is back. Closes when it ends. */
 export function useGameStream(id: string): [GameState, (ply: number | null) => void] {
   const [state, dispatch] = useReducer(reduce, initialState);
   useEffect(() => {
@@ -124,7 +128,10 @@ export function useGameStream(id: string): [GameState, (ply: number | null) => v
     });
     source.onerror = () => {
       if (!ended && source.readyState === EventSource.CLOSED) {
-        dispatch({ type: 'error', message: seen ? 'The connection to the server was lost. Reload the page to try again.' : NOT_VISIBLE });
+        dispatch({ type: 'error', message: seen ? LOST : NOT_VISIBLE });
+        if (seen) {
+          reloadWhenServerBack();
+        }
       }
     };
     return () => source.close();
@@ -501,7 +508,10 @@ export function useTournamentStream(id: string): TournamentState {
     });
     source.onerror = () => {
       if (source.readyState === EventSource.CLOSED) {
-        dispatch({ type: 'error', message: seen ? 'The connection to the server was lost. Reload the page to try again.' : NOT_VISIBLE });
+        dispatch({ type: 'error', message: seen ? LOST : NOT_VISIBLE });
+        if (seen) {
+          reloadWhenServerBack();
+        }
       }
     };
     return () => source.close();
@@ -517,12 +527,19 @@ export function useBoardStream(tournament: string | null): BoardStreamState {
     const source = new EventSource(`/api/boards/events${query}`);
     const on = <T,>(type: string, handle: (data: T) => void) =>
       source.addEventListener(type, (event) => handle(JSON.parse((event as MessageEvent<string>).data) as T));
-    on<{ boards: BoardView[] }>('snapshot', (data) => dispatch({ type: 'snapshot', boards: data.boards, at: performance.now() }));
+    let seen = false;
+    on<{ boards: BoardView[] }>('snapshot', (data) => {
+      seen = true;
+      dispatch({ type: 'snapshot', boards: data.boards, at: performance.now() });
+    });
     on<BoardView>('board', (board) => dispatch({ type: 'board', board, at: performance.now() }));
     on<{ id: string }>('removed', (data) => dispatch({ type: 'removed', id: data.id }));
     source.onerror = () => {
       if (source.readyState === EventSource.CLOSED) {
-        dispatch({ type: 'error', message: 'The connection to the server was lost. Reload the page to try again.' });
+        dispatch({ type: 'error', message: seen ? LOST : FAILED });
+        if (seen) {
+          reloadWhenServerBack();
+        }
       }
     };
     return () => source.close();
@@ -544,13 +561,19 @@ export function useOnlineStream(): { view: OnlineView | null; receivedAt: number
   });
   useEffect(() => {
     const source = new EventSource('/api/online/events');
-    const take = (event: Event) =>
+    let seen = false;
+    const take = (event: Event) => {
+      seen = true;
       setState({ view: JSON.parse((event as MessageEvent<string>).data) as OnlineView, receivedAt: Date.now(), error: null });
+    };
     source.addEventListener('snapshot', take);
     source.addEventListener('online', take);
     source.onerror = () => {
       if (source.readyState === EventSource.CLOSED) {
-        setState((previous) => ({ ...previous, error: 'The connection to the server was lost. Reload the page to try again.' }));
+        setState((previous) => ({ ...previous, error: seen ? LOST : FAILED }));
+        if (seen) {
+          reloadWhenServerBack();
+        }
       }
     };
     return () => source.close();
