@@ -46,9 +46,21 @@ export function reasonText(reason: string | null | undefined): string {
   if (match) {
     return t('reason.engineFailed', { side: side(match[1] as Color), why: match[2] });
   }
+  match = /^(white|black) sent a move that is not UCI notation$/.exec(reason);
+  if (match) {
+    return t('reason.notUci', { side: side(match[1] as Color) });
+  }
+  match = /^(white|black) played the illegal move (\S+)$/.exec(reason);
+  if (match) {
+    return t('reason.illegalMove', { side: side(match[1] as Color), move: match[2] });
+  }
+  match = /^its owner lowered the limits of (.+)$/s.exec(reason);
+  if (match) {
+    return t('reason.limitsLoweredOf', { client: match[1] });
+  }
   match = /^(.+) was withdrawn: (.*)$/s.exec(reason);
   if (match) {
-    return t('reason.withdrawn', { entry: match[1], why: match[2] });
+    return t('reason.withdrawn', { entry: match[1], why: reasonText(match[2]) });
   }
   return reason;
 }
@@ -83,6 +95,7 @@ const SIMPLE: Record<string, Parameters<typeof t>[0]> = {
   'forfeited for a withdrawn entry': 'reason.forfeited',
   'continued by a replacement game': 'reason.continued',
   'played again': 'reason.playedAgain',
+  withdrawn: 'reason.withdrawnByOwner',
 };
 
 function moves(count: string): string {
