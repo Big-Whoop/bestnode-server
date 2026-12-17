@@ -1,7 +1,6 @@
 package ch.fahsel.bestnode.server.account;
 
 import ch.fahsel.bestnode.server.tablebase.Tablebases;
-import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpHeaders;
@@ -47,10 +46,13 @@ public class AccountController {
 
 	private final ClientDownloadProperties clientDownload;
 
+	private final ClientAddresses addresses;
+
 	AccountController(AccountService accounts, ClientAccounts clients, UserDirectory users, AccountProperties properties,
 			AccessProperties access, ch.fahsel.bestnode.server.game.SiteProperties site, Tablebases tablebases,
-			ClientDownloadProperties clientDownload) {
+			ClientDownloadProperties clientDownload, ClientAddresses addresses) {
 		this.accounts = accounts;
+		this.addresses = addresses;
 		this.clientDownload = clientDownload;
 		this.tablebases = tablebases;
 		this.clients = clients;
@@ -288,9 +290,8 @@ public class AccountController {
 		return account.yolo() ? Mono.error(Refusal.notFound("there are no accounts in yolo mode")) : Mono.empty();
 	}
 
-	private static String ip(ServerWebExchange exchange) {
-		InetSocketAddress remote = exchange.getRequest().getRemoteAddress();
-		return remote == null || remote.getAddress() == null ? "unknown" : remote.getAddress().getHostAddress();
+	private String ip(ServerWebExchange exchange) {
+		return addresses.of(exchange.getRequest());
 	}
 
 	/**

@@ -35,6 +35,8 @@ bestnode:
     argon2:                        # OWASP's minimum; a change needs a new hash id in Passwords
       memory-kib: 19456
       iterations: 2
+  proxy:                           # reverse proxies whose X-Forwarded-For names the visitor, for the limits per
+    trusted: ${BESTNODE_PROXY_TRUSTED:127.0.0.1,::1}  # address; IP addresses, comma-separated; empty: none
   access:
     guest-spectating: true         # false: guests see only the account pages and /play (F25)
   client-download:                 # F25: the "Play with your engines" page links the client's installers here

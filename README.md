@@ -120,6 +120,7 @@ Configuration comes from environment variables, or from a file of your own passe
 | `spring.mail.*` | `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | none | SMTP for the confirmation and reset mails |
 | `bestnode.mail.from` | `BESTNODE_MAIL_FROM` | `BestNode <noreply@localhost>` | |
 | `bestnode.mail.log-only` | | `false` | mails go to the log, for local runs; refused on a public https site |
+| `bestnode.proxy.trusted` | `BESTNODE_PROXY_TRUSTED` | `127.0.0.1,::1` | reverse proxies (IP addresses) whose `X-Forwarded-For` names the visitor, for the limits on sign-ins, mails and client authorizations; from any other address the header is ignored |
 | `bestnode.access.guest-spectating` | | `true` | `false`: guests see only the account pages and `/play` |
 | `bestnode.tablebases.syzygy-paths` | `BESTNODE_SYZYGY_PATHS` | none | directories with Syzygy WDL files (`*.rtbw`), comma-separated |
 | `bestnode.tablebases.download.folder` | `BESTNODE_TABLEBASE_FOLDER` | `~/.bestnode-server/syzygy` | where the server keeps the Syzygy tables an admin has it download on *Site settings* (3 to 5 pieces: 378 MiB, 3 to 6: 68.2 GiB); empty: downloads off |
@@ -135,6 +136,8 @@ The server listens on port 8080 (`server.port`). Behind a reverse proxy that ter
 - pass WebSocket upgrades on `/ws/client`; clients connect to `wss://<host>/ws/client`;
 - do not buffer `text/event-stream` responses (the live streams under `/api/.../events`); the server sends a
   heartbeat every 30 s, so idle timeouts above that are enough;
+- if the proxy does not run on the same machine, set `BESTNODE_PROXY_TRUSTED` to its address, or every visitor
+  shares the proxy's limits on sign-ins and mails;
 - set `BESTNODE_SITE_URL` to the public address: links in mails and the client's sign-in page come from it, never
   from a request.
 
