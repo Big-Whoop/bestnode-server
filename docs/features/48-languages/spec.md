@@ -35,7 +35,8 @@ Not in:
   names. They stay as written. Site pages per language can be a later feature.
 - Logs, the protocol, PGN files (tags and termination texts stay as the PGN standard and today's games have them),
   READMEs and the docs in both repositories: English only.
-- A language switch in the header for visitors who are not signed in (see the open questions).
+- A language switch in the header for visitors who are not signed in: the browser's language is enough (Peter,
+  2026-12-17).
 - Right-to-left languages. The layout is not checked for them; a later language that needs it brings that work.
 - Installers' own dialogs (Windows MSI, macOS DMG, AppImage): they come from the packaging tools.
 
@@ -173,14 +174,12 @@ added to every language file in the same pull request.
   of sentences.
 - English stays the fallback and the source; keys are semantic, not English sentences.
 - Swiss spelling ("ss") for German (Peter, 2026-12-17: "Wir stehen zum Sitz in der Schweiz").
+- The informal "du" in German (Peter, 2026-12-17).
+- A new language is one file per repository, two for the whole product (Peter, 2026-12-17).
+- The German texts are reviewed by the second agent as usual; Peter checks them on the site after the build.
 
 ## Open questions
 
-1. Should visitors who are not signed in get a language switch in the header (stored in the browser), or is the
-   browser's language enough for them? The spec has none.
-2. A new language is one file **per repository**, so two files for the whole product (server site and client). Is
-   that what you meant by "only one extra file", or should the client take its texts from the server's file at build
-   time (the client's build then depends on the server repository)?
-3. German web UI with "du" (informal) or "Sie"? The spec says "du".
-4. Do you want to read `de.json` before the build pull requests merge, or does the second agent's review suffice as
-   usual?
+None. Peter answered on 2026-12-17: the browser's language is enough for visitors who are not signed in (no header
+switch); one file per language and repository (four files now: `en.json` and `de.json` in each); "du"; he checks the
+German on the site after the build, no review of `de.json` before the merge.
