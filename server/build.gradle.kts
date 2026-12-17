@@ -50,6 +50,10 @@ dependencies {
     implementation(libs.chesslib)
     // Swiss pairing by minimum-weight perfect matching (F36, ADR 0054)
     implementation(libs.jgrapht.core)
+    // Site pages in Markdown, rendered and escaped on the server (F47, ADR 0063)
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.tables)
+    implementation(libs.commonmark.autolink)
     runtimeOnly("org.postgresql:r2dbc-postgresql")
     // JDBC only for Flyway (ADR 0008); an architecture rule keeps it out of the main code.
     runtimeOnly("org.flywaydb:flyway-database-postgresql")

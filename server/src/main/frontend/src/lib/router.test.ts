@@ -35,6 +35,13 @@ describe('router', () => {
     expect(route('/constructor')).toEqual({ page: 'landing' });
   });
 
+  it('finds the site pages and the contact form (F47)', () => {
+    expect(route('/p/privacy')).toEqual({ page: 'sitePage', slug: 'privacy' });
+    expect(route('/p/legal-notice/')).toEqual({ page: 'sitePage', slug: 'legal-notice' });
+    expect(route('/p/Bad%20Path')).toEqual({ page: 'landing' });
+    expect(route('/contact')).toEqual({ page: 'contact' });
+  });
+
   it('finds the rankings and the setup pages (F18)', () => {
     expect(route('/rankings')).toEqual({ page: 'rankings', variant: 'standard', tab: 'setups' });
     expect(route('/rankings/chess960')).toEqual({ page: 'rankings', variant: 'chess960', tab: 'setups' });

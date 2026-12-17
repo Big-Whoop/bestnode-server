@@ -71,5 +71,6 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0060](0060-limits-change-while-connected.md) | The limits change while connected; a lowering that does not fit waits or costs what the owner chose | accepted (F44) |
 | [0061](0061-back-to-back-series.md) | A series may run back to back: the next occurrence starts when the previous one ends | accepted (F45) |
 | [0062](0062-setups-by-fixed-features.md) | A setup is fixed by its features (engine version, processor, Threads, Hash); the rankings fit all rated games | accepted (F46) |
-| [0063](0063-site-pages-as-markdown-rendered-on-the-server.md) | Site pages are Markdown, rendered and escaped on the server | proposed (F47) |
+| [0063](0063-site-pages-as-markdown-rendered-on-the-server.md) | Site pages are Markdown, rendered and escaped on the server | accepted (F47) |
 | [0064](0064-languages-as-one-file-each.md) | Languages are one file each, read by an own small translation layer | proposed (F48) |
+| [0065](0065-follow-the-strongest.md) | Following the strongest engine: the page chooses in a tournament, the server orders the site's games | proposed (F49) |

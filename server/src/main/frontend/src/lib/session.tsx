@@ -1,12 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { accountApi } from './api';
+import { accountApi, pagesApi } from './api';
 import { chooseLanguage } from './i18n';
-import type { Account, Site } from './types';
+import type { Account, PagesHeader, Site } from './types';
 
 /** The site and who is signed in, loaded at start and again after signing in or out. */
 export interface Session {
   site: Site | null;
   account: Account | null;
+  /** The header's links to the site's own pages and the contact form (F47). */
+  pages: PagesHeader | null;
   loaded: boolean;
   error: string | null;
   refresh: () => Promise<void>;
@@ -15,18 +17,23 @@ export interface Session {
 const SessionContext = createContext<Session>({
   site: null,
   account: null,
+  pages: null,
   loaded: false,
   error: null,
   refresh: async () => undefined,
 });
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<Omit<Session, 'refresh'>>({ site: null, account: null, loaded: false, error: null });
+  const [state, setState] = useState<Omit<Session, 'refresh'>>({ site: null, account: null, pages: null, loaded: false, error: null });
   const refresh = useCallback(async () => {
     try {
-      const [site, account] = await Promise.all([accountApi.site(), accountApi.me()]);
+      const [site, account, pages] = await Promise.all([
+        accountApi.site(),
+        accountApi.me(),
+        pagesApi.header().catch(() => null),
+      ]);
       chooseLanguage(account?.language);
-      setState({ site, account, loaded: true, error: null });
+      setState({ site, account, pages, loaded: true, error: null });
     } catch (error) {
       setState((previous) => ({ ...previous, loaded: true, error: (error as Error).message }));
     }

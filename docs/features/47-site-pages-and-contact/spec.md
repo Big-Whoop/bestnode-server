@@ -1,6 +1,6 @@
 # F47: Site pages and contact form
 
-- **Status:** draft
+- **Status:** built ([verification](verification.md))
 - **Repositories:** server only. The protocol and the client do not change.
 - **Builds on:** F05 (accounts, mail, site settings), F13 (admins), F42 (closing accounts), the per-visitor limits
   behind a proxy (PR 180).

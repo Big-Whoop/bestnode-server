@@ -11,6 +11,7 @@ import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
 import type { AccountClient, Closure, NewToken } from '@/lib/types';
 import { closureLines, typedName } from '@/lib/users';
+import { PrivacyLink } from '@/pages/SitePages';
 
 /** The WebSocket URL of this site, which a client's settings need next to the token. */
 export function linkUrl(location: Pick<Location, 'protocol' | 'host'> = window.location): string {
@@ -394,6 +395,7 @@ function CloseAccount({ username }: { username: string }) {
               {closure && closureLines(closure).map((line) => <li key={line}>{line[0].toLocaleUpperCase(locale()) + line.slice(1)}.</li>)}
             </ul>
             <p className="font-medium text-danger">{t('account.final')}</p>
+            <PrivacyLink text="privacy.closing" />
             <Field label={t('account.typeName', { username })}>
               <input className={input} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
             </Field>
