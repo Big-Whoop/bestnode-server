@@ -236,6 +236,7 @@ function Shell() {
         <nav className="order-last flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-sm sm:order-none sm:w-auto sm:flex-1">
           {link('/tournaments', path.startsWith('/tournaments'), t('app.nav.tournaments'))}
           {link('/series', path.startsWith('/series'), t('app.nav.series'))}
+          {link('/games', path === '/games' || path.startsWith('/games/'), t('app.nav.games'))}
           {link('/rankings', path.startsWith('/rankings'), t('app.nav.rankings'))}
           <OnlineLink active={path === '/online'} />
           <UpdateNotice update={update} />

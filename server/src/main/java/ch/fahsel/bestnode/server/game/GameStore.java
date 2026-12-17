@@ -206,6 +206,29 @@ public class GameStore {
 		return select.map(this::summary).all();
 	}
 
+	/**
+	 * How many stored games {@link #games(UUID, Collection, int, int)} pages through: of a tournament, or all, of the
+	 * tournaments in {@code visible} only, unless it is {@code null}.
+	 */
+	public Mono<Long> count(UUID tournamentId, Collection<UUID> visible) {
+		List<String> conditions = new ArrayList<>();
+		if (tournamentId != null) {
+			conditions.add("tournament_id = :tournamentId");
+		}
+		if (visible != null) {
+			conditions.add("tournament_id = any(:visible)");
+		}
+		String where = conditions.isEmpty() ? "" : " where " + String.join(" and ", conditions);
+		DatabaseClient.GenericExecuteSpec select = database.sql("select count(*) as games from game" + where);
+		if (tournamentId != null) {
+			select = select.bind("tournamentId", tournamentId);
+		}
+		if (visible != null) {
+			select = select.bind("visible", visible.toArray(UUID[]::new));
+		}
+		return select.map(row -> row.get("games", Long.class)).one();
+	}
+
 	/** The tournament a stored game belongs to, if the game is known and has one. */
 	public Mono<Optional<UUID>> tournamentOf(UUID gameId) {
 		return database.sql("select tournament_id from game where id = :id")

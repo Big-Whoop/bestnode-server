@@ -91,6 +91,51 @@ public class LiveController {
 		});
 	}
 
+	/**
+	 * One page of the running games, newest first, or of the finished ones, newest first, with how many there are in
+	 * all: the games page pages through both lists.
+	 */
+	@GetMapping("/page")
+	public Mono<GamePage> page(@AuthenticationPrincipal Account account, @RequestParam String status,
+			@RequestParam(required = false) UUID tournament, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
+		if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+			return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"page must not be negative and size between 1 and " + MAX_PAGE_SIZE));
+		}
+		if (!status.equals("running") && !status.equals("finished")) {
+			return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "status is running or finished"));
+		}
+		Mono<Optional<Set<UUID>>> visibleTournaments = account != null && account.admin() ? Mono.just(Optional.empty())
+				: tournaments.visible(account).map(Optional::of);
+		return visibleTournaments.flatMap(visibleOrAll -> {
+			Set<UUID> visible = visibleOrAll.orElse(null);
+			if (status.equals("running")) {
+				return Flux.defer(() -> Flux.fromIterable(live.running()))
+					.map(LiveGame::entry)
+					.filter(entry -> visible == null || visible.contains(entry.header().tournamentId()))
+					.filter(entry -> tournament == null || tournament.equals(entry.header().tournamentId()))
+					.collectList()
+					.map(all -> new GamePage(all.stream().skip((long) page * size).limit(size).toList(), all.size(),
+							page, size));
+			}
+			return Mono.zip(store.games(tournament, visible, page, size).map(GameListEntry::of).collectList(),
+					store.count(tournament, visible))
+				.map(both -> new GamePage(both.getT1(), both.getT2(), page, size));
+		});
+	}
+
+	/**
+	 * One page of a list of games.
+	 *
+	 * @param games the games on the page
+	 * @param total how many games the list has on all its pages
+	 * @param page the page, 0 first
+	 * @param pageSize how many games a full page has
+	 */
+	public record GamePage(List<GameListEntry> games, long total, int page, int pageSize) {
+	}
+
 	/** One game, running or stored, with its moves and their analysis. */
 	@GetMapping("/{id}")
 	public Mono<ResponseEntity<GameView>> game(@AuthenticationPrincipal Account account, @PathVariable UUID id) {

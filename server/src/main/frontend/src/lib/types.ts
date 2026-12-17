@@ -260,6 +260,14 @@ export interface LoadView {
   peak: MachineLoad;
 }
 
+/** One page of the running or the finished games, with how many there are. */
+export interface GamePage {
+  games: GameListEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 export interface GameListEntry {
   header: GameHeader;
   status: GameStatus;
@@ -700,6 +708,14 @@ export interface QueueView {
   running?: { id: string; name?: string | null } | null;
   /** Why its start from the queue was refused, or null. */
   refusal?: { at: string; reason: string } | null;
+}
+
+/** One page of the tournaments of one status, with how many there are. */
+export interface TournamentPage {
+  tournaments: TournamentSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface TournamentSummary {

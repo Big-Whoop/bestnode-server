@@ -43,6 +43,9 @@ public class TournamentController {
 
 	static final MediaType PGN = MediaType.parseMediaType("application/x-chess-pgn");
 
+	/** The most tournaments one page of the list has. */
+	static final int MAX_PAGE_SIZE = 100;
+
 	private final TournamentDirector director;
 
 	private final TournamentRepository repository;
@@ -96,6 +99,28 @@ public class TournamentController {
 		}
 		TournamentStatus filter = wanted;
 		return answer(tournaments -> tournaments.list(filter, account, access.guestSpectating()), HttpStatus.OK);
+	}
+
+	/** One page of the tournaments of one status, with how many there are; the tournaments page pages through them. */
+	@GetMapping("/tournaments/page")
+	public Mono<ResponseEntity<Object>> page(@AuthenticationPrincipal Account account, @RequestParam String status,
+			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+		TournamentStatus wanted;
+		try {
+			wanted = TournamentStatus.of(status);
+		}
+		catch (IllegalStateException e) {
+			return Mono.just(ResponseEntity.badRequest()
+				.body(Failure.invalid("status", "registering, running, finished or cancelled")));
+		}
+		if (page < 0) {
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("page", "not negative")));
+		}
+		if (size < 1 || size > MAX_PAGE_SIZE) {
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("size", "between 1 and " + MAX_PAGE_SIZE)));
+		}
+		return answer(tournaments -> tournaments.page(wanted, account, access.guestSpectating(), page, size),
+				HttpStatus.OK);
 	}
 
 	@PostMapping("/tournaments")

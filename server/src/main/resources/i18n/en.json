@@ -623,5 +623,6 @@
   "lack.label.noMultiPv": "no MultiPV",
   "lack.label.multiPvUpTo": "MultiPV up to {max}",
   "lack.label.noPonder": "no Ponder",
-  "lack.label.noChess960": "no Chess960"
+  "lack.label.noChess960": "no Chess960",
+  "app.nav.games": "Games"
 }

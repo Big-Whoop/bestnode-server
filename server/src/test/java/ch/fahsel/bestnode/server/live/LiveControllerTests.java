@@ -157,6 +157,41 @@ class LiveControllerTests {
 	}
 
 	@Test
+	void pagesThroughRunningAndFinishedGamesWithTheirTotal() {
+		Instant base = Instant.parse("2200-01-01T00:00:00Z").plusSeconds(System.nanoTime() % 1_000_000 * 100);
+		UUID oldest = save(base, List.of());
+		UUID middle = save(base.plusSeconds(10), List.of());
+		UUID newest = save(base.plusSeconds(20), List.of());
+
+		LiveController.GamePage first = page("/api/games/page?status=finished&size=2&page=0");
+		assertThat(first.games()).extracting(entry -> entry.header().id()).containsExactly(newest, middle);
+		assertThat(first.total()).isGreaterThanOrEqualTo(3);
+		assertThat(first.page()).isZero();
+		assertThat(first.pageSize()).isEqualTo(2);
+		assertThat(page("/api/games/page?status=finished&size=2&page=1").games()).extracting(entry -> entry.header().id())
+			.first()
+			.isEqualTo(oldest);
+
+		UUID one = UUID.randomUUID();
+		UUID two = UUID.randomUUID();
+		start(one);
+		start(two);
+		LiveController.GamePage running = page("/api/games/page?status=running&size=1");
+		assertThat(running.games()).hasSize(1);
+		assertThat(running.total()).isGreaterThanOrEqualTo(2);
+		List<UUID> all = new java.util.ArrayList<>();
+		for (int at = 0; at < running.total(); at++) {
+			all.addAll(page("/api/games/page?status=running&size=1&page=" + at).games().stream()
+				.map(entry -> entry.header().id()).toList());
+		}
+		assertThat(all).contains(one, two).doesNotHaveDuplicates();
+
+		http().get().uri("/api/games/page?status=paused").exchange().expectStatus().isBadRequest();
+		http().get().uri("/api/games/page?status=running&size=101").exchange().expectStatus().isBadRequest();
+		http().get().uri("/api/games/page?status=finished&page=-1").exchange().expectStatus().isBadRequest();
+	}
+
+	@Test
 	void waitsForAGameAskedForJustBeforeItStarts() {
 		// A page following into a game opens its stream as soon as the tournament names the game, which can be a
 		// moment before the game has started.
@@ -222,6 +257,12 @@ class LiveControllerTests {
 		GameFixtures.save(store, GameFixtures.finished(id, startedAt, Result.WHITE_WINS, moves))
 			.block(Duration.ofSeconds(10));
 		return id;
+	}
+
+	private LiveController.GamePage page(String uri) {
+		return http().get().uri(uri).exchange().expectStatus().isOk().expectBody(LiveController.GamePage.class)
+			.returnResult()
+			.getResponseBody();
 	}
 
 	private List<GameListEntry> list(String uri) {
