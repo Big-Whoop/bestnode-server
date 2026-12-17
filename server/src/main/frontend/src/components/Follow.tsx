@@ -41,6 +41,18 @@ const SITE_KEY = 'bestnode.follow.site';
 
 const isSite = (follow: Follow | null | undefined) => follow?.target.kind === 'site';
 
+/** The follows of tournaments the tab keeps, which a follow of the site ends (F49). */
+function tournamentFollowKeys(): string[] {
+  const keys: string[] = [];
+  for (let index = 0; index < window.sessionStorage.length; index++) {
+    const key = window.sessionStorage.key(index);
+    if (key && key.startsWith('bestnode.follow.') && key !== SITE_KEY && !key.endsWith('.off')) {
+      keys.push(key);
+    }
+  }
+  return keys;
+}
+
 /**
  * Tells the server what the page follows, so that games wait for it: only once it saw the game on screen being
  * played or has a game to go to, because before that it does not move on its own; nothing at all is a delete.
@@ -104,8 +116,12 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
     }
   }, []);
   const save = (next: Follow | null, { tell = true }: { tell?: boolean } = {}) => {
-    // A follow of the site and one of the tournament exclude each other (F49).
-    window.sessionStorage.removeItem(isSite(next) ? storageKey(tournament) : SITE_KEY);
+    // A follow of the site and one of a tournament exclude each other (F49).
+    if (isSite(next)) {
+      tournamentFollowKeys().forEach((key) => window.sessionStorage.removeItem(key));
+    } else {
+      window.sessionStorage.removeItem(SITE_KEY);
+    }
     if (next) {
       window.sessionStorage.setItem(isSite(next) ? SITE_KEY : storageKey(tournament), JSON.stringify(next));
     } else {
@@ -160,7 +176,9 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
     if (!view || !follow) {
       return;
     }
-    const next = isSite(follow) ? stepSite(siteGames, current, follow) : stepTournament(view, current, follow, Date.now(), ranks);
+    const next = isSite(follow)
+      ? stepSite(siteGames, current, follow, Date.now(), !ended(view, current))
+      : stepTournament(view, current, follow, Date.now(), ranks);
     if (next.action === 'stop') {
       save(null);
       if (next.notice) {
@@ -194,9 +212,8 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
     save({ target: follow!.target, from: to, seen: null, to: null }, { tell: false });
     navigate(`/games/${encodeURIComponent(to)}`, { force: true });
   }
-  const onScreenEnded = isSite(follow)
-    ? siteGames != null && !siteGames.some((game) => game.game.gameId === current)
-    : view?.status === 'running' && view != null && ended(view, current);
+  // A follow of the site goes on after the tournament on screen has ended (F49).
+  const onScreenEnded = view != null && (isSite(follow) || view.status === 'running') && ended(view, current);
   const waiting = active && current !== TOURNAMENT_PAGE && follow.from === current && follow.seen != null && onScreenEnded;
   const dialog: FollowDialog | null = stopped
     ? { kind: 'stopped', game: stopped.game, target: stopped.target }
@@ -269,16 +286,19 @@ export function FollowSelect({
   onChange: (target: FollowTarget | null) => void;
 }) {
   // A follow of the site goes on after the tournament on screen has ended, and can be ended here (F49).
-  const running = view.status === 'running' || view.status === 'registering' || follow?.target.kind === 'site';
+  const playing = view.status === 'running' || view.status === 'registering';
+  const running = playing || follow?.target.kind === 'site';
+  // The site followed in another variant than this tournament's (F49): shown so that it can be ended here.
+  const otherSite = follow?.target.kind === 'site' && follow.target.variant !== variantOf(view) ? follow.target : null;
   const present = view.entries.filter((entry) => entry.status !== 'removed');
   const entrants = present.map((entry) => entry.id);
   const name = displayNames(present);
   const option = (target: FollowTarget, label: string) => (
-    <option key={keyOf(target)} value={keyOf(target)} disabled={!hasGames(view, current, target)}>
+    <option key={keyOf(target)} value={keyOf(target)} disabled={(!playing && target.kind !== 'site') || !hasGames(view, current, target)}>
       {label}
     </option>
   );
-  const waiting = follow && running && follow.from === current && follow.seen != null && follow.target.kind !== 'site' && ended(view, current);
+  const waiting = follow && running && follow.from === current && follow.seen != null && ended(view, current);
   const label = current === TOURNAMENT_PAGE && view.status === 'registering' ? 'Follow from the start' : 'Follow';
   return (
     <label className="flex min-w-0 items-center gap-2 text-sm">
@@ -301,6 +321,7 @@ export function FollowSelect({
         {option({ kind: 'any' }, 'Any running')}
         {option({ kind: 'strongest' }, 'Strongest in this tournament')}
         {option({ kind: 'site', variant: variantOf(view) }, siteLabel(variantOf(view)))}
+        {otherSite && option(otherSite, siteLabel(otherSite.variant))}
         {entrants.map((entrant) => option({ kind: 'engine', entrant }, name(entrant)))}
       </select>
       {waiting && <span className="text-muted-foreground truncate text-xs">waiting…</span>}
@@ -551,7 +572,14 @@ function SiteGameCard({ game, tournament }: { game: StrongGame; tournament: stri
   );
 }
 
-function Going({ control, view, to, site }: { control: FollowControl; view: TournamentView; to: string; site?: StrongGame }) {
+function Going({ control, view, to, site: listed }: { control: FollowControl; view: TournamentView; to: string; site?: StrongGame }) {
+  // The game of the site as it was chosen, also once it is no longer in the list (it ended, or the list changed).
+  const [site, setSite] = useState(listed);
+  useEffect(() => {
+    if (listed) {
+      setSite(listed);
+    }
+  }, [listed]);
   // From when the page saw the game start, kept with the follow, so that a reload does not start the countdown again;
   // a game of the site waits as long as its own tournament says (F49).
   const [until] = useState(

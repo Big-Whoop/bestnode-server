@@ -9,6 +9,8 @@ import ch.fahsel.bestnode.server.game.GameFixtures;
 import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.live.Followers.Follow;
 import ch.fahsel.bestnode.server.live.Followers.Target;
+import ch.fahsel.bestnode.server.tournament.RankingsLifecycle;
+import ch.fahsel.bestnode.server.tournament.SiteRanking;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
@@ -28,6 +30,10 @@ class FollowersTests {
 	private static final UUID ENDED = UUID.randomUUID();
 
 	private static final Duration TEN = Duration.ofSeconds(10);
+
+	/** The site's ranking: only alpha has a place. */
+	private static final SiteRanking RANKS = (variant, entrant, version, features) -> entrant.equals("a/alpha")
+			? new RankingsLifecycle.SiteRank(1, false, 1) : null;
 
 	private final GameEvents events = new GameEvents();
 
@@ -216,6 +222,8 @@ class FollowersTests {
 		GameSetup chess960 = new GameSetup(UUID.randomUUID(), other, "Cup", "1.1.1", alphaGame.white(), alphaGame.black(),
 				alphaGame.startFen(), alphaGame.timeControl(), 1, false, null, null, null, Variant.CHESS960);
 		assertThat(followers.expected(chess960, Instant.now())).isEmpty();
+		assertThat(followers.expected(gammaGame, Instant.now())).as("no side ranked: never chosen, so never waits")
+			.isEmpty();
 	}
 
 	@Test
@@ -227,7 +235,7 @@ class FollowersTests {
 
 	@Test
 	void keepsNoMoreViewersThanItMay() {
-		Followers few = new Followers(games, new FollowProperties(Duration.ofMillis(200),
+		Followers few = new Followers(games, RANKS, new FollowProperties(Duration.ofMillis(200),
 				Duration.ofSeconds(5), 1));
 		Follow follow = new Follow(TOURNAMENT, Target.parse("any"), ENDED, null);
 		few.watched(viewer, null, Flux.never()).subscribe();
@@ -238,7 +246,7 @@ class FollowersTests {
 	}
 
 	private Followers followers(Duration grace) {
-		return new Followers(games, new FollowProperties(Duration.ofMillis(200), grace, 100));
+		return new Followers(games, RANKS, new FollowProperties(Duration.ofMillis(200), grace, 100));
 	}
 
 	private static GameSetup game(String white, String black, UUID continues) {

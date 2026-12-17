@@ -341,6 +341,13 @@ describe('follow', () => {
       expect(step(view, 'g1', settling, 1_000 + SETTLE_MS)).toEqual({ action: 'go', gameId: 'g3' });
     });
 
+    it('keeps the game it chose when the lead changes during the countdown', () => {
+      const view = ranked([game(1, 'e', 'f', 'played', 'g1'), game(2, 'c', 'd', 'playing', 'g2'), game(3, 'a', 'b', 'playing', 'g3')]);
+      expect(step(view, 'g1', { ...follow({ kind: 'strongest' }, 'g1', []), to: 'g2' })).toEqual({ action: 'go', gameId: 'g2' });
+      expect(stepSite([site('s1', 't2', 1, 2), site('s2', 't1', 3, 4)], 'g1', { ...siteFollow('g1', []), to: 's2' })).toEqual({ action: 'go', gameId: 's2' });
+      expect(step({ ...view, status: 'finished' }, 'g1', { ...follow({ kind: 'strongest' }, 'g1', []), to: 'g2' }).action).toBe('stop');
+    });
+
     it('ends with the tournament, and with no game left', () => {
       expect(step(ranked([game(1, 'a', 'b', 'played', 'g1')]), 'g1', follow({ kind: 'strongest' }, 'g1', []))).toEqual({ action: 'stop', notice: true });
       expect(hasGames(ranked([game(1, 'a', 'b', 'playing', 'g1')]), 'g1', { kind: 'strongest' })).toBe(false);
@@ -388,6 +395,12 @@ describe('follow', () => {
       expect(stepSite(ended, 'g1', older.action === 'wait' ? older.follow : siteFollow('g1', []), 5_000 + SETTLE_MS)).toEqual({ action: 'go', gameId: 's1' });
       expect(stepSite([], 'g1', siteFollow('g1', []), 99_000).action).toBe('wait');
       expect(stepSite(null, 'g1', siteFollow('g1', [])).action).toBe('wait');
+    });
+
+    it('waits on a game without a ranked side while it is still played', () => {
+      const games = [site('s1', 't2', 1, 5)];
+      expect(stepSite(games, 'g1', siteFollow('g1', []), 0, true)).toEqual({ action: 'wait', follow: siteFollow('g1', ['s1']) });
+      expect(stepSite(games, 'g1', siteFollow('g1', ['s1']), 0, true).action).toBe('wait');
     });
 
     it('counts the games already playing as seen when the site is chosen', () => {

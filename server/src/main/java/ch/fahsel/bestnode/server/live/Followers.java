@@ -4,6 +4,7 @@ import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.StartGate;
+import ch.fahsel.bestnode.server.tournament.SiteRanking;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -41,8 +42,12 @@ public class Followers implements StartGate {
 
 	private final FollowProperties properties;
 
-	public Followers(LiveGames games, FollowProperties properties) {
+	/** Whether a side of a game has a place on the site, for a follow of the site (F49). */
+	private final SiteRanking rankings;
+
+	public Followers(LiveGames games, SiteRanking rankings, FollowProperties properties) {
 		this.games = games;
+		this.rankings = rankings;
 		this.properties = properties;
 	}
 
@@ -247,7 +252,8 @@ public class Followers implements StartGate {
 			if (follow.to() != null) {
 				return follow.to().equals(game);
 			}
-			return !game.equals(follow.from()) && ended(follow.from()) && follow.target().matches(setup);
+			return !game.equals(follow.from()) && ended(follow.from()) && follow.target().matches(setup)
+					&& (!follow.target().site() || ranked(setup));
 		}).map(Map.Entry::getKey).collect(Collectors.toSet());
 	}
 
@@ -257,6 +263,19 @@ public class Followers implements StartGate {
 	 */
 	private boolean ended(UUID game) {
 		return game == null || games.game(game).map(live -> live.entry().status() != GameStatus.RUNNING).orElse(true);
+	}
+
+	/**
+	 * Whether a side of the game has a place in the site's ranking of its variant: a follow of the site can go only
+	 * into such a game (F49), so only such a game waits for it.
+	 */
+	private boolean ranked(GameSetup setup) {
+		return ranked(setup, setup.white()) || ranked(setup, setup.black());
+	}
+
+	private boolean ranked(GameSetup setup, Player player) {
+		return rankings.rank(setup.variant(), player.client() + "/" + player.engine().name(), player.engine().idName(),
+				player.features()) != null;
 	}
 
 	/** Forgets the viewers that follow but are gone. */

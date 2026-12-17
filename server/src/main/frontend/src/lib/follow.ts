@@ -203,6 +203,10 @@ export function step(
   const fresh = current === TOURNAMENT_PAGE ? playingIds(view, current) : null;
   const waiting: Follow =
     follow.from === current ? follow : { ...follow, from: current, seen: fresh, to: null, endedAt: undefined };
+  if (waiting.to && view.status === 'running') {
+    // Chosen once per switch: a change of the lead meanwhile does not change it (F49).
+    return { action: 'go', gameId: waiting.to };
+  }
   if (view.status === 'registering' || unpaired(view)) {
     // Chosen before the start, or started without its games yet: the first fitting game is new.
     return { action: 'wait', follow: { ...waiting, seen: waiting.seen ?? [] } };
@@ -260,19 +264,24 @@ export function step(
 
 /**
  * The next step of following the strongest engine on the site (F49), given the site's running games of the variant
- * strongest first (`games`, null until the page has them) and the game on screen: as `step` does for a tournament,
- * but across tournaments and without an end. While the game on screen is among them it waits and keeps `seen`; once
- * it has ended, it goes to the strongest game that started since, else after `SETTLE_MS` to the strongest game
- * being played, else it waits until one is played.
+ * strongest first (`games`, null until the page has them), the game on screen and whether it is still being played
+ * (`playingOnScreen`, from its tournament: a game without a ranked side is not among `games`): as `step` does for a
+ * tournament, but across tournaments and without an end. While the game on screen is played it waits and keeps
+ * `seen`; once it has ended, it goes to the strongest game that started since, else after `SETTLE_MS` to the
+ * strongest game being played, else it waits until one is played. A game once chosen stays chosen.
  */
 export function stepSite(
   games: StrongGame[] | null,
   current: string,
   follow: Follow,
   now: number = Date.now(),
+  playingOnScreen = false,
 ): { action: 'wait'; follow: Follow } | { action: 'go'; gameId: string } {
   const waiting: Follow =
     follow.from === current ? follow : { ...follow, from: current, seen: null, to: null, endedAt: undefined, unseen: undefined };
+  if (waiting.to) {
+    return { action: 'go', gameId: waiting.to };
+  }
   if (games == null) {
     return { action: 'wait', follow: waiting };
   }
@@ -282,7 +291,7 @@ export function stepSite(
     // Chosen here: what plays now is not new.
     return { action: 'wait', follow: { ...waiting, seen: playing, unseen: undefined } };
   }
-  if (current !== TOURNAMENT_PAGE && ids.includes(current)) {
+  if (current !== TOURNAMENT_PAGE && (playingOnScreen || ids.includes(current))) {
     return { action: 'wait', follow: { ...waiting, seen: playing, endedAt: undefined } };
   }
   const { seen } = waiting;

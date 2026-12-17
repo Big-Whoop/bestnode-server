@@ -26,7 +26,7 @@ import reactor.core.publisher.Mono;
  * rated games, keeps them for the API and writes the day's snapshot of every listed setup.
  */
 @Component
-public class RankingsLifecycle implements SmartLifecycle {
+public class RankingsLifecycle implements SmartLifecycle, SiteRanking {
 
 	private static final Logger LOG = LoggerFactory.getLogger(RankingsLifecycle.class);
 
@@ -135,6 +135,7 @@ public class RankingsLifecycle implements SmartLifecycle {
 	 * first by place and then provisional ones by rating, found as {@link #rating} finds it; {@code null} before the
 	 * first computation or when the engine has no rated setup.
 	 */
+	@Override
 	public SiteRank rank(Variant variant, String entrant, String version, Features features) {
 		Rankings.Ranking ranking = latest.get().get(variant);
 		return ranking == null ? null : rank(ranking, entrant, version, features);

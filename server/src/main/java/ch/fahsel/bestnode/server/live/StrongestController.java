@@ -30,6 +30,9 @@ public class StrongestController {
 	/** How long a game waits for its followers when its tournament does not say (ADR 0025). */
 	static final int DEFAULT_FOLLOW_WAIT_SECONDS = 20;
 
+	/** Every how many ticks the viewer's visible tournaments and their waits are asked again. */
+	private static final long RECHECK = 10;
+
 	private final Strongest strongest;
 
 	private final TournamentDirector tournaments;
@@ -74,9 +77,10 @@ public class StrongestController {
 			AtomicLong sequence = new AtomicLong();
 			return Flux.interval(Duration.ZERO, properties.boardInterval())
 				.onBackpressureDrop()
-				.map(tick -> strongest.games(parsed))
+				// whenever the games change, and every RECHECK ticks, so that a tournament that became hidden drops out
+				.map(tick -> Map.entry(tick / RECHECK, strongest.games(parsed)))
 				.distinctUntilChanged()
-				.concatMap(games -> visible(account, games), 1)
+				.concatMap(entry -> visible(account, entry.getValue()), 1)
 				.distinctUntilChanged()
 				.map(games -> new LiveEvent("games", sequence.incrementAndGet(), new StrongGames(games)));
 		});

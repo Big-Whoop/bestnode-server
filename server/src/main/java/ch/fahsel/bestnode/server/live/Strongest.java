@@ -4,8 +4,8 @@ import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.server.game.Competitor;
 import ch.fahsel.bestnode.server.game.GameHeader;
-import ch.fahsel.bestnode.server.tournament.RankingsLifecycle;
 import ch.fahsel.bestnode.server.tournament.RankingsLifecycle.SiteRank;
+import ch.fahsel.bestnode.server.tournament.SiteRanking;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -23,9 +23,9 @@ public class Strongest {
 
 	private final LiveGames games;
 
-	private final RankingsLifecycle rankings;
+	private final SiteRanking rankings;
 
-	public Strongest(LiveGames games, RankingsLifecycle rankings) {
+	public Strongest(LiveGames games, SiteRanking rankings) {
 		this.games = games;
 		this.rankings = rankings;
 	}
