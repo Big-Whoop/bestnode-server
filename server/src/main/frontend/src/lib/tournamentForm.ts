@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { isMoveTime, scaled, stagesOf } from './clock';
 import { defaultTiebreaks } from './tiebreaks';
 import { MAX_SWISS_ROUNDS } from './schedule';
@@ -305,10 +306,10 @@ function positionsOf(form: TournamentForm): { startFens: string[]; chess960Posit
     const numbers = text.split(/[\s,]+/).map(Number);
     const bad = numbers.find((n) => n > 959);
     if (bad != null) {
-      return { startFens: [], chess960Positions: [], problem: `not a Chess960 number (0–959): ${bad}` };
+      return { startFens: [], chess960Positions: [], problem: t('form.problem.chess960Number', { number: String(bad) }) };
     }
     return numbers.length > 100
-      ? { startFens: [], chess960Positions: [], problem: 'at most 100 positions' }
+      ? { startFens: [], chess960Positions: [], problem: t('form.problem.maxPositions') }
       : { startFens: [], chess960Positions: numbers };
   }
   const startFens = text
@@ -316,7 +317,7 @@ function positionsOf(form: TournamentForm): { startFens: string[]; chess960Posit
     .map((line) => line.trim())
     .filter((line) => line !== '');
   const bad = startFens.find((fen) => !(form.variant === 'chess960' ? FEN_960 : FEN).test(fen));
-  return { startFens, chess960Positions: [], problem: bad ? `not a FEN: ${bad}` : undefined };
+  return { startFens, chess960Positions: [], problem: bad ? t('form.problem.notFen', { fen: bad }) : undefined };
 }
 
 /** The settings of a form, or the problems by field, checked as the server checks them. */
@@ -325,19 +326,19 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
   const number = (text: string) => (text.trim() === '' ? NaN : Number(text));
   const name = form.name.trim();
   if (name.length < 1 || name.length > 80) {
-    problems.name = 'between 1 and 80 characters';
+    problems.name = t('form.problem.name');
   }
   const { initialMs, incrementMs, timeControl } = clockOf(form, problems);
   const timeOdds = oddsOf(form, problems);
   const multiPv = number(form.multiPv);
   if (!(Number.isInteger(multiPv) && multiPv >= 1 && multiPv <= 8)) {
-    problems.multiPv = 'between 1 and 8';
+    problems.multiPv = t('form.problem.between', { min: '1', max: '8' });
   }
   const openSlots = form.openSlots.trim() === '' ? 0 : number(form.openSlots);
   if (!(Number.isInteger(openSlots) && openSlots >= 0 && openSlots <= 64)) {
-    problems.openSlots = 'between 0 and 64';
+    problems.openSlots = t('form.problem.between', { min: '0', max: '64' });
   } else if (form.slots.length + openSlots > 64) {
-    problems.openSlots = `at most 64 slots in all, ${form.slots.length} listed`;
+    problems.openSlots = t('form.problem.maxSlots', { listed: form.slots.length });
   }
   const join = engineJoinProblems(form);
   Object.assign(problems, join);
@@ -348,17 +349,17 @@ export function settingsOf(form: TournamentForm): { settings?: TournamentSetting
     // a round robin has no challengers (F17)
     .map(({ challenger, ...slot }) => (gauntlet && challenger ? { ...slot, challenger: true } : slot));
   if (gauntlet && openSlots === 0 && slots.length > 0 && slots.every((slot) => 'challenger' in slot)) {
-    problems.slots = 'a gauntlet needs engines in the field: leave a slot unmarked, or open slots';
+    problems.slots = t('form.problem.gauntletField');
   }
   const swiss = form.format === 'swiss';
   // a Swiss plays one cycle, round by round (F36): its fields for them are hidden and sent as the server needs them
   const cycles = swiss ? 1 : number(form.cycles);
   if (!(Number.isInteger(cycles) && cycles >= 1 && cycles <= MAX_CYCLES)) {
-    problems.cycles = `between 1 and ${MAX_CYCLES}`;
+    problems.cycles = t('form.problem.between', { min: '1', max: String(MAX_CYCLES) });
   }
   const rounds = form.swissRounds.trim() === '' ? null : number(form.swissRounds);
   if (swiss && rounds != null && !(Number.isInteger(rounds) && rounds >= 1 && rounds <= MAX_SWISS_ROUNDS)) {
-    problems.swissRounds = `between 1 and ${MAX_SWISS_ROUNDS}, or empty for the default`;
+    problems.swissRounds = t('form.problem.swissRounds', { max: String(MAX_SWISS_ROUNDS) });
   }
   const fromBook = form.source === 'book';
   const { startFens, chess960Positions, problem } = fromBook ? { startFens: [], chess960Positions: [] } : positionsOf(form);
@@ -419,7 +420,7 @@ export const ENGINE_JOIN: readonly EngineJoin[] = ['same-client', 'other-clients
  * can fill something, when the checkboxes can be used. It never binds the slots: engines entered by hand always play.
  */
 export function engineJoinProblems(form: TournamentForm): Record<string, string> {
-  return form.engineJoin.length === 0 && form.autoJoin && autoJoinFillable(form) ? { engineJoin: 'choose whose engines auto-join adds' } : {};
+  return form.engineJoin.length === 0 && form.autoJoin && autoJoinFillable(form) ? { engineJoin: t('form.problem.engineJoin') } : {};
 }
 
 /** Whether the form has slots that auto-join could fill at the start: open slots or invited users (F21). */
@@ -435,20 +436,20 @@ export function autoJoinFillable(form: TournamentForm): boolean {
 /** The opening book of a form (F19); problems go into `problems`. */
 function openingsOf(form: TournamentForm, problems: Record<string, string>): Openings {
   if (form.book === '') {
-    problems.book = 'choose a book';
+    problems.book = t('form.problem.book');
   }
   const openings: Openings = { book: form.book, order: form.bookOrder };
   if (form.bookOrder === 'sequential') {
     const start = form.bookStart.trim() === '' ? 1 : Number(form.bookStart);
     if (!(Number.isInteger(start) && start >= 1)) {
-      problems.bookStart = 'a line number from 1';
+      problems.bookStart = t('form.problem.bookStart');
     }
     openings.start = start;
   }
   if (form.bookPlies.trim() !== '') {
     const plies = Number(form.bookPlies);
     if (!(Number.isInteger(plies) && plies >= 1 && plies <= 100)) {
-      problems.bookPlies = 'between 1 and 100, or empty for the whole line';
+      problems.bookPlies = t('form.problem.bookPlies');
     }
     openings.plies = plies;
   }
@@ -467,14 +468,14 @@ function rulesOf(form: TournamentForm, problems: Record<string, string>): Adjudi
   const whole = (text: string, field: string, min: number, max: number) => {
     const value = text.trim() === '' ? NaN : Number(text);
     if (!(Number.isInteger(value) && value >= min && value <= max)) {
-      problems[field] = `between ${min} and ${max}`;
+      problems[field] = t('form.problem.between', { min: String(min), max: String(max) });
     }
     return value;
   };
   const cp = (text: string, field: string, min: number, max: number) => {
     const value = text.trim() === '' ? NaN : Math.round(Number(text) * 100);
     if (!(value >= min && value <= max)) {
-      problems[field] = `between ${(min / 100).toFixed(2)} and ${(max / 100).toFixed(2)}`;
+      problems[field] = t('form.problem.between', { min: (min / 100).toFixed(2), max: (max / 100).toFixed(2) });
     }
     return value;
   };
@@ -512,31 +513,36 @@ function rulesOf(form: TournamentForm, problems: Record<string, string>): Adjudi
  * when it can play.
  */
 export function engineLack(engine: EngineView, form: Pick<TournamentForm, 'multiPv' | 'ponder' | 'variant'>): string | null {
-  const multiPv = Number(form.multiPv);
-  if (Number.isInteger(multiPv) && multiPv >= 2) {
-    if (engine.multiPvMax == null) {
-      return 'the engine has no MultiPV option';
-    }
-    if (engine.multiPvMax < multiPv) {
-      return `the engine offers MultiPV up to ${engine.multiPvMax}, the tournament needs ${multiPv}`;
-    }
-  }
-  if (form.ponder && !engine.ponder) {
-    return 'the engine has no Ponder option';
-  }
-  if (form.variant === 'chess960' && !engine.chess960) {
-    return 'the engine has no UCI_Chess960 option, or its client is too old';
-  }
-  return null;
+  const lack = lackOf(engine, form);
+  return lack && t(`lack.${lack.kind}`, lack.params);
 }
 
 /** A lack in a few words, for the engine picker: "no MultiPV", "MultiPV up to 2", "no Ponder", "no Chess960". */
-export function lackLabel(lack: string): string {
-  const upTo = /MultiPV up to (\d+)/.exec(lack);
-  if (upTo) {
-    return `MultiPV up to ${upTo[1]}`;
+export function engineLackLabel(engine: EngineView, form: Pick<TournamentForm, 'multiPv' | 'ponder' | 'variant'>): string | null {
+  const lack = lackOf(engine, form);
+  return lack && t(`lack.label.${lack.kind}`, lack.params);
+}
+
+function lackOf(
+  engine: EngineView,
+  form: Pick<TournamentForm, 'multiPv' | 'ponder' | 'variant'>,
+): { kind: 'noMultiPv' | 'multiPvUpTo' | 'noPonder' | 'noChess960'; params?: Record<string, string> } | null {
+  const multiPv = Number(form.multiPv);
+  if (Number.isInteger(multiPv) && multiPv >= 2) {
+    if (engine.multiPvMax == null) {
+      return { kind: 'noMultiPv' };
+    }
+    if (engine.multiPvMax < multiPv) {
+      return { kind: 'multiPvUpTo', params: { max: String(engine.multiPvMax), needs: String(multiPv) } };
+    }
   }
-  return lack.includes('UCI_Chess960') ? 'no Chess960' : lack.replace(/^the engine has (no \w+) option$/, '$1');
+  if (form.ponder && !engine.ponder) {
+    return { kind: 'noPonder' };
+  }
+  if (form.variant === 'chess960' && !engine.chess960) {
+    return { kind: 'noChess960' };
+  }
+  return null;
 }
 
 /**
@@ -614,17 +620,17 @@ export function clockOf(form: TournamentForm, problems: Record<string, string>):
   if (form.clockType === 'movetime') {
     const moveTimeMs = Math.round(number(form.seconds) * 1000);
     if (!(moveTimeMs >= 100 && moveTimeMs <= 600_000)) {
-      problems.seconds = 'between 0.1 and 600 s';
+      problems.seconds = t('form.problem.moveTime');
     }
     return { initialMs: moveTimeMs, incrementMs: 0, timeControl: { type: 'movetime', moveTimeMs, initialMs: moveTimeMs, incrementMs: 0 } };
   }
   const initialMs = Math.round(number(form.seconds) * 1000);
   if (!(initialMs >= 1_000 && initialMs <= 6 * 3_600_000)) {
-    problems.seconds = 'between 1 and 21600 s';
+    problems.seconds = t('form.problem.seconds');
   }
   const incrementMs = Math.round(number(form.incrementMs));
   if (!(incrementMs >= 0 && incrementMs <= 60_000)) {
-    problems.incrementMs = 'between 0 and 60000 ms';
+    problems.incrementMs = t('form.problem.increment');
   }
   if (form.firstMoves.trim() === '' && form.stages.length === 0) {
     return { initialMs, incrementMs, timeControl: null };
@@ -632,13 +638,13 @@ export function clockOf(form: TournamentForm, problems: Record<string, string>):
   const moves = (text: string, field: string, last: boolean) => {
     if (text.trim() === '') {
       if (!last) {
-        problems[field] = 'moves are needed before another stage';
+        problems[field] = t('form.problem.stageMovesNeeded');
       }
       return null;
     }
     const value = whole(text);
     if (!(value >= 1 && value <= 200)) {
-      problems[field] = 'between 1 and 200 moves';
+      problems[field] = t('form.problem.stageMoves');
     }
     return value;
   };
@@ -646,16 +652,16 @@ export function clockOf(form: TournamentForm, problems: Record<string, string>):
   form.stages.forEach((stage, index) => {
     const timeMs = Math.round(number(stage.seconds) * 1000);
     if (!(timeMs >= 0 && timeMs <= 6 * 3_600_000)) {
-      problems[`stage${index}.seconds`] = 'between 0 and 21600 s';
+      problems[`stage${index}.seconds`] = t('form.problem.stageSeconds');
     }
     const increment = Math.round(number(stage.incrementMs));
     if (!(increment >= 0 && increment <= 60_000)) {
-      problems[`stage${index}.incrementMs`] = 'between 0 and 60000 ms';
+      problems[`stage${index}.incrementMs`] = t('form.problem.increment');
     }
     stages.push({ moves: moves(stage.moves, `stage${index}.moves`, index === form.stages.length - 1), timeMs, incrementMs: increment });
   });
   if (stages.length > MAX_STAGES) {
-    problems.firstMoves = `at most ${MAX_STAGES} stages`;
+    problems.firstMoves = t('form.problem.maxStages', { max: String(MAX_STAGES) });
   }
   return { initialMs, incrementMs, timeControl: { type: 'clock', stages, initialMs, incrementMs } };
 }
@@ -671,14 +677,14 @@ export function oddsOf(form: TournamentForm, problems: Record<string, string>): 
     }
     const percent = /^\d+$/.test(text.trim()) ? Number(text) : NaN;
     if (!(percent >= 25 && percent <= 400)) {
-      problems[`odds.${entrant}`] = 'between 25 and 400 %';
-      problems.slots ??= 'time odds between 25 and 400 %';
+      problems[`odds.${entrant}`] = t('form.problem.odds');
+      problems.slots ??= t('form.problem.oddsSlots');
     } else if (percent !== 100) {
       odds[entrant] = percent;
       const scaledProblem = clockProblem(scaled(clock, percent));
       if (scaledProblem) {
-        problems[`odds.${entrant}`] = `with these odds ${scaledProblem}`;
-        problems.slots ??= `time odds: with these odds ${scaledProblem}`;
+        problems[`odds.${entrant}`] = t('form.problem.oddsScaled', { problem: scaledProblem });
+        problems.slots ??= t('form.problem.oddsScaledSlots', { problem: scaledProblem });
       }
     }
   }
@@ -689,20 +695,20 @@ export function oddsOf(form: TournamentForm, problems: Record<string, string>): 
 function clockProblem(control: TimeControl): string | null {
   if (isMoveTime(control)) {
     const move = control.moveTimeMs ?? control.initialMs;
-    return move < 100 ? 'the time per move is under 0.1 s' : move > 600_000 ? 'the time per move is over 600 s' : null;
+    return move < 100 ? t('form.problem.moveUnder') : move > 600_000 ? t('form.problem.moveOver') : null;
   }
   for (const [index, stage] of stagesOf(control).entries()) {
     if (Number.isNaN(stage.timeMs) || Number.isNaN(stage.incrementMs)) {
       return null;
     }
     if (stage.timeMs > 6 * 3_600_000) {
-      return 'a stage is over 6 h';
+      return t('form.problem.stageOver');
     }
     if (index === 0 && stage.timeMs < 100) {
-      return 'the first stage is under 0.1 s';
+      return t('form.problem.firstUnder');
     }
     if (stage.incrementMs > 60_000) {
-      return 'an increment is over 60 s';
+      return t('form.problem.incrementOver');
     }
   }
   return null;

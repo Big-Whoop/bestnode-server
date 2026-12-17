@@ -1,15 +1,15 @@
 import type { SiteUpdate } from './types';
 import { clockTime } from './pause';
+import { formatDuration } from './duration';
+import { locale, t } from './i18n';
 
 /** How long until `iso`, such as "2 h 10 min" or "4 min"; "now" once it has come. */
 export function until(iso: string, now: number = Date.now()): string {
   const minutes = Math.ceil((new Date(iso).getTime() - now) / 60_000);
   if (minutes <= 0) {
-    return 'now';
+    return t('until.now');
   }
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return hours > 0 ? `${hours} h${rest > 0 ? ` ${rest} min` : ''}` : `${rest} min`;
+  return formatDuration(minutes * 60_000);
 }
 
 /** A moment as the viewer reads it: "today at 03:00", "tomorrow at 03:00" or the date with the time. */
@@ -17,12 +17,12 @@ export function when(iso: string, now: number = Date.now(), time: (iso: string) 
   const day = (ms: number) => new Date(ms).toDateString();
   const at = new Date(iso).getTime();
   if (day(at) === day(now)) {
-    return `today at ${time(iso)}`;
+    return t('when.today', { time: time(iso) });
   }
   if (day(at) === day(now + 86_400_000)) {
-    return `tomorrow at ${time(iso)}`;
+    return t('when.tomorrow', { time: time(iso) });
   }
-  return `${new Date(iso).toLocaleDateString()} at ${time(iso)}`;
+  return t('when.date', { date: new Date(iso).toLocaleDateString(locale()), time: time(iso) });
 }
 
 /**
@@ -37,17 +37,19 @@ export function updateNotice(update: SiteUpdate | null | undefined, now: number 
   switch (update.state) {
     case 'scheduled':
       if (update.earlyAccess) {
-        return `The server updates${update.serverVersion ? ` to ${update.serverVersion}` : ''} once the running games have ended. No new games start until then.`;
+        return update.serverVersion
+          ? t('update.earlyAccessTo', { version: update.serverVersion })
+          : t('update.earlyAccess');
       }
       return new Date(update.at).getTime() <= now
-        ? `Updating now; back at about ${time(update.reconnectAt)}.`
-        : `Server update ${when(update.at, now, time)} (in ${until(update.at, now)}). Games that would not end before it start afterwards.`;
+        ? t('update.updating', { time: time(update.reconnectAt) })
+        : t('update.scheduled', { when: when(update.at, now, time), until: until(update.at, now) });
     case 'updating':
-      return `Updating now; back at about ${time(update.reconnectAt)}.`;
+      return t('update.updating', { time: time(update.reconnectAt) });
     case 'done':
-      return `Updated at ${time(update.finishedAt ?? update.at)}.`;
+      return t('update.done', { time: time(update.finishedAt ?? update.at) });
     case 'failed':
-      return `The update failed and was undone${update.outcome ? `: ${update.outcome}` : ''}.`;
+      return update.outcome ? t('update.failedWhy', { outcome: update.outcome }) : t('update.failed');
   }
 }
 
@@ -63,11 +65,11 @@ export function cutoffLine(cutoff: string | null | undefined, update: SiteUpdate
     return null;
   }
   if (update.earlyAccess) {
-    return 'No new games until the server has updated.';
+    return t('update.cutoff.early');
   }
   return new Date(cutoff).getTime() <= now
-    ? `No new games until the update at ${time(update.at)} (cutoff ${time(cutoff)}).`
-    : `Server update at ${time(update.at)}: no new game of this tournament starts after ${time(cutoff)}.`;
+    ? t('update.cutoff.passed', { at: time(update.at), cutoff: time(cutoff) })
+    : t('update.cutoff.ahead', { at: time(update.at), cutoff: time(cutoff) });
 }
 
 /** A `datetime-local` value as an ISO instant in the viewer's time zone; null when empty or invalid. */

@@ -1,8 +1,19 @@
+import { t } from '@/lib/i18n';
 import { displayNames } from '@/lib/names';
 import type { Slot, TournamentSettings, TournamentView } from '@/lib/types';
 
 /** Who meets whom (F17). */
-export const FORMATS = { 'round-robin': 'Round robin', gauntlet: 'Gauntlet', swiss: 'Swiss' } as const;
+export const FORMATS: Readonly<Record<'round-robin' | 'gauntlet' | 'swiss', string>> = {
+  get 'round-robin'() {
+    return t('format.round-robin');
+  },
+  get gauntlet() {
+    return t('format.gauntlet');
+  },
+  get swiss() {
+    return t('format.swiss');
+  },
+};
 
 /** The most rounds a Swiss may ask for (F36). */
 export const MAX_SWISS_ROUNDS = 30;
@@ -29,7 +40,7 @@ export function cycleCount(settings: Pick<TournamentSettings, 'cycles'>): number
 }
 
 /** The games per encounter that have a name: a double round robin, a triple gauntlet. */
-const MULTIPLES: Record<number, string> = { 2: 'Double', 3: 'Triple', 4: 'Quadruple' };
+const MULTIPLES = [2, 3, 4];
 
 /**
  * The schedule in words (F17): `Double round robin · 3 cycles`, `Round robin · 6 games`, or `Double gauntlet: Stockfish vs 5`. One game
@@ -45,14 +56,25 @@ export function scheduleText(
   if (settings.format === 'swiss') {
     const rounds = settings.swiss?.rounds ?? (field > 1 ? defaultSwissRounds(field) : null);
     const shown = rounds != null && field > 1 ? Math.min(rounds, field - 1) : rounds;
-    return ['Swiss', shown != null ? `${shown} round${shown === 1 ? '' : 's'}` : null, games > 1 ? `${games} games` : null].filter(Boolean).join(' · ');
+    return [
+      FORMATS.swiss,
+      shown != null ? t('schedule.rounds', { count: shown }) : null,
+      games > 1 ? t('schedule.games', { count: games }) : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
   // two games per encounter is a double round robin (or gauntlet), not "· 2 games" (Peter 2026-12-16)
-  const times = MULTIPLES[games];
-  const named = settings.format === 'gauntlet' ? 'Gauntlet' : (FORMATS[settings.format] ?? FORMATS['round-robin']);
-  const kind = times ? `${times} ${named.charAt(0).toLowerCase()}${named.slice(1)}` : named;
-  const format = settings.format === 'gauntlet' && challengers.length > 0 ? `${kind}: ${challengers.join(', ')} vs ${field}` : kind;
-  return [format, games > 1 && !times ? `${games} games` : null, cycles > 1 ? `${cycles} cycles` : null].filter(Boolean).join(' · ');
+  const times = MULTIPLES.includes(games);
+  const format = settings.format === 'gauntlet' ? 'gauntlet' : 'round-robin';
+  const kind = times ? t(`schedule.kind.${format}.${games as 2 | 3 | 4}`) : FORMATS[format];
+  const shown =
+    format === 'gauntlet' && challengers.length > 0
+      ? t('schedule.gauntletVs', { kind, challengers: challengers.join(', '), field: String(field) })
+      : kind;
+  return [shown, games > 1 && !times ? t('schedule.games', { count: games }) : null, cycles > 1 ? t('schedule.cycles', { count: cycles }) : null]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** The games a schedule has, byes not counted (F17): `entrants` entries of which `challengers` challengers. */
@@ -76,8 +98,12 @@ export function sizeText(settings: Pick<TournamentSettings, 'format' | 'gamesPer
   const cycles = cycleCount(settings);
   const perCycle = total / cycles;
   const who =
-    settings.format === 'gauntlet' ? `${challengers} challenger${challengers === 1 ? '' : 's'} × ${entrants - challengers} field` : `${entrants} entries`;
-  return [who, cycles > 1 ? `${perCycle} games per cycle` : null, `${total} game${total === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+    settings.format === 'gauntlet'
+      ? t('schedule.challengers', { count: challengers, field: entrants - challengers })
+      : t('schedule.entries', { count: entrants });
+  return [who, cycles > 1 ? t('schedule.perCycle', { count: perCycle }) : null, t('schedule.games', { count: total })]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** The cycle of a round, from 1; `roundsPerCycle` 0 (before the start) gives 1. */

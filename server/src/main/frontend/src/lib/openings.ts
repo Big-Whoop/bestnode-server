@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { positions } from './positions';
 import type { MoveView, Opening, Openings, Pairing, TournamentSettings } from './types';
 
@@ -6,14 +7,16 @@ export function openingsText(openings: Openings | null | undefined): string | nu
   if (!openings) {
     return null;
   }
-  const order = openings.order === 'random' ? 'random' : `in order from line ${openings.start ?? 1}`;
-  const plies = openings.plies != null ? `, ${openings.plies} plies` : '';
-  return `Book: ${openings.bookName ?? 'unknown book'} (${order}${plies})`;
+  const order = openings.order === 'random' ? t('openings.random') : t('openings.inOrder', { line: String(openings.start ?? 1) });
+  const book = openings.bookName ?? t('openings.unknownBook');
+  return openings.plies != null
+    ? t('openings.bookPlies', { book, order, plies: t('openings.plies', { count: openings.plies }) })
+    : t('openings.book', { book, order });
 }
 
 /** "per pairing" when each pairing has its own position (F19), null for the default, per round. */
 export function positionsPerText(settings: Pick<TournamentSettings, 'positionsPer'>): string | null {
-  return settings.positionsPer === 'encounter' ? 'positions per pairing' : null;
+  return settings.positionsPer === 'encounter' ? t('openings.perPairing') : null;
 }
 
 /** "Sicilian, Najdorf · UHO 2024 #12", or "UHO 2024 #12" for an opening without a name. */
@@ -24,7 +27,9 @@ export function openingLabel(opening: Opening): string {
 
 /** "Sicilian, Najdorf (line 12)" for a round heading, or "line 12" without a name. */
 export function openingShort(opening: Opening): string {
-  return opening.name ? `${opening.name} (line ${opening.number})` : `line ${opening.number}`;
+  return opening.name
+    ? t('openings.short', { name: opening.name, line: String(opening.number) })
+    : t('openings.line', { line: String(opening.number) });
 }
 
 /** The position after an opening's book moves, from the start FEN. */

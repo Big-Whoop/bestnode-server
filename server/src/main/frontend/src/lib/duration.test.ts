@@ -29,7 +29,7 @@ describe('tournament duration', () => {
   it('names the end day when it ended on another day', () => {
     const overnight = { status: 'cancelled' as const, startedAt: local(14, 22, 0), endedAt: local(15, 1, 30) };
     expect(durationLine(overnight, NOW, time)).toBe(
-      `3 h 30 min, ${new Date(local(14, 22)).toLocaleDateString()} at ${time(local(14, 22))} to today at ${time(local(15, 1, 30))}`,
+      `3 h 30 min, ${new Date(local(14, 22)).toLocaleDateString('en-GB')} at ${time(local(14, 22))} to today at ${time(local(15, 1, 30))}`,
     );
   });
 

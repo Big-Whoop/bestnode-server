@@ -3,6 +3,7 @@ import { initialState, reduce, type GameState } from './gameState';
 import { initialTournamentState, reduceTournament, type TournamentState } from './tournamentState';
 import { reduceBoards, type BoardStreamState, type BoardView } from './boards';
 import { LOST, noteInterrupted, reloadWhenServerBack } from './reconnect';
+import { t } from './i18n';
 import type {
   OnlineView,
   Account,
@@ -60,7 +61,7 @@ import type {
 export async function fetchGames(status: 'running' | 'finished', size = 50): Promise<GameListEntry[]> {
   const response = await fetch(`/api/games?status=${status}&size=${size}`);
   if (!response.ok) {
-    throw new Error(`The server answered ${response.status}`);
+    throw new Error(t('error.status', { status: String(response.status) }));
   }
   return response.json();
 }
@@ -89,10 +90,10 @@ export function useGames(intervalMs = 10_000): { running: GameListEntry[]; finis
 }
 
 /** What a page says when a stream that everyone may see fails at once. */
-const FAILED = 'The connection to the server failed. Reload the page to try again.';
+const FAILED = (): string => t('error.failed');
 
 /** What a page says when its stream fails at once: a 404, since what a viewer may not see does not exist for them (F05). */
-const NOT_VISIBLE = 'Not found: it does not exist, or you may not see it. Signing in may help.';
+const NOT_VISIBLE = (): string => t('error.notVisible');
 
 /** Follows a game over SSE; `EventSource` reconnects by itself and gets a new snapshot, and once the browser gives up the page reloads when the server is back. Closes when it ends. */
 export function useGameStream(id: string): [GameState, (ply: number | null) => void] {
@@ -133,7 +134,7 @@ export function useGameStream(id: string): [GameState, (ply: number | null) => v
     });
     source.onerror = () => {
       if (!ended && source.readyState === EventSource.CLOSED) {
-        dispatch({ type: 'error', message: seen ? LOST : NOT_VISIBLE });
+        dispatch({ type: 'error', message: seen ? LOST() : NOT_VISIBLE() });
         if (seen) {
           reloadWhenServerBack();
         }
@@ -185,7 +186,7 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
-    let failure: Failure = { status: response.status, reason: `The server answered ${response.status}` };
+    let failure: Failure = { status: response.status, reason: t('error.status', { status: String(response.status) }) };
     try {
       failure = { ...failure, ...((await response.json()) as Partial<Failure>) };
     } catch {
@@ -317,7 +318,7 @@ export const booksApi = {
     const token = csrfToken();
     const response = await fetch('/api/books', { method: 'POST', body, headers: token ? { 'X-XSRF-TOKEN': token } : {} });
     if (!response.ok) {
-      let failure: Failure = { status: response.status, reason: `The server answered ${response.status}` };
+      let failure: Failure = { status: response.status, reason: t('error.status', { status: String(response.status) }) };
       try {
         failure = { ...failure, ...((await response.json()) as Partial<Failure>) };
       } catch {
@@ -513,7 +514,7 @@ export function useTournamentStream(id: string): TournamentState {
     });
     source.onerror = () => {
       if (source.readyState === EventSource.CLOSED) {
-        dispatch({ type: 'error', message: seen ? LOST : NOT_VISIBLE });
+        dispatch({ type: 'error', message: seen ? LOST() : NOT_VISIBLE() });
         if (seen) {
           reloadWhenServerBack();
         }
@@ -541,7 +542,7 @@ export function useBoardStream(tournament: string | null): BoardStreamState {
     on<{ id: string }>('removed', (data) => dispatch({ type: 'removed', id: data.id }));
     source.onerror = () => {
       if (source.readyState === EventSource.CLOSED) {
-        dispatch({ type: 'error', message: seen ? LOST : FAILED });
+        dispatch({ type: 'error', message: seen ? LOST() : FAILED() });
         if (seen) {
           reloadWhenServerBack();
         }
@@ -575,7 +576,7 @@ export function useOnlineStream(): { view: OnlineView | null; receivedAt: number
     source.addEventListener('online', take);
     source.onerror = () => {
       if (source.readyState === EventSource.CLOSED) {
-        setState((previous) => ({ ...previous, error: seen ? LOST : FAILED }));
+        setState((previous) => ({ ...previous, error: seen ? LOST() : FAILED() }));
         if (seen) {
           reloadWhenServerBack();
         }

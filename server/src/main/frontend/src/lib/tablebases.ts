@@ -1,3 +1,5 @@
+import { locale, t } from './i18n';
+import { andList } from './pause';
 import type { TablebaseDownload, TablebaseLevel, TournamentSummary } from './types';
 
 const GIB = 1024 ** 3;
@@ -23,13 +25,14 @@ export function left(bytes: number, bytesPerSecond: number): string | null {
   }
   const seconds = bytes / bytesPerSecond;
   if (seconds < 60) {
-    return 'less than a minute left';
+    return t('tablebases.left.underMinute');
   }
   const minutes = Math.round(seconds / 60);
   if (minutes < 90) {
-    return `about ${minutes} min left`;
+    return t('tablebases.left.minutes', { minutes });
   }
-  return `about ${(minutes / 60).toFixed(1)} h left`;
+  const hours = new Intl.NumberFormat(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Number((minutes / 60).toFixed(1)));
+  return t('tablebases.left.hours', { hours });
 }
 
 /** The levels a target takes: all up to it. */
@@ -41,9 +44,9 @@ const sum = (levels: TablebaseLevel[], of: (level: TablebaseLevel) => number) =>
 /** What a target is called with its size: `3 to 6 pieces (68.2 GiB)`. */
 export function targetLabel(view: TablebaseDownload, target: number): string {
   if (target === 0) {
-    return 'None';
+    return t('tablebases.target.none');
   }
-  return `3 to ${target} pieces (${size(sum(levelsOf(view, target), (level) => level.bytes))})`;
+  return t('tablebases.target.label', { target: String(target), size: size(sum(levelsOf(view, target), (level) => level.bytes)) });
 }
 
 /** The bytes a target still has to download. */
@@ -56,24 +59,28 @@ export function shortage(view: TablebaseDownload, target: number): string | null
   if (needs === 0 || view.freeBytes == null || needs + view.minFreeBytes <= view.freeBytes) {
     return null;
   }
-  return `Needs ${size(needs)} plus ${size(view.minFreeBytes)} to stay free, ${size(view.freeBytes)} are free.`;
+  return t('tablebases.shortage', { needs: size(needs), minFree: size(view.minFreeBytes), free: size(view.freeBytes) });
 }
 
 /** The state line: what the server has. */
 export function stateLine(view: TablebaseDownload): string {
   if (view.available === 0) {
-    return 'Syzygy tablebases: none.';
+    return t('tablebases.state.none');
   }
   const levels = view.levels.filter((level) => level.active);
   if (levels.length === 0) {
     // fewer than the 3 to 5 pieces of the first level: tables of the server's own directories
-    return `Syzygy tablebases: complete up to ${view.available} pieces.`;
+    return t('tablebases.state.upTo', { pieces: view.available });
   }
   const files = sum(levels, (level) => level.present);
   const downloaded = sum(levels, (level) => level.downloaded);
   const where =
-    downloaded === files ? 'downloaded' : downloaded === 0 ? "in the server's own directories" : `${downloaded} downloaded, ${files - downloaded} in the server's own directories`;
-  return `Syzygy tablebases: complete up to ${view.available} pieces: ${files} files, ${size(sum(levels, (level) => level.presentBytes))} (${where}).`;
+    downloaded === files
+      ? t('tablebases.where.downloaded')
+      : downloaded === 0
+        ? t('tablebases.where.own')
+        : t('tablebases.where.mixed', { downloaded, own: files - downloaded });
+  return t('tablebases.state.files', { pieces: view.available, files, size: size(sum(levels, (level) => level.presentBytes)), where });
 }
 
 /** The bytes of the target that are there, the file under way included, and the bytes it has in all. */
@@ -88,13 +95,17 @@ export function progress(view: TablebaseDownload): { done: number; total: number
 export function progressLine(view: TablebaseDownload): string {
   const level = levelsOf(view, view.target).find((candidate) => candidate.present < candidate.files);
   if (!level) {
-    return 'Finishing…';
+    return t('tablebases.finishing');
   }
   const under = view.current && !view.current.checking ? view.current.received : 0;
   const received = level.presentBytes + under;
   const parts = [
-    `${level.level === 5 ? '3 to 5 pieces' : '6 pieces'}: ${level.present} of ${level.files} files`,
-    `${size(received)} of ${size(level.bytes)}`,
+    t('tablebases.progress.files', {
+      level: level.level === 5 ? t('tablebases.level.5') : t('tablebases.level.6'),
+      present: level.present,
+      files: level.files,
+    }),
+    t('tablebases.progress.bytes', { received: size(received), total: size(level.bytes) }),
   ];
   if (view.state === 'downloading' && view.rate > 0) {
     parts.push(rate(view.rate));
@@ -136,9 +147,10 @@ export function removalQuestion(view: TablebaseDownload, target: number, tournam
   const files = sum(going, (level) => level.downloaded);
   const bytes = sum(going, (level) => level.downloadedBytes);
   const names = affected(tournaments, remainingPieces(view, target));
-  const what = target === 0 ? 'all downloaded tables' : `the downloaded ${going.map((level) => (level.level === 5 ? '3 to 5' : level.level)).join(' and ')}-piece tables`;
-  return (
-    `Remove ${what}? ${files} files, ${size(bytes)}, are deleted.` +
-    (names.length > 0 ? ` These tournaments asked for more pieces and play such positions out from now on: ${names.join(', ')}.` : '')
-  );
+  const what =
+    target === 0
+      ? t('tablebases.remove.all')
+      : t('tablebases.remove.levels', { levels: andList(going.map((level) => (level.level === 5 ? '3–5' : String(level.level)))) });
+  const question = t('tablebases.remove.question', { what, files, size: size(bytes) });
+  return names.length > 0 ? `${question} ${t('tablebases.remove.affected', { names: names.join(', ') })}` : question;
 }

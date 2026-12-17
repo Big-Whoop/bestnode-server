@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { formatElo, formatError } from './elo';
 import type { HistoryPoint, RankingView, SetupRow, SetupView } from './types';
 
@@ -41,7 +42,7 @@ export function idNameMarks(view: Pick<SetupView, 'history' | 'idNames'>): IdNam
     const day = name.first.slice(0, 10);
     const index = view.history.findIndex((point) => point.day >= day);
     if (index >= 0) {
-      marks.push({ index, idName: name.displayName ?? name.idName ?? 'no id name' });
+      marks.push({ index, idName: name.displayName ?? name.idName ?? t('rankings.noIdName') });
     }
   }
   return marks;

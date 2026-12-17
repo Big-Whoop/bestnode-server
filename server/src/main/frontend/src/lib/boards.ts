@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { shortForm } from './clock';
 import { namedOf, ownerOf, shownNameOf } from './names';
 import { MATE_VALUE } from './score';
@@ -287,30 +288,35 @@ export function chipsOf(filters: BoardFilters, tournamentName: (id: string) => s
   for (const id of filters.tournaments) {
     add(tournamentName(id), { tournaments: filters.tournaments.filter((other) => other !== id) });
   }
-  if (filters.round.trim()) add(`Round ${filters.round.trim()}`, { round: '' });
+  if (filters.round.trim()) add(t('boards.chip.round', { round: filters.round.trim() }), { round: '' });
   for (const engine of filters.engines) {
     add(engine, { engines: filters.engines.filter((other) => other !== engine) });
   }
-  if (filters.user) add(`User ${filters.user}`, { user: '' });
+  if (filters.user) add(t('boards.chip.user', { user: filters.user }), { user: '' });
   if (filters.client) add(filters.client, { client: '' });
-  if (filters.variant !== 'any') add(filters.variant === 'chess960' ? 'Chess960' : 'Standard', { variant: 'any' });
-  if (filters.opening.trim()) add(`Opening “${filters.opening.trim()}”`, { opening: '' });
+  if (filters.variant !== 'any') add(filters.variant === 'chess960' ? t('common.chess960') : t('common.standard'), { variant: 'any' });
+  if (filters.opening.trim()) add(t('boards.chip.opening', { opening: filters.opening.trim() }), { opening: '' });
   if (filters.timeControl) add(filters.timeControl, { timeControl: '' });
   if (filters.evalFrom != null || filters.evalTo != null) {
     const from = filters.evalFrom == null ? '−∞' : filters.evalFrom.toString();
     const to = filters.evalTo == null ? '+∞' : filters.evalTo.toString();
-    add(`Eval ${from} to ${to}`, { evalFrom: null, evalTo: null });
+    add(t('boards.chip.eval', { from, to }), { evalFrom: null, evalTo: null });
   }
   if (filters.moveFrom != null || filters.moveTo != null) {
     const label =
-      filters.moveTo == null ? `Move ≥ ${filters.moveFrom}` : filters.moveFrom == null ? `Move ≤ ${filters.moveTo}` : `Move ${filters.moveFrom}–${filters.moveTo}`;
+      filters.moveTo == null
+        ? t('boards.chip.moveFrom', { from: String(filters.moveFrom) })
+        : filters.moveFrom == null
+          ? t('boards.chip.moveTo', { to: String(filters.moveTo) })
+          : t('boards.chip.moveRange', { from: String(filters.moveFrom), to: String(filters.moveTo) });
     add(label, { moveFrom: null, moveTo: null });
   }
-  if (filters.timeLeftUnder != null) add(`Time < ${filters.timeLeftUnder} s`, { timeLeftUnder: null });
-  if (filters.eloAtLeast != null) add(`Elo ≥ ${filters.eloAtLeast}`, { eloAtLeast: null });
-  if (filters.loadAtLeast != null) add(`Load ≥ ${filters.loadAtLeast}`, { loadAtLeast: null });
+  if (filters.timeLeftUnder != null) add(t('boards.chip.timeLeft', { seconds: filters.timeLeftUnder }), { timeLeftUnder: null });
+  if (filters.eloAtLeast != null) add(t('boards.chip.elo', { elo: String(filters.eloAtLeast) }), { eloAtLeast: null });
+  if (filters.loadAtLeast != null) add(t('boards.chip.load', { load: filters.loadAtLeast }), { loadAtLeast: null });
   if (ALL_STATUSES.some((status) => !filters.status.includes(status))) {
-    add(`Status: ${filters.status.join(', ') || 'none'}`, { status: ALL_STATUSES });
+    const statuses = filters.status.map((status) => t(`boards.status.${status}`)).join(', ');
+    add(statuses ? t('boards.chip.status', { statuses }) : t('boards.chip.statusNone'), { status: ALL_STATUSES });
   }
   return chips;
 }
@@ -356,17 +362,14 @@ export function choicesOf(boards: BoardView[]): {
 
 export type SortKey = 'order' | 'newest' | 'time' | 'decided' | 'balanced' | 'moves' | 'strongest' | 'closest' | 'load';
 
-export const SORTS: { key: SortKey; label: string }[] = [
-  { key: 'order', label: 'Tournament, round, board' },
-  { key: 'newest', label: 'Newest first' },
-  { key: 'time', label: 'Least time left' },
-  { key: 'decided', label: 'Most decided' },
-  { key: 'balanced', label: 'Most balanced' },
-  { key: 'moves', label: 'Most moves' },
-  { key: 'strongest', label: 'Strongest pairing' },
-  { key: 'closest', label: 'Closest pairing' },
-  { key: 'load', label: 'Highest machine load' },
-];
+export const SORTS: { key: SortKey; readonly label: string }[] = (
+  ['order', 'newest', 'time', 'decided', 'balanced', 'moves', 'strongest', 'closest', 'load'] as const
+).map((key) => ({
+  key,
+  get label() {
+    return t(`boards.sort.${key}`);
+  },
+}));
 
 function compareRounds(a: string, b: string): number {
   const left = a.split('.').map(Number);

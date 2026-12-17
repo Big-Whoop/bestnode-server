@@ -52,10 +52,10 @@ import {
   clockOf,
   emptyForm,
   engineLack,
+  engineLackLabel,
   formField,
   ENGINE_JOIN,
   formOf,
-  lackLabel,
   MAX_CYCLES,
   MAX_GAMES,
   MAX_STAGES,
@@ -962,6 +962,7 @@ function Slots({
       engine: engine.name,
       shown: engine.displayName ?? engine.idName ?? engine.name,
       lack: engineLack(engine, form),
+      lackLabel: engineLackLabel(engine, form),
     })),
   );
   // an engine slot by the name its engine is shown under, while its client is connected (F23)
@@ -1057,7 +1058,7 @@ function Slots({
           {free.map((candidate, index) => (
             <option key={`${candidate.client}/${candidate.engine}`} value={index} disabled={candidate.lack != null} title={candidate.lack ?? undefined}>
               {candidate.shown} ({candidate.client})
-              {candidate.lack ? ` (${lackLabel(candidate.lack)})` : ''}
+              {candidate.lackLabel ? ` (${candidate.lackLabel})` : ''}
             </option>
           ))}
         </select>

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { formatPoints } from '@/lib/tournamentState';
 import type { Pairing } from '@/lib/types';
 
@@ -79,5 +80,5 @@ export function swissCells(games: Pairing[], entrant: string, seedOf: (entrant: 
 
 /** "7 rounds asked, 5 entries: 4 rounds" when a Swiss asked for more rounds than its entries allow (F36); else null. */
 export function swissRoundsNote(asked: number | null | undefined, entries: number, rounds: number | undefined): string | null {
-  return asked != null && rounds != null && rounds > 0 && rounds < asked ? `${asked} rounds asked, ${entries} entries: ${rounds} rounds` : null;
+  return asked != null && rounds != null && rounds > 0 && rounds < asked ? t('swiss.roundsNote', { asked: String(asked), entries: String(entries), rounds: String(rounds) }) : null;
 }

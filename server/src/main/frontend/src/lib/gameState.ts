@@ -1,3 +1,4 @@
+import { has, t } from './i18n';
 import { bookPlies } from './openings';
 import { graphValue } from './score';
 import type { Analysis, AwayView, Clocks, Color, GameEnd, GameHeader, GameView, LoadView, MoveView, PonderView } from './types';
@@ -275,10 +276,17 @@ export function endText(end: GameEnd | null | undefined): string {
     return '';
   }
   const why = end.reason ? ` (${end.reason})` : '';
+  const termination = terminationText(end.termination);
   if (end.result) {
-    return `${end.result} · ${end.termination}${why}`;
+    return t('game.end.result', { result: end.result, termination }) + why;
   }
-  return end.interrupted ? `Interrupted${why}` : `Not counted · ${end.termination}${why}`;
+  return (end.interrupted ? t('game.end.interrupted') : t('game.end.notCounted', { termination })) + why;
+}
+
+/** A termination the server sends (`time forfeit`) in the chosen language; one it does not know as it came. */
+export function terminationText(termination: string): string {
+  const key = `termination.${termination}`;
+  return has(key) ? t(key) : termination;
 }
 
 
@@ -293,25 +301,18 @@ export function isStandardStart(startFen: string): boolean {
 /** A game's status in a word: Running, the result (½ for a draw), Interrupted or Not counted. */
 export function statusText(view: Pick<GameView, 'status' | 'end'> & { held?: GameView['held'] }): string {
   if (view.status === 'running') {
-    return view.held ? 'Paused' : 'Running';
+    return view.held ? t('game.status.paused') : t('game.status.running');
   }
   const end = view.end;
   if (end?.result) {
     return end.result === '1/2-1/2' ? '½–½' : end.result.replace('-', '–');
   }
-  return end?.interrupted ? 'Interrupted' : 'Not counted';
+  return end?.interrupted ? t('game.status.interrupted') : t('game.status.notCounted');
 }
 
 /** The adjudication rules of F15, as the server's reasons start. */
 const ADJUDICATION_RULES = ['draw rule', 'win rule', 'move limit'];
 
-const REASONS: Record<string, string> = {
-  checkmate: 'Mate',
-  stalemate: 'Stalemate',
-  'insufficient material': 'Insufficient material',
-  'threefold repetition': 'Repeated position',
-  'fifty-move rule': '50 moves',
-};
 
 /**
  * Why a game ended, short: Mate, Stalemate, Clock, 50 moves, Repeated position, Insufficient material; for
@@ -322,21 +323,21 @@ export function endReason(end: GameEnd | null | undefined): string {
     return '';
   }
   if (end.termination === 'time forfeit') {
-    return 'Clock';
+    return t('game.reason.clock');
   }
   // F16: "tablebase: KQvK, win for white" is "Tablebase KQvK"
   const table = /^tablebase: (\w+),/.exec(end.reason ?? '');
   if (table) {
-    return `Tablebase ${table[1]}`;
+    return t('game.reason.tablebase', { material: table[1] });
   }
   // F15: "draw rule: both engines within ±0.20 for 8 moves" is "Draw rule"
   const rule = ADJUDICATION_RULES.find((name) => end.reason?.startsWith(`${name}:`));
   if (rule) {
-    return rule.charAt(0).toUpperCase() + rule.slice(1);
+    return t(`game.reason.${rule as 'draw rule' | 'win rule' | 'move limit'}`);
   }
-  const known = end.reason ? REASONS[end.reason] : undefined;
-  if (known) {
-    return known;
+  const known = `game.reason.${end.reason}`;
+  if (end.reason && has(known)) {
+    return t(known);
   }
   const text = end.reason || end.termination;
   return text.charAt(0).toUpperCase() + text.slice(1);

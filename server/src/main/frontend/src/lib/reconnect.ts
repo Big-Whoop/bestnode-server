@@ -1,3 +1,4 @@
+import { t } from './i18n';
 /**
  * Brings a page back after the server restarted (an update, a crash): Peter's wish that the site refreshes itself.
  *
@@ -12,7 +13,7 @@
  */
 
 /** What a page says while it waits for the server to come back. */
-export const LOST = 'The connection to the server was lost. The page reloads once the server is back.';
+export const LOST = (): string => t('error.lost');
 
 /** The first wait before asking again; it doubles after each miss, up to {@link LAST_MS}. */
 export const FIRST_MS = 1_000;

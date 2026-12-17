@@ -1,19 +1,9 @@
+import { t as text } from './i18n';
 import type { Closure, UserState } from './types';
 
 /** How a user's state reads on the users page (F42). */
 export function stateLabel(state: UserState): string {
-  switch (state) {
-    case 'active':
-      return 'Active';
-    case 'unconfirmed':
-      return 'Unconfirmed';
-    case 'setting-up':
-      return 'Setting up';
-    case 'blocked':
-      return 'Blocked';
-    case 'closed':
-      return 'Closed';
-  }
+  return text(`user.state.${state}`);
 }
 
 /** The named palette colour of a state's badge (ADR 0024): no new colours. */
@@ -32,9 +22,6 @@ export function stateClass(state: UserState): string {
   }
 }
 
-function count(n: number, one: string, many: string = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
 
 /**
  * What closing an account will do, one line each, in the order the confirmation lists them; only what applies. The
@@ -44,33 +31,31 @@ export function closureLines(closure: Closure): string[] {
   const t = closure.tournaments;
   const lines: string[] = [];
   if (t.entriesRunning > 0) {
-    lines.push(
-      `${count(t.entriesRunning, 'entry', 'entries')} in running tournaments are withdrawn` +
-        (t.gamesRunning > 0 ? `; ${count(t.gamesRunning, 'game')} playing now ${t.gamesRunning === 1 ? 'is' : 'are'} lost` : ''),
-    );
+    const entries = text('closure.entriesRunning', { count: t.entriesRunning });
+    lines.push(t.gamesRunning > 0 ? text('closure.entriesRunningGames', { entries, count: t.gamesRunning }) : entries);
   }
   if (t.entriesBeforeStart > 0) {
-    lines.push(`${count(t.entriesBeforeStart, 'entry, invitation or request', 'entries, invitations and requests')} in tournaments that have not started go`);
+    lines.push(text('closure.entriesBeforeStart', { count: t.entriesBeforeStart }));
   }
   if (t.ownedUnstarted > 0) {
-    lines.push(`${count(t.ownedUnstarted, 'tournament')} of yours that ${t.ownedUnstarted === 1 ? 'has' : 'have'} not started ${t.ownedUnstarted === 1 ? 'is' : 'are'} deleted`);
+    lines.push(text('closure.ownedUnstarted', { count: t.ownedUnstarted }));
   }
   if (t.ownedRunning > 0) {
-    lines.push(`${count(t.ownedRunning, 'running tournament')} of yours ${t.ownedRunning === 1 ? 'plays' : 'play'} on without an owner`);
+    lines.push(text('closure.ownedRunning', { count: t.ownedRunning }));
   }
   if (t.series > 0) {
-    lines.push(`${count(t.series, 'series', 'series')} of yours ${t.series === 1 ? 'ends' : 'end'}`);
+    lines.push(text('closure.series', { count: t.series }));
   }
   if (closure.clients > 0) {
-    lines.push(`${count(closure.clients, 'client')} ${closure.clients === 1 ? 'is' : 'are'} deleted and disconnected`);
+    lines.push(text('closure.clients', { count: closure.clients }));
   }
   if (closure.books.deleted > 0) {
-    lines.push(`${count(closure.books.deleted, 'opening book')} ${closure.books.deleted === 1 ? 'is' : 'are'} deleted`);
+    lines.push(text('closure.booksDeleted', { count: closure.books.deleted }));
   }
   if (closure.books.kept > 0) {
-    lines.push(`${count(closure.books.kept, 'opening book')} ${closure.books.kept === 1 ? 'stays' : 'stay'} for the admins, as others use ${closure.books.kept === 1 ? 'it' : 'them'}`);
+    lines.push(text('closure.booksKept', { count: closure.books.kept }));
   }
-  lines.push('the e-mail address, the password and every session are deleted; past games keep the username, which nobody else can take');
+  lines.push(text('closure.account'));
   return lines;
 }
 

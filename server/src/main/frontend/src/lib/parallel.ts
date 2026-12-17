@@ -1,5 +1,6 @@
 // Parallel games per engine (F20, ADR 0032; F22, ADR 0035): the tournament's optional limit, an entry's games, an
 // engine's details and the machine load of a game's sides. The engines' owners set the hard limits on their clients.
+import { t } from './i18n';
 import type { Color, EngineView, EntryView, GameView, MachineLoad, Pairing, TournamentSettings } from './types';
 
 /** `maxParallel` without a limit: the engines' owners' limits decide (F22; F20's `auto` reads so). */
@@ -16,22 +17,22 @@ export function parallelChoices(current: number | null | undefined): number[] {
 
 /** A choice in words: no limit or the number. */
 export function parallelChoiceText(value: number): string {
-  return value === NO_LIMIT ? "No limit (the engines' owners decide)" : value === 1 ? '1 (one game at a time)' : String(value);
+  return value === NO_LIMIT ? t('parallel.choice.noLimit') : value === 1 ? t('parallel.choice.one') : String(value);
 }
 
 /** The setting among the tournament's settings; settings stored before F20 play one game per engine at a time. */
 export function maxParallelText(settings: Pick<TournamentSettings, 'maxParallel'>): string {
   const value = settings.maxParallel;
   if (value == null || value === 1) {
-    return 'One game per engine at a time';
+    return t('parallel.setting.one');
   }
-  return value === NO_LIMIT ? "Games per engine at once: as the engines' owners allow" : `At most ${value} games per engine at once`;
+  return value === NO_LIMIT ? t('parallel.setting.noLimit') : t('parallel.setting.atMost', { count: value });
 }
 
 /** The hint of a round-by-round tournament that allows parallel games. */
 export function roundByRoundHint(roundMode: TournamentSettings['roundMode'], maxParallel: number): string | null {
   return roundMode === 'round-by-round' && maxParallel !== 1
-    ? 'In round by round, an engine plays in parallel only the games of one encounter; with available opponents it plays games of several rounds.'
+    ? t('parallel.roundByRoundHint')
     : null;
 }
 
@@ -43,14 +44,14 @@ export function gamesRunning(games: Pairing[], entrant: string): number {
 /** An entry's parallel games, for its row: `3 games running · up to 4 at once`; empty while it plays one at a time. */
 export function entryParallelText(entry: Pick<EntryView, 'maxParallel'> | null | undefined, running: number): string {
   const most = entry?.maxParallel ?? 1;
-  const parts = [running > 1 ? `${running} games running` : null, most > 1 ? `up to ${most} at once` : null].filter(Boolean);
+  const parts = [running > 1 ? t('parallel.running', { count: running }) : null, most > 1 ? t('parallel.upTo', { count: most }) : null].filter(Boolean);
   return parts.join(' · ');
 }
 
 /** The same, short, for the row beside the board: `3/4 games`; empty while it plays one at a time. */
 export function entryParallelShort(entry: Pick<EntryView, 'maxParallel'> | null | undefined, running: number): string {
   const most = entry?.maxParallel ?? 1;
-  return most > 1 ? `${running}/${most} games` : running > 1 ? `${running} games` : '';
+  return most > 1 ? t('parallel.short', { running, most }) : running > 1 ? t('parallel.shortRunning', { count: running }) : '';
 }
 
 /** Memory in MB as people read it: `290 MB`, `4.1 GB`. */
@@ -62,7 +63,7 @@ export function memoryText(mb: number): string {
 export function engineDetailsText(engine: Pick<EngineView, 'footprint'>): string {
   const footprint = engine.footprint;
   if (!footprint) return '';
-  return `${footprint.threads} thread${footprint.threads === 1 ? '' : 's'} · ${memoryText(footprint.memoryMb)} per game`;
+  return t('parallel.footprint', { count: footprint.threads, memory: memoryText(footprint.memoryMb) });
 }
 
 /**
@@ -78,6 +79,6 @@ export function loadBadge(game: Pick<GameView, 'status' | 'load'>, color: Color)
 /** The badge's tooltip: games at once on the side's client (F22; busy engines before). */
 export function loadTitle(value: number, running: boolean): string {
   return running
-    ? `${value} games run at once on this engine's machine (this one included).`
-    : `Up to ${value} games ran at once on this engine's machine while this game ran (this one included).`;
+    ? t('parallel.load.now', { count: value })
+    : t('parallel.load.peak', { count: value });
 }

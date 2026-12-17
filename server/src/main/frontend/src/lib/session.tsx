@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { accountApi } from './api';
+import { chooseLanguage } from './i18n';
 import type { Account, Site } from './types';
 
 /** The site and who is signed in, loaded at start and again after signing in or out. */
@@ -24,6 +25,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const [site, account] = await Promise.all([accountApi.site(), accountApi.me()]);
+      chooseLanguage(account?.language);
       setState({ site, account, loaded: true, error: null });
     } catch (error) {
       setState((previous) => ({ ...previous, loaded: true, error: (error as Error).message }));
