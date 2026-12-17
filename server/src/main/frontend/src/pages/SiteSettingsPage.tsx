@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Field, input, Notice, Panel, Problem, useSubmit } from '@/components/Form';
 import { PauseBadge, PauseButtons } from '@/components/Pause';
+import { ContactCard } from '@/components/ContactCard';
+import { SitePagesCard } from '@/components/SitePagesCard';
 import { TablebaseCard } from '@/components/TablebaseCard';
 import { UpdateCard } from '@/components/UpdateCard';
 import { Button } from '@/components/ui/button';
@@ -12,8 +14,9 @@ import { when } from '@/lib/update';
 import { useSession } from '@/lib/session';
 
 /**
- * The site's settings, for admins: whether anyone may register, the pause (F24), the scheduled update (F27), and the
- * tablebases the server has and downloads (F16, F32), and where admin notifications go (F50).
+ * The site's settings, for admins: whether anyone may register, the pause (F24), the site's own pages and the contact
+ * form (F47), where admin notifications go (F50), the scheduled update (F27), and the tablebases the server has and
+ * downloads (F16, F32).
  */
 export function SiteSettingsPage() {
   const { account, site, refresh } = useSession();
@@ -142,6 +145,8 @@ export function SiteSettingsPage() {
           )}
         </div>
       )}
+      <SitePagesCard onChanged={() => void refresh()} />
+      <ContactCard onChanged={() => void refresh()} />
       {notifications && !site?.yolo && <AdminNotificationsSection saved={notifications.address} mailWorks={notifications.mailWorks} />}
       <UpdateCard />
       <TablebaseCard onChanged={() => void refresh()} />

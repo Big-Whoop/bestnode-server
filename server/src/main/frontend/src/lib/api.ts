@@ -4,6 +4,11 @@ import { initialTournamentState, reduceTournament, type TournamentState } from '
 import { reduceBoards, type BoardStreamState, type BoardView } from './boards';
 import { LOST, noteInterrupted, reloadWhenServerBack } from './reconnect';
 import type {
+  ContactSettings,
+  ContactState,
+  PagesHeader,
+  SitePage,
+  SitePageView,
   OnlineView,
   Account,
   AccountClient,
@@ -412,6 +417,25 @@ export const accountApi = {
   closure: () => call<Closure>('GET', '/api/account/closure'),
   /** Closes the signed-in user's account (F42). */
   close: (password: string) => call<void>('POST', '/api/account/closure', { password }),
+};
+
+/** The site's own pages and the contact form (F47). */
+export const pagesApi = {
+  header: () => call<PagesHeader>('GET', '/api/pages'),
+  page: (slug: string) => call<SitePageView>('GET', `/api/pages/${encodeURIComponent(slug)}`),
+  all: () => call<SitePage[]>('GET', '/api/admin/pages'),
+  create: (title: string) => call<SitePage>('POST', '/api/admin/pages', { title }),
+  change: (id: string, change: Partial<Pick<SitePage, 'title' | 'slug' | 'body' | 'published' | 'position' | 'privacy'>>) =>
+    call<SitePage>('PUT', `/api/admin/pages/${encodeURIComponent(id)}`, change),
+  remove: (id: string) => call<void>('DELETE', `/api/admin/pages/${encodeURIComponent(id)}`),
+  preview: (body: string) => call<{ html: string }>('POST', '/api/admin/pages/preview', { body }),
+  contactSettings: () => call<ContactSettings>('GET', '/api/admin/contact'),
+  saveContactSettings: (change: { recipients?: string; guests?: boolean }) =>
+    call<ContactSettings>('PUT', '/api/admin/contact', change),
+  testContact: () => call<void>('POST', '/api/admin/contact/test'),
+  contact: () => call<ContactState>('GET', '/api/contact'),
+  send: (message: { name: string; email: string; subject: string; message: string; website: string; openedAt: number }) =>
+    call<void>('POST', '/api/contact', message),
 };
 
 /** The admins' users page (F42). */

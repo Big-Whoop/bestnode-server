@@ -6,6 +6,7 @@ import { accountApi } from '@/lib/api';
 import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
 import type { PendingAuthorization } from '@/lib/types';
+import { PrivacyLink } from '@/pages/SitePages';
 
 /** A user code as the client shows it, `ABCD-EFGH`, from what was typed or linked. */
 export function userCodeOf(text: string | null | undefined): string | null {
@@ -94,6 +95,7 @@ function Approve({ code }: { code: string }) {
         <input className={input} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
       {pending.software && <p className="text-muted-foreground text-sm">Software: {pending.software}</p>}
+      <PrivacyLink after=" for what this site keeps about your clients and engines." />
       <Problem text={submit.failure} />
       <div className="flex gap-2">
         <Button type="submit" disabled={submit.busy || !name.trim()}>
