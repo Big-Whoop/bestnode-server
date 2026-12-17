@@ -146,7 +146,7 @@ class UserManagement {
 				changes = changes.then(setAdmin(admin, user, edit.admin()));
 			}
 			if (Boolean.TRUE.equals(edit.confirmed()) && !user.confirmed()) {
-				changes = changes.then(store.confirm(id, Instant.now()))
+				changes = changes.then(store.confirm(id, Instant.now())).then()
 					.doOnSuccess(done -> LOG.info("{} confirmed the account {} by hand", admin.username(), user.username()));
 			}
 			return changes;

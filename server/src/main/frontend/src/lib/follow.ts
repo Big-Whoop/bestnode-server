@@ -3,13 +3,19 @@ import { terminationText } from './gameState';
 import { formatPoints } from './tournamentState';
 import { movesShown, pawns } from './adjudication';
 import { t } from './i18n';
-import type { Adjudication, Color, GameView, Pairing, TournamentView } from './types';
+import type { Adjudication, Color, GameView, Pairing, RankingView, StrongGame, TournamentView, Variant } from './types';
 
 /**
  * What the game page follows once the game on screen has ended: the next game of the tournament that starts,
- * any other game being played, or one entry (`<client>/<engine>`) through its remaining games.
+ * any other game being played, one entry (`<client>/<engine>`) through its remaining games, the strongest game of
+ * the tournament by its standings, or the strongest game of a variant on the whole site by its ranking (F49).
  */
-export type FollowTarget = { kind: 'next' } | { kind: 'any' } | { kind: 'engine'; entrant: string };
+export type FollowTarget =
+  | { kind: 'next' }
+  | { kind: 'any' }
+  | { kind: 'engine'; entrant: string }
+  | { kind: 'strongest' }
+  | { kind: 'site'; variant: Variant };
 
 /**
  * A follow choice as the game page keeps it: the target; the game it waits on to end (`from`); and which
@@ -30,17 +36,32 @@ export interface Follow {
   endedAt?: number | null;
   /** Set when the page chose the follow by itself (a tournament not started yet follows "next"); no leave guard then. */
   auto?: boolean;
+  /**
+   * For a follow of the site chosen on this page: the page has not seen the site's games yet, so that the first list
+   * it gets counts as `seen`, as the tournament's games do when another target is chosen (F49).
+   */
+  unseen?: boolean;
 }
 
 /** The value of a target in the dropdown. */
 export function keyOf(target: FollowTarget): string {
-  return target.kind === 'engine' ? `engine:${target.entrant}` : target.kind;
+  switch (target.kind) {
+    case 'engine':
+      return `engine:${target.entrant}`;
+    case 'site':
+      return `site:${target.variant}`;
+    default:
+      return target.kind;
+  }
 }
 
 /** The target of a dropdown value; null for none. */
 export function targetOf(key: string): FollowTarget | null {
-  if (key === 'next' || key === 'any') {
+  if (key === 'next' || key === 'any' || key === 'strongest') {
     return { kind: key };
+  }
+  if (key === 'site:standard' || key === 'site:chess960') {
+    return { kind: 'site', variant: key.slice('site:'.length) as Variant };
   }
   if (key.startsWith('engine:') && key.length > 'engine:'.length) {
     return { kind: 'engine', entrant: key.slice('engine:'.length) };
@@ -74,10 +95,77 @@ export function hasGames(view: TournamentView, current: string, target: FollowTa
     case 'next':
       return others.some((game) => game.status === 'pending');
     case 'any':
+    case 'strongest':
       return others.length > 0;
     case 'engine':
       return others.some((game) => involves(game, target.entrant));
+    case 'site':
+      // The site always may have a game somewhere.
+      return true;
   }
+}
+
+/** The tournament's variant, standard unless it says otherwise. */
+export const variantOf = (view: TournamentView): Variant => view.settings.variant ?? 'standard';
+
+/**
+ * Each entrant's place on the site in a ranking (F49): the place of its setup that played last, among setups with a
+ * place; entrants without one are left out.
+ */
+export function sitePlaces(ranking: RankingView | null): Map<string, number> {
+  const places = new Map<string, { place: number; lastPlayed: string }>();
+  for (const row of ranking?.setups ?? []) {
+    if (row.place == null) {
+      continue;
+    }
+    const known = places.get(row.setup);
+    if (!known || row.lastPlayed > known.lastPlayed) {
+      places.set(row.setup, { place: row.place, lastPlayed: row.lastPlayed });
+    }
+  }
+  return new Map([...places].map(([entrant, { place }]) => [entrant, place]));
+}
+
+/**
+ * The entrants of a tournament from the strongest down (F49): by their place in the standings, in the order the
+ * standings list them; before any of them has played a counted game by their place on the site (`site`), those without
+ * one after those with one, in the order of the standings. The strongest is 0.
+ */
+export function strength(view: TournamentView, site: Map<string, number> = new Map()): Map<string, number> {
+  const lines = view.standings.standings;
+  const unplayed = lines.every((line) => line.played === 0);
+  const order = unplayed
+    ? lines
+        .map((line, index) => ({ line, index, place: site.get(line.entrant) ?? Number.MAX_SAFE_INTEGER }))
+        .sort((a, b) => a.place - b.place || a.index - b.index)
+        .map(({ line }) => line)
+    : lines;
+  return new Map(order.map((line, index) => [line.entrant, index]));
+}
+
+/**
+ * Orders two games stronger first: by their stronger side, then their weaker side (`rank` gives a side's rank, the
+ * strongest lowest; none is weakest), then `tie`.
+ */
+function stronger<T>(
+  sides: (game: T) => [number, number],
+  tie: (a: T, b: T) => number,
+): (a: T, b: T) => number {
+  return (a, b) => {
+    const [x, y] = [sides(a), sides(b)].map(([w, k]) => [Math.min(w, k), Math.max(w, k)]);
+    return x[0] - y[0] || x[1] - y[1] || tie(a, b);
+  };
+}
+
+const NONE = Number.MAX_SAFE_INTEGER;
+
+/** The stronger side of a game of the tournament, by `ranks` (from `strength`): its entrant. */
+export function strongerOf(game: Pairing, ranks: Map<string, number>): string | null {
+  const rank = (entrant: string | null | undefined) => (entrant ? (ranks.get(entrant) ?? NONE) : NONE);
+  if (!game.white && !game.black) {
+    return null;
+  }
+  return rank(game.white) <= rank(game.black) ? (game.white ?? null) : (game.black ?? null);
 }
 
 /** Whether the game on screen is over for following: it is no longer being played in the tournament. */
@@ -111,11 +199,16 @@ export function step(
   current: string,
   follow: Follow,
   now: number = Date.now(),
+  ranks: Map<string, number> = strength(view),
 ): { action: 'stop'; notice: boolean } | { action: 'wait'; follow: Follow } | { action: 'go'; gameId: string } {
   // On the tournament's page there is no game to see being played: what plays now is not new for "next".
   const fresh = current === TOURNAMENT_PAGE ? playingIds(view, current) : null;
   const waiting: Follow =
     follow.from === current ? follow : { ...follow, from: current, seen: fresh, to: null, endedAt: undefined };
+  if (waiting.to && view.status === 'running') {
+    // Chosen once per switch: a change of the lead meanwhile does not change it (F49).
+    return { action: 'go', gameId: waiting.to };
+  }
   if (view.status === 'registering' || unpaired(view)) {
     // Chosen before the start, or started without its games yet: the first fitting game is new.
     return { action: 'wait', follow: { ...waiting, seen: waiting.seen ?? [] } };
@@ -133,17 +226,32 @@ export function step(
   }
   const { target } = follow;
   const byId = (id: string) => view.games.find((game) => game.gameId === id)!;
-  const order = (a: string, b: string) => {
+  const byBoard = (a: string, b: string) => {
     const [x, y] = [byId(a), byId(b)];
     return x.round - y.round || x.board - y.board || x.game - y.game;
   };
+  const rank = (entrant: string | null | undefined) => (entrant ? (ranks.get(entrant) ?? NONE) : NONE);
+  // The strongest by its sides' strength (F49), every other target by round, board and game.
+  const order =
+    target.kind === 'strongest'
+      ? stronger<string>((id) => [rank(byId(id).white), rank(byId(id).black)], byBoard)
+      : byBoard;
   const isNew = (id: string) => !seen.includes(id);
+  const fits = (id: string) => {
+    switch (target.kind) {
+      case 'next':
+        return isNew(id) && !byId(id).resume;
+      case 'engine':
+        return involves(byId(id), target.entrant);
+      case 'site':
+        // the site is followed by `stepSite`, never here
+        return false;
+      default:
+        return true;
+    }
+  };
   // By round, board and game, so that "next" from the start always opens 1.1.1.
-  const fitting = [...playing]
-    .sort(order)
-    .filter((id) =>
-      target.kind === 'next' ? isNew(id) && !byId(id).resume : target.kind === 'any' || involves(byId(id), target.entrant),
-    );
+  const fitting = [...playing].sort(order).filter(fits);
   const endedAt = waiting.endedAt ?? now;
   const next = fitting.find(isNew) ?? (target.kind !== 'next' && now - endedAt >= SETTLE_MS ? fitting[0] : undefined);
   if (next) {
@@ -154,6 +262,68 @@ export function step(
     return { action: 'wait', follow: { ...waiting, endedAt } };
   }
   return hasGames(view, current, target) ? { action: 'wait', follow: waiting } : { action: 'stop', notice: true };
+}
+
+/**
+ * The next step of following the strongest engine on the site (F49), given the site's running games of the variant
+ * strongest first (`games`, null until the page has them), the game on screen and whether it is still being played
+ * (`playingOnScreen`, from its tournament: a game without a ranked side is not among `games`): as `step` does for a
+ * tournament, but across tournaments and without an end. While the game on screen is played it waits and keeps
+ * `seen`; once it has ended, it goes to the strongest game that started since, else after `SETTLE_MS` to the
+ * strongest game being played, else it waits until one is played. A game once chosen stays chosen.
+ */
+export function stepSite(
+  games: StrongGame[] | null,
+  current: string,
+  follow: Follow,
+  now: number = Date.now(),
+  playingOnScreen = false,
+): { action: 'wait'; follow: Follow } | { action: 'go'; gameId: string } {
+  const waiting: Follow =
+    follow.from === current ? follow : { ...follow, from: current, seen: null, to: null, endedAt: undefined, unseen: undefined };
+  if (waiting.to) {
+    return { action: 'go', gameId: waiting.to };
+  }
+  if (games == null) {
+    return { action: 'wait', follow: waiting };
+  }
+  const ids = games.map((game) => game.game.gameId);
+  const playing = ids.filter((id) => id !== current);
+  if (waiting.unseen || (current === TOURNAMENT_PAGE && waiting.seen == null)) {
+    // Chosen here: what plays now is not new.
+    return { action: 'wait', follow: { ...waiting, seen: playing, unseen: undefined } };
+  }
+  if (current !== TOURNAMENT_PAGE && (playingOnScreen || ids.includes(current))) {
+    return { action: 'wait', follow: { ...waiting, seen: playing, endedAt: undefined } };
+  }
+  const { seen } = waiting;
+  if (seen == null) {
+    return { action: 'wait', follow: waiting };
+  }
+  const endedAt = waiting.endedAt ?? now;
+  const next = playing.find((id) => !seen.includes(id)) ?? (now - endedAt >= SETTLE_MS ? playing[0] : undefined);
+  if (next) {
+    return { action: 'go', gameId: next };
+  }
+  return { action: 'wait', follow: { ...waiting, endedAt } };
+}
+
+/** The stronger side of a site game: the one with the better place, white when equal. */
+export function strongerSide(game: StrongGame): Color {
+  const rank = (place: number | null) => place ?? NONE;
+  return rank(game.game.white.place) <= rank(game.game.black.place) ? 'white' : 'black';
+}
+
+/** A side's place on the site in words: "#3 on the site", "provisional" added, or "not ranked". */
+export function siteRankText(place: number | null, provisional: boolean): string {
+  return place == null
+    ? t('follow.site.notRanked')
+    : t(provisional ? 'follow.site.placeProvisional' : 'follow.site.place', { place });
+}
+
+/** The name of a follow of the site in the dropdown: with the variant when it is not standard chess. */
+export function siteLabel(variant: Variant): string {
+  return t(variant === 'standard' ? 'follow.site.label' : 'follow.site.label960');
 }
 
 /**
@@ -183,8 +353,9 @@ export const TOURNAMENT_PAGE = '';
  * Seconds the dialog counts down before it opens the game it follows into: the tournament's wait for followers
  * less 5 s, so that the page is there before the game gives up waiting, and at least 10 s to read it.
  */
-export function countdownSeconds(view: TournamentView): number {
-  return Math.max(10, (view.settings.followWaitSeconds ?? 20) - 5);
+export function countdownSeconds(view: TournamentView | number): number {
+  const wait = typeof view === 'number' ? view : (view.settings.followWaitSeconds ?? 20);
+  return Math.max(10, wait - 5);
 }
 
 /** An entrant as the follow dialogs name it: the name it is shown under in the tournament (F23). */
@@ -281,9 +452,16 @@ function tableSentence(material: string, verdict: string): string {
   return verdict === 'draw' ? t('end.table.drawn', { material }) : t('end.table.other', { material, verdict });
 }
 
-/** What the page waits for, below the line of the dialog once the game on screen has ended. */
-export function waitingText(view: TournamentView, target: FollowTarget): string {
+/**
+ * What the page waits for, below the line of the dialog once the game on screen has ended; for the site, whether a
+ * ranked engine plays at all (`sitePlaying`).
+ */
+export function waitingText(view: TournamentView, target: FollowTarget, sitePlaying = true): string {
   switch (target.kind) {
+    case 'strongest':
+      return t('follow.waiting.strongest');
+    case 'site':
+      return t(sitePlaying ? 'follow.waiting.site' : 'follow.waiting.siteIdle');
     case 'engine':
       return t('follow.waiting.engine', { engine: entrantName(view, target.entrant) });
     case 'next':
@@ -305,6 +483,10 @@ export function stoppedText(view: TournamentView, target: FollowTarget): string 
       return t('follow.stopped.next');
     case 'any':
       return t('follow.stopped.any');
+    case 'strongest':
+      return t('follow.stopped.strongest');
+    case 'site':
+      return t('follow.stopped.site');
   }
 }
 

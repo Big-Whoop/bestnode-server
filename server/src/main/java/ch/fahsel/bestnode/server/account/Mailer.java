@@ -48,6 +48,11 @@ class Mailer {
 		}
 	}
 
+	/** Whether mails go anywhere: to SMTP, or to the log with {@code bestnode.mail.log-only}. */
+	boolean canSend() {
+		return properties.logOnly() || sender.getIfAvailable() != null;
+	}
+
 	/**
 	 * Sends a mail in a language (F48), its subject and text from the keys {@code mail.<name>.subject} and
 	 * {@code mail.<name>.body} with the same placeholders; a failure answers 503, so that the user can ask again.

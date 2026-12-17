@@ -242,7 +242,8 @@ final class Arbiter {
 		phase = Phase.AWAITING_READY;
 		List<Outgoing> messages = new ArrayList<>();
 		List<GameEvent> events = new ArrayList<>(List.of(
-				new GameEvent.GameStarted(setup.id(), GameHeader.of(setup, startedAt), budgetMs.get(Color.WHITE))));
+				new GameEvent.GameStarted(setup.id(), GameHeader.of(setup, startedAt), budgetMs.get(Color.WHITE),
+						setup.white().features(), setup.black().features())));
 		playBook(events);
 		for (Color color : Color.values()) {
 			if (absent.contains(color)) {
@@ -886,7 +887,8 @@ final class Arbiter {
 	 */
 	private Step restore() {
 		List<GameEvent> events = new ArrayList<>(List.of(new GameEvent.GameStarted(setup.id(),
-				GameHeader.of(setup, startedAt).withPlayStartedAt(playStartedAt), budgetMs.get(Color.WHITE))));
+				GameHeader.of(setup, startedAt).withPlayStartedAt(playStartedAt), budgetMs.get(Color.WHITE),
+				setup.white().features(), setup.black().features())));
 		for (PlayedMove move : restored.moves()) {
 			Color mover = sideToMove();
 			int moveNumber = board.moveNumber();
