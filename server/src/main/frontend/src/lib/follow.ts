@@ -3,6 +3,7 @@ import { terminationText } from './gameState';
 import { formatPoints } from './tournamentState';
 import { movesShown, pawns } from './adjudication';
 import { t } from './i18n';
+import { reasonText, tableSentence } from './reason';
 import type { Adjudication, Color, GameView, Pairing, RankingView, StrongGame, TournamentView, Variant } from './types';
 
 /**
@@ -382,7 +383,7 @@ export function endSentence(game: Pick<GameView, 'header' | 'moves' | 'end'>): s
   if (!end) {
     return '';
   }
-  const why = end.reason ?? (end.termination ? terminationText(end.termination) : '');
+  const why = end.reason ? reasonText(end.reason) : end.termination ? terminationText(end.termination) : '';
   if (end.interrupted) {
     return t('end.interrupted', { why });
   }
@@ -399,7 +400,7 @@ export function endSentence(game: Pick<GameView, 'header' | 'moves' | 'end'>): s
       : t('end.timeDraw', { verdict, flagged: side(flagged), other: side(other(flagged)) });
   }
   if (end.termination === 'adjudication') {
-    return adjudicationSentence(verdict, winner, game.header.adjudication, why);
+    return adjudicationSentence(verdict, winner, game.header.adjudication, end.reason ?? '');
   }
   switch (end.reason) {
     case 'checkmate':
@@ -436,20 +437,7 @@ function adjudicationSentence(verdict: string, winner: Color | null, rules: Adju
   if (why.startsWith('move limit:') && rules?.maxMoves != null) {
     return t('end.adjudication.maxMoves', { verdict, count: String(rules.maxMoves) });
   }
-  return t('end.adjudication.other', { verdict, why });
-}
-
-/** What the tables (`material`, such as KRvKB) showed, from the server's verdict such as "draw, cursed win for white". */
-function tableSentence(material: string, verdict: string): string {
-  const win = /^win for (white|black)(, 50-move rule ignored)?$/.exec(verdict);
-  if (win) {
-    return t(win[2] ? 'end.table.won50' : 'end.table.won', { material, winner: capital(win[1] as Color) });
-  }
-  const cursed = /^draw, cursed win for (white|black)$/.exec(verdict);
-  if (cursed) {
-    return t('end.table.cursed', { material, winner: capital(cursed[1] as Color) });
-  }
-  return verdict === 'draw' ? t('end.table.drawn', { material }) : t('end.table.other', { material, verdict });
+  return t('end.adjudication.other', { verdict, why: reasonText(why) });
 }
 
 /**

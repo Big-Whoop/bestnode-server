@@ -7,6 +7,7 @@ import { ARROW_MODES, type ArrowMode } from '@/lib/arrows';
 import { formatDuration, headerShortForm } from '@/lib/clock';
 import { chess960Label } from '@/lib/chess960';
 import { afterBook, openingLabel } from '@/lib/openings';
+import { reasonText } from '@/lib/reason';
 import { endReason, endText, gameDurationMs, isStandardStart, statusText } from '@/lib/gameState';
 import type { Color, GameView } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -127,7 +128,7 @@ export function GameInfo({
     },
     { label: t('game.info.time'), value: headerShortForm(header) },
     { label: t('game.info.duration'), value: <span className="tabular-nums">{duration == null ? '–' : formatDuration(duration)}</span> },
-    ...(reason ? [{ label: t('game.info.reason'), value: reason, title: view.end?.reason ?? undefined }] : []),
+    ...(reason ? [{ label: t('game.info.reason'), value: reason, title: reasonText(view.end?.reason) || undefined }] : []),
     { label: t('game.info.round'), value: header.round },
     ...adjudication,
   ];

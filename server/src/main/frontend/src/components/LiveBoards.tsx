@@ -45,6 +45,7 @@ import {
 } from '@/lib/boards';
 import { formatClock, remaining } from '@/lib/clock';
 import { ownerLine } from '@/lib/names';
+import { reasonText } from '@/lib/reason';
 import { useMediaQuery } from '@/lib/useToggle';
 import { cn } from '@/lib/utils';
 import type { Analysis, Color } from '@/lib/types';
@@ -127,7 +128,7 @@ const MiniBoard = memo(function MiniBoard({ board }: { board: BoardView }) {
           );
         })}
       </svg>
-      {board.state === 'ended' && <EndOverlay result={board.end?.result ?? t('boards.notCounted')} reason={board.end?.reason} />}
+      {board.state === 'ended' && <EndOverlay result={board.end?.result ?? t('boards.notCounted')} reason={reasonText(board.end?.reason)} />}
     </div>
   );
 });
