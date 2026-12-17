@@ -9,8 +9,8 @@
 | # | Criterion | Checked by | Result |
 |---|---|---|---|
 | 1 | Every running game the viewer may see on the games and tournaments pages, only the tournament's on its page, hidden without a game in scope | `BoardsTests#showsOnlyTheGamesOfTheTournamentAndThoseTheSpectatorMaySee`, `BoardsControllerTests#streamsTheRunningGamesAsBoards`; local run with two tournaments: 9 boards on the games page, 6 on Sunday Blitz's page (screenshots `built-01`, `built-05`); `LiveBoards` returns nothing once the snapshot has no board | pass |
-| 2 | Exactly the grids with at most 4 columns, 4 rows and 12 boards; 4 × 3 and 3 × 4, not 4 × 4 | `boards.test.ts` "allows at most 4 columns, 4 rows and 12 boards" (15 grids); grid picker disables the others (`built-04`) | pass |
-| 3 | Every row of every allowed grid fits without scrolling at 1280 × 960, 1920 × 1080, 1080 × 1920; boards square; size independent of the number of games | Playwright check against the local server, all 15 grids × 3 windows: lowest tile above the window's bottom, every board square, 45 of 45 pass; the size is computed from grid and room only | pass |
+| 2 | Exactly the grids with at most 5 columns and 3 rows (15 boards), so not 3 × 4 (changed 2026-12-17, first at most 4 columns, 4 rows and 12 boards) | `boards.test.ts` "allows at most 5 columns and 3 rows, so 15 boards" (15 grids); the picker is 5 × 3 cells (`grid-5x3` picker check) | pass |
+| 3 | Every row of every allowed grid fits without scrolling at 1280 × 960, 1920 × 1080, 1080 × 1920; boards square; size independent of the number of games | Playwright check against the local server, all 15 grids × 3 windows: lowest tile above the window's bottom, every board square, 45 of 45 pass; the size is computed from grid and room only. Re-run 2026-12-17 for the 5 × 3 grids (1 to 5 columns × 1 to 3 rows × 3 windows) against a mocked board stream of 17 games: 45 of 45 pass; at 1080 × 1920 with 5 × 3 the boards are about 190 px and the bars stack | pass |
 | 4 | Paging shows the rest; header says `n of m` | local run: 3 × 2 with 9 games shows `6 of 9` and ‹ 1/2 ›; phone shows 2 per page, 1/5 (`built-07`) | pass |
 | 5 | Names, clocks (side to move blue, bar ringed), position with last move, ≤ 3 arrows in the game page's colours, no reply arrow, no coordinates | screenshots `built-01` to `built-08`; arrows through `arrows()` with `reply: false` and lines of rank ≤ 3, `coordinates: false` | pass |
 | 6 | Move, clock and end within 0.5 s of the game page's; analysis at most once a second | moves, clocks and ends are not throttled (`BoardsTests#sendsASnapshotThenEveryChangeAndTheRemovalAfterTheRetention`), analysis sampled per game (`#sendsAnalysisAtMostOncePerIntervalAndTheNewest`); side by side with a game page in the local run | pass |
@@ -51,3 +51,8 @@
   move whose clocks it carries; the browser counts on from receipt.
 - A user preferences feature can move the settings from `localStorage` (`bestnode.boards.<kind>`) to the account.
 - Names are truncated in small tiles; the full names, owners, round and opening are in the tile's tooltip.
+- Eval bar (2026-12-17): `boards.test.ts` "fills the eval bar by the winning chance, White from the left"; looked at
+  5 × 3 in both themes with mocked scores from −#2 to #4 (`/mnt/project-files/bestnode/grid-5x3/eval-bar-*`), and the
+  45 grid/window fit checks of criterion 3 pass again with the taller tile. Review found the bar fell back to half after
+  every move (the server clears the analysis on a move) and on every ended game: it now keeps its last value until the
+  new side to move reports and shows the result after the end ("shows the result on the eval bar of an ended game").

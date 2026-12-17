@@ -65,11 +65,11 @@ export interface Received {
 export const ENDED_KEPT_MS = 10_000;
 export const SETTLE_MS = 10_000;
 
-export const MAX_BOARDS = 12;
-export const MAX_COLUMNS = 4;
-export const MAX_ROWS = 4;
+export const MAX_COLUMNS = 5;
+export const MAX_ROWS = 3;
+export const MAX_BOARDS = MAX_COLUMNS * MAX_ROWS;
 
-/** A grid of columns × rows is allowed with at most 4 of each and 12 boards: 4 × 3 and 3 × 4 at most. */
+/** A grid of columns × rows is allowed with at most 5 columns and 3 rows, so 15 boards at most (Peter 2026-12-17). */
 export function allowed(cols: number, rows: number): boolean {
   return (
     Number.isInteger(cols) &&
@@ -117,6 +117,31 @@ export function evalPawns(board: BoardView): number | null {
     return score.mate > 0 ? Infinity : score.mate < 0 ? -Infinity : 0;
   }
   return score.cp == null ? null : score.cp / 100;
+}
+
+/**
+ * White's share of the eval bar, 0 to 1: the side to move's best score as a winning chance (Lichess's curve), so the
+ * bar moves most near equality and fills slowly towards a won game; a mate fills it. An ended game shows its result.
+ * Null while there is no score, as right after each move: the bar then keeps what it showed.
+ */
+export function whiteShare(board: BoardView): number | null {
+  if (board.state === 'ended') {
+    const result = board.end?.result;
+    return result === '1-0' ? 1 : result === '0-1' ? 0 : result === '1/2-1/2' ? 0.5 : null;
+  }
+  const score = board.eval;
+  if (score?.mate === 0) {
+    // the side to move is mated; from White's view the sign of 0 is lost
+    return toMove(board) === 'white' ? 0 : 1;
+  }
+  const pawns = evalPawns(board);
+  if (pawns == null) {
+    return null;
+  }
+  if (!Number.isFinite(pawns)) {
+    return pawns > 0 ? 1 : 0;
+  }
+  return 1 / (1 + Math.exp(-0.368208 * pawns));
 }
 
 /** The best score as a sortable number from White's view, mates beyond every centipawn score. */

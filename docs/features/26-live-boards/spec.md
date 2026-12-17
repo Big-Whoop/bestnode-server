@@ -11,7 +11,7 @@
 
 A spectator sees many running games at once, as small boards in a grid, on the games page, the tournaments page and
 a tournament's page (Peter, 2026-12-14). Each board is a reduced version of the game page's board: the two clocks, the
-two names and at most three arrows. The viewer chooses how many boards fill the window, up to 4 × 3 or 3 × 4, filters
+two names and at most three arrows. The viewer chooses how many boards fill the window, up to 5 × 3 (first 4 × 3 or 3 × 4), filters
 and sorts the games by everything BestNode knows about them, and opens a game with a click.
 
 As many boards are shown as the filter yields or the window holds, whichever is fewer; the rest are a page away.
@@ -22,8 +22,8 @@ In:
 
 - A widget **Live games** (on a tournament's page: **Running games**) on three pages: the games page (`/`), the
   tournaments page (`/tournaments`) and a tournament's page (`/tournaments/{id}`).
-- Mini boards in a grid of up to 4 columns and 4 rows with at most 12 boards (so 4 × 3 and 3 × 4 at most), as large as
-  the window allows.
+- Mini boards in a grid of up to 5 columns and 3 rows, so at most 15 boards (Peter 2026-12-17; first up to 4 × 3 or
+  3 × 4), as large as the window allows.
 - Filters and sort keys over the values listed under "Filters" and "Sort".
 - Paging when more games match than the grid holds; full screen.
 - The viewer's choices kept in the browser.
@@ -62,9 +62,9 @@ Not in:
 
 ### The grid
 
-- The **grid button** in the header (an icon and `4 × 1`) opens a picker of 4 × 4 cells. Hovering shows `c × r = n`,
-  a click sets columns × rows. A cell is allowed when columns ≤ 4, rows ≤ 4 and columns × rows ≤ 12; the cells
-  beyond (4 × 4) are dashed and disabled. Screenshot 05.
+- The **grid button** in the header (an icon and `4 × 1`) opens a picker of 5 × 3 cells. Hovering shows `c × r = n`,
+  a click sets columns × rows; every cell can be chosen, so up to 5 columns, 3 rows and 15 boards (Peter 2026-12-17;
+  first a 4 × 4 picker with columns × rows ≤ 12). Screenshot 05 shows the old picker.
 - Every board is square and as large as both the width and the height of the widget allow for the chosen columns and
   rows. The grid is centred. The size depends only on the grid and the window, not on how many games there are: with
   fewer games than cells, the empty cells stay empty and empty rows at the end collapse, so the boards do not jump in
@@ -87,6 +87,12 @@ Screenshots 01, 02, 06, 07. Everything in it reuses the game page's tokens and c
   the clocks meet in the middle. Each bar is 1.75 rem high and has only the shown name (F23, cut with an ellipsis) and
   the clock (`formatClock`, ticking in the browser from the last `clocks` as on the game page). The side to move's bar
   has the game page's turn ring (`.player-bar[data-turn]`), its clock is running blue (`bg-info-strong`).
+- **Eval bar** (Peter 2026-12-17), a thin horizontal bar between the engine bar(s) and the board: White's share
+  grows from the left in White's bar colour, Black's from the right in Black's, with a tick at equality. It follows
+  the side to move's best score (the board view's `eval`, from White's view) as a winning chance (Lichess's curve
+  `1 / (1 + e^(−0.368 × pawns))`), so a mate fills it. Right after a move, until the new side to move reports, it keeps what it showed; half and half
+  before the game's first score. After the end it shows the result (1-0 full White, ½ half), dimmed.
+  Only the existing bar tokens are used.
 - **Board**: chessground, view only, no coordinates, the last move marked, White at the bottom, pieces animated. A
   Chess960 position is shown as any other.
 - **Arrows**: at most three, the side to move's lines of rank 1 to 3 with the game page's kinds, weights and colours
@@ -233,13 +239,14 @@ viewer of the games page; a tournament's page only its own games.
 1. On the games page and the tournaments page, the widget shows every running game the viewer may see, and none of a
    tournament they may not see; on a tournament's page only that tournament's running games. Without a running game in
    scope it is not shown.
-2. The grid picker allows exactly the grids with at most 4 columns, 4 rows and 12 boards; 4 × 3 and 3 × 4 can be
-   chosen, 4 × 4 cannot.
+2. The grid picker allows exactly the grids with at most 5 columns and 3 rows; 5 × 3 can be chosen, 3 × 4 cannot
+   (Peter 2026-12-17; first at most 4 columns, 4 rows and 12 boards).
 3. At 1280 × 960, 1920 × 1080 and 1080 × 1920, every row of boards of each allowed grid fits the widget without
    scrolling, every board is square, and the board size does not change when games end or start.
 4. With more matching games than cells, paging shows the rest; the header says `n of m`.
 5. A mini board shows both names and clocks with the side to move's clock running blue and its bar ringed, the
    position with the last move, and at most three arrows in the game page's colours; no reply arrow, no coordinates.
+   Between the bars and the board an eval bar shows White's winning chance from the side to move's best score.
 6. A move, a clock and an end appear on the mini board within 0.5 s of the game page's; analysis at most once a
    second per board.
 7. Each filter of the table selects exactly the games its rule describes (unit tests per filter, and combined).

@@ -29,7 +29,7 @@ runs next to the engines is [bestnode-client](https://github.com/Big-Whoop/bestn
   admins run several at once.
 - **Games**: the server owns clocks, legality and results; clients compensate for lag, keep playing across a lost
   connection and resume after a server restart; an admin can pause one or all tournaments.
-- **Spectating**: live boards with clocks, evaluation graph and MultiPV arrows, a grid of up to 12 running games,
+- **Spectating**: live boards with clocks, evaluation graph and MultiPV arrows, a grid of up to 15 running games,
   following a tournament from game to game.
 - **Accounts**: registration with e-mail confirmation, clients signed in by device authorization, tournament owners
   and visibility; admins get a mail about each newly confirmed registration at the notification address they set

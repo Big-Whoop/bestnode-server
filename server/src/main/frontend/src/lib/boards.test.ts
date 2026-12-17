@@ -9,6 +9,7 @@ import {
   storageKey,
   storedSettings,
   formatEval,
+  whiteShare,
   endedOnTiles,
   heldOrder,
   kept,
@@ -56,17 +57,17 @@ const filters = (change: Partial<BoardFilters>): BoardFilters => ({ ...NO_FILTER
 const pass = (b: BoardView, f: Partial<BoardFilters>, now = 0) => matches(b, filters(f), 0, now);
 
 describe('the grid', () => {
-  it('allows at most 4 columns, 4 rows and 12 boards', () => {
+  it('allows at most 5 columns and 3 rows, so 15 boards', () => {
+    expect(allowed(5, 3)).toBe(true);
     expect(allowed(4, 3)).toBe(true);
-    expect(allowed(3, 4)).toBe(true);
     expect(allowed(1, 1)).toBe(true);
-    expect(allowed(4, 4)).toBe(false);
-    expect(allowed(5, 1)).toBe(false);
-    expect(allowed(1, 5)).toBe(false);
+    expect(allowed(3, 4)).toBe(false);
+    expect(allowed(1, 4)).toBe(false);
+    expect(allowed(6, 1)).toBe(false);
     expect(allowed(0, 2)).toBe(false);
     expect(allowed(2.5, 2)).toBe(false);
-    const all = [1, 2, 3, 4].flatMap((c) => [1, 2, 3, 4].map((r) => [c, r])).filter(([c, r]) => allowed(c, r));
-    // every cell of the 4 × 4 picker but 4 × 4 itself
+    const all = [1, 2, 3, 4, 5, 6].flatMap((c) => [1, 2, 3, 4].map((r) => [c, r])).filter(([c, r]) => allowed(c, r));
+    // every cell of the 5 × 3 picker
     expect(all).toHaveLength(15);
   });
 });
@@ -202,6 +203,23 @@ describe('sorts', () => {
     expect(sortValue(b, 'order', 0, clock)).toBe('');
     expect(formatEval(board('z', { eval: { cp: 0 } }))).toBe('0.00');
   });
+
+  it('fills the eval bar by the winning chance, White from the left', () => {
+    expect(whiteShare(board('z', { eval: null }))).toBeNull();
+    expect(whiteShare(board('z', { eval: { cp: 0 } }))).toBe(0.5);
+    expect(whiteShare(board('z', { eval: { cp: 100 } }))).toBeCloseTo(0.591, 3);
+    expect(whiteShare(board('z', { eval: { cp: -100 } }))).toBeCloseTo(0.409, 3);
+    expect(whiteShare(board('z', { eval: { cp: 1000 } }))).toBeGreaterThan(0.97);
+    expect(whiteShare(board('z', { eval: { mate: 3 } }))).toBe(1);
+    expect(whiteShare(board('z', { eval: { mate: -2 } }))).toBe(0);
+  });
+
+  it('shows the result on the eval bar of an ended game, and a mated side to move as lost', () => {
+    expect(whiteShare(board('z', { state: 'ended', end: { result: '0-1' } }))).toBe(0);
+    expect(whiteShare(board('z', { state: 'ended', end: { result: '1/2-1/2' } }))).toBe(0.5);
+    expect(whiteShare(board('z', { state: 'ended', end: { result: null } }))).toBeNull();
+    expect(whiteShare(board('z', { eval: { mate: 0 }, clocks: { whiteMs: 1, blackMs: 1, running: 'black' } }))).toBe(1);
+  });
 });
 
 describe('the order on screen', () => {
@@ -261,7 +279,7 @@ describe('the order on screen', () => {
 
 describe('kept settings', () => {
   it('reads back what was stored', () => {
-    const stored = { cols: 3, rows: 4, sort: 'time', reversed: true, filters: { ...NO_FILTERS, engines: ['Integral 8'], moveFrom: 20 }, folded: true, hold: true };
+    const stored = { cols: 5, rows: 3, sort: 'time', reversed: true, filters: { ...NO_FILTERS, engines: ['Integral 8'], moveFrom: 20 }, folded: true, hold: true };
     const settings = parseSettings('games', JSON.stringify(stored));
     expect(settings).toEqual(stored);
   });
@@ -269,7 +287,7 @@ describe('kept settings', () => {
   it('falls back to the defaults for what is invalid', () => {
     expect(parseSettings('games', null)).toEqual(defaultSettings('games'));
     expect(parseSettings('games', 'not json')).toEqual(defaultSettings('games'));
-    const settings = parseSettings('tournament', JSON.stringify({ cols: 4, rows: 4, sort: 'nonsense', filters: { tournaments: ['t1'], variant: 'crazy', status: ['playing', 'x'] } }));
+    const settings = parseSettings('tournament', JSON.stringify({ cols: 3, rows: 4, sort: 'nonsense', filters: { tournaments: ['t1'], variant: 'crazy', status: ['playing', 'x'] } }));
     expect(settings.cols).toBe(4);
     expect(settings.rows).toBe(1);
     expect(settings.sort).toBe('order');

@@ -15,9 +15,12 @@ import {
   SETTLE_MS,
   SORTS,
   allowed,
+  MAX_COLUMNS,
+  MAX_ROWS,
   chipsOf,
   choicesOf,
   endedOnTiles,
+  formatEval,
   heldOrder,
   kept,
   matches,
@@ -29,6 +32,7 @@ import {
   storageKey,
   storedSettings,
   toMove,
+  whiteShare,
   type BoardFilters,
   type BoardSettings,
   type BoardView,
@@ -45,8 +49,8 @@ import type { Analysis, Color } from '@/lib/types';
 
 /** The live boards (F26): running games as mini boards in a grid, filtered and sorted, on three pages. */
 
-/** Bars (1.75 rem and the gap), caption and padding around a board, in px. */
-const TILE_CHROME = 62;
+/** Bars (1.75 rem and the gap), eval bar (6 px and the gap), caption and padding around a board, in px. */
+const TILE_CHROME = 72;
 /** The same with the bars stacked, one above and one below the board. */
 const STACKED_CHROME = TILE_CHROME + 32;
 const GAP = 8;
@@ -153,6 +157,29 @@ function MiniBar({ entry, color, now, stacked = false }: { entry: Received; colo
   );
 }
 
+/** Who stands better and by how much: White's share from the left, Black's from the right (Peter 2026-12-17). */
+function EvalBar({ board }: { board: BoardView }) {
+  // Each move clears the analysis until the new side to move reports: keep the last share meanwhile (one tile per game).
+  const last = useRef(0.5);
+  const share = whiteShare(board) ?? last.current;
+  last.current = share;
+  const shown = formatEval(board);
+  return (
+    <div
+      className={cn('eval-bar relative h-1.5 shrink-0 overflow-hidden rounded-full', board.state === 'ended' && 'opacity-50')}
+      role="meter"
+      aria-label={shown ? `evaluation ${shown}` : 'no evaluation yet'}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(share * 100)}
+      data-eval-bar
+    >
+      <div className="eval-bar-white absolute inset-y-0 left-0 transition-[width] duration-500" style={{ width: `${share * 100}%` }} />
+      <div className="eval-bar-middle absolute inset-y-0 left-1/2 w-px" />
+    </div>
+  );
+}
+
 function tooltip(board: BoardView): string {
   const side = (label: string, s: BoardView['white']) => `${label}: ${nameOf(s)} (${ownerLine(s.client)})`;
   return [
@@ -183,6 +210,7 @@ function Tile({ entry, sort, now, showTournament, stacked }: { entry: Received; 
           <MiniBar entry={entry} color="black" now={now} />
         </div>
       )}
+      <EvalBar board={board} />
       <MiniBoard board={board} />
       {stacked && <MiniBar entry={entry} color="white" now={now} stacked />}
       <div className="text-muted-foreground flex min-w-0 justify-between gap-2 px-0.5 text-[10px] leading-tight tabular-nums">
@@ -207,6 +235,9 @@ function Tile({ entry, sort, now, showTournament, stacked }: { entry: Received; 
   );
 }
 
+const PICKER_COLUMNS = Array.from({ length: MAX_COLUMNS }, (_, i) => i + 1);
+const PICKER_ROWS = Array.from({ length: MAX_ROWS }, (_, i) => i + 1);
+
 function GridPicker({ cols, rows, onPick }: { cols: number; rows: number; onPick: (cols: number, rows: number) => void }) {
   const [hover, setHover] = useState<[number, number] | null>(null);
   const [hc, hr] = hover ?? [cols, rows];
@@ -218,9 +249,10 @@ function GridPicker({ cols, rows, onPick }: { cols: number; rows: number; onPick
           {hc} × {hr} = {hc * hr}
         </span>
       </div>
-      <div className="grid grid-cols-4 gap-1" onMouseLeave={() => setHover(null)}>
-        {[1, 2, 3, 4].flatMap((r) =>
-          [1, 2, 3, 4].map((c) => {
+      {/* grid-cols-5 is MAX_COLUMNS: Tailwind needs the class written out. */}
+      <div className="grid grid-cols-5 gap-1" onMouseLeave={() => setHover(null)}>
+        {PICKER_ROWS.flatMap((r) =>
+          PICKER_COLUMNS.map((c) => {
             const ok = allowed(c, r);
             const inside = c <= hc && r <= hr;
             return (
@@ -240,7 +272,7 @@ function GridPicker({ cols, rows, onPick }: { cols: number; rows: number; onPick
           }),
         )}
       </div>
-      <p className="text-muted-foreground mt-2 text-xs">Columns × rows, at most 12 boards. The boards are as large as the window lets them be.</p>
+      <p className="text-muted-foreground mt-2 text-xs">Columns × rows, at most {MAX_COLUMNS} × {MAX_ROWS}. The boards are as large as the window lets them be.</p>
     </div>
   );
 }
