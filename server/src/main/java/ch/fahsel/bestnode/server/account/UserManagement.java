@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Locale;
 import ch.fahsel.bestnode.server.i18n.Messages;
+import ch.fahsel.bestnode.server.i18n.Text;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -335,7 +336,8 @@ class UserManagement {
 
 	private static Mono<Void> notMe(Account admin, AccountStore.StoredUser user, String what) {
 		return Objects.equals(admin.id(), user.id())
-				? Mono.error(Refusal.conflict(null, "server.users.youCannotYourselfClose", "what", what))
+				? Mono.error(Refusal.conflict(null, "server.users.youCannotYourselfClose", "what",
+						Text.of("server.users.yourself." + what)))
 				: Mono.empty();
 	}
 
