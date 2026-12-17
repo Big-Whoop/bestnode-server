@@ -136,8 +136,9 @@ The server listens on port 8080 (`server.port`). Behind a reverse proxy that ter
 - pass WebSocket upgrades on `/ws/client`; clients connect to `wss://<host>/ws/client`;
 - do not buffer `text/event-stream` responses (the live streams under `/api/.../events`); the server sends a
   heartbeat every 30 s, so idle timeouts above that are enough;
-- if the proxy does not run on the same machine, set `BESTNODE_PROXY_TRUSTED` to its address, or every visitor
-  shares the proxy's limits on sign-ins and mails;
+- if the proxy does not reach the server from loopback (another machine, or a container in between such as the
+  Compose setup), set `BESTNODE_PROXY_TRUSTED` to the address the server sees, or every visitor shares the proxy's
+  limits on sign-ins and mails;
 - set `BESTNODE_SITE_URL` to the public address: links in mails and the client's sign-in page come from it, never
   from a request.
 
