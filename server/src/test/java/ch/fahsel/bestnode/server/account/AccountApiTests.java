@@ -425,6 +425,15 @@ class AccountApiTests {
 			.jsonPath("$.users").isArray();
 		http.get().uri("/api/rankings/shogi").exchange().expectStatus().isNotFound();
 		http.get().uri("/api/rankings/standard/setups/racer/ryzen/sf").exchange().expectStatus().isNotFound();
+		// F51: periods
+		http.get().uri("/api/rankings/standard?period=month&at=2099-01").exchange().expectStatus().isNotFound();
+		http.get().uri("/api/rankings/standard?period=month&at=2026-13").exchange().expectStatus().isBadRequest();
+		http.get().uri("/api/rankings/standard?period=season&at=2026-fall").exchange().expectStatus().isBadRequest();
+		http.get().uri("/api/rankings/standard?period=week").exchange().expectStatus().isBadRequest();
+		http.get().uri("/api/rankings/standard/periods?kind=month").exchange().expectStatus().isOk().expectBody()
+			.jsonPath("$.page").isEqualTo(0)
+			.jsonPath("$.periods").isArray();
+		http.get().uri("/api/rankings/standard/periods?kind=week").exchange().expectStatus().isBadRequest();
 	}
 
 	@Test

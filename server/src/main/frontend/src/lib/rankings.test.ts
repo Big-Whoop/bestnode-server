@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { axisOf, climberOf, dayText, featuresText, historySeries, idNameMarks, pointsText, ratingText, shortProcessor, weekChanges } from './rankings';
+import {
+  axisOf,
+  climberOf,
+  dayText,
+  emptyPeriodText,
+  endsInText,
+  featuresText,
+  historySeries,
+  idNameMarks,
+  ordinal,
+  periodText,
+  pointsText,
+  ratingText,
+  shortProcessor,
+  weekChanges,
+  winsBySetup,
+  winsTitle,
+} from './rankings';
 import type { SetupRow } from './types';
 
 describe('rankings', () => {
@@ -67,5 +84,27 @@ describe('rankings', () => {
   it('scales the interval chart to the widest interval', () => {
     expect(axisOf([{ elo: 142, eloError: 18 }, { elo: -60, eloError: 70 }])).toBe(200);
     expect(axisOf([{ elo: 10, eloError: 5 }, { elo: null, eloError: null }])).toBe(100);
+  });
+
+  it('heads a period with its label and whether it runs or is final (F51)', () => {
+    const now = new Date('2026-12-17T12:00:00Z');
+    const december = { kind: 'month', key: '2026-12', label: 'December 2026', from: '2026-12-01T00:00:00Z', to: '2027-01-01T00:00:00Z', previous: '2026-11', next: null } as const;
+    expect(periodText({ ...december, final: false }, now)).toBe('December 2026 · running · ends in 15 days');
+    expect(periodText({ ...december, final: true }, now)).toBe('December 2026 · final');
+    expect(endsInText('2026-12-17T17:00:00Z', now)).toBe('ends in 5 hours');
+    expect(endsInText('2026-12-17T12:01:00Z', now)).toBe('ends in 1 minute');
+    expect(emptyPeriodText('month')).toBe('No setup has 20 games this month yet.');
+  });
+
+  it('groups period wins by setup and names them (F51)', () => {
+    const wins = winsBySetup([
+      { setup: 7, kind: 'month', key: '2026-12', label: 'December 2026' },
+      { setup: 8, kind: 'month', key: '2026-11', label: 'November 2026' },
+      { setup: 7, kind: 'year', key: '2026', label: '2026' },
+    ]);
+    expect(wins.get(7)?.length).toBe(2);
+    expect(winsTitle(wins.get(7)!)).toBe('Won December 2026, 2026');
+    expect(winsBySetup(undefined).size).toBe(0);
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 101].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '101st']);
   });
 });

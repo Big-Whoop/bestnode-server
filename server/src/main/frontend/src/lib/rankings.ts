@@ -1,5 +1,5 @@
 import { formatElo, formatError } from './elo';
-import type { HistoryPoint, RankingView, SetupRow, SetupView } from './types';
+import type { HistoryPoint, PeriodKind, PeriodView, RankingView, SetupRow, SetupView, WinView } from './types';
 
 /** The games a setup needs in the window to be listed; with fewer it is provisional (the server's `LISTED_GAMES`). */
 export const LISTED_GAMES = 20;
@@ -139,4 +139,54 @@ export function featuresText(
     parts.push(short ? shortProcessor(row.processor) : row.processor);
   }
   return parts.join(' · ');
+}
+
+/** The kinds of periods besides all time, as the page names them (F51). */
+export const PERIOD_KINDS: [PeriodKind, string][] = [
+  ['month', 'Month'],
+  ['season', 'Season'],
+  ['year', 'Year'],
+];
+
+/** How long until `to`: `ends in 14 days`, `ends in 5 hours`, `ends in 20 minutes`. */
+export function endsInText(to: string, now: Date = new Date()): string {
+  const minutes = Math.max(0, Math.round((new Date(to).getTime() - now.getTime()) / 60_000));
+  if (minutes >= 48 * 60) {
+    return `ends in ${Math.round(minutes / (24 * 60))} days`;
+  }
+  if (minutes >= 120) {
+    return `ends in ${Math.round(minutes / 60)} hours`;
+  }
+  return `ends in ${minutes} minute${minutes === 1 ? '' : 's'}`;
+}
+
+/** The heading of a period's ranking: `December 2026 · running · ends in 14 days`, `November 2026 · final`. */
+export function periodText(period: PeriodView, now: Date = new Date()): string {
+  return period.final ? `${period.label} · final` : `${period.label} · running · ${endsInText(period.to, now)}`;
+}
+
+/** The line a current period shows while no setup is listed in it yet. */
+export function emptyPeriodText(kind: PeriodKind): string {
+  return `No setup has ${LISTED_GAMES} games this ${kind} yet.`;
+}
+
+/** Each setup's wins of finished periods, newest first (F51). */
+export function winsBySetup(wins: WinView[] | undefined): Map<number, WinView[]> {
+  const bySetup = new Map<number, WinView[]>();
+  for (const win of wins ?? []) {
+    bySetup.set(win.setup, [...(bySetup.get(win.setup) ?? []), win]);
+  }
+  return bySetup;
+}
+
+/** `Won December 2026, 2026`. */
+export function winsTitle(wins: WinView[]): string {
+  return `Won ${wins.map((win) => win.label).join(', ')}`;
+}
+
+/** `1st`, `2nd`, `3rd`, `4th`. */
+export function ordinal(place: number): string {
+  const tens = place % 100;
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][place % 10] ?? 'th');
+  return `${place}${suffix}`;
 }

@@ -1,6 +1,6 @@
 # 0066: Rankings per month, season and year, each its own fit, frozen at its end
 
-- **Status:** proposed (F51)
+- **Status:** accepted (F51)
 - **Date:** 2026-12-17
 - **Decided by:** Peter (asked for monthly, seasonal and yearly rankings and dropped weekly, 2026-12-17; approved by
   merging the F51 spec)

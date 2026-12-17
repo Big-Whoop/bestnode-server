@@ -88,7 +88,15 @@ function Page({ path }: { path: string }) {
     case 'play':
       return <PlayPage />;
     case 'rankings':
-      return <RankingsPage key={current.variant} variant={current.variant} tab={current.tab} />;
+      return (
+        <RankingsPage
+          key={`${current.variant}/${current.period ?? 'all'}/${current.key ?? ''}`}
+          variant={current.variant}
+          tab={current.tab}
+          period={current.period}
+          periodKey={current.key}
+        />
+      );
     case 'setup':
       return <RankedSetupPage key={`${current.variant}/${current.setup}`} variant={current.variant} setup={current.setup} />;
     case 'games':

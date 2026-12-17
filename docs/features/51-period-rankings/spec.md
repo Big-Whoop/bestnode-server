@@ -1,6 +1,6 @@
 # F51: Monthly, seasonal and yearly rankings
 
-- **Status:** draft
+- **Status:** built ([verification](verification.md))
 - **Repositories:** server only. The protocol and the client do not change.
 - **Builds on:** F18 part 2 (rankings, `RankingsLifecycle`, `Rankings`), F46 (setups by fixed features, all rated
   games), F42 (closed accounts), the rankings page of server PR 148 (interval chart, places gained in 7 days).
