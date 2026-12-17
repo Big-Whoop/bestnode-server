@@ -211,6 +211,17 @@ class AccountApiTests {
 	}
 
 	@Test
+	void behindTheProxyFailedSignInsCountPerVisitorNotForTheWholeSite() {
+		for (int i = 1; i <= 10; i++) {
+			signInFrom("203.0.113.7", "stranger-" + i).expectStatus().isUnauthorized();
+		}
+		signInFrom("203.0.113.7", "stranger-11").expectStatus().isEqualTo(429);
+		// The tests reach the server from loopback, a trusted proxy by default: another visitor is not locked out.
+		signInFrom("198.51.100.4", "stranger-12").expectStatus().isUnauthorized();
+		signIn("stranger-13", PASSWORD).expectStatus().isUnauthorized();
+	}
+
+	@Test
 	void theAccountsOwnPagesAnswerAGuestWith401() {
 		guest().get().uri("/api/account/clients").exchange().expectStatus().isUnauthorized();
 		guest().post().uri("/api/account/clients").bodyValue(Map.of("name", "laptop")).exchange()
@@ -527,6 +538,11 @@ class AccountApiTests {
 
 	private WebTestClient.ResponseSpec signIn(String login, String password) {
 		return guest().post().uri("/api/session").bodyValue(Map.of("login", login, "password", password)).exchange();
+	}
+
+	private WebTestClient.ResponseSpec signInFrom(String visitor, String login) {
+		return guest().post().uri("/api/session").header("X-Forwarded-For", visitor)
+			.bodyValue(Map.of("login", login, "password", "Wrong-Password-1")).exchange();
 	}
 
 	private WebTestClient guest() {
