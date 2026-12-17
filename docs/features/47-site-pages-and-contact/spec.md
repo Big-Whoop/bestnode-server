@@ -35,9 +35,8 @@ Not in:
 - An inbox of contact messages on the server: they go out by mail only and are not stored.
 - Pages per language, images or files in pages, raw HTML in pages, a page editor with preview beside the text (the
   preview is a tab, see below).
-- A consent checkbox at registration: the DSG and the GDPR need information, not consent, for data that the service
-  itself needs; the sentence with the link is enough.
-- Cookie banners: the site sets only its own session and CSRF cookies, which need none.
+- A consent checkbox at registration and a cookie banner: not asked for; an operator who wants them asks for a
+  feature.
 - A template or any legal text shipped with BestNode (Peter, 2026-12-17: that would be legal advice).
 - Pages and the form in the client's web UI.
 
@@ -82,7 +81,7 @@ library and makes the escaping one tested place (ADR 0063).
 | `POST /api/admin/pages/preview` | admin | Markdown in, HTML out, nothing stored |
 | `POST /api/contact` | everyone, or signed-in only | `name` (optional, ≤ 80), `email` (required, valid), `subject` (≤ 120), `message` (10 to 5000), `website` (trap) |
 
-`GuestSpectating = false` (F05) does not hide the pages or the form: a closed site still owes its privacy notice.
+`GuestSpectating = false` (F05) does not hide the pages or the form: the operator's pages stay reachable for everyone.
 
 Refusals: a slug in use answers `409`. More than 20 pages answers `400`.
 
@@ -140,7 +139,6 @@ Refusals: a slug in use answers `409`. More than 20 pages answers `400`.
   closing.
 - The recipients are a site setting, not configuration, so that an admin changes them without a restart; they are
   personal data seen only by admins.
-- No consent checkbox and no cookie banner, as above.
 - No template or legal text in BestNode: the operator writes their own (Peter, 2026-12-17).
 
 ## Open questions
