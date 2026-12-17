@@ -220,7 +220,7 @@ class RankingsLifecycleTests {
 			.as("unknown features: the setup that played last").isEqualTo(new RankingsLifecycle.SiteRank(2, true, 1));
 		assertThat(RankingsLifecycle.rank(ranking, "u2/pc/lc0", "Lc0", null)).as("not connected, no place").isNull();
 		assertThat(RankingsLifecycle.rank(ranking, "u3/pc/sf", "SF 17", null)).isNull();
-		assertThat(new RankingsLifecycle(new FakeStore()).rank(Variant.STANDARD, "u1/pc/sf", "SF 17", null))
+		assertThat(new RankingsLifecycle(new FakeStore(), new FakePeriods()).rank(Variant.STANDARD, "u1/pc/sf", "SF 17", null))
 			.as("before the first computation").isNull();
 	}
 
