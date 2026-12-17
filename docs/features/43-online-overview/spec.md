@@ -113,7 +113,9 @@ The page is **one tree**, because that is the structure (Peter, 2026-12-16): **u
 Unfolding: users and clients are unfolded by default up to 20 engines on the page, folded beyond; *Unfold all* and
 *Fold all* above the tree; what the viewer folds is kept in the browser (`localStorage`). Above the tree: a text
 filter (user, client, engine), which keeps the matching nodes and their parents, and state chips (*On move*,
-*Playing*, *Reserved*, *Idle*, *Away*), which keep the engines in that state and their parents. On a phone the
+*Playing*, *Reserved*, *Idle*, *Away*), which keep the engines in that state and their parents. The chips all look
+the same, filled when chosen; the page opens with all but *Idle* chosen, *Playing* also keeps engines whose game is
+starting or held, and users without a client count as idle (Peter, 2026-12-17). On a phone the
 indent is smaller and an engine leaf wraps to two lines (name and badge, then what it refers to).
 
 ### Who sees what

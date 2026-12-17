@@ -3,7 +3,7 @@ import { Link } from '@/components/Link';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { useOnlineStream } from '@/lib/api';
 import { formatClock } from '@/lib/clock';
-import { CHIPS, connectedFor, engineCount, filterTree, gameCounts, loweringText, memory, STATE_LABEL, summary, waitsFor } from '@/lib/online';
+import { chipStates, CHIPS, connectedFor, DEFAULT_CHIPS, engineCount, filterTree, gameCounts, loweringText, memory, STATE_LABEL, summary, waitsFor } from '@/lib/online';
 import { useSession } from '@/lib/session';
 import type { Footprint, OnlineClient, OnlineEngine, OnlineGame, OnlineState, OnlineUser } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -234,7 +234,7 @@ export function OnlinePage() {
   const { view, receivedAt, error } = useOnlineStream();
   const [now, setNow] = useState(() => Date.now());
   const [query, setQuery] = useState('');
-  const [states, setStates] = useState<Set<OnlineState>>(new Set());
+  const [states, setStates] = useState<Set<OnlineState>>(() => new Set(DEFAULT_CHIPS));
   const [folded, setFolded] = useState<Record<string, boolean>>(loadFolded);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -265,7 +265,7 @@ export function OnlinePage() {
     setFolded({ ...Object.fromEntries(Object.entries(folded).filter(([each]) => present.has(each))), [key]: !isFolded(key) });
   const keys = view.users.flatMap((user) => [`user:${user.username}`, ...user.clients.map((client) => `client:${client.name}`)]);
   const setAll = (value: boolean) => setFolded(Object.fromEntries(keys.map((key) => [key, value])));
-  const users = filterTree(view.users, query, states);
+  const users = filterTree(view.users, query, chipStates(states));
   const elapsed = Math.max(0, now - receivedAt);
   const engines = view.users.flatMap((user) => user.clients.filter((client) => client.connectedAt != null).flatMap((client) => client.engines)).length;
   return (
@@ -303,7 +303,10 @@ export function OnlinePage() {
                 key={state}
                 type="button"
                 aria-pressed={on}
-                className={cn('rounded-full border px-2 py-0.5 text-xs', on ? BADGE[state] : 'border-border text-muted-foreground hover:text-foreground')}
+                className={cn(
+                  'rounded-full border px-2.5 py-0.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                  on ? 'border-primary bg-primary font-medium text-primary-foreground' : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground',
+                )}
                 onClick={() => {
                   const next = new Set(states);
                   if (on) {

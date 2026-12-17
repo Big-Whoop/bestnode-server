@@ -13,8 +13,18 @@ export const STATE_LABEL: Record<OnlineState, string> = {
   idle: 'Idle',
 };
 
-/** The filter chips: the states one looks for. */
+/** The filter chips: the states one looks for. Playing also finds engines whose game starts or is held. */
 export const CHIPS: OnlineState[] = ['on-move', 'playing', 'reserved', 'idle', 'away'];
+
+const CHIP_STATES: Partial<Record<OnlineState, OnlineState[]>> = { playing: ['playing', 'starting', 'held'] };
+
+/** The chips chosen when the page opens: everything but idle. */
+export const DEFAULT_CHIPS: OnlineState[] = CHIPS.filter((state) => state !== 'idle');
+
+/** The states the chosen chips find. */
+export function chipStates(chips: Set<OnlineState>): Set<OnlineState> {
+  return new Set([...chips].flatMap((chip) => CHIP_STATES[chip] ?? [chip]));
+}
 
 /** What a reserved engine's next game waits for, in words. */
 export function waitsFor(reservation: OnlineReservation): string {
@@ -94,7 +104,7 @@ function engineMatches(engine: OnlineEngine, text: string, states: Set<OnlineSta
 /**
  * The tree cut to the filter: a user or client whose name matches keeps all its engines that are in the chosen
  * states; otherwise only the engines that match remain, with their parents. Users without a client match by name
- * only when no state is chosen.
+ * when no state or idle is chosen.
  */
 export function filterTree(users: OnlineUser[], query: string, states: Set<OnlineState>): OnlineUser[] {
   const text = query.trim().toLowerCase();
@@ -114,7 +124,7 @@ export function filterTree(users: OnlineUser[], query: string, states: Set<Onlin
     }
     if (clients.length > 0) {
       result.push({ ...user, clients });
-    } else if (user.clients.length === 0 && userMatches && states.size === 0) {
+    } else if (user.clients.length === 0 && userMatches && (states.size === 0 || states.has('idle'))) {
       result.push(user);
     }
   }
