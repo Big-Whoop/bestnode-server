@@ -212,6 +212,56 @@ class InterruptedGamesTests {
 		});
 	}
 
+	@Test
+	void aPendingGameWaitsForAnEngineNotBackSinceTheRestartUntilTheGraceIsOver() {
+		var after = new Tournaments(List.of(pendingAB()), List.of(), PROPERTIES, UUID::randomUUID, new Effects(), T0);
+		var lobby = new Clients();
+
+		assertThat(after.lobby(lobby.connect("a").lobby(), T0).launches)
+			.as("b's client may still be on its way back: its clock must not run").isEmpty();
+		Effects graceOver = after.restartGraceOver(T0.plusSeconds(900));
+
+		// b never came back: the game starts without it, and its clock decides (F12)
+		assertThat(graceOver.launches).singleElement().satisfies(launch -> {
+			assertThat(launch.setup().black()).isInstanceOf(AwayPlayer.class);
+			assertThat(launch.setup().white()).isNotInstanceOf(AwayPlayer.class);
+		});
+	}
+
+	@Test
+	void aPendingGameStartsWithoutAnEngineThatLeftAgainAfterTheRestart() {
+		var after = new Tournaments(List.of(pendingAB()), List.of(), PROPERTIES, UUID::randomUUID, new Effects(), T0);
+		var lobby = new Clients();
+		after.lobby(lobby.connect("b").lobby(), T0);
+		after.lobby(lobby.disconnect("b").lobby(), T0);
+
+		// b was back and went away again: F12 as always, the clock decides
+		assertThat(after.lobby(lobby.connect("a").lobby(), T0).launches).singleElement()
+			.satisfies(launch -> assertThat(launch.setup().black()).isInstanceOf(AwayPlayer.class));
+	}
+
+	@Test
+	void aClientSignedInWithoutItsEnginesYetIsNotBack() {
+		var after = new Tournaments(List.of(pendingAB()), List.of(), PROPERTIES, UUID::randomUUID, new Effects(), T0);
+		var lobby = new Clients();
+		after.lobby(lobby.connect("a").lobby(), T0);
+
+		assertThat(after.lobby(lobby.signIn("b").lobby(), T0).launches)
+			.as("b is reporting its engines: its clock must not run yet").isEmpty();
+		assertThat(after.lobby(lobby.connect("b").lobby(), T0).launches).singleElement()
+			.satisfies(launch -> assertThat(launch.setup().black()).isNotInstanceOf(AwayPlayer.class));
+	}
+
+	/** A running tournament as stored, with its one game a - b not started yet. */
+	private static Tournament pendingAB() {
+		var settings = BergerTests.settings(Format.ROUND_ROBIN, List.of());
+		return new Tournament(UUID.randomUUID(), settings, TournamentStatus.RUNNING, T0, T0, null,
+				List.of(new Entry("a", "engine", "a 1.0", 1, Entry.Status.ACTIVE, null, null, T0, null),
+						new Entry("b", "engine", "b 1.0", 2, Entry.Status.ACTIVE, null, null, T0, null)),
+				List.of(new Pairing(1, 1, 1, "a/engine", "b/engine", Notation.START_FEN, Pairing.Status.PENDING, null, null,
+						null)));
+	}
+
 	private Effects lastStart;
 
 	private UUID started(String... clients) {
