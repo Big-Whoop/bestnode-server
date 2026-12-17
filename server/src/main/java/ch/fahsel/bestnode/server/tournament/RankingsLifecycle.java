@@ -228,8 +228,8 @@ public class RankingsLifecycle implements SmartLifecycle, SiteRanking {
 	 */
 	@Override
 	public SiteRank rank(Variant variant, String entrant, String version, Features features) {
-		Rankings.Ranking ranking = latest.get().get(variant);
-		return ranking == null ? null : rank(ranking, entrant, version, features);
+		Computed computed = latest.get().get(variant);
+		return computed == null ? null : rank(computed.all(), entrant, version, features);
 	}
 
 	/** {@link #rank(Variant, String, String, Features)} in {@code ranking}. */
