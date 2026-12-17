@@ -1,5 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.server.i18n.Text;
+
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Collection;
 import java.util.List;
@@ -35,25 +37,25 @@ public enum EngineJoin {
 	 * bound for the tournament on {@code ownerClients}, or empty when it may: one on the same client needs
 	 * {@link #SAME_CLIENT}, one on another client {@link #OTHER_CLIENTS}, and the owner's first engine either.
 	 */
-	static Optional<String> ownerProblem(Collection<EngineJoin> join, String client, Collection<String> ownerClients) {
+	static Optional<Text> ownerProblem(Collection<EngineJoin> join, String client, Collection<String> ownerClients) {
 		boolean sameClient = join.contains(SAME_CLIENT);
 		boolean otherClients = join.contains(OTHER_CLIENTS);
 		if (!sameClient && !otherClients) {
-			return Optional.of("auto-join takes no engines of the tournament's owner");
+			return Optional.of(Text.of("server.tournaments.autoJoinTakesNo"));
 		}
 		if (!sameClient && ownerClients.contains(client)) {
-			return Optional.of("auto-join takes no second engine of the owner from " + client);
+			return Optional.of(Text.of("server.tournaments.autoJoinTakesNo2", "client", client));
 		}
 		if (!otherClients && ownerClients.stream().anyMatch(other -> !other.equals(client))) {
-			return Optional.of("auto-join takes the owner's engines only from the client already in");
+			return Optional.of(Text.of("server.tournaments.autoJoinTakesOwner"));
 		}
 		return Optional.empty();
 	}
 
 	/** Why another user's engine may not join by auto-join a tournament that lets {@code join} in. */
-	static Optional<String> otherUserProblem(Collection<EngineJoin> join) {
+	static Optional<Text> otherUserProblem(Collection<EngineJoin> join) {
 		return join.contains(OTHER_USERS) ? Optional.empty()
-				: Optional.of("auto-join takes no other users' engines");
+				: Optional.of(Text.of("server.tournaments.autoJoinTakesNo3"));
 	}
 
 }

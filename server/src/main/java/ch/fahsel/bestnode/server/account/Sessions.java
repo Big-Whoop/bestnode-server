@@ -114,7 +114,7 @@ class Sessions implements ServerSecurityContextRepository {
 
 	Account account(AccountStore.StoredUser user) {
 		return new Account(user.id(), user.username(), user.email(),
-				!user.mustSetUp() && (user.admin() || user.confirmed() && properties.admin(user.email())));
+				!user.mustSetUp() && (user.admin() || user.confirmed() && properties.admin(user.email())), user.language());
 	}
 
 	private ResponseCookie cookie(String token, boolean staySignedIn) {

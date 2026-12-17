@@ -3,7 +3,7 @@ import { initialState, reduce, type GameState } from './gameState';
 import { initialTournamentState, reduceTournament, type TournamentState } from './tournamentState';
 import { reduceBoards, type BoardStreamState, type BoardView } from './boards';
 import { LOST, noteInterrupted, reloadWhenServerBack } from './reconnect';
-import { t } from './i18n';
+import { language, t } from './i18n';
 import type {
   ContactSettings,
   ContactState,
@@ -195,7 +195,8 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
   }
   const response = await fetch(path, {
     method,
-    headers: headersOf(method, body, csrfToken()),
+    // the server answers its refusals in the page's language (F48)
+    headers: { ...headersOf(method, body, csrfToken()), 'Accept-Language': language() },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
@@ -334,7 +335,7 @@ export const booksApi = {
     }
     body.append('variant', variant);
     const token = csrfToken();
-    const response = await fetch('/api/books', { method: 'POST', body, headers: token ? { 'X-XSRF-TOKEN': token } : {} });
+    const response = await fetch('/api/books', { method: 'POST', body, headers: { 'Accept-Language': language(), ...(token ? { 'X-XSRF-TOKEN': token } : {}) } });
     if (!response.ok) {
       let failure: Failure = { status: response.status, reason: t('error.status', { status: String(response.status) }) };
       try {

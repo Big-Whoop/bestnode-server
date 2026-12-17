@@ -1,6 +1,7 @@
 package ch.fahsel.bestnode.server.account;
 
 import ch.fahsel.bestnode.server.game.SiteProperties;
+import ch.fahsel.bestnode.server.i18n.Text;
 import ch.fahsel.bestnode.server.reactive.BlockingEdge;
 import jakarta.mail.MessagingException;
 import java.nio.charset.StandardCharsets;
@@ -47,15 +48,20 @@ class Mailer {
 		}
 	}
 
-	/** Sends a mail; a failure answers 503, so that the user can ask again. */
-	Mono<Void> send(String to, String subject, String text) {
+	/**
+	 * Sends a mail in a language (F48), its subject and text from the keys {@code mail.<name>.subject} and
+	 * {@code mail.<name>.body} with the same placeholders; a failure answers 503, so that the user can ask again.
+	 */
+	Mono<Void> send(String to, String language, String name, Object... params) {
+		String subject = Text.of("mail." + name + ".subject", params).in(language);
+		String text = Text.of("mail." + name + ".body", params).in(language);
 		String fullSubject = site.siteName() + ": " + subject;
 		if (properties.logOnly()) {
 			return Mono.fromRunnable(() -> LOG.info("Mail to {} (log-only): {}\n{}", to, fullSubject, text));
 		}
 		JavaMailSender mail = sender.getIfAvailable();
 		if (mail == null) {
-			return Mono.error(new Refusal(503, null, "this server cannot send mail; ask its operator"));
+			return Mono.error(new Refusal(503, null, "server.mailer.thisServerCannotSend"));
 		}
 		return edge.<Void>blocking(() -> {
 			var message = mail.createMimeMessage();
@@ -68,7 +74,7 @@ class Mailer {
 			return null;
 		}).onErrorMap(error -> error instanceof MailException || error instanceof MessagingException, error -> {
 			LOG.warn("A mail to {} could not be sent: {}", to, error.getMessage());
-			return new Refusal(503, null, "the mail could not be sent; try again later");
+			return new Refusal(503, null, "server.mailer.mailCouldNotSent");
 		});
 	}
 
@@ -87,7 +93,7 @@ class Mailer {
 		}
 		JavaMailSender mail = sender.getIfAvailable();
 		if (mail == null) {
-			return Mono.error(new Refusal(503, null, "this server cannot send mail; ask its operator"));
+			return Mono.error(new Refusal(503, null, "server.mailer.thisServerCannotSend"));
 		}
 		return edge.<Void>blocking(() -> {
 			var message = mail.createMimeMessage();
@@ -101,7 +107,7 @@ class Mailer {
 			return null;
 		}).onErrorMap(error -> error instanceof MailException || error instanceof MessagingException, error -> {
 			LOG.warn("A contact message could not be sent: {}", error.getMessage());
-			return new Refusal(503, null, "the message could not be sent; try again later");
+			return new Refusal(503, null, "server.mailer.messageCouldNotSent");
 		});
 	}
 

@@ -220,12 +220,12 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	/** The problem of odds of {@code percent} for this tournament's time control, if any (F35). */
 	Optional<Failure> oddsProblem(int percent) {
 		if (percent < TimeControl.MIN_ODDS || percent > TimeControl.MAX_ODDS) {
-			return Optional.of(Failure.invalid("timeOdds", "between " + TimeControl.MIN_ODDS + " and "
-					+ TimeControl.MAX_ODDS + " %"));
+			return Optional.of(Failure.invalid("timeOdds", "server.settings.between", "min", TimeControl.MIN_ODDS, "max", TimeControl.MAX_ODDS));
 		}
 		return timeControl().scaled(percent)
 			.problem("timeOdds", TimeControl.MIN_MOVE_TIME_MS)
-			.map(problem -> Failure.invalid("timeOdds", "with these odds " + problem.substring(problem.indexOf(':') + 2)));
+			.map(problem -> Failure.invalid("timeOdds", "server.settings.withTheseOdds", "problem",
+					TimeControlTexts.reason(problem)));
 	}
 
 	/** These settings, rated as {@code before} when they say nothing on it: an edit keeps what was stored (F18). */
@@ -574,23 +574,23 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	Optional<Failure> problem(TournamentProperties properties) {
 		List<Failure> problems = new ArrayList<>();
 		if (name == null || name.isEmpty() || name.length() > MAX_NAME || name.chars().anyMatch(Character::isISOControl)) {
-			problems.add(Failure.invalid("name", "between 1 and " + MAX_NAME + " printable characters"));
+			problems.add(Failure.invalid("name", "server.books.betweenPrintableCharacters", "max", MAX_NAME));
 		}
 		if (timeControl.initialMs() != initialMs || timeControl.incrementMs() != incrementMs) {
-			problems.add(Failure.invalid("timeControl", "either timeControl, or initialMs and incrementMs"));
+			problems.add(Failure.invalid("timeControl", "server.settings.eitherTimecontrolInitialmsIncrementms"));
 		}
 		else if (timeControl.isFischer()) {
 			if (initialMs < MIN_INITIAL_MS || initialMs > MAX_INITIAL_MS) {
-				problems.add(Failure.invalid("initialMs", "between 1 s and 6 h"));
+				problems.add(Failure.invalid("initialMs", "server.settings.betweenSH"));
 			}
 			if (incrementMs < 0 || incrementMs > MAX_INCREMENT_MS) {
-				problems.add(Failure.invalid("incrementMs", "between 0 and 60 s"));
+				problems.add(Failure.invalid("incrementMs", "server.settings.betweenS"));
 			}
 		}
 		else {
 			timeControl.problem("timeControl", TimeControl.MIN_FIRST_STAGE_MS)
-				.ifPresent(problem -> problems.add(Failure.invalid(problem.substring(0, problem.indexOf(':')),
-						problem.substring(problem.indexOf(':') + 2))));
+				.ifPresent(problem -> problems
+					.add(Failure.invalid(TimeControlTexts.field(problem), TimeControlTexts.reason(problem))));
 		}
 		for (Map.Entry<String, Integer> odds : timeOdds().entrySet()) {
 			Optional<Failure> problem = oddsProblem(odds.getValue());
@@ -600,82 +600,79 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 			}
 		}
 		if (multiPv < 1 || multiPv > GameSetup.MAX_MULTI_PV) {
-			problems.add(Failure.invalid("multiPv", "between 1 and " + GameSetup.MAX_MULTI_PV));
+			problems.add(Failure.invalid("multiPv", "server.tournaments.between", "max", GameSetup.MAX_MULTI_PV));
 		}
 		if (openSlots < 0 || openSlots > properties.maxEntrants()) {
-			problems.add(Failure.invalid("openSlots", "between 0 and " + properties.maxEntrants()));
+			problems.add(Failure.invalid("openSlots", "server.settings.between2", "maxEntrants", properties.maxEntrants()));
 		}
 		if (visibility == Visibility.PARTICIPANTS && openSlots > 0) {
 			// nobody but participants may see it, so nobody else could find an open slot
-			problems.add(Failure.invalid("openSlots", "a tournament only participants see has no open slots; "
-					+ "let signed-in users watch it, or invite users"));
+			problems.add(Failure.invalid("openSlots", "server.settings.tournamentOnlyParticipantsSee"));
 		}
 		if (totalSlots() > properties.maxEntrants()) {
-			problems.add(Failure.invalid("slots", "at most " + properties.maxEntrants() + " slots, open ones included"));
+			problems.add(Failure.invalid("slots", "server.settings.atMostSlotsOpen", "maxEntrants", properties.maxEntrants()));
 		}
 		Set<Slot.EngineRef> engines = new HashSet<>();
 		for (Slot slot : slots) {
 			if (slot.forEngine() == slot.forUser()) {
-				problems.add(Failure.invalid("slots", "each slot is either an engine or a user"));
+				problems.add(Failure.invalid("slots", "server.settings.eachSlotEitherEngine"));
 				break;
 			}
 			if (slot.forEngine() && (slot.engine().client() == null || slot.engine().engine() == null)) {
-				problems.add(Failure.invalid("slots", "an engine slot needs a client and an engine"));
+				problems.add(Failure.invalid("slots", "server.settings.engineSlotNeedsClient"));
 				break;
 			}
 			if (slot.forEngine() && !engines.add(slot.engine())) {
-				problems.add(Failure.invalid("slots", slot.engine().client() + "/" + slot.engine().engine() + " is listed twice"));
+				problems.add(Failure.invalid("slots", "server.settings.listedTwice", "client", slot.engine().client(), "slot", slot.engine().engine()));
 				break;
 			}
 			if (slot.forUser() && (slot.user().isEmpty() || slot.user().length() > 32)) {
-				problems.add(Failure.invalid("slots", "a username of 1 to 32 characters"));
+				problems.add(Failure.invalid("slots", "server.settings.usernameCharacters"));
 				break;
 			}
 		}
 		if (gamesPerEncounter != 1 && gamesPerEncounter != 2) {
-			problems.add(Failure.invalid("gamesPerEncounter", "1, or 2 with colours swapped"));
+			problems.add(Failure.invalid("gamesPerEncounter", "server.settings.withColoursSwapped"));
 		}
 		if (cycles < 1 || cycles > MAX_CYCLES) {
-			problems.add(Failure.invalid("cycles", "between 1 and " + MAX_CYCLES));
+			problems.add(Failure.invalid("cycles", "server.tournaments.between", "max", MAX_CYCLES));
 		}
 		if (gauntlet() && openSlots == 0 && !slots.isEmpty() && slots.stream().allMatch(Slot::isChallenger)) {
-			problems.add(Failure.invalid("slots", "a gauntlet needs engines in the field: leave a slot unmarked, "
-					+ "or open slots"));
+			problems.add(Failure.invalid("slots", "server.settings.gauntletNeedsEnginesField"));
 		}
 		if (startFens.size() > MAX_START_FENS) {
-			problems.add(Failure.invalid("startFens", "at most " + MAX_START_FENS + " positions"));
+			problems.add(Failure.invalid("startFens", "server.settings.atMostPositions", "max", MAX_START_FENS));
 		}
 		for (String fen : startFens) {
 			if (!Position.playable(fen, variant)) {
-				problems.add(Failure.invalid("startFens", (variant == Variant.CHESS960 ? "not a Chess960 position"
-						: "not a legal position") + " with moves to play: " + fen));
+				problems.add(Failure.invalid("startFens", variant == Variant.CHESS960 ? "server.settings.notChess960"
+						: "server.settings.notLegal", "fen", fen));
 				break;
 			}
 		}
 		if (chess960Positions.size() > MAX_START_FENS) {
-			problems.add(Failure.invalid("chess960Positions", "at most " + MAX_START_FENS + " positions"));
+			problems.add(Failure.invalid("chess960Positions", "server.settings.atMostPositions", "max", MAX_START_FENS));
 		}
 		if (chess960Positions.stream().anyMatch(number -> number < 0 || number >= Chess960.POSITIONS)) {
-			problems.add(Failure.invalid("chess960Positions", "numbers from 0 to 959"));
+			problems.add(Failure.invalid("chess960Positions", "server.settings.numbersFrom"));
 		}
 		if (variant == Variant.STANDARD && !chess960Positions.isEmpty()) {
-			problems.add(Failure.invalid("chess960Positions", "Chess960 positions need the variant chess960"));
+			problems.add(Failure.invalid("chess960Positions", "server.settings.chessPositionsNeedVariant"));
 		}
 		if (variant == Variant.CHESS960 && !chess960Positions.isEmpty() && !startFens.isEmpty()) {
-			problems.add(Failure.invalid("startFens", "either Chess960 positions by number or start FENs, not both"));
+			problems.add(Failure.invalid("startFens", "server.settings.eitherChessPositionsBy"));
 		}
 		dfrcProblem().ifPresent(problems::add);
 		swissProblem().ifPresent(problems::add);
 		if (followWaitSeconds != 0
 				&& (followWaitSeconds < MIN_FOLLOW_WAIT_SECONDS || followWaitSeconds > MAX_FOLLOW_WAIT_SECONDS)) {
-			problems.add(Failure.invalid("followWaitSeconds", "0 for no wait, or " + MIN_FOLLOW_WAIT_SECONDS + " to "
-					+ MAX_FOLLOW_WAIT_SECONDS + " s"));
+			problems.add(Failure.invalid("followWaitSeconds", "server.settings.noWaitS", "min", MIN_FOLLOW_WAIT_SECONDS, "max", MAX_FOLLOW_WAIT_SECONDS));
 		}
 		if (tiebreaks.size() > Tiebreak.MAX || tiebreaks.stream().distinct().count() < tiebreaks.size()) {
-			problems.add(Failure.invalid("tiebreaks", "at most " + Tiebreak.MAX + " different tiebreaks"));
+			problems.add(Failure.invalid("tiebreaks", "server.settings.atMostDifferentTiebreaks", "max", Tiebreak.MAX));
 		}
 		if (engineJoin != null && engineJoin.isEmpty()) {
-			problems.add(Failure.invalid("engineJoin", "choose whose engines auto-join adds"));
+			problems.add(Failure.invalid("engineJoin", "server.settings.chooseWhoseEnginesAuto"));
 		}
 		maxParallelProblem(maxParallel, properties).ifPresent(problems::add);
 		if (adjudication != null) {
@@ -690,8 +687,7 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	/** Whether a number of games per entry at once is out of range (F20). */
 	static Optional<Failure> maxParallelProblem(Integer value, TournamentProperties properties) {
 		if (value != null && value != NO_LIMIT && (value < 1 || value > properties.maxParallel())) {
-			return Optional.of(Failure.invalid("maxParallel", NO_LIMIT + " for no limit (the engines' owners decide), or 1 to "
-					+ properties.maxParallel()));
+			return Optional.of(Failure.invalid("maxParallel", "server.settings.noLimitEnginesOwners", "noLimit", NO_LIMIT, "maxParallel", properties.maxParallel()));
 		}
 		return Optional.empty();
 	}
@@ -702,13 +698,13 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 			return Optional.empty();
 		}
 		if (cycleCount() != 1) {
-			return Optional.of(Failure.invalid("cycles", "a Swiss plays one cycle"));
+			return Optional.of(Failure.invalid("cycles", "server.settings.swissPlaysOneCycle"));
 		}
 		if (roundMode != RoundMode.ROUND_BY_ROUND) {
-			return Optional.of(Failure.invalid("roundMode", "a Swiss plays round by round"));
+			return Optional.of(Failure.invalid("roundMode", "server.settings.swissPlaysRoundBy"));
 		}
 		if (swiss.rounds() != null && (swiss.rounds() < 1 || swiss.rounds() > Swiss.MAX_ROUNDS)) {
-			return Optional.of(Failure.invalid("swiss.rounds", "between 1 and " + Swiss.MAX_ROUNDS));
+			return Optional.of(Failure.invalid("swiss.rounds", "server.tournaments.between", "max", Swiss.MAX_ROUNDS));
 		}
 		return Optional.empty();
 	}
@@ -721,28 +717,28 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	/** The first problem of the Double Fischer Random settings (F39), if any. */
 	private Optional<Failure> dfrcProblem() {
 		if (variant == Variant.STANDARD && !dfrcPositions.isEmpty()) {
-			return Optional.of(Failure.invalid("dfrcPositions", "DFRC positions need the variant chess960"));
+			return Optional.of(Failure.invalid("dfrcPositions", "server.settings.dfrcPositionsNeedVariant"));
 		}
 		if (variant == Variant.STANDARD && chess960Draw == Chess960Draw.DFRC) {
-			return Optional.of(Failure.invalid("chess960Draw", "drawn DFRC positions need the variant chess960"));
+			return Optional.of(Failure.invalid("chess960Draw", "server.settings.drawnDfrcPositionsNeed"));
 		}
 		if (dfrcPositions.size() > MAX_START_FENS) {
-			return Optional.of(Failure.invalid("dfrcPositions", "at most " + MAX_START_FENS + " positions"));
+			return Optional.of(Failure.invalid("dfrcPositions", "server.settings.atMostPositions", "max", MAX_START_FENS));
 		}
 		if (dfrcPositions.stream().anyMatch(pair -> outside(pair.white()) || outside(pair.black()))) {
-			return Optional.of(Failure.invalid("dfrcPositions", "numbers from 0 to 959 for White and Black"));
+			return Optional.of(Failure.invalid("dfrcPositions", "server.settings.numbersFromWhiteBlack"));
 		}
 		if (dfrcPositions.isEmpty()) {
 			return Optional.empty();
 		}
 		if (!chess960Positions.isEmpty()) {
-			return Optional.of(Failure.invalid("dfrcPositions", "either Chess960 or DFRC positions by number, not both"));
+			return Optional.of(Failure.invalid("dfrcPositions", "server.settings.eitherChessDfrcPositions"));
 		}
 		if (!startFens.isEmpty()) {
-			return Optional.of(Failure.invalid("dfrcPositions", "either DFRC positions by number or start FENs, not both"));
+			return Optional.of(Failure.invalid("dfrcPositions", "server.settings.eitherDfrcPositionsBy"));
 		}
 		if (openings != null) {
-			return Optional.of(Failure.invalid("dfrcPositions", "either DFRC positions or an opening book, not both"));
+			return Optional.of(Failure.invalid("dfrcPositions", "server.settings.eitherDfrcPositionsOpening"));
 		}
 		return Optional.empty();
 	}
@@ -754,22 +750,22 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 	/** The first problem of the openings (F19) that the settings alone show, if any; the book is checked apart. */
 	private Optional<Failure> openingsProblem() {
 		if (openings.book() == null) {
-			return Optional.of(Failure.invalid("openings.book", "choose a book"));
+			return Optional.of(Failure.invalid("openings.book", "server.settings.chooseBook"));
 		}
 		if (!startFens.isEmpty()) {
-			return Optional.of(Failure.invalid("openings", "either an opening book or start FENs, not both"));
+			return Optional.of(Failure.invalid("openings", "server.settings.eitherOpeningBookStart"));
 		}
 		if (!chess960Positions.isEmpty()) {
-			return Optional.of(Failure.invalid("openings", "either an opening book or Chess960 positions, not both"));
+			return Optional.of(Failure.invalid("openings", "server.settings.eitherOpeningBookChess"));
 		}
 		if (openings.order() == Openings.Order.RANDOM && openings.start() != null) {
-			return Optional.of(Failure.invalid("openings.start", "a first line is only for openings taken in order"));
+			return Optional.of(Failure.invalid("openings.start", "server.settings.firstLineOnlyOpenings"));
 		}
 		if (openings.start() != null && openings.start() < 1) {
-			return Optional.of(Failure.invalid("openings.start", "a line of the book, from 1"));
+			return Optional.of(Failure.invalid("openings.start", "server.settings.lineBookFrom"));
 		}
 		if (openings.plies() != null && (openings.plies() < 1 || openings.plies() > Openings.MAX_PLIES)) {
-			return Optional.of(Failure.invalid("openings.plies", "between 1 and " + Openings.MAX_PLIES));
+			return Optional.of(Failure.invalid("openings.plies", "server.tournaments.between", "max", Openings.MAX_PLIES));
 		}
 		return Optional.empty();
 	}
@@ -779,31 +775,31 @@ public record TournamentSettings(String name, Format format, Long initialMs, Lon
 		Adjudication.DrawRule draw = rules.draw();
 		if (draw != null) {
 			if (draw.fromMove() == null || draw.fromMove() < 1 || draw.fromMove() > 500) {
-				return Optional.of(Failure.invalid("adjudication.draw.fromMove", "between 1 and 500"));
+				return Optional.of(Failure.invalid("adjudication.draw.fromMove", "server.settings.between3"));
 			}
 			if (draw.moves() == null || draw.moves() < 1 || draw.moves() > 100) {
-				return Optional.of(Failure.invalid("adjudication.draw.moves", "between 1 and 100"));
+				return Optional.of(Failure.invalid("adjudication.draw.moves", "server.settings.between4"));
 			}
 			if (draw.withinCp() == null || draw.withinCp() < 0 || draw.withinCp() > 500) {
-				return Optional.of(Failure.invalid("adjudication.draw.withinCp", "between 0 and 500 centipawns"));
+				return Optional.of(Failure.invalid("adjudication.draw.withinCp", "server.settings.betweenCentipawns"));
 			}
 		}
 		Adjudication.WinRule win = rules.win();
 		if (win != null) {
 			if (win.moves() == null || win.moves() < 1 || win.moves() > 100) {
-				return Optional.of(Failure.invalid("adjudication.win.moves", "between 1 and 100"));
+				return Optional.of(Failure.invalid("adjudication.win.moves", "server.settings.between4"));
 			}
 			if (win.atLeastCp() == null || win.atLeastCp() < 100 || win.atLeastCp() > 10_000) {
-				return Optional.of(Failure.invalid("adjudication.win.atLeastCp", "between 100 and 10000 centipawns"));
+				return Optional.of(Failure.invalid("adjudication.win.atLeastCp", "server.settings.betweenCentipawns2"));
 			}
 		}
 		Integer maxMoves = rules.maxMoves();
 		if (maxMoves != null && (maxMoves < 20 || maxMoves > 1_000)) {
-			return Optional.of(Failure.invalid("adjudication.maxMoves", "between 20 and 1000"));
+			return Optional.of(Failure.invalid("adjudication.maxMoves", "server.settings.between5"));
 		}
 		Adjudication.TablebaseRule tablebase = rules.tablebase();
 		if (tablebase != null && (tablebase.maxPieces() == null || tablebase.maxPieces() < 3 || tablebase.maxPieces() > 7)) {
-			return Optional.of(Failure.invalid("adjudication.tablebase.maxPieces", "between 3 and 7"));
+			return Optional.of(Failure.invalid("adjudication.tablebase.maxPieces", "server.settings.between6"));
 		}
 		return Optional.empty();
 	}

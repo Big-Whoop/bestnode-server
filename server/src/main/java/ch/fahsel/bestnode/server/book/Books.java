@@ -125,7 +125,7 @@ public class Books implements UserBooks {
 	/** The books the actor may choose, with the unstarted tournaments that use those the actor may manage. */
 	Mono<List<BookView>> list(Account actor) {
 		if (actor == null) {
-			return Mono.error(new BookException(401, null, "sign in to see opening books"));
+			return Mono.error(new BookException(401, null, "server.books.signSeeOpeningBooks"));
 		}
 		Flux<Book> books = actor.admin() ? repository.all() : repository.choosable(actor.id());
 		return use.unstartedUses()
@@ -147,13 +147,13 @@ public class Books implements UserBooks {
 			if (name != null) {
 				String clean = name.strip();
 				if (!validName(clean)) {
-					return Mono.error(BookException.invalid("name", "between 1 and " + MAX_NAME + " printable characters"));
+					return Mono.error(BookException.invalid("name", "server.books.betweenPrintableCharacters", "max", MAX_NAME));
 				}
 				changes = changes.then(repository.rename(id, clean));
 			}
 			if (shared != null) {
 				if (!actor.admin()) {
-					return Mono.error(BookException.forbidden("only an admin shares books"));
+					return Mono.error(BookException.forbidden("server.books.onlyAdminSharesBooks"));
 				}
 				changes = changes.then(repository.share(id, shared));
 			}
@@ -168,8 +168,7 @@ public class Books implements UserBooks {
 		return readable(actor, id).flatMap(book -> use.unstartedUses().flatMap(uses -> {
 			List<String> users = uses.getOrDefault(id, List.of());
 			if (!users.isEmpty()) {
-				return Mono.error(BookException.conflict("the book is used by tournaments that have not started: "
-						+ String.join(", ", users) + "; choose another book there first"));
+				return Mono.error(BookException.conflict("server.books.bookUsedByTournaments", "users", String.join(", ", users)));
 			}
 			LOG.info("Book {} ({}) deleted by {}", book.name(), id, actor.username());
 			return repository.delete(id);
@@ -182,23 +181,23 @@ public class Books implements UserBooks {
 	 */
 	Mono<Upload> upload(Account actor, FilePart file, String requestedName, String requestedVariant) {
 		if (actor == null) {
-			return Mono.error(new BookException(401, null, "sign in to upload a book"));
+			return Mono.error(new BookException(401, null, "server.books.signUploadBook"));
 		}
 		if (file == null) {
-			return Mono.error(BookException.invalid("file", "choose a file"));
+			return Mono.error(BookException.invalid("file", "server.books.chooseFile"));
 		}
 		Optional<Variant> variant = requestedVariant == null || requestedVariant.isBlank() ? Optional.of(Variant.STANDARD)
 				: Variant.of(requestedVariant.strip());
 		if (variant.isEmpty()) {
-			return Mono.error(BookException.invalid("variant", "standard or chess960"));
+			return Mono.error(BookException.invalid("variant", "server.books.standardChess"));
 		}
 		String name = requestedName == null || requestedName.isBlank() ? defaultName(file.filename())
 				: requestedName.strip();
 		if (!validName(name)) {
-			return Mono.error(BookException.invalid("name", "between 1 and " + MAX_NAME + " printable characters"));
+			return Mono.error(BookException.invalid("name", "server.books.betweenPrintableCharacters", "max", MAX_NAME));
 		}
 		return repository.count(actor.id()).flatMap(count -> count >= properties.maxBooks()
-				? Mono.error(BookException.conflict("you have " + count + " books, the most a user may have; delete one first"))
+				? Mono.error(BookException.conflict("server.books.youHaveBooksMost", "count", count))
 				: withLines(file, (format, lines) -> store(actor, name, format, variant.get(), lines)));
 	}
 
@@ -223,8 +222,9 @@ public class Books implements UserBooks {
 					.concatMap(chunk -> repository.insert(book.id(), chunk)))
 				.then(Mono.defer(() -> {
 					if (tally.openings == 0) {
-						return Mono.error(BookException.invalid("file", "no opening in the file"
-								+ (tally.problems.isEmpty() ? "" : "; " + String.join("; ", tally.problems.stream().limit(3).toList()))));
+						return Mono.error(tally.problems.isEmpty() ? BookException.invalid("file", "server.books.noOpeningFile")
+								: BookException.invalid("file", "server.books.noOpeningProblems", "problems",
+										String.join("; ", tally.problems.stream().limit(3).toList())));
 					}
 					return repository.counted(book.id(), tally.openings, tally.skipped)
 						.then(Mono.fromSupplier(() -> new Upload(view(new Book(book.id(), book.ownerId(), book.owner(),
@@ -234,7 +234,7 @@ public class Books implements UserBooks {
 		});
 		return stored.as(transaction::transactional)
 			.onErrorMap(DataBufferLimitException.class,
-					e -> BookException.invalid("file", "a line longer than " + MAX_LINE / 1024 + " KB"))
+					e -> BookException.invalid("file", "server.books.lineLongerThanKb", "max", MAX_LINE / 1024))
 			.doOnNext(upload -> LOG.info("Book {} uploaded by {}: {} openings, {} lines skipped", name,
 					actor.username(), upload.book().openings(), upload.book().skipped()));
 	}
@@ -251,7 +251,7 @@ public class Books implements UserBooks {
 		if (!zip) {
 			Optional<BookFormat> format = BookFormat.ofFileName(fileName);
 			if (format.isEmpty()) {
-				return Mono.error(BookException.invalid("file", "an .epd or .pgn file, or one of them as .gz or .zip"));
+				return Mono.error(BookException.invalid("file", "server.books.epdPgnFileOne"));
 			}
 			if (!gzip) {
 				return consumer.apply(format.get(), limited(decoded(file)));
@@ -261,7 +261,7 @@ public class Books implements UserBooks {
 		return withTemporaryFile(file, path -> edge.blocking(() -> zipEntry(path)).flatMap(entry -> {
 			Optional<BookFormat> format = BookFormat.ofFileName(entry);
 			if (format.isEmpty()) {
-				return Mono.error(BookException.invalid("file", "the zip holds " + entry + ", not an .epd or .pgn file"));
+				return Mono.error(BookException.invalid("file", "server.books.zipHoldsNotEpd", "file", entry));
 			}
 			return consumer.apply(format.get(), limited(unpacked(path, true)));
 		}));
@@ -281,8 +281,7 @@ public class Books implements UserBooks {
 			return lines.handle((line, sink) -> {
 				read[0] += line.getBytes(StandardCharsets.UTF_8).length + 1L;
 				if (read[0] > max) {
-					sink.error(BookException.invalid("file", "the book holds more than "
-							+ properties.maxUploadBytes().toMegabytes() + " MB uncompressed"));
+					sink.error(BookException.invalid("file", "server.books.bookHoldsMoreThan", "maxUploadBytes", properties.maxUploadBytes().toMegabytes()));
 					return;
 				}
 				sink.next(line);
@@ -305,7 +304,7 @@ public class Books implements UserBooks {
 		try (var zip = new ZipInputStream(Files.newInputStream(path))) {
 			ZipEntry entry = nextFile(zip);
 			if (entry == null) {
-				throw BookException.invalid("file", "the zip holds no file");
+				throw BookException.invalid("file", "server.books.zipHoldsNoFile");
 			}
 			return entry.getName();
 		}
@@ -334,14 +333,14 @@ public class Books implements UserBooks {
 					sink.next(line);
 				}
 				else if (unpacked.zip != null && nextFile(unpacked.zip) != null) {
-					sink.error(BookException.invalid("file", "a zip with one file, not several"));
+					sink.error(BookException.invalid("file", "server.books.zipWithOneFile"));
 				}
 				else {
 					sink.complete();
 				}
 			}
 			catch (IOException e) {
-				sink.error(BookException.invalid("file", "the file cannot be unpacked: " + e.getMessage()));
+				sink.error(BookException.invalid("file", "server.books.fileCannotUnpacked", "problem", e.getMessage()));
 			}
 		}), Unpacked::close));
 	}
@@ -356,13 +355,13 @@ public class Books implements UserBooks {
 	/** A book the actor may read the lines of: its owner and the admin; 404 for one the actor may not even see. */
 	private Mono<Book> readable(Account actor, UUID id) {
 		if (actor == null) {
-			return Mono.error(new BookException(401, null, "sign in to see opening books"));
+			return Mono.error(new BookException(401, null, "server.books.signSeeOpeningBooks"));
 		}
 		return repository.book(id).switchIfEmpty(Mono.error(BookException::unknown)).flatMap(book -> {
 			if (actor.admin() || (book.ownerId() != null && book.ownerId().equals(actor.id()))) {
 				return Mono.just(book);
 			}
-			return Mono.error(book.shared() ? BookException.forbidden("only the book's owner sees its lines")
+			return Mono.error(book.shared() ? BookException.forbidden("server.books.onlyBookSOwner")
 					: BookException.unknown());
 		});
 	}
@@ -445,7 +444,7 @@ public class Books implements UserBooks {
 				return;
 			}
 			if (openings == max) {
-				sink.error(BookException.invalid("file", "more than " + max + " openings"));
+				sink.error(BookException.invalid("file", "server.books.moreThanOpenings", "max", max));
 				return;
 			}
 			openings++;
@@ -518,7 +517,7 @@ public class Books implements UserBooks {
 			}
 			while (c >= 0 && c != '\n') {
 				if (line.length() >= MAX_LINE) {
-					throw BookException.invalid("file", "a line longer than " + MAX_LINE / 1024 + " KB");
+					throw BookException.invalid("file", "server.books.lineLongerThanKb", "max", MAX_LINE / 1024);
 				}
 				line.append((char) c);
 				c = reader.read();

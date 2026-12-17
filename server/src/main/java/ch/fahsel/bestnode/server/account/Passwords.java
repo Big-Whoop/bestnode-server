@@ -89,7 +89,7 @@ class Passwords {
 					return Mono.just(false);
 				})
 				.flatMap(found -> found ? Mono.error(Refusal.invalid("password",
-						"this password appears in known data breaches (Have I Been Pwned); choose another"))
+						"server.password.thisPasswordAppearsKnown"))
 						: Mono.empty());
 		});
 	}

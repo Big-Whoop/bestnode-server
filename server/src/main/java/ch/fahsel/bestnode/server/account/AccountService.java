@@ -1,5 +1,8 @@
 package ch.fahsel.bestnode.server.account;
 
+import java.util.Locale;
+import java.util.List;
+import ch.fahsel.bestnode.server.i18n.Messages;
 import ch.fahsel.bestnode.server.game.SiteProperties;
 import java.time.Duration;
 import java.time.Instant;
@@ -102,10 +105,10 @@ class AccountService {
 	 * account instead, with the same answer. {@code connect} is a device authorization's user code, which the
 	 * confirmation link carries back to {@code /connect}.
 	 */
-	Mono<Void> register(String username, String email, String password, String connect, String ip) {
+	Mono<Void> register(String username, String email, String password, String connect, String ip, String language) {
 		return accountsOn().then(registrationOpen()).flatMap(open -> {
 			if (!open) {
-				return Mono.error(Refusal.forbidden("registration is closed"));
+				return Mono.error(Refusal.forbidden("server.account.registrationClosed"));
 			}
 			String address = Usernames.normalEmail(email);
 			var invalid = Usernames.invalidUsername(username);
@@ -113,7 +116,7 @@ class AccountService {
 				return Mono.error(Refusal.invalid("username", invalid.get()));
 			}
 			if (!Usernames.validEmail(address)) {
-				return Mono.error(Refusal.invalid("email", "an e-mail address"));
+				return Mono.error(Refusal.invalid("email", "server.account.eMailAddress"));
 			}
 			String code = connect == null || !USER_CODE.matcher(connect).matches() ? null : connect;
 			Instant now = Instant.now();
@@ -121,56 +124,50 @@ class AccountService {
 			throttle.attempt("mail:email:" + address, MAX_MAILS, MAIL_WINDOW, now);
 			return passwords.check(password, username, address)
 				.then(store.usernameTaken(username))
-				.flatMap(taken -> taken ? Mono.error(Refusal.conflict("username", "this username is taken"))
+				.flatMap(taken -> taken ? Mono.error(Refusal.conflict("username", "server.account.thisUsernameTaken"))
 						: store.userByEmail(address)
 							// the same hash as for a new account, so that the time does not tell the address is known
-							.flatMap(known -> passwords.hash(password).then(mailer.send(address, "you already have an account", """
-									Someone, probably you, tried to register with this e-mail address, which already has an account \
-									(username %s).
-
-									If you forgot your password, set a new one here:
-									%s
-
-									If it was not you, you can ignore this mail.""".formatted(known.username(),
-									site.link("/password-forgotten")))).thenReturn(true))
-							.switchIfEmpty(Mono.defer(() -> create(username, address, password, code, now)).thenReturn(true)))
+							.flatMap(known -> passwords.hash(password)
+								.then(mailer.send(address, Messages.BUNDLED.choose(known.language(), List.of(Locale.of(language))),
+										"known", "username", known.username(), "link", site.link("/password-forgotten")))
+								.thenReturn(true))
+							.switchIfEmpty(Mono.defer(() -> create(username, address, password, code, now, language))
+								.thenReturn(true)))
 				.then();
 		});
 	}
 
-	private Mono<Void> create(String username, String email, String password, String connect, Instant now) {
+	private Mono<Void> create(String username, String email, String password, String connect, Instant now,
+			String language) {
 		UUID id = UUID.randomUUID();
 		return passwords.hash(password)
-			.flatMap(hash -> store.createUser(new AccountStore.StoredUser(id, username, email, hash, null, false, now)))
+			.flatMap(hash -> store.createUser(new AccountStore.StoredUser(id, username, email, hash, null, false, now,
+					false, false, null, language)))
 			.onErrorMap(DataIntegrityViolationException.class,
-					error -> Refusal.conflict("username", "this username is taken"))
+					error -> Refusal.conflict("username", "server.account.thisUsernameTaken"))
 			.doOnSuccess(done -> LOG.info("Account {} registered, not confirmed yet", username))
-			.then(sendConfirmation(id, email, connect, now));
+			.then(sendConfirmation(id, email, connect, now, language));
 	}
 
-	private Mono<Void> sendConfirmation(UUID userId, String email, String connect, Instant now) {
+	private Mono<Void> sendConfirmation(UUID userId, String email, String connect, Instant now, String language) {
 		String token = Secrets.random();
 		String link = site.link("/confirm#token=" + token + (connect == null ? "" : "&connect=" + connect));
 		return store.createToken(userId, "confirm", Secrets.hash(token), now.plus(CONFIRMATION_VALID))
-			.then(mailer.send(email, "confirm your e-mail address", """
-					Confirm your e-mail address to finish your registration:
-					%s
-
-					The link works once, within 24 hours. If you did not register, you can ignore this mail.""".formatted(link)));
+			.then(mailer.send(email, language, "confirm", "link", link));
 	}
 
 	/** Uses up a confirmation link: the account is confirmed and signed in. */
 	Mono<Account> confirm(String token, ServerWebExchange exchange) {
 		return accountsOn().then(Mono.defer(() -> {
 			if (token == null || token.isBlank()) {
-				return Mono.error(Refusal.invalid("token", "the link's token is missing"));
+				return Mono.error(Refusal.invalid("token", "server.account.linkSTokenMissing"));
 			}
 			Instant now = Instant.now();
 			return store.useToken("confirm", Secrets.hash(token), now)
-				.switchIfEmpty(Mono.error(Refusal.invalid("token", "this link is used up or has expired")))
+				.switchIfEmpty(Mono.error(Refusal.invalid("token", "server.account.thisLinkUsedUp")))
 				.flatMap(userId -> store.confirm(userId, now).then(store.userById(userId)))
 				.filter(user -> !user.disabled())
-				.switchIfEmpty(Mono.error(Refusal.invalid("token", "this account is disabled")))
+				.switchIfEmpty(Mono.error(Refusal.invalid("token", "server.account.thisAccountDisabled")))
 				.flatMap(user -> {
 					LOG.info("Account {} confirmed its e-mail address", user.username());
 					return sessions.start(exchange, user.id(), true).thenReturn(sessions.account(user));
@@ -179,18 +176,19 @@ class AccountService {
 	}
 
 	/** Sends a new confirmation link to an unconfirmed account; the older one stops working. */
-	Mono<Void> resend(String email, String ip) {
+	Mono<Void> resend(String email, String ip, String language) {
 		return accountsOn().then(Mono.defer(() -> {
 			String address = Usernames.normalEmail(email);
 			Instant now = Instant.now();
 			throttle.attempt("mail:ip:" + ip, MAX_MAILS, MAIL_WINDOW, now);
 			if (!Usernames.validEmail(address)) {
-				return Mono.error(Refusal.invalid("email", "an e-mail address"));
+				return Mono.error(Refusal.invalid("email", "server.account.eMailAddress"));
 			}
 			throttle.attempt("mail:email:" + address, MAX_MAILS, MAIL_WINDOW, now);
 			return store.userByEmail(address)
 				.filter(user -> !user.confirmed() && !user.disabled())
-				.flatMap(user -> sendConfirmation(user.id(), user.email(), null, now));
+				.flatMap(user -> sendConfirmation(user.id(), user.email(), null, now,
+						Messages.BUNDLED.choose(user.language(), List.of(Locale.of(language)))));
 		}));
 	}
 
@@ -200,7 +198,7 @@ class AccountService {
 	Mono<Account> signIn(String login, String password, boolean staySignedIn, String ip, ServerWebExchange exchange) {
 		return accountsOn().then(Mono.defer(() -> {
 			if (login == null || login.isBlank() || password == null) {
-				return Mono.error(Refusal.unauthorized("wrong login or password"));
+				return Mono.error(Refusal.unauthorized("server.account.wrongLoginPassword"));
 			}
 			Instant now = Instant.now();
 			String loginKey = "signin:login:" + login.strip().toLowerCase();
@@ -210,16 +208,29 @@ class AccountService {
 			return authentication.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(login.strip(), password))
 				.map(result -> ((AccountDetails) result.getPrincipal()).user())
 				.onErrorMap(NotConfirmedException.class, error -> new Refusal(403, "confirmation",
-						"your e-mail address is not confirmed yet; use the link in the mail, or ask for a new one"))
+						"server.account.yourEMailAddress"))
 				.onErrorMap(BlockedException.class, error -> new Refusal(403, "blocked",
-						"this account is blocked; ask the site's admins"))
+						"server.account.thisAccountBlockedAsk"))
 				.onErrorMap(AuthenticationException.class, error -> {
 					throttle.record(loginKey, SIGN_IN_WINDOW, now);
 					throttle.record(ipKey, SIGN_IN_WINDOW, now);
-					return Refusal.unauthorized("wrong login or password");
+					return Refusal.unauthorized("server.account.wrongLoginPassword");
 				})
-				.flatMap(user -> sessions.start(exchange, user.id(), staySignedIn).thenReturn(sessions.account(user)));
+				.flatMap(user -> store.setDetectedLanguage(user.id(), Messages.BUNDLED.of(exchange.getRequest()))
+					.then(sessions.start(exchange, user.id(), staySignedIn))
+					.thenReturn(sessions.account(user)));
 		}));
+	}
+
+	/** Sets the user's language (F48); {@code null} or blank is the browser's. */
+	Mono<Void> setLanguage(Account account, String language) {
+		String chosen = language == null || language.isBlank() ? null : language.strip();
+		if (chosen != null && !Messages.BUNDLED.has(chosen)) {
+			return Mono.error(Refusal.invalid("language", "server.account.language", "languages",
+					String.join(", ", Messages.BUNDLED.languages())));
+		}
+		return store.setLanguage(account.id(), chosen)
+			.doOnSuccess(done -> LOG.info("{} chose the language {}", account.username(), chosen == null ? "of the browser" : chosen));
 	}
 
 	/** Ends every session of the user, the current one too. */
@@ -234,30 +245,27 @@ class AccountService {
 	 * too: the reset confirms it, so that whoever owns the address can take back an account someone else registered
 	 * with it.
 	 */
-	Mono<Void> requestReset(String email, String ip) {
+	Mono<Void> requestReset(String email, String ip, String language) {
 		return accountsOn().then(Mono.defer(() -> {
 			String address = Usernames.normalEmail(email);
 			Instant now = Instant.now();
 			throttle.attempt("mail:ip:" + ip, MAX_MAILS, MAIL_WINDOW, now);
 			if (!Usernames.validEmail(address)) {
-				return Mono.error(Refusal.invalid("email", "an e-mail address"));
+				return Mono.error(Refusal.invalid("email", "server.account.eMailAddress"));
 			}
 			throttle.attempt("mail:email:" + address, MAX_MAILS, MAIL_WINDOW, now);
 			return store.userByEmail(address)
 				.filter(user -> !user.disabled())
-				.flatMap(user -> sendReset(user, now));
+				.flatMap(user -> sendReset(user, now,
+						Messages.BUNDLED.choose(user.language(), List.of(Locale.of(language)))));
 		}));
 	}
 
-	Mono<Void> sendReset(AccountStore.StoredUser user, Instant now) {
+	Mono<Void> sendReset(AccountStore.StoredUser user, Instant now, String language) {
 		String token = Secrets.random();
 		return store.createToken(user.id(), "reset", Secrets.hash(token), now.plus(RESET_VALID))
-			.then(mailer.send(user.email(), "set your password", """
-					Set a new password for your account %s here:
-					%s
-
-					The link works once, within an hour. If you did not ask for it, you can ignore this mail."""
-				.formatted(user.username(), site.link("/reset#token=" + token))));
+			.then(mailer.send(user.email(), language, "reset", "username", user.username(), "link",
+					site.link("/reset#token=" + token)));
 	}
 
 	/**
@@ -267,17 +275,17 @@ class AccountService {
 	Mono<Account> reset(String token, String password, ServerWebExchange exchange) {
 		return accountsOn().then(Mono.defer(() -> {
 			if (token == null || token.isBlank()) {
-				return Mono.error(Refusal.invalid("token", "the link's token is missing"));
+				return Mono.error(Refusal.invalid("token", "server.account.linkSTokenMissing"));
 			}
 			Instant now = Instant.now();
 			String hash = Secrets.hash(token);
 			return store.peekToken("reset", hash, now)
-				.switchIfEmpty(Mono.error(Refusal.invalid("token", "this link is used up or has expired")))
+				.switchIfEmpty(Mono.error(Refusal.invalid("token", "server.account.thisLinkUsedUp")))
 				.flatMap(store::userById)
 				.flatMap(user -> passwords.check(password, user.username(), user.email())
 					.then(passwords.hash(password))
 					.flatMap(newHash -> store.useToken("reset", hash, now)
-						.switchIfEmpty(Mono.error(Refusal.invalid("token", "this link is used up or has expired")))
+						.switchIfEmpty(Mono.error(Refusal.invalid("token", "server.account.thisLinkUsedUp")))
 						.then(store.setPassword(user.id(), newHash)))
 					.then(store.confirm(user.id(), now))
 					.then(store.deleteSessions(user.id(), null))
@@ -300,7 +308,7 @@ class AccountService {
 					.then(store.deleteSessions(user.id(), sessionId))
 					.doOnSuccess(done -> LOG.info("Account {} changed its password", user.username()))
 						: Mono.fromRunnable(() -> throttle.record(key, SIGN_IN_WINDOW, Instant.now()))
-							.then(Mono.<Void>error(Refusal.invalid("current", "the current password is wrong")))));
+							.then(Mono.<Void>error(Refusal.invalid("current", "server.account.currentPasswordWrong")))));
 	}
 
 	// The initial admin (F13)
@@ -320,35 +328,33 @@ class AccountService {
 				return Mono.error(Refusal.invalid("username", invalid.get()));
 			}
 			if (!Usernames.validEmail(address)) {
-				return Mono.error(Refusal.invalid("email", "an e-mail address"));
+				return Mono.error(Refusal.invalid("email", "server.account.eMailAddress"));
 			}
 			return store.userById(account.id())
 				.filter(AccountStore.StoredUser::mustSetUp)
-				.switchIfEmpty(Mono.error(Refusal.conflict(null, "this account is set up already")))
+				.switchIfEmpty(Mono.error(Refusal.conflict(null, "server.account.thisAccountSetUp")))
 				.flatMap(user -> passwords.check(password, name, address)
 					.then(passwords.matches(password, user.passwordHash()))
 					.flatMap(same -> same ? Mono.error(Refusal.invalid("password",
-							"choose a password other than the initial one from the log")) : Mono.<Void>empty())
+							"server.account.choosePasswordOtherThan")) : Mono.<Void>empty())
 					.then(store.userByUsername(name).filter(other -> !other.id().equals(user.id())).hasElement()
 						.zipWith(store.usernameTaken(name), (other, taken) -> other || taken && !name.equalsIgnoreCase(user.username())))
-					.flatMap(taken -> taken ? Mono.error(Refusal.conflict("username", "this username is taken"))
+					.flatMap(taken -> taken ? Mono.error(Refusal.conflict("username", "server.account.thisUsernameTaken"))
 							: Mono.<Void>empty())
 					.then(store.userByEmail(address).filter(other -> !other.id().equals(user.id())).hasElement())
-					.flatMap(taken -> taken ? Mono.error(Refusal.conflict("email", "this e-mail address has an account"))
+					.flatMap(taken -> taken ? Mono.error(Refusal.conflict("email", "server.account.thisEMailAddress"))
 							: Mono.<Void>empty())
 					.then(passwords.hash(password))
 					.flatMap(hash -> store.completeSetup(user.id(), name, address, hash, Instant.now()))
 					.onErrorMap(DataIntegrityViolationException.class,
-							error -> Refusal.conflict("username", "this username or e-mail address is taken"))
+							error -> Refusal.conflict("username", "server.account.thisUsernameEMail"))
 					.flatMap(done -> done ? Mono.<Void>empty()
-							: Mono.error(Refusal.conflict(null, "this account is set up already")))
+							: Mono.error(Refusal.conflict(null, "server.account.thisAccountSetUp")))
 					.then(store.deleteSessions(user.id(), sessionId))
 					.then(store.userById(user.id()))
 					.doOnNext(done -> LOG.info("The initial admin is set up as {}", done.username()))
-					.flatMap(done -> mailer.send(done.email(), "your admin account is set up", """
-							Your admin account %s on %s is set up with this e-mail address.
-							Sign in here:
-							%s""".formatted(done.username(), site.siteName(), site.link("/sign-in")))
+					.flatMap(done -> mailer.send(done.email(), Messages.BUNDLED.choose(done.mailLanguage(), List.of()), "setUp",
+							"username", done.username(), "site", site.siteName(), "link", site.link("/sign-in"))
 						.onErrorResume(Refusal.class, error -> {
 							LOG.warn("The mail about the admin's setup could not be sent: {}", error.getMessage());
 							return Mono.empty();
@@ -359,6 +365,6 @@ class AccountService {
 
 	/** Registration and sign-in exist only with accounts, not in yolo mode. */
 	private Mono<Void> accountsOn() {
-		return properties.yolo() ? Mono.error(Refusal.notFound("there are no accounts in yolo mode")) : Mono.empty();
+		return properties.yolo() ? Mono.error(Refusal.notFound("server.account.thereAreNoAccounts")) : Mono.empty();
 	}
 }

@@ -1,5 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.server.i18n.Text;
+
 import ch.fahsel.bestnode.server.account.AccessProperties;
 import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.account.UserDirectory;
@@ -94,7 +96,7 @@ public class TournamentController {
 			}
 			catch (IllegalStateException e) {
 				return Mono.just(ResponseEntity.badRequest()
-					.body(Failure.invalid("status", "registering, running, finished or cancelled")));
+					.body(Failure.invalid("status", "server.tournaments.registeringRunningFinishedCancelled")));
 			}
 		}
 		TournamentStatus filter = wanted;
@@ -111,13 +113,13 @@ public class TournamentController {
 		}
 		catch (IllegalStateException e) {
 			return Mono.just(ResponseEntity.badRequest()
-				.body(Failure.invalid("status", "registering, running, finished or cancelled")));
+				.body(Failure.invalid("status", "server.tournaments.registeringRunningFinishedCancelled")));
 		}
 		if (page < 0) {
-			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("page", "not negative")));
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("page", "server.tournaments.notNegative")));
 		}
 		if (size < 1 || size > MAX_PAGE_SIZE) {
-			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("size", "between 1 and " + MAX_PAGE_SIZE)));
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("size", "server.tournaments.between", "max", MAX_PAGE_SIZE)));
 		}
 		return answer(tournaments -> tournaments.page(wanted, account, access.guestSpectating(), page, size),
 				HttpStatus.OK);
@@ -207,7 +209,7 @@ public class TournamentController {
 	public Mono<ResponseEntity<Object>> createSeries(@AuthenticationPrincipal Account account,
 			@RequestBody SeriesRequest request) {
 		if (request == null || request.settings() == null) {
-			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("settings", "the settings are missing")));
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("settings", "server.tournaments.settingsAreMissing")));
 		}
 		Mono<Integer> limit = account == null || account.admin() ? Mono.just(0)
 				: users.usersMayCreateSeries().map(may -> may ? seriesProperties.maxPerUser() : 0);
@@ -221,7 +223,7 @@ public class TournamentController {
 	public Mono<ResponseEntity<Object>> updateSeries(@AuthenticationPrincipal Account account, @PathVariable UUID id,
 			@RequestBody SeriesRequest request) {
 		if (request == null || request.settings() == null) {
-			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("settings", "the settings are missing")));
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("settings", "server.tournaments.settingsAreMissing")));
 		}
 		return knownUsers(request.settings()).switchIfEmpty(Mono.defer(() -> tablebaseRefusal(request.settings())))
 			.switchIfEmpty(Mono.defer(() -> book(request.settings()).flatMap(book -> answer(
@@ -266,10 +268,10 @@ public class TournamentController {
 	public Mono<ResponseEntity<Object>> previewSeries(@AuthenticationPrincipal Account account,
 			@RequestBody SeriesRequest request) {
 		if (account == null) {
-			return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Failure.unauthorized("sign in first")));
+			return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Failure.unauthorized("server.account.signFirst")));
 		}
 		if (request == null || request.rule() == null) {
-			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("rule", "days, times, zone and first date")));
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("rule", "server.tournaments.daysTimesZoneFirst")));
 		}
 		Optional<Failure> problem = request.rule().problem();
 		if (problem.isPresent()) {
@@ -299,7 +301,7 @@ public class TournamentController {
 	public Mono<ResponseEntity<Object>> occurrences(@AuthenticationPrincipal Account account,
 			@RequestParam Instant until) {
 		if (account == null || !account.admin()) {
-			return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN).body(Failure.forbidden("admins only")));
+			return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN).body(Failure.forbidden("server.tournaments.adminsOnly")));
 		}
 		return director.ask(tournaments -> new Effects()
 			.reply(tournaments.occurrencesBefore(Instant.now(), until.plus(Duration.ofMinutes(30)))))
@@ -316,7 +318,7 @@ public class TournamentController {
 	@PutMapping("/site/pause")
 	public Mono<ResponseEntity<Object>> pauseSite(@AuthenticationPrincipal Account account,
 			@RequestBody PauseRequest request) {
-		return request.mode() == null ? Mono.just(ResponseEntity.badRequest().body(Failure.invalid("mode", "drain or freeze")))
+		return request.mode() == null ? Mono.just(ResponseEntity.badRequest().body(Failure.invalid("mode", "server.tournaments.drainFreeze")))
 				: answer(tournaments -> tournaments.pause(null, request.mode(), account, Instant.now()), HttpStatus.OK);
 	}
 
@@ -337,7 +339,7 @@ public class TournamentController {
 	public Mono<ResponseEntity<Object>> scheduleUpdate(@AuthenticationPrincipal Account account,
 			@RequestBody UpdateRequest request) {
 		if (request == null) {
-			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("at", "missing")));
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("at", "server.tournaments.missing")));
 		}
 		if (account == null || !account.admin() || request.serverVersion() == null || request.serverVersion().isBlank()) {
 			return answer(tournaments -> tournaments.scheduleUpdate(request.at(), request.serverVersion(),
@@ -352,7 +354,7 @@ public class TournamentController {
 							: client.orElse(null),
 					account, Instant.now()), HttpStatus.OK))
 			.onErrorResume(UpdateInstaller.UpdateRefusedException.class, refused -> Mono
-				.just(ResponseEntity.badRequest().body(Failure.invalid("serverVersion", refused.getMessage()))));
+				.just(ResponseEntity.badRequest().body(Failure.invalid("serverVersion", "server.problem", "problem", refused.getMessage()))));
 	}
 
 	/**
@@ -366,7 +368,7 @@ public class TournamentController {
 		}
 		return pendingEarlyAccess().flatMap(version -> version.isEmpty()
 				? Mono.just(ResponseEntity.status(HttpStatus.CONFLICT)
-					.<Object>body(Failure.conflict("early access installs no version now")))
+					.<Object>body(Failure.conflict("server.tournaments.earlyAccessInstallsNo")))
 				: installer.skip(version.get())
 					.then(answer(tournaments -> tournaments.cancelUpdate(account, Instant.now()), HttpStatus.OK)));
 	}
@@ -409,7 +411,7 @@ public class TournamentController {
 	@PutMapping("/tournaments/{id}/pause")
 	public Mono<ResponseEntity<Object>> pause(@AuthenticationPrincipal Account account, @PathVariable UUID id,
 			@RequestBody PauseRequest request) {
-		return request.mode() == null ? Mono.just(ResponseEntity.badRequest().body(Failure.invalid("mode", "drain or freeze")))
+		return request.mode() == null ? Mono.just(ResponseEntity.badRequest().body(Failure.invalid("mode", "server.tournaments.drainFreeze")))
 				: answer(tournaments -> tournaments.pause(id, request.mode(), account, Instant.now()), HttpStatus.OK);
 	}
 
@@ -450,7 +452,7 @@ public class TournamentController {
 			@PathVariable String user, @PathVariable String client, @PathVariable String engine,
 			@RequestBody OddsRequest request) {
 		if (request == null || request.percent() == null) {
-			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("percent", "a whole percentage")));
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid("percent", "server.tournaments.wholePercentage")));
 		}
 		return answer(tournaments -> tournaments.setOdds(id, Entry.id(user + "/" + client, engine), request.percent(),
 				account), HttpStatus.OK);
@@ -498,7 +500,7 @@ public class TournamentController {
 	public Mono<ResponseEntity<Object>> requests(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
 		return director.view(id, account)
 			.<ResponseEntity<Object>>map(view -> ResponseEntity.ok(view.requests()))
-			.defaultIfEmpty(ResponseEntity.status(HttpStatus.NOT_FOUND).body(Failure.unknown("the tournament")));
+			.defaultIfEmpty(ResponseEntity.status(HttpStatus.NOT_FOUND).body(Failure.unknown("server.tournaments.tournamentUnknown")));
 	}
 
 	@PostMapping("/tournaments/{id}/requests/{requestId}/accept")
@@ -562,7 +564,7 @@ public class TournamentController {
 	/** A 400 for user slots that name no confirmed user, or empty. */
 	private Mono<ResponseEntity<Object>> knownUsers(TournamentSettings settings) {
 		if (settings == null) {
-			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid(null, "the settings are missing")));
+			return Mono.just(ResponseEntity.badRequest().body(Failure.invalid(null, "server.tournaments.settingsAreMissing")));
 		}
 		List<String> names = settings.slots().stream().map(Slot::user).filter(Objects::nonNull).map(String::strip).toList();
 		if (names.isEmpty()) {
@@ -571,7 +573,7 @@ public class TournamentController {
 		return users.unknown(names)
 			.flatMap(unknown -> unknown.isEmpty() ? Mono.empty()
 					: Mono.just(ResponseEntity.badRequest()
-						.body((Object) Failure.invalid("slots", "no such user: " + String.join(", ", unknown)))));
+						.body((Object) Failure.invalid("slots", "server.tournaments.noSuchUser", "unknown", String.join(", ", unknown)))));
 	}
 
 	/**
@@ -587,15 +589,16 @@ public class TournamentController {
 			.filter(pieces -> rule.maxPieces() > pieces)
 			.map(pieces -> ResponseEntity.badRequest()
 				.body((Object) Failure.invalid("adjudication.tablebase.maxPieces", pieces == 0
-						? "this server has no tablebases" : "this server has tablebases up to " + pieces + " pieces")));
+						? Text.of("server.tournaments.noTablebases")
+						: Text.of("server.tournaments.tablebasesUpTo", "pieces", pieces))));
 	}
 
 	private static Optional<ResponseEntity<Object>> invalid(String client, String engine) {
 		if (client == null || client.isBlank()) {
-			return Optional.of(ResponseEntity.badRequest().body(Failure.invalid("client", "the client's name is needed")));
+			return Optional.of(ResponseEntity.badRequest().body(Failure.invalid("client", "server.tournaments.clientSNameNeeded")));
 		}
 		if (engine == null || engine.isBlank()) {
-			return Optional.of(ResponseEntity.badRequest().body(Failure.invalid("engine", "the engine's name is needed")));
+			return Optional.of(ResponseEntity.badRequest().body(Failure.invalid("engine", "server.tournaments.engineSNameNeeded")));
 		}
 		return Optional.empty();
 	}
@@ -620,7 +623,8 @@ public class TournamentController {
 			}
 		}
 		return ResponseEntity.badRequest()
-			.body(Failure.invalid(field, field == null ? "the request cannot be read" : "an invalid value for " + field));
+			.body(Failure.invalid(field, field == null ? Text.of("server.tournaments.unreadable")
+					: Text.of("server.tournaments.invalidValue", "field", field)));
 	}
 
 	private Mono<ResponseEntity<Object>> answer(Function<Tournaments, Effects> request, HttpStatus success) {
