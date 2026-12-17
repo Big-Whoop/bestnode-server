@@ -90,7 +90,8 @@ Screenshots 01, 02, 06, 07. Everything in it reuses the game page's tokens and c
 - **Eval bar** (Peter 2026-12-17), a thin horizontal bar between the engine bar(s) and the board: White's share
   grows from the left in White's bar colour, Black's from the right in Black's, with a tick at equality. It follows
   the side to move's best score (the board view's `eval`, from White's view) as a winning chance (Lichess's curve
-  `1 / (1 + e^(−0.368 × pawns))`), so a mate fills it; half and half while there is no score; dimmed after the end.
+  `1 / (1 + e^(−0.368 × pawns))`), so a mate fills it. Right after a move, until the new side to move reports, it keeps what it showed; half and half
+  before the game's first score. After the end it shows the result (1-0 full White, ½ half), dimmed.
   Only the existing bar tokens are used.
 - **Board**: chessground, view only, no coordinates, the last move marked, White at the bottom, pieces animated. A
   Chess960 position is shown as any other.

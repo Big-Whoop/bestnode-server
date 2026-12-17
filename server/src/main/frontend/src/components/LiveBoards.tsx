@@ -159,7 +159,10 @@ function MiniBar({ entry, color, now, stacked = false }: { entry: Received; colo
 
 /** Who stands better and by how much: White's share from the left, Black's from the right (Peter 2026-12-17). */
 function EvalBar({ board }: { board: BoardView }) {
-  const share = whiteShare(board);
+  // Each move clears the analysis until the new side to move reports: keep the last share meanwhile (one tile per game).
+  const last = useRef(0.5);
+  const share = whiteShare(board) ?? last.current;
+  last.current = share;
   const shown = formatEval(board);
   return (
     <div

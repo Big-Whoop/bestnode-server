@@ -205,13 +205,20 @@ describe('sorts', () => {
   });
 
   it('fills the eval bar by the winning chance, White from the left', () => {
-    expect(whiteShare(board('z', { eval: null }))).toBe(0.5);
+    expect(whiteShare(board('z', { eval: null }))).toBeNull();
     expect(whiteShare(board('z', { eval: { cp: 0 } }))).toBe(0.5);
     expect(whiteShare(board('z', { eval: { cp: 100 } }))).toBeCloseTo(0.591, 3);
     expect(whiteShare(board('z', { eval: { cp: -100 } }))).toBeCloseTo(0.409, 3);
     expect(whiteShare(board('z', { eval: { cp: 1000 } }))).toBeGreaterThan(0.97);
     expect(whiteShare(board('z', { eval: { mate: 3 } }))).toBe(1);
     expect(whiteShare(board('z', { eval: { mate: -2 } }))).toBe(0);
+  });
+
+  it('shows the result on the eval bar of an ended game, and a mated side to move as lost', () => {
+    expect(whiteShare(board('z', { state: 'ended', end: { result: '0-1' } }))).toBe(0);
+    expect(whiteShare(board('z', { state: 'ended', end: { result: '1/2-1/2' } }))).toBe(0.5);
+    expect(whiteShare(board('z', { state: 'ended', end: { result: null } }))).toBeNull();
+    expect(whiteShare(board('z', { eval: { mate: 0 }, clocks: { whiteMs: 1, blackMs: 1, running: 'black' } }))).toBe(1);
   });
 });
 

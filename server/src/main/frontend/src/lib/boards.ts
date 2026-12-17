@@ -120,13 +120,23 @@ export function evalPawns(board: BoardView): number | null {
 }
 
 /**
- * White's share of the eval bar, 0 to 1: the score as a winning chance (Lichess's curve), so the bar moves most
- * near equality and fills slowly towards a won game; a mate fills it. Half without a score.
+ * White's share of the eval bar, 0 to 1: the side to move's best score as a winning chance (Lichess's curve), so the
+ * bar moves most near equality and fills slowly towards a won game; a mate fills it. An ended game shows its result.
+ * Null while there is no score, as right after each move: the bar then keeps what it showed.
  */
-export function whiteShare(board: BoardView): number {
+export function whiteShare(board: BoardView): number | null {
+  if (board.state === 'ended') {
+    const result = board.end?.result;
+    return result === '1-0' ? 1 : result === '0-1' ? 0 : result === '1/2-1/2' ? 0.5 : null;
+  }
+  const score = board.eval;
+  if (score?.mate === 0) {
+    // the side to move is mated; from White's view the sign of 0 is lost
+    return toMove(board) === 'white' ? 0 : 1;
+  }
   const pawns = evalPawns(board);
   if (pawns == null) {
-    return 0.5;
+    return null;
   }
   if (!Number.isFinite(pawns)) {
     return pawns > 0 ? 1 : 0;

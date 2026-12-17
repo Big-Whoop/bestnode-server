@@ -53,4 +53,6 @@
 - Names are truncated in small tiles; the full names, owners, round and opening are in the tile's tooltip.
 - Eval bar (2026-12-17): `boards.test.ts` "fills the eval bar by the winning chance, White from the left"; looked at
   5 × 3 in both themes with mocked scores from −#2 to #4 (`/mnt/project-files/bestnode/grid-5x3/eval-bar-*`), and the
-  45 grid/window fit checks of criterion 3 pass again with the taller tile.
+  45 grid/window fit checks of criterion 3 pass again with the taller tile. Review found the bar fell back to half after
+  every move (the server clears the analysis on a move) and on every ended game: it now keeps its last value until the
+  new side to move reports and shows the result after the end ("shows the result on the eval bar of an ended game").
