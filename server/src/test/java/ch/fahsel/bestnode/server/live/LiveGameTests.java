@@ -28,6 +28,7 @@ class LiveGameTests {
 	@Test
 	void aSpectatorGetsASnapshotOfEverythingSoFarAndThenTheEventsInOrder() {
 		game.apply(new GameEvent.GameStarted(GAME, header));
+		game.apply(new GameEvent.PlayStarted(GAME, Instant.parse("2026-12-12T10:00:01Z")));
 		game.apply(move(1, Color.WHITE, "e2e4", "e4"));
 		game.apply(info(1, Color.BLACK, "e7e5", "e5"));
 
@@ -74,6 +75,28 @@ class LiveGameTests {
 			.verify();
 		assertThat(game.view().header().playStartedAt()).isEqualTo(at);
 		assertThat(game.entry().header().playStartedAt()).isEqualTo(at);
+	}
+
+	@Test
+	void noClockRunsWhileTheGameWaitsForItsEnginesAndFollowersNorForBookMoves() {
+		game.apply(new GameEvent.GameStarted(GAME, header));
+		game.apply(new GameEvent.MoveMade(GAME, 1, Color.WHITE, new PlayedMove("e2e4", "e4", 60_000, 0, 0, null, 0, 0, true), "fen-1", 60_000,
+				60_000));
+
+		StepVerifier.create(game.events())
+			.assertNext(event -> assertThat(((GameView) event.data()).clocks().running()).isNull())
+			.then(() -> game.apply(new GameEvent.PlayStarted(GAME, Instant.parse("2026-12-12T10:00:20Z"))))
+			.assertNext(event -> assertThat(event.type()).isEqualTo(LiveEvent.PLAY_STARTED))
+			.assertNext(event -> {
+				assertThat(event.type()).isEqualTo(LiveEvent.CLOCKS);
+				var clocks = (Clocks) event.data();
+				assertThat(clocks.running()).isEqualTo(Color.BLACK);
+				assertThat(clocks.whiteMs()).isEqualTo(60_000);
+				assertThat(clocks.blackMs()).isEqualTo(60_000);
+			})
+			.thenCancel()
+			.verify();
+		assertThat(game.entry().toMove()).isEqualTo(Color.BLACK);
 	}
 
 	@Test

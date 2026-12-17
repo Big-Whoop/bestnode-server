@@ -68,7 +68,8 @@ final class LiveGame {
 		this.subscriberBuffer = subscriberBuffer;
 		this.whiteMs = header.startMs(Color.WHITE);
 		this.blackMs = header.startMs(Color.BLACK);
-		this.running = sideToMove(header.startFen());
+		// The first clock starts with PlayStarted: waiting for the engines and the followers is on nobody's clock.
+		this.running = header.playStartedAt() == null ? null : sideToMove(header.startFen());
 	}
 
 	/** The side to move in a FEN: its second field. */
@@ -93,7 +94,9 @@ final class LiveGame {
 			}
 			case GameEvent.PlayStarted playStarted -> {
 				header = header.withPlayStartedAt(playStarted.at());
+				running = heldSince == null ? sideToMove() : null;
 				emit(LiveEvent.PLAY_STARTED, new PlayStartedView(playStarted.at()));
+				emit(LiveEvent.CLOCKS, clocks());
 			}
 			case GameEvent.MoveMade made -> {
 				MoveView move = MoveView.of(made.ply(), made.color(), made.move(), made.fen());
@@ -102,7 +105,8 @@ final class LiveGame {
 				blackMs = made.blackMs();
 				whiteBudgetMs = made.whiteBudgetMs();
 				blackBudgetMs = made.blackBudgetMs();
-				running = made.color().opponent();
+				// Book moves come before the first clock (F19).
+				running = header.playStartedAt() == null ? null : made.color().opponent();
 				analysis = null;
 				ponder = null;
 				emit(LiveEvent.MOVE, move);
@@ -143,7 +147,7 @@ final class LiveGame {
 			}
 			case GameEvent.GameResumed resumed -> {
 				heldSince = null;
-				running = sideToMove();
+				running = header.playStartedAt() == null ? null : sideToMove();
 				emit(LiveEvent.RESUMED, new HeldView(null));
 				emit(LiveEvent.CLOCKS, clocks());
 			}
@@ -177,8 +181,10 @@ final class LiveGame {
 
 	/** The game in the list of games. */
 	synchronized GameListEntry entry() {
+		// before the first clock no clock runs, but a side is to move all the same
+		Color toMove = end == null && heldSince == null && running == null ? sideToMove() : running;
 		return new GameListEntry(header, end == null ? GameStatus.RUNNING : GameStatus.FINISHED, moves.size(),
-				running, end, load.peak());
+				toMove, end, load.peak());
 	}
 
 	/** A side's processor, threads and hash as its client reported them when the game started, or {@code null}. */

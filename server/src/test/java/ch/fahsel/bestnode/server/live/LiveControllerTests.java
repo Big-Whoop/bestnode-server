@@ -59,6 +59,7 @@ class LiveControllerTests {
 	void streamsARunningGameFromItsSnapshotToItsEnd() {
 		UUID id = UUID.randomUUID();
 		start(id);
+		publish(new GameEvent.PlayStarted(id, Instant.now()));
 		publish(new GameEvent.MoveMade(id, 1, Color.WHITE, new PlayedMove("e2e4", "e4", 59_500, 1_500, 0, null), "fen",
 				59_500, 60_000));
 

@@ -48,6 +48,7 @@ class BoardsControllerTests {
 	void streamsTheRunningGamesAsBoards() {
 		UUID id = UUID.randomUUID();
 		GameFixtures.publish(events, new GameEvent.GameStarted(id, GameFixtures.header(id, Instant.now())));
+		GameFixtures.publish(events, new GameEvent.PlayStarted(id, Instant.now()));
 
 		StepVerifier.create(http().get()
 			.uri("/api/boards/events")

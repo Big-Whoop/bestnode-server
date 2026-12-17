@@ -292,6 +292,9 @@ public class Boards implements SmartLifecycle {
 		/** Held by an admin's pause (F24). */
 		private boolean held;
 
+		/** Whether the first clock has started; before, while the game waits for its engines and followers, none runs. */
+		private boolean playing;
+
 		private Analysis analysis;
 
 		private final Set<Color> away = EnumSet.noneOf(Color.class);
@@ -305,7 +308,9 @@ public class Boards implements SmartLifecycle {
 			this.fen = header.startFen();
 			this.whiteMs = header.startMs(Color.WHITE);
 			this.blackMs = header.startMs(Color.BLACK);
-			this.running = LiveGame.sideToMove(header.startFen());
+			this.playing = header.playStartedAt() != null;
+			// The first clock starts with PlayStarted: waiting for the engines and the followers is on nobody's clock.
+			this.running = playing ? LiveGame.sideToMove(header.startFen()) : null;
 		}
 
 		synchronized Kind apply(GameEvent event) {
@@ -316,7 +321,8 @@ public class Boards implements SmartLifecycle {
 					moves = made.ply();
 					whiteMs = made.whiteMs();
 					blackMs = made.blackMs();
-					running = held ? null : made.color().opponent();
+					// Book moves come before the first clock (F19).
+					running = held || !playing ? null : made.color().opponent();
 					clocksAt = Instant.now();
 					analysis = null;
 					return Kind.STATE;
@@ -345,7 +351,13 @@ public class Boards implements SmartLifecycle {
 				}
 				case GameEvent.GameResumed resumed -> {
 					held = false;
-					running = LiveGame.sideToMove(fen);
+					running = playing ? LiveGame.sideToMove(fen) : null;
+					clocksAt = Instant.now();
+					return Kind.STATE;
+				}
+				case GameEvent.PlayStarted playStarted -> {
+					playing = true;
+					running = held ? null : LiveGame.sideToMove(fen);
 					clocksAt = Instant.now();
 					return Kind.STATE;
 				}

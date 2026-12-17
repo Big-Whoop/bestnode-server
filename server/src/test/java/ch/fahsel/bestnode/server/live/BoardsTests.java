@@ -70,7 +70,12 @@ class BoardsTests {
 				assertThat(((Boards.Snapshot) event.data()).boards()).extracting(BoardView::id).containsExactly(earlier);
 			})
 			.then(() -> publish(new GameEvent.GameStarted(later, header(later, null), 0)))
-			.assertNext(event -> assertThat(board(event).id()).isEqualTo(later))
+			.assertNext(event -> {
+				assertThat(board(event).id()).isEqualTo(later);
+				assertThat(board(event).clocks().running()).as("waiting for the engines and followers").isNull();
+			})
+			.then(() -> publish(new GameEvent.PlayStarted(later, Instant.now())))
+			.assertNext(event -> assertThat(board(event).clocks().running()).isEqualTo(Color.WHITE))
 			.then(() -> publish(move(later, 1, Color.WHITE, "e2e4", "fen-1")))
 			.assertNext(event -> {
 				BoardView board = board(event);
@@ -102,6 +107,7 @@ class BoardsTests {
 	void showsTheThreeBestLinesOfTheSideToMoveAndItsBestScoreFromWhitesView() {
 		UUID id = UUID.randomUUID();
 		publish(new GameEvent.GameStarted(id, header(id, null), 0));
+		publish(new GameEvent.PlayStarted(id, Instant.now()));
 		publish(move(id, 1, Color.WHITE, "e2e4", "fen-1"));
 		publish(info(id, 1, Color.BLACK, 0, "e7e5", "c7c5", "e7e6", "d7d5"));
 
@@ -132,6 +138,7 @@ class BoardsTests {
 	void sendsAnalysisAtMostOncePerIntervalAndTheNewest() {
 		UUID id = UUID.randomUUID();
 		publish(new GameEvent.GameStarted(id, header(id, null), 0));
+		publish(new GameEvent.PlayStarted(id, Instant.now()));
 		List<BoardView> received = new ArrayList<>();
 
 		StepVerifier.create(boards.events(null, tournament -> Mono.just(true)))
@@ -228,6 +235,7 @@ class BoardsTests {
 	void countsTheRunningClockDownInALaterViewAndStopsItWhileHeld() throws InterruptedException {
 		UUID id = UUID.randomUUID();
 		publish(new GameEvent.GameStarted(id, header(id, null), 0));
+		publish(new GameEvent.PlayStarted(id, Instant.now()));
 		publish(move(id, 1, Color.WHITE, "e2e4", "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"));
 		Thread.sleep(120);
 
@@ -246,6 +254,23 @@ class BoardsTests {
 		BoardView resumed = boards.views(null).getFirst();
 		assertThat(resumed.state()).isEqualTo(BoardView.BoardState.PLAYING);
 		assertThat(resumed.clocks().running()).isEqualTo(Color.BLACK);
+	}
+
+	@Test
+	void runsNoClockBeforeTheFirstOneStartsNotEvenAfterBookMoves() throws InterruptedException {
+		UUID id = UUID.randomUUID();
+		publish(new GameEvent.GameStarted(id, header(id, null), 0));
+		publish(new GameEvent.MoveMade(id, 1, Color.WHITE, new PlayedMove("e2e4", "e4", 60_000, 0, 0, null, 0, 0, true),
+				"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", 60_000, 60_000));
+		Thread.sleep(120);
+
+		BoardView waiting = boards.views(null).getFirst();
+		assertThat(waiting.clocks().running()).isNull();
+		assertThat(waiting.clocks().whiteMs()).isEqualTo(60_000);
+		assertThat(waiting.clocks().blackMs()).isEqualTo(60_000);
+
+		publish(new GameEvent.PlayStarted(id, Instant.now()));
+		assertThat(boards.views(null).getFirst().clocks().running()).isEqualTo(Color.BLACK);
 	}
 
 	@Test
