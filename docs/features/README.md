@@ -84,4 +84,5 @@ numbers in merged specs stay valid.
 | F46 | Setups by features | A setup is user, client, engine, engine version, processor, Threads and Hash; any change is another setup, switching back continues the old one. The rankings fit all rated games, no 180-day window. |
 | F47 | Site pages and contact form | Admins write the site's own pages (privacy notice, legal notice) in Markdown; the pages are linked in the header; a contact form mails the operator without showing an address. |
 | F48 | Languages | The web UIs, the client's tray and the server's mails and errors in the user's language: from the browser, settable in the account; one translation file per language, English and German (Swiss spelling) first. |
+| F49 | Follow the strongest | Follow goes after the strongest engine: in the tournament by its standings, or on the whole site by the rankings, into the strongest game being played, with the dialogs and waits of every follow. |
 | F50 | Admin notifications | An admin enters one e-mail address on *Site settings*; the server mails it about events admins should know of, first and for now only each new user registration. |
