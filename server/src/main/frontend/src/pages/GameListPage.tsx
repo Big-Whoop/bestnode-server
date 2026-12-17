@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+import { terminationText } from '@/lib/gameState';
 import { type MouseEvent, useEffect } from 'react';
 import { LiveBoards } from '@/components/LiveBoards';
 import { Pager, usePage } from '@/components/Pager';
@@ -23,12 +25,15 @@ function Row({ game }: { game: GameListEntry }) {
   const { header } = game;
   const state =
     game.status === 'running'
-      ? `${game.toMove === 'black' ? 'Black' : 'White'} to move`
+      ? t('gameList.toMove', { Side: t(game.toMove === 'black' ? 'common.Side.black' : 'common.Side.white') })
       : game.end?.interrupted
         ? game.end.continuedBy
-          ? 'interrupted · continued'
-          : 'interrupted'
-        : `${game.end?.result ?? 'not counted'} · ${game.end?.termination ?? ''}`;
+          ? t('gameList.interruptedContinued')
+          : t('gameList.interrupted')
+        : t('gameList.ended', {
+            result: game.end?.result ?? t('boards.notCounted'),
+            termination: game.end?.termination ? terminationText(game.end.termination) : '',
+          });
   return (
     <a
       href={`/games/${encodeURIComponent(header.id)}`}
@@ -49,7 +54,7 @@ function Row({ game }: { game: GameListEntry }) {
       </span>
       <span className="text-muted-foreground tabular-nums sm:text-right" title={header.opening ? openingLabel(header.opening) : undefined}>
         {header.opening?.name ? `${header.opening.name} · ` : ''}
-        {game.moves} moves
+        {t('common.moves', { count: game.moves })}
       </span>
       <span className="text-right">{state}</span>
     </a>
@@ -93,9 +98,9 @@ export function GameListPage() {
   return (
     <div className="flex flex-col gap-4">
       {/* no title: the menu says which page this is */}
-      <Section title="Running" status="running" empty="No game is running." />
+      <Section title={t('gameList.running')} status="running" empty={t('gameList.noneRunning')} />
       <LiveBoards kind="games" />
-      <Section title="Finished" status="finished" empty="No game has finished yet." />
+      <Section title={t('gameList.finished')} status="finished" empty={t('gameList.noneFinished')} />
     </div>
   );
 }

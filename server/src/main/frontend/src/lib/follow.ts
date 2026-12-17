@@ -1,4 +1,5 @@
 import { displayNames, ownerLine, partsOf } from './names';
+import { terminationText } from './gameState';
 import { formatPoints } from './tournamentState';
 import { movesShown, pawns } from './adjudication';
 import { t } from './i18n';
@@ -210,7 +211,7 @@ export function endSentence(game: Pick<GameView, 'header' | 'moves' | 'end'>): s
   if (!end) {
     return '';
   }
-  const why = end.reason ?? end.termination;
+  const why = end.reason ?? (end.termination ? terminationText(end.termination) : '');
   if (end.interrupted) {
     return t('end.interrupted', { why });
   }

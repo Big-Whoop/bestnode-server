@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { Board } from '@/components/Board';
 import { EvalGraph } from '@/components/EvalGraph';
@@ -12,7 +13,7 @@ import { controlOf, oddsBadge, toControlText } from '@/lib/clock';
 import { Card, CardContent } from '@/components/ui/card';
 import { useGameStream } from '@/lib/api';
 import { type ArrowMode, arrowOptions, arrows, storedArrowMode } from '@/lib/arrows';
-import { following, lineRows, lineSlots, panelAnalysis, scoreChart, shownAnalysis, shownPly, shownPonder } from '@/lib/gameState';
+import { following, lineRows, lineSlots, panelAnalysis, scoreChart, shownAnalysis, shownPly, shownPonder, terminationText } from '@/lib/gameState';
 import { positions } from '@/lib/positions';
 import { displayNames, entrantOf, namedOf } from '@/lib/names';
 import { loadBadge } from '@/lib/parallel';
@@ -131,7 +132,7 @@ export function GamePage({ id }: { id: string }) {
 
   if (!view) {
     return (
-      <p className="text-muted-foreground p-4 text-sm">{state.error ?? 'Loading the game…'}</p>
+      <p className="text-muted-foreground p-4 text-sm">{state.error ?? t('gamePage.loading')}</p>
     );
   }
 
@@ -142,8 +143,8 @@ export function GamePage({ id }: { id: string }) {
   const end =
     view.status !== 'running' && view.end && atEnd && !endHidden
       ? {
-          result: view.end.result ?? (view.end.interrupted ? 'Interrupted' : 'Not counted'),
-          reason: view.end.reason || view.end.termination,
+          result: view.end.result ?? (view.end.interrupted ? t('gamePage.interrupted') : t('gamePage.notCounted')),
+          reason: view.end.reason || (view.end.termination && terminationText(view.end.termination)),
           onHide: () => setEndHidden(true),
         }
       : null;
@@ -170,7 +171,7 @@ export function GamePage({ id }: { id: string }) {
   const title = !tournamentId && (
     <div className="min-w-0">
       <button type="button" className="text-muted-foreground hover:underline" onClick={() => navigate('/games')}>
-        ← All games
+        {t('gamePage.allGames')}
       </button>
       <h1 className="truncate text-sm font-semibold">
         {nameOf('white')} – {nameOf('black')}

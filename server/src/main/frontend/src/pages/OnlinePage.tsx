@@ -1,3 +1,4 @@
+import { locale, t } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { Link } from '@/components/Link';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -44,12 +45,12 @@ function Badge({ state }: { state: OnlineState }) {
 function Bar({ label, used, reserved, limit, share, text }: { label: string; used: number; reserved: number; limit: number; share: number; text: string }) {
   const percent = (value: number) => `${Math.min(100, (100 * value) / Math.max(1, limit))}%`;
   return (
-    <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title={`${label}: ${used} used by games, ${reserved} reserved, of ${limit}`}>
+    <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title={t('online.barTitle', { label, used, reserved, limit })}>
       <span className="w-12 text-right">{label}</span>
       <span className="relative flex h-2 w-24 overflow-hidden rounded bg-pending-track">
         <span className="bg-running-bar" style={{ width: percent(used) }} />
         <span className="bg-pending" style={{ width: percent(reserved) }} />
-        {share > 0 && share < 100 && <span className="absolute top-0 bottom-0 w-px bg-foreground/60" style={{ left: `${share}%` }} title={`auto-join share ${share} %`} />}
+        {share > 0 && share < 100 && <span className="absolute top-0 bottom-0 w-px bg-foreground/60" style={{ left: `${share}%` }} title={t('online.shareTitle', { share })} />}
       </span>
       <span className="tabular-nums">{text}</span>
     </span>
@@ -58,28 +59,28 @@ function Bar({ label, used, reserved, limit, share, text }: { label: string; use
 
 function Toggle({ open, onClick, label }: { open: boolean; onClick: () => void; label: string }) {
   return (
-    <button type="button" onClick={onClick} className="w-4 text-muted-foreground hover:text-foreground" aria-expanded={open} aria-label={`${open ? 'Fold' : 'Unfold'} ${label}`}>
+    <button type="button" onClick={onClick} className="w-4 text-muted-foreground hover:text-foreground" aria-expanded={open} aria-label={t(open ? 'online.fold' : 'online.unfold', { label })}>
       {open ? '▾' : '▸'}
     </button>
   );
 }
 
 function footprintText(footprint: Footprint): string {
-  return `${footprint.threads} ${footprint.threads === 1 ? 'thread' : 'threads'} · ${memory(footprint.memoryMb)}`;
+  return `${t('online.threads', { count: footprint.threads })} · ${memory(footprint.memoryMb)}`;
 }
 
 function GameText({ game, elapsed }: { game: OnlineGame; elapsed: number }) {
   if (game.hidden) {
-    return <span>private tournament</span>;
+    return <span>{t('online.private')}</span>;
   }
   const clock = game.clockMs == null ? null : Math.max(0, game.clockMs - (game.clockRunning ? elapsed : 0));
   return (
     <span>
       {game.tournament && <Link href={`/tournaments/${encodeURIComponent(game.tournament.id)}`}>{game.tournament.name}</Link>}
       {game.tournament && ' · '}
-      {game.id ? <Link href={`/games/${encodeURIComponent(game.id)}`}>vs {game.opponent}</Link> : <>vs {game.opponent}</>}
+      {game.id ? <Link href={`/games/${encodeURIComponent(game.id)}`}>{t('online.vs', { opponent: game.opponent })}</Link> : t('online.vs', { opponent: game.opponent })}
       {clock != null && <span className={cn('ml-2 tabular-nums', game.clockRunning && 'font-semibold text-info')}>{formatClock(clock)}</span>}
-      {game.heldSince && <span className="ml-2 text-xs">held since {new Date(game.heldSince).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
+      {game.heldSince && <span className="ml-2 text-xs">{t('online.heldSince', { time: new Date(game.heldSince).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })}</span>}
     </span>
   );
 }
@@ -96,7 +97,7 @@ function EngineRow({ engine, elapsed, admin }: { engine: OnlineEngine; elapsed: 
         {counts && <span className="text-xs">{counts}</span>}
         {engine.games.map((game, index) => (
           <span key={game.id ?? `hidden-${index}`} className="truncate">
-            {engine.state === 'away' && game.clockRunning && 'its clock runs · '}
+            {engine.state === 'away' && game.clockRunning && `${t('online.clockRuns')} `}
             <GameText game={game} elapsed={elapsed} />
           </span>
         ))}
@@ -104,7 +105,7 @@ function EngineRow({ engine, elapsed, admin }: { engine: OnlineEngine; elapsed: 
           engine.reservations.map((reservation, index) => (
             <span key={reservation.tournament?.id ?? `hidden-${index}`} className="truncate">
               {reservation.hidden ? (
-                'private tournament'
+                t('online.private')
               ) : (
                 <>
                   <Link href={`/tournaments/${encodeURIComponent(reservation.tournament!.id)}`}>{reservation.tournament!.name}</Link>
@@ -115,7 +116,7 @@ function EngineRow({ engine, elapsed, admin }: { engine: OnlineEngine; elapsed: 
           ))}
         {engine.state === 'idle' && engine.entered.length > 0 && (
           <span className="truncate text-xs">
-            entered in{' '}
+            {t('online.enteredIn')}{' '}
             {engine.entered.map((tournament, index) => (
               <span key={tournament.id}>
                 {index > 0 && ', '}
@@ -128,7 +129,7 @@ function EngineRow({ engine, elapsed, admin }: { engine: OnlineEngine; elapsed: 
       {admin && engine.footprint ? (
         <span className="text-xs text-muted-foreground max-sm:hidden">
           {footprintText(engine.footprint)}
-          {engine.games.length > 1 && ` · ${engine.games.length} games at once`}
+          {engine.games.length > 1 && ` · ${t('online.atOnce', { count: engine.games.length })}`}
         </span>
       ) : (
         <span className="max-sm:hidden" />
@@ -146,38 +147,40 @@ function ClientNode({ client, open, toggle, now, elapsed, admin }: { client: Onl
         <span className="font-medium">{client.name}</span>
         {away ? (
           <span className="rounded border border-warning px-1.5 py-0.5 text-xs text-warning">
-            {client.awaySince ? `away since ${new Date(client.awaySince).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'away'}
+            {client.awaySince
+              ? t('online.awaySince', { time: new Date(client.awaySince).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })
+              : t('online.away')}
           </span>
         ) : (
-          <span className="text-xs text-muted-foreground" title={client.connectedAt ? `since ${new Date(client.connectedAt).toLocaleString()}` : undefined}>
+          <span className="text-xs text-muted-foreground" title={client.connectedAt ? t('online.since', { when: new Date(client.connectedAt).toLocaleString(locale()) }) : undefined}>
             {client.connectedAt && connectedFor(client.connectedAt, now)}
           </span>
         )}
         {admin && client.software && (
           <span className="text-xs text-muted-foreground">
             {client.software}
-            {client.protocol && ` · protocol ${client.protocol}`}
+            {client.protocol && ` · ${t('online.protocol', { version: client.protocol })}`}
           </span>
         )}
-        {!away && client.engines.length === 0 && <span className="text-xs text-muted-foreground">starting its engines</span>}
+        {!away && client.engines.length === 0 && <span className="text-xs text-muted-foreground">{t('online.starting')}</span>}
         {admin && client.lowering && <span className="text-xs text-warning">{loweringText(client.lowering)}</span>}
         {open && admin && client.limits && client.used && client.reserved ? (
           <span className="ml-auto flex flex-wrap gap-x-4">
             <Bar
-              label="threads"
+              label={t('online.threadsLabel')}
               used={client.used.threads}
               reserved={client.reserved.threads}
               limit={client.limits.threads}
               share={client.limits.autoJoinPercent}
-              text={`${client.used.threads + client.reserved.threads} of ${client.limits.threads}`}
+              text={t('online.of', { used: client.used.threads + client.reserved.threads, limit: client.limits.threads })}
             />
             <Bar
-              label="memory"
+              label={t('online.memoryLabel')}
               used={client.used.memoryMb}
               reserved={client.reserved.memoryMb}
               limit={client.limits.memoryMb}
               share={client.limits.autoJoinPercent}
-              text={`${memory(client.used.memoryMb + client.reserved.memoryMb)} of ${memory(client.limits.memoryMb)}`}
+              text={t('online.of', { used: memory(client.used.memoryMb + client.reserved.memoryMb), limit: memory(client.limits.memoryMb) })}
             />
           </span>
         ) : (
@@ -199,8 +202,10 @@ function UserNode({ user, folded, toggle, now, elapsed, admin }: { user: OnlineU
       .flatMap((client) => client.engines.flatMap((engine) => engine.reservations.map((reservation) => reservation.tournament?.id ?? 'private'))),
   ).size;
   const parts = [
-    connected.length > 0 ? `${connected.length} ${connected.length === 1 ? 'client' : 'clients'} · ${engines.length} ${engines.length === 1 ? 'engine' : 'engines'}` : null,
-    awayIn > 0 ? `away in ${awayIn} ${awayIn === 1 ? 'tournament' : 'tournaments'}` : null,
+    connected.length > 0
+      ? t('online.clientsEngines', { clients: t('online.clients', { count: connected.length }), engines: t('online.engines', { count: engines.length }) })
+      : null,
+    awayIn > 0 ? t('online.awayIn', { count: awayIn }) : null,
     !open && engines.length > 0 ? summary(user.clients.flatMap((client) => client.engines)) : null,
   ].filter(Boolean);
   return (
@@ -209,7 +214,7 @@ function UserNode({ user, folded, toggle, now, elapsed, admin }: { user: OnlineU
         {user.clients.length > 0 ? <Toggle open={open} onClick={() => toggle(`user:${user.username}`)} label={user.username} /> : <span className="w-4" />}
         <span className="font-semibold">{admin ? <Link href={`/admin/users?q=${encodeURIComponent(user.username)}`}>{user.username}</Link> : user.username}</span>
         <span className="text-xs text-muted-foreground">{parts.join(' · ')}</span>
-        {user.onSite && <span className="rounded border border-success/60 px-1.5 py-0.5 text-xs text-success">on the site</span>}
+        {user.onSite && <span className="rounded border border-success/60 px-1.5 py-0.5 text-xs text-success">{t('online.onSite')}</span>}
       </div>
       {open &&
         user.clients.map((client) => (
@@ -274,18 +279,17 @@ export function OnlinePage() {
     <Card>
       <CardHeader>
         <h1 className="font-semibold">
-          Online{' '}
+          {t('online.title')}{' '}
           <span className="font-normal text-muted-foreground">
-            · {view.users.length} {view.users.length === 1 ? 'user' : 'users'} · {view.clients} {view.clients === 1 ? 'client' : 'clients'} · {engines}{' '}
-            {engines === 1 ? 'engine' : 'engines'}
+            · {t('online.users', { count: view.users.length })} · {t('online.clients', { count: view.clients })} · {t('online.engines', { count: engines })}
           </span>
         </h1>
         <span className="flex gap-3 text-xs">
           <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => setAll(false)}>
-            Unfold all
+            {t('online.unfoldAll')}
           </button>
           <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => setAll(true)}>
-            Fold all
+            {t('online.foldAll')}
           </button>
         </span>
       </CardHeader>
@@ -293,7 +297,7 @@ export function OnlinePage() {
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <input
             className="h-8 w-56 rounded-md border border-border bg-background px-2 text-sm"
-            placeholder="Filter users, clients, engines"
+            placeholder={t('online.filter')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             data-online-filter
@@ -326,17 +330,17 @@ export function OnlinePage() {
         </div>
         {users.length === 0 && (
           <p className="py-3 text-sm text-muted-foreground">{view.users.length === 0
-              ? 'Nobody is connected.'
+              ? t('online.nobody')
               : !query.trim() && hidden > 0
-                ? `${hidden} ${hidden === 1 ? 'engine is' : 'engines are'} hidden by the chosen states; choose Idle to see ${hidden === 1 ? 'it' : 'them'}.`
-                : 'Nothing matches the filter.'}</p>
+                ? t('online.hidden', { count: hidden, idle: STATE_LABEL.idle })
+                : t('online.noMatch')}</p>
         )}
         {users.map((user) => (
           <UserNode key={user.username} user={user} folded={isFolded} toggle={toggle} now={now} elapsed={elapsed} admin={admin} />
         ))}
         {view.guests != null && view.guests > 0 && (
           <p className="pt-2 text-xs text-muted-foreground">
-            {view.guests} {view.guests === 1 ? 'guest' : 'guests'} watching
+            {t('online.guests', { count: view.guests })}
           </p>
         )}
       </CardContent>

@@ -1,4 +1,5 @@
 import { t } from '@/lib/i18n';
+import { terminationText } from '@/lib/gameState';
 import type { ReactNode } from 'react';
 import { Link } from '@/components/Link';
 import { Counts } from '@/components/RoundProgress';
@@ -59,11 +60,11 @@ export function GameRow({
   const label = labelOf(game);
   // the engine that failed and the result are red (Peter, 2026-12-14), the tooltips say how it failed
   const failed = failedSide(game);
-  const failure = failed ? t('rounds.engineFailed', { Side: t(`common.Side.${failed}`), termination: game.termination ?? '' }) : undefined;
+  const failure = failed ? t('rounds.engineFailed', { Side: t(`common.Side.${failed}`), termination: terminationText(game.termination ?? '') }) : undefined;
   const player = (side: 'white' | 'black', entrant: string | null | undefined) => (
     <span
       className={cn('truncate', failed === side && 'text-danger')}
-      title={failed === side ? t('rounds.playerFailed', { name: name(entrant ?? ''), termination: game.termination ?? '' }) : undefined}
+      title={failed === side ? t('rounds.playerFailed', { name: name(entrant ?? ''), termination: terminationText(game.termination ?? '') }) : undefined}
     >
       {name(entrant ?? '')}
     </span>

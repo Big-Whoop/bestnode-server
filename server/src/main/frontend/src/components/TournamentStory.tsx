@@ -1,4 +1,5 @@
 // The tournament page's lively parts (Peter 2026-12-15, proposal "Arena"): the banner, the podium, the entries' form
+import { terminationText } from '@/lib/gameState';
 // and place changes, and the latest results. Only the palette's theme tokens.
 import { t } from '@/lib/i18n';
 import type { ReactNode } from 'react';
@@ -253,7 +254,7 @@ export function TournamentResults({ view }: { view: TournamentView }) {
               </span>
               <span className="text-muted-foreground text-xs">
                 {t('story.round', { round: pairing.round, board: pairing.board })}
-                {pairing.termination ? ` · ${pairing.termination}` : ''}
+                {pairing.termination ? ` · ${terminationText(pairing.termination)}` : ''}
               </span>
             </>
           );

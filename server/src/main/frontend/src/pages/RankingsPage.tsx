@@ -1,3 +1,4 @@
+import { locale, t } from '@/lib/i18n';
 import type { ReactNode } from 'react';
 import { Problem } from '@/components/Form';
 import { Link } from '@/components/Link';
@@ -11,9 +12,9 @@ import type { RankingView, SetupRow, UserRow, Variant } from '@/lib/types';
 import { ownerLine } from '@/lib/names';
 import { cn } from '@/lib/utils';
 
-const VARIANTS: [Variant, string][] = [
-  ['standard', 'Standard'],
-  ['chess960', 'Chess960'],
+const variants = (): [Variant, string][] => [
+  ['standard', t('common.standard')],
+  ['chess960', t('common.chess960')],
 ];
 
 /** Two or more links of which one is shown as chosen. */
@@ -37,10 +38,10 @@ function Choice<T extends string>({ options, chosen, href, label }: { options: [
 /** What the ranking counts, all rated games (F46), and when it was computed. */
 export function computedText(ranking: Pick<RankingView, 'computedAt'>): string {
   if (!ranking.computedAt) {
-    return 'Not computed yet';
+    return t('rankings.notComputed');
   }
-  const computed = new Date(ranking.computedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  return `All rated games · computed ${computed}`;
+  const computed = new Date(ranking.computedAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
+  return t('rankings.computed', { when: computed });
 }
 
 /** A rating as `+142 ±18`, the interval muted; provisional ones end in `?`. */
@@ -97,7 +98,12 @@ function Week({ change }: { change: WeekChange | undefined }) {
     return <span />;
   }
   const { places, elo } = change;
-  const title = `${places === 0 ? 'Same place' : places > 0 ? `${places} place${places === 1 ? '' : 's'} up` : `${-places} place${places === -1 ? '' : 's'} down`} and ${formatElo(elo)} Elo in 7 days`;
+  const title =
+    places === 0
+      ? t('rankings.weekSame', { elo: formatElo(elo) })
+      : places > 0
+        ? t('rankings.weekUp', { count: places, elo: formatElo(elo) })
+        : t('rankings.weekDown', { count: -places, elo: formatElo(elo) });
   return (
     <span className={cn('text-center text-xs font-semibold tabular-nums', places > 0 ? 'text-success' : 'text-muted-foreground')} title={title} data-week>
       {places === 0 ? '–' : places > 0 ? `▲${places}` : `▼${-places}`}
@@ -115,19 +121,19 @@ function SetupsList({ variant, ranking }: { variant: Variant; ranking: RankingVi
     <div className="divide-y divide-border text-sm" data-setups>
       <div className={cn('text-muted-foreground grid items-end gap-3 px-4 py-1 text-xs', SETUP_GRID)}>
         <span className="text-right">#</span>
-        <span title="Places gained or lost in 7 days" className="text-center">
+        <span title={t('rankings.weekTitle')} className="text-center">
           ±
         </span>
-        <span>Setup</span>
-        <span className="hidden md:block">Owner and machine</span>
+        <span>{t('rankings.setup')}</span>
+        <span className="hidden md:block">{t('rankings.ownerMachine')}</span>
         <span className="hidden lg:block">
           <Axis axis={axis} />
         </span>
-        <span className="text-right" title="Elo relative to the listed setups' mean, with its 95 % interval">
-          Elo
+        <span className="text-right" title={t('rankings.eloTitle')}>
+          {t('rankings.elo')}
         </span>
-        <span className="hidden text-right lg:block">Games</span>
-        <span className="hidden text-right lg:block">Last played</span>
+        <span className="hidden text-right lg:block">{t('rankings.games')}</span>
+        <span className="hidden text-right lg:block">{t('rankings.lastPlayed')}</span>
       </div>
       {rows.map((row, index) => {
         const firstApart = !row.connected && (index === 0 || rows[index - 1].connected);
@@ -157,7 +163,7 @@ function SetupsList({ variant, ranking }: { variant: Variant; ranking: RankingVi
               {row.connected && row.elo != null ? (
                 <Rating elo={row.elo} error={row.eloError} provisional={row.provisional} />
               ) : (
-                <span className="text-xs italic">not connected yet</span>
+                <span className="text-xs italic">{t('rankings.notConnected')}</span>
               )}
             </span>
             <span className="text-muted-foreground hidden text-right text-xs tabular-nums lg:block">{row.games}</span>
@@ -177,12 +183,12 @@ function UsersList({ variant, rows }: { variant: Variant; rows: UserRow[] }) {
     <div className="divide-y divide-border text-sm" data-users>
       <div className={cn('text-muted-foreground grid items-end gap-3 px-4 py-1 text-xs', USER_GRID)}>
         <span className="text-right">#</span>
-        <span>User</span>
-        <span>Best setup</span>
+        <span>{t('rankings.user')}</span>
+        <span>{t('rankings.bestSetup')}</span>
         <span className="hidden lg:block">
           <Axis axis={axis} />
         </span>
-        <span className="text-right">Elo</span>
+        <span className="text-right">{t('rankings.elo')}</span>
       </div>
       {rows.map((row) => (
         <div key={row.user} data-provisional={row.provisional || undefined} className={cn('grid items-center gap-3 px-4 py-2', USER_GRID, row.provisional && 'text-muted-foreground')}>
@@ -232,16 +238,15 @@ export function RankingsPage({ variant, tab }: { variant: Variant; tab: 'setups'
       <div className="grid gap-4 lg:grid-cols-4">
         <Card className={cn('flex flex-col justify-between gap-3 px-5 py-4', best && climber ? 'lg:col-span-2' : best || climber ? 'lg:col-span-3' : 'lg:col-span-4')}>
           <p className="text-muted-foreground text-sm">
-            A setup is an engine version on the machine it runs on, with its threads and hash. Its Elo is relative to the listed setups' mean; the
-            bar is the 95 % interval.
+            {t('rankings.intro')}
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <Choice label="Variant" options={VARIANTS} chosen={variant} href={(value) => rankingsPath(value, tab)} />
+            <Choice label={t('rankings.variant')} options={variants()} chosen={variant} href={(value) => rankingsPath(value, tab)} />
             <Choice
-              label="Ranking"
+              label={t('rankings.ranking')}
               options={[
-                ['setups', 'Setups'],
-                ['users', 'Users'],
+                ['setups', t('rankings.setups')],
+                ['users', t('rankings.users')],
               ]}
               chosen={tab}
               href={(value) => rankingsPath(variant, value)}
@@ -250,7 +255,7 @@ export function RankingsPage({ variant, tab }: { variant: Variant; tab: 'setups'
         </Card>
         {best && (
           <Highlight
-            label="Best setup"
+            label={t('rankings.bestSetup')}
             mark={<PlaceNumber place={1} big />}
             row={best}
             value={<Rating elo={best.elo!} error={best.eloError} big />}
@@ -259,7 +264,7 @@ export function RankingsPage({ variant, tab }: { variant: Variant; tab: 'setups'
         )}
         {climber && (
           <Highlight
-            label="Climber of the week"
+            label={t('rankings.climber')}
             mark={<span className="text-success text-3xl font-bold">▲</span>}
             row={climber.row}
             value={<span className="text-success text-2xl font-bold tabular-nums">{formatElo(climber.change.elo)}</span>}
@@ -274,19 +279,15 @@ export function RankingsPage({ variant, tab }: { variant: Variant; tab: 'setups'
             <span className="text-muted-foreground text-xs">{computedText(ranking)}</span>
           </CardHeader>
           {rows === 0 ? (
-            <p className="text-muted-foreground px-4 py-4 text-sm">No rated games yet.</p>
+            <p className="text-muted-foreground px-4 py-4 text-sm">{t('rankings.none')}</p>
           ) : tab === 'users' ? (
             <UsersList variant={variant} rows={ranking.users} />
           ) : (
             <SetupsList variant={variant} ranking={ranking} />
           )}
           <p className="text-muted-foreground border-t border-border px-4 py-2 text-xs">
-            A setup is one engine of one client of one user, in one version, on one processor, with one setting of threads and
-            hash; when any of them changes, the engine plays as another setup, and switching back continues the old one.
-            Ratings come from all rated tournaments and are relative to the mean of the listed setups; a setup with fewer than{' '}
-            {LISTED_GAMES} games is provisional (?).
-            ▲▼ are the places gained or lost in 7 days.
-            {tab === 'users' && ' Each user is listed with their best setup.'}
+            {t('rankings.explain', { count: LISTED_GAMES })}
+            {tab === 'users' && ` ${t('rankings.explainUsers')}`}
           </p>
         </Card>
       )}
