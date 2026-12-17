@@ -48,3 +48,10 @@
   knobs (`OnlineProperties`).
 - Web presence counts only `/api/` requests and open `text/event-stream` responses; it is in memory and resets on restart.
 - The Users page has an *Online* column linking to `/online`; `?q=` on `/admin/users` preselects the search.
+
+## Follow-up 2026-12-17: filter chips (PR 178)
+
+The chips now look the same (filled when chosen) and the page opens with all but *Idle*. Criteria 1 and 15 were
+re-checked under the new default: `online.test.ts` (default chips, `chipStates`, clients still starting their engines
+under *Playing*, `hiddenByStates`) and screenshots `bestnode/online-filter/` in the project files (mocked stream, dark
+and light). The earlier screenshots show the old chip look.

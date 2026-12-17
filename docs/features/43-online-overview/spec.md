@@ -113,7 +113,9 @@ The page is **one tree**, because that is the structure (Peter, 2026-12-16): **u
 Unfolding: users and clients are unfolded by default up to 20 engines on the page, folded beyond; *Unfold all* and
 *Fold all* above the tree; what the viewer folds is kept in the browser (`localStorage`). Above the tree: a text
 filter (user, client, engine), which keeps the matching nodes and their parents, and state chips (*On move*,
-*Playing*, *Reserved*, *Idle*, *Away*), which keep the engines in that state and their parents. On a phone the
+*Playing*, *Reserved*, *Idle*, *Away*), which keep the engines in that state and their parents. The chips all look
+the same, filled when chosen; the page opens with all but *Idle* chosen, *Playing* also keeps engines whose game is
+starting or held, and users without a client count as idle (Peter, 2026-12-17). On a phone the
 indent is smaller and an engine leaf wraps to two lines (name and badge, then what it refers to).
 
 ### Who sees what
@@ -197,6 +199,8 @@ view from the latest state filtered by what the viewer may see. No table, no mig
 
 1. A client that connects appears on `/online` within 2 seconds with its `user/client` and connected-since, for
    admins also its software and protocol version; when it disconnects it disappears within 2 seconds.
+   (Since 2026-12-17 the page opens without *Idle*: a client whose engines are all idle shows once *Idle* is chosen,
+   and the empty tree says how many engines the chips hide.)
 2. An engine of a connected client with no entry in a running tournament and no game is **idle**.
 3. An engine with an entry in a running tournament and no game is **reserved**, names the tournament and what its
    next game waits for, and its footprint counts in the client's "reserved" bar.
