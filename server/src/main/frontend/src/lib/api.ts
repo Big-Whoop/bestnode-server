@@ -24,6 +24,7 @@ import type {
   Filler,
   GameEnd,
   GameListEntry,
+  GamePage,
   GameView,
   HeldView,
   LoadView,
@@ -50,7 +51,9 @@ import type {
   UpdateCutoff,
   Standings,
   StatusView,
+  TournamentPage,
   TournamentSettings,
+  TournamentStatus,
   TournamentSummary,
   TournamentView,
   Variant,
@@ -63,6 +66,11 @@ export async function fetchGames(status: 'running' | 'finished', size = 50): Pro
     throw new Error(`The server answered ${response.status}`);
   }
   return response.json();
+}
+
+/** `GET /api/games/page`: one page of the running or the finished games, with how many there are. */
+export function fetchGamePage(status: 'running' | 'finished', page: number, size: number): Promise<GamePage> {
+  return call<GamePage>('GET', `/api/games/page?status=${status}&page=${page}&size=${size}`);
 }
 
 /** The games list, refreshed every `intervalMs`. */
@@ -228,6 +236,11 @@ export const fetchGame = (id: string) => call<GameView>('GET', `/api/games/${enc
 
 export const tournamentsApi = {
   list: () => call<TournamentSummary[]>('GET', '/api/tournaments'),
+  /** The tournaments of one status, all of them. */
+  listOf: (status: TournamentStatus) => call<TournamentSummary[]>('GET', `/api/tournaments?status=${status}`),
+  /** One page of the tournaments of one status, with how many there are. */
+  page: (status: TournamentStatus, page: number, size: number) =>
+    call<TournamentPage>('GET', `/api/tournaments/page?status=${status}&page=${page}&size=${size}`),
   get: (id: string) => call<TournamentView>('GET', `/api/tournaments/${encodeURIComponent(id)}`),
   create: (settings: Partial<TournamentSettings>) => call<TournamentView>('POST', '/api/tournaments', settings),
   update: (id: string, settings: Partial<TournamentSettings>) =>
