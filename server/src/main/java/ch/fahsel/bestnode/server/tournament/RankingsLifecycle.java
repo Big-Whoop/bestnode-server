@@ -6,11 +6,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,7 +26,8 @@ import reactor.core.publisher.Mono;
 /**
  * Keeps the rankings current (F18 part 2): once at start and then, once a minute at most, whenever a rated game has
  * ended or a day has passed, it gives the new games' sides their setups (F46), fits both variants' rankings over all
- * rated games, keeps them for the API and writes the day's snapshot of every listed setup.
+ * rated games and over the games of the current month, season and year (F51), keeps them for the API, writes the
+ * day's snapshot of every listed setup and freezes every period that has ended and is not frozen yet.
  */
 @Component
 public class RankingsLifecycle implements SmartLifecycle {
@@ -37,13 +41,34 @@ public class RankingsLifecycle implements SmartLifecycle {
 
 	private final RankingStore store;
 
+	private final PeriodStore periods;
+
 	/** The latest rankings, per variant, for the API: what the running subscription computed last. */
-	private final AtomicReference<Map<Variant, Rankings.Ranking>> latest = new AtomicReference<>(Map.of());
+	private final AtomicReference<Map<Variant, Computed>> latest = new AtomicReference<>(Map.of());
 
 	private Disposable running;
 
-	RankingsLifecycle(RankingStore store) {
+	RankingsLifecycle(RankingStore store, PeriodStore periods) {
 		this.store = store;
+		this.periods = periods;
+	}
+
+	/**
+	 * A variant's rankings as one run computed them.
+	 *
+	 * @param all over all rated games
+	 * @param current the current month, season and year (F51), each over the games that ended in it
+	 */
+	record Computed(Rankings.Ranking all, Map<Period.Kind, Current> current) {
+	}
+
+	/**
+	 * The ranking of a current period (F51).
+	 *
+	 * @param period the period
+	 * @param ranking over the games that ended in it so far
+	 */
+	record Current(Period period, Rankings.Ranking ranking) {
 	}
 
 	@Override
@@ -72,7 +97,7 @@ public class RankingsLifecycle implements SmartLifecycle {
 	 * minute. A check counts as done only once its computation succeeded, so a failed one is tried again a minute
 	 * later; a check that hangs is cut off, and ticks that come while one runs are dropped.
 	 */
-	Flux<Map<Variant, Rankings.Ranking>> run() {
+	Flux<Map<Variant, Computed>> run() {
 		return Flux.defer(() -> {
 			AtomicReference<String> done = new AtomicReference<>();
 			return Flux.interval(Duration.ZERO, EVERY)
@@ -89,22 +114,82 @@ public class RankingsLifecycle implements SmartLifecycle {
 		});
 	}
 
-	/** Both variants' rankings at {@code now}, with the new games' setups assigned and the day's snapshots written. */
-	Mono<Map<Variant, Rankings.Ranking>> compute(Instant now) {
+	/**
+	 * Both variants' rankings at {@code now}, with the new games' setups assigned, the day's snapshots written and the
+	 * periods that have ended frozen (F51).
+	 */
+	Mono<Map<Variant, Computed>> compute(Instant now) {
 		LocalDate day = LocalDate.ofInstant(now, ZoneOffset.UTC);
 		return store.assignSetups()
 			.then(Mono.zip(store.machines().collectMap(RankingStore.Machine::client, RankingStore.Machine::text),
 					store.closedUsers().collect(Collectors.toSet()),
 					store.setups().collectMap(Rankings.Setup::id)))
 			.flatMap(known -> Flux.fromIterable(List.of(Variant.STANDARD, Variant.CHESS960))
-				.concatMap(variant -> store.games(variant)
-					.collectList()
-					.map(games -> Map.entry(variant,
-							Rankings.of(games, known.getT3(), known.getT1(), known.getT2(), now)))
-					.flatMap(entry -> snapshots(day, entry.getKey(), entry.getValue()).thenReturn(entry)))
+				.concatMap(variant -> store.games(variant).collectList().flatMap(games -> {
+					Function<List<Rankings.RatedGame>, Rankings.Ranking> fit = in -> Rankings.of(in, known.getT3(),
+							known.getT1(), known.getT2(), now);
+					Rankings.Ranking all = fit.apply(games);
+					Map<Period.Kind, Current> current = new EnumMap<>(Period.Kind.class);
+					for (Period.Kind kind : Period.Kind.values()) {
+						Period period = Period.containing(kind, now);
+						current.put(kind, new Current(period, fit.apply(in(games, period))));
+					}
+					return snapshots(day, variant, all)
+						.then(freeze(variant, games, now,
+								in -> Rankings.of(in.games(), known.getT3(), known.getT1(), known.getT2(),
+										in.period().end())))
+						.thenReturn(Map.entry(variant, new Computed(all, Map.copyOf(current))));
+				}))
 				.collectList()
 				.map(entries -> entries.stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
 						Map.Entry::getValue))));
+	}
+
+	/** A finished period with its games, to be frozen. */
+	private record Ended(Period period, List<Rankings.RatedGame> games) {
+	}
+
+	/** The games that ended in {@code period}. */
+	static List<Rankings.RatedGame> in(List<Rankings.RatedGame> games, Period period) {
+		return games.stream().filter(game -> period.holds(game.endedAt())).toList();
+	}
+
+	/**
+	 * The periods that have ended before {@code now} since the first game's, oldest first; none without games.
+	 */
+	static List<Period> ended(Period.Kind kind, List<Rankings.RatedGame> games, Instant now) {
+		List<Period> ended = new ArrayList<>();
+		Instant first = games.stream().map(Rankings.RatedGame::endedAt).min(Comparator.naturalOrder()).orElse(null);
+		if (first == null) {
+			return ended;
+		}
+		Period current = Period.containing(kind, now);
+		for (Period period = Period.containing(kind, first); period.end().compareTo(current.start()) <= 0; period = period
+			.next()) {
+			ended.add(period);
+		}
+		return ended;
+	}
+
+	/**
+	 * Freezes every period of the variant that has ended and is not frozen yet, each from its own games (F51): at a
+	 * period's end, after a downtime across one, and on the first run after the update for all periods since the first
+	 * rated game.
+	 */
+	private Mono<Void> freeze(Variant variant, List<Rankings.RatedGame> games, Instant now,
+			Function<Ended, Rankings.Ranking> fit) {
+		return Flux.fromArray(Period.Kind.values())
+			.concatMap(kind -> periods.frozenKeys(variant, kind)
+				.collect(Collectors.toSet())
+				.flatMapMany(frozen -> Flux.fromIterable(ended(kind, games, now))
+					.filter(period -> !frozen.contains(period.key())))
+				.concatMap(period -> {
+					Ended ended = new Ended(period, in(games, period));
+					LOG.info("Freezing the {} ranking of {} with {} games", variant, period.label(),
+							ended.games().size());
+					return periods.freeze(variant, period, fit.apply(ended), now);
+				}))
+			.then();
 	}
 
 	private Mono<Void> snapshots(LocalDate day, Variant variant, Rankings.Ranking ranking) {
@@ -120,8 +205,8 @@ public class RankingsLifecycle implements SmartLifecycle {
 	 * before the first computation or when the engine has no rated setup.
 	 */
 	Double rating(Variant variant, String entrant, String version, Features features) {
-		Rankings.Ranking ranking = latest.get().get(variant);
-		return ranking == null ? null : rating(ranking, entrant, version, features);
+		Computed computed = latest.get().get(variant);
+		return computed == null ? null : rating(computed.all(), entrant, version, features);
 	}
 
 	/** {@link #rating(Variant, String, String, Features)} in {@code ranking}. */
@@ -140,8 +225,14 @@ public class RankingsLifecycle implements SmartLifecycle {
 			.orElse(null);
 	}
 
-	/** The latest rankings of a variant, or empty before the first computation. */
+	/** The latest all-time ranking of a variant, or empty before the first computation. */
 	Mono<Rankings.Ranking> ranking(Variant variant) {
-		return Mono.fromSupplier(latest::get).mapNotNull(all -> all.get(variant));
+		return Mono.fromSupplier(latest::get).mapNotNull(all -> all.get(variant)).map(Computed::all);
+	}
+
+	/** The latest ranking of the current period of a kind (F51), or empty before the first computation. */
+	Mono<Current> current(Variant variant, Period.Kind kind) {
+		return Mono.fromSupplier(latest::get).mapNotNull(all -> all.get(variant)).mapNotNull(
+				computed -> computed.current().get(kind));
 	}
 }

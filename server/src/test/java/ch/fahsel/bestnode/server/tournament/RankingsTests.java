@@ -156,7 +156,7 @@ class RankingsTests {
 			.orElseThrow();
 		RankingController.SetupView page = RankingController.view("standard", sf17, List.of(),
 				ranking.games().stream().filter(game -> game.involves(sf17.id())).toList(), sf17.id(), Set.of(CUP),
-				List.of());
+				List.of(), List.of(), List.of());
 
 		assertThat(ranking.setups()).filteredOn(row -> row.setup().equals("u1/pc/sf"))
 			.extracting(Rankings.SetupRow::version, Rankings.SetupRow::games)
@@ -182,7 +182,7 @@ class RankingsTests {
 		Rankings.Ranking ranking = Rankings.of(games, setups, Map.of(), T0);
 		Rankings.SetupRow integral = row(ranking, "u1/pc/k7m2q9xd");
 		RankingController.SetupView page = RankingController.view("standard", integral, List.of(), ranking.games(),
-				integral.id(), Set.of(CUP), List.of());
+				integral.id(), Set.of(CUP), List.of(), List.of(), List.of());
 
 		assertThat(integral.displayName()).isEqualTo("Integral (MultiPV 2)");
 		assertThat(ranking.users()).filteredOn(user -> user.user().equals("u1"))
