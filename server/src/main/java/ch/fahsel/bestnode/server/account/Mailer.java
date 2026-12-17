@@ -4,6 +4,7 @@ import ch.fahsel.bestnode.server.game.SiteProperties;
 import ch.fahsel.bestnode.server.reactive.BlockingEdge;
 import jakarta.mail.MessagingException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -68,6 +69,39 @@ class Mailer {
 		}).onErrorMap(error -> error instanceof MailException || error instanceof MessagingException, error -> {
 			LOG.warn("A mail to {} could not be sent: {}", to, error.getMessage());
 			return new Refusal(503, null, "the mail could not be sent; try again later");
+		});
+	}
+
+	/** Whether mails can go out: over SMTP or, for local runs, to the log. */
+	boolean sends() {
+		return properties.logOnly() || sender.getIfAvailable() != null;
+	}
+
+	/**
+	 * Sends a contact message (F47) to the recipients, with the visitor's address as {@code Reply-To}; the subject is
+	 * sent as given. A failure answers 503.
+	 */
+	Mono<Void> sendContact(List<String> to, String replyTo, String subject, String text) {
+		if (properties.logOnly()) {
+			return Mono.fromRunnable(() -> LOG.info("Mail to {} (log-only), reply to {}: {}\n{}", to, replyTo, subject, text));
+		}
+		JavaMailSender mail = sender.getIfAvailable();
+		if (mail == null) {
+			return Mono.error(new Refusal(503, null, "this server cannot send mail; ask its operator"));
+		}
+		return edge.<Void>blocking(() -> {
+			var message = mail.createMimeMessage();
+			var helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+			helper.setFrom(properties.from());
+			helper.setTo(to.toArray(String[]::new));
+			helper.setReplyTo(replyTo);
+			helper.setSubject(subject);
+			helper.setText(text, html(text));
+			mail.send(message);
+			return null;
+		}).onErrorMap(error -> error instanceof MailException || error instanceof MessagingException, error -> {
+			LOG.warn("A contact message could not be sent: {}", error.getMessage());
+			return new Refusal(503, null, "the message could not be sent; try again later");
 		});
 	}
 

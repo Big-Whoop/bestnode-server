@@ -6,6 +6,7 @@ import { accountApi } from '@/lib/api';
 import { fragmentOf, passwordOk } from '@/lib/passwords';
 import { navigate } from '@/lib/router';
 import { useSession } from '@/lib/session';
+import { PrivacyLink } from '@/pages/SitePages';
 
 /** Where to go after signing in: `?next=` when it is a path of this site, the start page otherwise. */
 export function nextOf(search: string): string {
@@ -138,6 +139,7 @@ export function RegisterPage() {
           <input className={input} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <NewPassword value={password} onChange={setPassword} problem={submit.problems.password} />
+        <PrivacyLink />
         <Problem text={submit.failure} />
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={submit.busy || !username || !email || !passwordOk(password)}>

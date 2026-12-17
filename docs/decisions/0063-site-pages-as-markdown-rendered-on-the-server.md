@@ -1,6 +1,6 @@
 # 0063: Site pages as Markdown rendered and escaped on the server
 
-- **Status:** proposed (F47)
+- **Status:** accepted (F47)
 - **Date:** 2026-12-17
 
 ## Context

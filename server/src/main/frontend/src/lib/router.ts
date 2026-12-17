@@ -84,6 +84,7 @@ export type Route =
   | { page: 'users' }
   | { page: 'online' }
   | { page: 'user'; id: string }
+  | { page: 'sitePage'; slug: string }
   | { page: AccountPage };
 
 /** The pages of accounts (F05), each at `/<name>`. */
@@ -98,6 +99,7 @@ export const ACCOUNT_PAGES = {
   'site-settings': 'siteSettings',
   'opening-books': 'books',
   play: 'play',
+  contact: 'contact',
 } as const;
 
 export type AccountPage = (typeof ACCOUNT_PAGES)[keyof typeof ACCOUNT_PAGES];
@@ -107,6 +109,11 @@ export function route(path: string): Route {
   const account = /^\/([a-z-]+)\/?$/.exec(path);
   if (account && Object.hasOwn(ACCOUNT_PAGES, account[1])) {
     return { page: ACCOUNT_PAGES[account[1] as keyof typeof ACCOUNT_PAGES] };
+  }
+  // F47: the site's own pages
+  const sitePage = /^\/p\/([a-z0-9-]{1,40})\/?$/.exec(path);
+  if (sitePage) {
+    return { page: 'sitePage', slug: sitePage[1] };
   }
   // F43: who is connected
   if (/^\/online\/?$/.test(path)) {
