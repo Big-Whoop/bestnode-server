@@ -1,6 +1,6 @@
 # F49: Follow the strongest
 
-- **Status:** approved
+- **Status:** draft
 - **Repositories:** server (the client and the protocol do not change)
 - **Builds on:** F03 (game page), F04 (standings), F18 part 2 and F46 (rankings of setups), the follow of
   ADR 0025 (dialogs, countdown, games wait for their followers, tournament-page follow), F26 (live boards).
