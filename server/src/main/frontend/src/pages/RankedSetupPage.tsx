@@ -2,18 +2,19 @@ import { useEffect, useMemo } from 'react';
 import { Problem } from '@/components/Form';
 import { Link } from '@/components/Link';
 import { RatingHistory } from '@/components/RatingHistory';
+import { PlaceNumber } from '@/components/TournamentStory';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { rankingsApi, usePolled } from '@/lib/api';
-import { dayText, featuresText, idNameMarks, pointsText, ratingText } from '@/lib/rankings';
+import { dayText, featuresText, idNameMarks, ordinal, pointsText, ratingText } from '@/lib/rankings';
 import { rankingsPath, setupPath } from '@/lib/router';
 import { ownerLine, partsOf } from '@/lib/names';
-import type { SetupView, Variant } from '@/lib/types';
+import type { PeriodPlace, SetupView, Variant } from '@/lib/types';
 
 /**
  * One setup in a ranking (F18): its rating and place, what makes it (F46: version, threads, hash, processor), the daily
  * rating with its interval, the names it played under, its rated tournaments and the engine's other setups. `setup` is
  * its id, or `<user>/<client>/<engine>` from a link before F46, which shows the engine's setup that played last and
- * puts its id in the address.
+ * puts its id in the address. Its places in the current month, season and year and its podiums in finished ones (F51).
  */
 export function RankedSetupPage({ variant, setup }: { variant: Variant; setup: string }) {
   const { data: view, error } = usePolled(() => rankingsApi.setup(variant, setup), 60_000, [variant, setup]);
@@ -153,6 +154,24 @@ export function RankedSetupPage({ variant, setup }: { variant: Variant; setup: s
               )}
             </Card>
           </div>
+          {((view.current?.length ?? 0) > 0 || (view.podiums?.length ?? 0) > 0) && (
+            <Card data-periods>
+              <CardHeader>
+                <h2 className="font-semibold">Periods</h2>
+                <span className="text-muted-foreground text-xs">each month, season and year is ranked over its own games</span>
+              </CardHeader>
+              <table className="w-full text-sm tabular-nums">
+                <tbody>
+                  {(view.current ?? []).map((place) => (
+                    <PeriodRow key={`now/${place.kind}`} variant={variant} place={place} running />
+                  ))}
+                  {(view.podiums ?? []).map((place) => (
+                    <PeriodRow key={`${place.kind}/${place.key}`} variant={variant} place={place} />
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
           {(view.otherSetups?.length ?? 0) > 0 && (
             <Card>
               <CardHeader>
@@ -179,6 +198,24 @@ export function RankedSetupPage({ variant, setup }: { variant: Variant; setup: s
         </>
       )}
     </div>
+  );
+}
+
+/** A setup's place in a period, linked to that period's ranking (F51): `1st December 2026`, or its place this month. */
+function PeriodRow({ variant, place, running }: { variant: Variant; place: PeriodPlace; running?: boolean }) {
+  return (
+    <tr className="border-b border-border last:border-0">
+      <td className="w-8 px-3 py-1.5 text-right">
+        {place.place != null && !place.provisional ? <PlaceNumber place={place.place} /> : <span className="text-muted-foreground">{place.place ?? '–'}</span>}
+      </td>
+      <td className="w-full max-w-0 px-2 py-1.5">
+        <Link href={rankingsPath(variant, 'setups', place.kind, place.key)} className="block truncate hover:underline">
+          {running ? `${place.label}, running` : `${ordinal(place.place!)} ${place.label}`}
+        </Link>
+      </td>
+      <td className="px-2 py-1.5 text-right whitespace-nowrap">{place.elo != null ? ratingText(place) : '—'}</td>
+      <td className="text-muted-foreground px-3 py-1.5 text-right whitespace-nowrap">{place.games} games</td>
+    </tr>
   );
 }
 

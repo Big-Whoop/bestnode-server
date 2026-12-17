@@ -42,6 +42,8 @@ import type {
   PauseView,
   PendingAuthorization,
   PonderView,
+  PeriodKind,
+  PeriodsPage,
   RankingView,
   SeriesRequest,
   SeriesRule,
@@ -354,7 +356,11 @@ export const booksApi = {
 
 /** An entry's path: `user/client/engine` with each part encoded; entries from before F09 have no engine. */
 export const rankingsApi = {
-  ranking: (variant: Variant) => call<RankingView>('GET', `/api/rankings/${variant}`),
+  /** All time, or a month, season or year (F51): the current one, or the one with `key`. */
+  ranking: (variant: Variant, period?: PeriodKind, key?: string) =>
+    call<RankingView>('GET', period ? `/api/rankings/${variant}?period=${period}${key ? `&at=${encodeURIComponent(key)}` : ''}` : `/api/rankings/${variant}`),
+  /** The hall of fame of a kind of period (F51): its finished periods, newest first. */
+  periods: (variant: Variant, kind: PeriodKind, page = 0) => call<PeriodsPage>('GET', `/api/rankings/${variant}/periods?kind=${kind}&page=${page}`),
   /** A setup's page by its id (F46), or the last played setup of an engine by `<user>/<client>/<engine>`. */
   setup: (variant: Variant, setup: string) =>
     call<SetupView>('GET', `/api/rankings/${variant}/setups/${setup.split('/').map(encodeURIComponent).join('/')}`),
