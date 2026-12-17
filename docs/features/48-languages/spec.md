@@ -1,6 +1,6 @@
 # F48: Languages, German first
 
-- **Status:** draft
+- **Status:** built ([verification](verification.md))
 - **Repositories:** server, client
 - **Builds on:** F05 (accounts, mails), F10 (client web UI), F25 (setup wizard), F29 (tray icon), F42 (Account page
   and user administration).

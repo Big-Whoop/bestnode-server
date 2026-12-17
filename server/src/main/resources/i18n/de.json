@@ -644,7 +644,7 @@
   "enter.lacksPonder": "kein Ponder",
   "enter.lacksChess960": "kein Chess960",
   "enter.notReported": "hat seine Engines noch nicht gemeldet",
-  "enter.limits": "{client} kann pro Teilnehmer keine weitere Partie tragen: seine Grenzen sind {limits}",
+  "enter.limits": "{client} kann pro Teilnehmer keine weitere Partie tragen: seine Limits sind {limits}",
   "enter.signIn": "melde dich an, um teilzunehmen",
   "enter.noSlot": "kein Platz frei",
   "enter.noOpenSlot": "kein offener Platz frei",

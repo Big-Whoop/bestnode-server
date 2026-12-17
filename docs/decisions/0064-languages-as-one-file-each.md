@@ -1,6 +1,6 @@
 # 0064: Languages are one file each, read by an own small translation layer
 
-- **Status:** proposed (F48)
+- **Status:** accepted (F48)
 - **Date:** 2026-12-17
 - **Decided by:** Peter (2026-12-17: universal languages, a new language only one more translation file, German
   now, browser first and settable in the account, Swiss "ss")
