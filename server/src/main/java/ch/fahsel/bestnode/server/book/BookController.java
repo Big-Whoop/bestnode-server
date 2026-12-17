@@ -1,5 +1,9 @@
 package ch.fahsel.bestnode.server.book;
 
+import ch.fahsel.bestnode.server.i18n.Text;
+import ch.fahsel.bestnode.server.i18n.Translatable;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import ch.fahsel.bestnode.server.account.Account;
 import java.util.List;
 import java.util.UUID;
@@ -51,8 +55,7 @@ class BookController {
 		// size limits (a form field, part headers) end the same way.
 		return exchange.getMultipartData()
 			.onErrorMap(DataBufferLimitException.class, error -> BookException.invalid("file",
-					"the upload is too large: a book file may hold at most "
-							+ properties.maxUploadBytes().toMegabytes() + " MB"))
+					"server.books.uploadTooLargeBook", "maxUploadBytes", properties.maxUploadBytes().toMegabytes()))
 			.flatMap(parts -> books
 				.upload(account, parts.getFirst("file") instanceof FilePart file ? file : null, field(parts, "name"),
 						field(parts, "variant"))
@@ -79,7 +82,7 @@ class BookController {
 	@ExceptionHandler(BookException.class)
 	ResponseEntity<BookFailure> refused(BookException exception) {
 		return ResponseEntity.status(exception.status())
-			.body(new BookFailure(exception.status(), exception.field(), exception.getMessage()));
+			.body(new BookFailure(exception.status(), exception.field(), exception.getMessage(), exception.text()));
 	}
 
 	private static String field(MultiValueMap<String, Part> parts, String name) {
@@ -96,6 +99,11 @@ class BookController {
 	}
 
 	/** Why a request was refused, as a tournament's {@code Failure} says it. */
-	record BookFailure(int status, String field, String reason) {
+	record BookFailure(int status, String field, String reason, @JsonIgnore Text text) implements Translatable {
+
+		@Override
+		public BookFailure in(String language) {
+			return new BookFailure(status, field, text.in(language), text);
+		}
 	}
 }

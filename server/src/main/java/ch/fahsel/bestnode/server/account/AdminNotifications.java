@@ -1,6 +1,8 @@
 package ch.fahsel.bestnode.server.account;
 
 import ch.fahsel.bestnode.server.game.SiteProperties;
+import ch.fahsel.bestnode.server.i18n.Messages;
+import ch.fahsel.bestnode.server.i18n.Text;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -24,6 +26,9 @@ class AdminNotifications implements SmartLifecycle {
 
 	/** The site setting with the address. */
 	static final String ADDRESS = "admin-notifications";
+
+	/** The site setting with the language the notifications are written in (F48): the one of the admin who set the address. */
+	static final String LANGUAGE = "admin-notifications-language";
 
 	static final String FIELD = "adminNotificationAddress";
 
@@ -55,8 +60,16 @@ class AdminNotifications implements SmartLifecycle {
 		return store.setting(ADDRESS).filter(address -> !address.isBlank());
 	}
 
-	/** Sets the address; blank clears it, anything else must be an e-mail address. */
-	Mono<Void> setAddress(Account admin, String address) {
+	/** The language of the notifications (F48), English when none is stored. */
+	Mono<String> language() {
+		return store.setting(LANGUAGE).filter(Messages.BUNDLED::has).defaultIfEmpty(Messages.ENGLISH);
+	}
+
+	/**
+	 * Sets the address; blank clears it, anything else must be an e-mail address. The notifications are written in
+	 * {@code language}, the language of the admin who sets it (F48).
+	 */
+	Mono<Void> setAddress(Account admin, String address, String language) {
 		return Mono.defer(() -> {
 			String normal = Usernames.normalEmail(address);
 			if (normal == null || normal.isEmpty()) {
@@ -64,22 +77,21 @@ class AdminNotifications implements SmartLifecycle {
 				return store.deleteSetting(ADDRESS);
 			}
 			if (!Usernames.validEmail(normal)) {
-				return Mono.error(Refusal.invalid(FIELD, "an e-mail address"));
+				return Mono.error(Refusal.invalid(FIELD, "server.account.eMailAddress"));
 			}
 			LOG.info("{} set the admin notification address", admin.username());
-			return store.putSetting(ADDRESS, normal, admin.id(), Instant.now());
+			Instant now = Instant.now();
+			return store.putSetting(ADDRESS, normal, admin.id(), now)
+				.then(store.putSetting(LANGUAGE, language, admin.id(), now));
 		});
 	}
 
-	/** Sends a test mail to the address; 409 without one, 503 when mail cannot be sent. */
-	Mono<Void> sendTest(Account admin) {
+	/** Sends a test mail to the address in {@code language}; 409 without one, 503 when mail cannot be sent. */
+	Mono<Void> sendTest(Account admin, String language) {
 		return address()
-			.switchIfEmpty(Mono.error(Refusal.conflict(FIELD, "no notification address is set")))
-			.flatMap(address -> mailer.send(address, "test notification", """
-					This is a test notification, sent by %s from the site settings.
-
-					New confirmed registrations on %s are mailed to this address.""".formatted(admin.username(),
-					site.link(""))))
+			.switchIfEmpty(Mono.error(Refusal.conflict(FIELD, "server.notifications.noAddress")))
+			.flatMap(address -> mailer.send(address, language, "testNotification", "username", admin.username(),
+					"link", site.link("")))
 			.doOnSuccess(done -> LOG.info("{} sent a test admin notification", admin.username()));
 	}
 
@@ -88,18 +100,9 @@ class AdminNotifications implements SmartLifecycle {
 	/** Notifies the admins that a user confirmed the address of a new account; sent later, never fails. */
 	Mono<Void> registrationConfirmed(AccountStore.StoredUser user, Instant confirmedAt) {
 		return Mono.fromRunnable(() -> {
-			String text = """
-					A new user registered:
-
-					Username: %s
-					E-mail: %s
-					Registered: %s
-					Confirmed: %s
-
-					See the user:
-					%s""".formatted(user.username(), user.email(), utc(user.createdAt()), utc(confirmedAt),
-					site.link("/admin/users/" + user.id()));
-			var notification = new Notification("new registration: " + user.username(), text);
+			var notification = new Notification("newRegistration", new Object[] {"username", user.username(), "email",
+					user.email(), "registered", utc(user.createdAt()), "confirmed", utc(confirmedAt), "link",
+					site.link("/admin/users/" + user.id())});
 			Sinks.EmitResult result = notifications.tryEmitNext(notification);
 			// a concurrent emission is the only failure worth a retry; it lasts no longer than the other's onNext
 			for (int tries = 0; result == Sinks.EmitResult.FAIL_NON_SERIALIZED && tries < SPINS; tries++) {
@@ -120,8 +123,8 @@ class AdminNotifications implements SmartLifecycle {
 	@Override
 	public void start() {
 		work = notifications.asFlux()
-			.concatMap(notification -> address()
-				.flatMap(address -> mailer.send(address, notification.subject(), notification.text()))
+			.concatMap(notification -> Mono.zip(address(), language())
+				.flatMap(both -> mailer.send(both.getT1(), both.getT2(), notification.mail(), notification.params()))
 				.timeout(Duration.ofMinutes(1))
 				.onErrorResume(error -> {
 					LOG.warn("An admin notification ({}) could not be sent: {}", notification.subject(),
@@ -145,6 +148,12 @@ class AdminNotifications implements SmartLifecycle {
 		return work != null;
 	}
 
-	private record Notification(String subject, String text) {
+	/** A mail by its name, {@code mail.<name>.subject} and {@code .body}, with its placeholders in pairs. */
+	private record Notification(String mail, Object[] params) {
+
+		/** The subject in English, for the log. */
+		String subject() {
+			return Text.of("mail." + mail + ".subject", params).english();
+		}
 	}
 }

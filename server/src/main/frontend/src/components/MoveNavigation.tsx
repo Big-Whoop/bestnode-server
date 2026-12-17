@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -20,21 +21,21 @@ export function MoveNavigation({
   const step = 'h-8 min-w-0 flex-1 px-1.5 font-mono';
   return (
     <div className="flex shrink-0 gap-1">
-      <Button variant="outline" className={step} onClick={() => select(0)} disabled={ply === 0} aria-label="first move" title="Start (Home)">
+      <Button variant="outline" className={step} onClick={() => select(0)} disabled={ply === 0} aria-label={t('nav.first')} title={t('nav.firstTitle')}>
         |‹
       </Button>
-      <Button variant="outline" className={step} onClick={() => select(ply - 1)} disabled={ply === 0} aria-label="previous move" title="Back (←)">
+      <Button variant="outline" className={step} onClick={() => select(ply - 1)} disabled={ply === 0} aria-label={t('nav.previous')} title={t('nav.previousTitle')}>
         ‹
       </Button>
-      <Button variant="outline" className={step} onClick={() => select(ply + 1)} disabled={ply >= last} aria-label="next move" title="On (→)">
+      <Button variant="outline" className={step} onClick={() => select(ply + 1)} disabled={ply >= last} aria-label={t('nav.next')} title={t('nav.nextTitle')}>
         ›
       </Button>
-      <Button variant="outline" className={step} onClick={() => select(null)} disabled={ply >= last} aria-label="last move" title="Last move (End)">
+      <Button variant="outline" className={step} onClick={() => select(null)} disabled={ply >= last} aria-label={t('nav.last')} title={t('nav.lastTitle')}>
         ›|
       </Button>
       {!follows && running && (
         <Button className="h-8 shrink-0 px-2" onClick={() => select(null)}>
-          Live
+          {t('nav.live')}
         </Button>
       )}
     </div>

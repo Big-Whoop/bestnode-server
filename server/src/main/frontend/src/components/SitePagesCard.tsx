@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { Field, input, Problem, useSubmit } from '@/components/Form';
 import { PageHtml } from '@/components/PageHtml';
@@ -33,11 +34,8 @@ export function SitePagesCard({ onChanged }: { onChanged: () => void }) {
   }
   return (
     <div className="flex flex-col gap-2" data-site-pages>
-      <span className="text-sm font-semibold">Pages</span>
-      <span className="text-muted-foreground text-xs">
-        Your own pages, such as a privacy notice or a legal notice, written in Markdown. Published pages appear in the
-        header. What they must say is yours to decide; BestNode ships no legal text.
-      </span>
+      <span className="text-sm font-semibold">{t('pagesCard.title')}</span>
+      <span className="text-muted-foreground text-xs">{t('pagesCard.text')}</span>
       <Problem text={submit.failure ?? submit.failed?.failure.reason} />
       {pages.length > 0 && (
         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
@@ -48,9 +46,9 @@ export function SitePagesCard({ onChanged }: { onChanged: () => void }) {
                 <a href={`/p/${page.slug}`} className="text-muted-foreground text-xs hover:underline">
                   /p/{page.slug}
                 </a>
-                {page.privacy && <span className="rounded bg-muted px-1.5 text-xs">privacy notice</span>}
+                {page.privacy && <span className="rounded bg-muted px-1.5 text-xs">{t('pagesCard.privacy')}</span>}
                 <span className={page.published ? 'text-xs text-success' : 'text-muted-foreground text-xs'}>
-                  {page.published ? 'published' : 'draft'}
+                  {page.published ? t('pagesCard.published') : t('pagesCard.draft')}
                 </span>
                 <span className="ml-auto flex gap-1">
                   {([-1, 1] as const).map((step) => {
@@ -60,7 +58,7 @@ export function SitePagesCard({ onChanged }: { onChanged: () => void }) {
                         key={step}
                         variant="ghost"
                         className="h-6 px-1.5"
-                        aria-label={step < 0 ? 'Move up' : 'Move down'}
+                        aria-label={step < 0 ? t('pagesCard.up') : t('pagesCard.down')}
                         disabled={to == null || submit.busy}
                         onClick={() =>
                           void submit.run(async () => {
@@ -74,7 +72,7 @@ export function SitePagesCard({ onChanged }: { onChanged: () => void }) {
                     );
                   })}
                   <Button variant="outline" className="h-6 px-2" onClick={() => setEditing(editing === page.id ? null : page.id)}>
-                    {editing === page.id ? 'Close' : 'Edit'}
+                    {editing === page.id ? t('pagesCard.close') : t('pagesCard.edit')}
                   </Button>
                 </span>
               </div>
@@ -105,9 +103,9 @@ export function SitePagesCard({ onChanged }: { onChanged: () => void }) {
           });
         }}
       >
-        <input className={input} placeholder="Title of a new page" value={newTitle} maxLength={80} onChange={(e) => setNewTitle(e.target.value)} />
+        <input className={input} placeholder={t('pagesCard.newTitle')} value={newTitle} maxLength={80} onChange={(e) => setNewTitle(e.target.value)} />
         <Button type="submit" variant="outline" className="shrink-0" disabled={submit.busy || newTitle.trim() === "" || pages.length >= 20}>
-          New page
+          {t('pagesCard.new')}
         </Button>
       </form>
     </div>
@@ -139,18 +137,18 @@ function PageEditor({ page, onSaved, onDeleted }: { page: SitePage; onSaved: () 
   return (
     <div className="flex flex-col gap-2" data-page-editor>
       <Problem text={submit.failure ?? submit.failed?.failure.reason} />
-      <Field label="Title" hint={title.length > SHORT_TITLE ? 'A long title makes the header long.' : undefined}>
+      <Field label={t('pagesCard.titleLabel')} hint={title.length > SHORT_TITLE ? t('pagesCard.longTitle') : undefined}>
         <input className={input} value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
       </Field>
-      <Field label="Path" problem={validSlug(slug) ? undefined : 'Small letters, digits and dashes; not "contact".'}>
+      <Field label={t('pagesCard.path')} problem={validSlug(slug) ? undefined : t('pagesCard.badPath')}>
         <input className={input} value={slug} maxLength={40} onChange={(e) => setSlug(e.target.value.toLowerCase())} />
       </Field>
       <Segments
-        label="Text or preview"
+        label={t('pagesCard.tabs')}
         small
         options={[
-          { value: 'edit', label: 'Edit' },
-          { value: 'preview', label: 'Preview' },
+          { value: 'edit', label: t('pagesCard.edit') },
+          { value: 'preview', label: t('pagesCard.preview') },
         ]}
         value={tab}
         onChange={setTab}
@@ -160,7 +158,7 @@ function PageEditor({ page, onSaved, onDeleted }: { page: SitePage; onSaved: () 
           className={`${input} h-64 py-1 font-mono text-xs`}
           value={body}
           maxLength={100_000}
-          placeholder="Markdown: # Heading, **bold**, [link](https://…), lists, tables"
+          placeholder={t('pagesCard.markdown')}
           onChange={(e) => setBody(e.target.value)}
         />
       ) : (
@@ -168,13 +166,13 @@ function PageEditor({ page, onSaved, onDeleted }: { page: SitePage; onSaved: () 
           {preview == null ? <span className="text-muted-foreground text-xs">…</span> : <PageHtml html={preview} />}
         </div>
       )}
-      <Switch checked={page.privacy} label="This is the privacy notice" onCheckedChange={(checked) => save({ privacy: checked })} />
+      <Switch checked={page.privacy} label={t('pagesCard.isPrivacy')} onCheckedChange={(checked) => save({ privacy: checked })} />
       <div className="flex flex-wrap gap-2">
         <Button disabled={submit.busy || !changed || !validSlug(slug) || title.trim() === ''} onClick={() => save()}>
-          Save
+          {t('common.save')}
         </Button>
         <Button variant="outline" disabled={submit.busy || !validSlug(slug)} onClick={() => save({ published: !page.published })}>
-          {page.published ? (changed ? 'Save and unpublish' : 'Unpublish') : changed ? 'Save and publish' : 'Publish'}
+          {page.published ? (changed ? t('pagesCard.saveUnpublish') : t('pagesCard.unpublish')) : changed ? t('pagesCard.savePublish') : t('pagesCard.publish')}
         </Button>
         {confirmDelete ? (
           <>
@@ -188,15 +186,15 @@ function PageEditor({ page, onSaved, onDeleted }: { page: SitePage; onSaved: () 
                 })
               }
             >
-              Delete for good
+              {t('pagesCard.deleteForGood')}
             </Button>
             <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
-              Keep
+              {t('pagesCard.keep')}
             </Button>
           </>
         ) : (
           <Button variant="ghost" className="ml-auto" onClick={() => setConfirmDelete(true)}>
-            Delete
+            {t('pagesCard.delete')}
           </Button>
         )}
       </div>

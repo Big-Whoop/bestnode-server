@@ -1,5 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.server.i18n.Text;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.fahsel.bestnode.protocol.Footprint;
@@ -97,10 +99,10 @@ class UsageTests {
 		assertThat(Usage.admission("a", limits, List.of(seat("a", "o1", OBSIDIAN), seat("a", "o2", OBSIDIAN),
 				seat("a", "o3", OBSIDIAN), seat("a", "o4", OBSIDIAN)))).isEmpty();
 		assertThat(Usage.admission("a", limits, List.of(seat("a", "o1", OBSIDIAN), seat("a", "o2", OBSIDIAN),
-				seat("a", "o3", OBSIDIAN), seat("a", "o4", OBSIDIAN), seat("a", "sf", SF))))
+				seat("a", "o3", OBSIDIAN), seat("a", "o4", OBSIDIAN), seat("a", "sf", SF))).map(Text::english))
 			.contains("a cannot carry one more game per entry: its entries need 17 threads and 17090 MB, its limits are "
 					+ "16 threads and 65536 MB");
-		assertThat(Usage.admission("a", limits, List.of(auto("a", "o1", OBSIDIAN), auto("a", "sf", SF))))
+		assertThat(Usage.admission("a", limits, List.of(auto("a", "o1", OBSIDIAN), auto("a", "sf", SF))).map(Text::english))
 			.contains("a cannot carry one more game per auto-joined entry: they need 5 threads and 4490 MB, its auto-join "
 					+ "share is 4 threads and 16384 MB");
 	}

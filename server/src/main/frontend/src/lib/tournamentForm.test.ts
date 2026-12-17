@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choosableBooks, emptyForm, ENGINE_JOIN, engineJoinProblems, engineLack, formField, lackLabel, formOf, preset, settingsOf, slotLacks, tablebasesOn } from './tournamentForm';
+import { choosableBooks, emptyForm, ENGINE_JOIN, engineJoinProblems, engineLack, engineLackLabel, formField, formOf, preset, settingsOf, slotLacks, tablebasesOn } from './tournamentForm';
 import type { ClientView, EngineView, TournamentSettings } from './types';
 
 describe('tournament form', () => {
@@ -129,10 +129,10 @@ describe('tournament form', () => {
     expect(engineLack(plain, { ...emptyForm, ponder: true })).toBe('the engine has no Ponder option');
     expect(engineLack(plain, { ...emptyForm, variant: 'chess960' })).toContain('UCI_Chess960');
     expect(engineLack(full, { ...emptyForm, multiPv: '8', ponder: true, variant: 'chess960' })).toBeNull();
-    expect(lackLabel('the engine has no MultiPV option')).toBe('no MultiPV');
-    expect(lackLabel('the engine offers MultiPV up to 3, the tournament needs 4')).toBe('MultiPV up to 3');
-    expect(lackLabel('the engine has no Ponder option')).toBe('no Ponder');
-    expect(lackLabel(engineLack(plain, { ...emptyForm, variant: 'chess960' })!)).toBe('no Chess960');
+    expect(engineLackLabel(plain, { ...emptyForm, multiPv: '4' })).toBe('no MultiPV');
+    expect(engineLackLabel(few, { ...emptyForm, multiPv: '4' })).toBe('MultiPV up to 3');
+    expect(engineLackLabel(plain, { ...emptyForm, ponder: true })).toBe('no Ponder');
+    expect(engineLackLabel(plain, { ...emptyForm, variant: 'chess960' })).toBe('no Chess960');
     // A MultiPV that is not a number yet is the field's own problem
     expect(engineLack(plain, { ...emptyForm, multiPv: '' })).toBeNull();
   });

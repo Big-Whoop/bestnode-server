@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { emptyForm, preset, type TournamentForm } from './tournamentForm';
 
 /**
@@ -5,16 +6,16 @@ import { emptyForm, preset, type TournamentForm } from './tournamentForm';
  * leaves the name, the slots, the open slots, auto-join, who may watch and the start as they are. The Knockout cup (F36
  * part 2) joins when the knockout is built.
  */
-export const TEMPLATES = [
-  { key: 'blank', name: 'Blank' },
-  { key: 'blitz', name: 'Blitz round robin' },
-  { key: 'chess960', name: 'Chess960 evening' },
-  { key: 'gauntlet', name: 'Gauntlet' },
-  { key: 'swiss', name: 'Swiss evening' },
-  { key: 'league', name: 'TCEC-style league' },
-] as const;
+const TEMPLATE_KEYS = ['blank', 'blitz', 'chess960', 'gauntlet', 'swiss', 'league'] as const;
 
-export type TemplateKey = (typeof TEMPLATES)[number]['key'];
+export type TemplateKey = (typeof TEMPLATE_KEYS)[number];
+
+export const TEMPLATES: readonly { key: TemplateKey; readonly name: string }[] = TEMPLATE_KEYS.map((key) => ({
+  key,
+  get name() {
+    return t(`template.${key}`);
+  },
+}));
 
 /** The fields a template sets: format, schedule, clock, variant and positions, adjudication and rated. */
 const SET: (keyof TournamentForm)[] = [

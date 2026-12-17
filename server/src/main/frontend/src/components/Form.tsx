@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { RequestFailed } from '@/lib/api';
@@ -47,7 +48,7 @@ export function NewPassword({
   value,
   onChange,
   problem,
-  label = 'Password',
+  label = t('form.password'),
 }: {
   value: string;
   onChange: (value: string) => void;

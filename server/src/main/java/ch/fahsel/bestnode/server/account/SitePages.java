@@ -60,7 +60,7 @@ class SitePages {
 			.map(SitePages::page)
 			.one()
 			.filter(page -> admin || page.published())
-			.switchIfEmpty(Mono.error(() -> Refusal.notFound("no such page")));
+			.switchIfEmpty(Mono.error(() -> Refusal.notFound("server.pages.noSuchPage")));
 	}
 
 	/** The page's Markdown as safe HTML. */
@@ -78,7 +78,7 @@ class SitePages {
 			.one()
 			.flatMap(count -> {
 				if (count[0] >= MAX_PAGES) {
-					return Mono.error(Refusal.invalid("slug", "at most " + MAX_PAGES + " pages"));
+					return Mono.error(Refusal.invalid("slug", "server.pages.atMostPages", "max", MAX_PAGES));
 				}
 				UUID id = UUID.randomUUID();
 				return slugFree(slug, null)
@@ -149,7 +149,7 @@ class SitePages {
 			.bind("id", id)
 			.map(SitePages::page)
 			.one()
-			.switchIfEmpty(Mono.error(() -> Refusal.notFound("no such page")));
+			.switchIfEmpty(Mono.error(() -> Refusal.notFound("server.pages.noSuchPage")));
 	}
 
 	private Mono<Void> slugFree(String slug, UUID except) {
@@ -164,13 +164,13 @@ class SitePages {
 
 	/** A slug taken between the check and the write: the unique index refuses it. */
 	private static Refusal slugTaken(Throwable cause) {
-		return Refusal.conflict("slug", "another page has this path");
+		return Refusal.conflict("slug", "server.pages.anotherPageHasThis");
 	}
 
 	private static String title(String title) {
 		String text = title == null ? "" : title.strip();
 		if (text.isEmpty() || text.length() > MAX_TITLE) {
-			throw Refusal.invalid("title", "a title of 1 to " + MAX_TITLE + " characters");
+			throw Refusal.invalid("title", "server.pages.titleCharacters", "max", MAX_TITLE);
 		}
 		return text;
 	}
@@ -178,14 +178,14 @@ class SitePages {
 	private static String slug(String slug) {
 		String text = slug == null ? "" : slug.strip();
 		if (!SLUG.matcher(text).matches() || text.equals("contact")) {
-			throw Refusal.invalid("slug", "a path of 1 to 40 small letters, digits and dashes, not \"contact\"");
+			throw Refusal.invalid("slug", "server.pages.pathSmallLettersDigits");
 		}
 		return text;
 	}
 
 	private static String body(String body) {
 		if (body.length() > MAX_BODY) {
-			throw Refusal.invalid("body", "at most " + MAX_BODY + " characters");
+			throw Refusal.invalid("body", "server.clients.atMostCharacters", "max", MAX_BODY);
 		}
 		return body;
 	}

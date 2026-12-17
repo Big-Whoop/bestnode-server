@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+import { terminationText } from '@/lib/gameState';
 import type { ReactNode } from 'react';
 import { Link } from '@/components/Link';
 import { Counts } from '@/components/RoundProgress';
@@ -35,9 +37,9 @@ function holdOf(view: TournamentView, game: Pairing): string | undefined {
   const label = labelOf(game);
   const waiting = (view.waiting ?? []).find((other) => other.label === label);
   if (waiting && waiting.clients.length > 0) {
-    return `waits for ${waiting.clients.join(', ')}`;
+    return t('rounds.waitsFor', { clients: waiting.clients.join(', ') });
   }
-  return view.pause?.heldGames.includes(label) ? 'held' : undefined;
+  return view.pause?.heldGames.includes(label) ? t('rounds.held') : undefined;
 }
 
 export function GameRow({
@@ -58,11 +60,11 @@ export function GameRow({
   const label = labelOf(game);
   // the engine that failed and the result are red (Peter, 2026-12-14), the tooltips say how it failed
   const failed = failedSide(game);
-  const failure = failed ? `${failed === 'white' ? 'White' : 'Black'}'s engine failed: ${game.termination}` : undefined;
+  const failure = failed ? t('rounds.engineFailed', { Side: t(`common.Side.${failed}`), termination: terminationText(game.termination ?? '') }) : undefined;
   const player = (side: 'white' | 'black', entrant: string | null | undefined) => (
     <span
       className={cn('truncate', failed === side && 'text-danger')}
-      title={failed === side ? `${name(entrant ?? '')} failed: ${game.termination}` : undefined}
+      title={failed === side ? t('rounds.playerFailed', { name: name(entrant ?? ''), termination: terminationText(game.termination ?? '') }) : undefined}
     >
       {name(entrant ?? '')}
     </span>
@@ -83,7 +85,7 @@ export function GameRow({
         )}
         title={game.status === 'interrupted' ? (game.resume?.reason ?? undefined) : failure}
       >
-        {game.status === 'playing' ? (hold ?? 'live') : gameResult(game)}
+        {game.status === 'playing' ? (hold ?? t('rounds.live')) : gameResult(game)}
       </span>
     </>
   );
@@ -131,12 +133,12 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
     .filter((group) => group.shown.length > 0);
   const pgn = view.games.some((game) => game.status === 'played') && (
     <a className="text-xs underline" href={`/api/tournaments/${encodeURIComponent(view.id)}/pgn`}>
-      PGN
+      {t('rounds.pgn')}
     </a>
   );
   const content = (
     <>
-      {groups.length === 0 && <p className="text-muted-foreground px-3 py-2 text-sm">No game is being played right now.</p>}
+      {groups.length === 0 && <p className="text-muted-foreground px-3 py-2 text-sm">{t('rounds.noneNow')}</p>}
       {groups.map(({ cycle, rounds: inCycle, shown }) => {
         const list = (
           <div className={cn('grid text-sm', ROW_COLUMNS, !single && TWO_COLUMNS)}>
@@ -144,7 +146,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
               <div key={round} className={cn('col-span-6 grid grid-cols-subgrid py-1', !single && index % 2 === 1 && 'sm:col-start-8')}>
                 <h3 className="text-muted-foreground col-span-full flex justify-between px-3 text-xs font-semibold">
                   <span>
-                    Round {round}
+                    {t('rounds.round', { round })}
                     {!perPairing(view.settings) && <RoundStart settings={view.settings} games={games} />}
                   </span>
                   <Counts
@@ -169,11 +171,11 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
                       className="col-span-4 truncate pr-3"
                       title={
                         swiss
-                          ? `${name(entrant)} has the bye: it scores the points of a won encounter (F36)`
-                          : `${name(entrant)} sits this round out (${gauntlet ? 'no opponent in this round' : 'odd number of entries'})`
+                          ? t('rounds.byeTitle', { name: name(entrant) })
+                          : t('rounds.sitsOutTitle', { name: name(entrant), why: gauntlet ? t('rounds.noOpponent') : t('rounds.oddEntries') })
                       }
                     >
-                      {swiss ? `${name(entrant)} has the bye` : `${name(entrant)} sits out`}
+                      {swiss ? t('rounds.bye', { name: name(entrant) }) : t('rounds.sitsOut', { name: name(entrant) })}
                     </span>
                   </div>
                 ))}
@@ -193,7 +195,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
             open={counts.running + counts.pending > 0 || (single && shown.some((round) => round.games.some((game) => game.gameId != null && game.gameId === current)))} className="border-t border-border first:border-t-0">
             <summary className="flex cursor-pointer justify-between px-3 py-1.5 text-xs font-semibold">
               <span>
-                Cycle {cycle} of {cycleCount(view.settings)}
+                {t('rounds.cycle', { cycle, cycles: cycleCount(view.settings) })}
               </span>
               <Counts counts={counts} failures={failures} />
             </summary>
@@ -206,11 +208,11 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
   if (single) {
     return (
       <SharedList
-        title={<h2 className="font-semibold">{running ? 'Running rounds' : 'Rounds'}</h2>}
-        name="the rounds"
+        title={<h2 className="font-semibold">{running ? t('rounds.running') : t('rounds.title')}</h2>}
+        name={t('rounds.listName')}
         controls={
           <>
-            {running && open && <Switch small checked={onlyRunning} onCheckedChange={setOnlyRunning} label="Only running games" />}
+            {running && open && <Switch small checked={onlyRunning} onCheckedChange={setOnlyRunning} label={t('rounds.onlyRunning')} />}
             {pgn}
           </>
         }
@@ -225,7 +227,7 @@ export function Rounds({ view, current, single = false }: { view: TournamentView
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-semibold">Rounds</h2>
+        <h2 className="font-semibold">{t('rounds.title')}</h2>
         {pgn}
       </CardHeader>
       {content}
@@ -280,7 +282,7 @@ function PairingStart({ settings, game }: { settings: TournamentSettings; game: 
   if (game.startFen == null) {
     return settings.variant === 'chess960' || settings.startFens.length > 0 ? (
       // "#?", not "drawn": next to a pending game "drawn" read as its result (Peter, 2026-12-14)
-      <span title={settings.variant === 'chess960' ? `${settings.chess960Draw === 'dfrc' ? 'DFRC' : 'Chess960'} position picked at random, shown when the pairing's first game starts` : "Shown when the pairing's first game starts"}>
+      <span title={settings.variant === 'chess960' ? t('rounds.randomTitle', { variant: settings.chess960Draw === 'dfrc' ? 'DFRC' : 'Chess960' }) : t('rounds.fenLater')}>
         {settings.variant === 'chess960' ? '#?' : 'FEN'}
       </span>
     ) : null;
@@ -291,7 +293,7 @@ function PairingStart({ settings, game }: { settings: TournamentSettings; game: 
       fen={game.startFen}
       orientation="white"
       label={short ?? 'FEN'}
-      title={settings.variant === 'chess960' ? chess960Label(game.startFen) : 'Start position'}
+      title={settings.variant === 'chess960' ? chess960Label(game.startFen) : t('start.title')}
       bare
     />
   );
@@ -301,8 +303,9 @@ function PairingStart({ settings, game }: { settings: TournamentSettings; game: 
 function BookStart({ game, separator, short = false }: { game: Pairing | null; separator: string; short?: boolean }) {
   if (game?.opening == null || game.startFen == null) {
     return (
-      <span title="Taken from the book, shown when its first game starts">
-        {separator}book
+      <span title={t('rounds.bookTitle')}>
+        {separator}
+        {t('rounds.book')}
       </span>
     );
   }
@@ -324,7 +327,7 @@ function BookStart({ game, separator, short = false }: { game: Pairing | null; s
 /** " · #12" after a round of a Chess960 tournament, opening its start position; "#?" while it is secret (F14). */
 function RoundPosition({ fen }: { fen: string | null }) {
   if (fen == null) {
-    return <span title="Chess960 position picked at random, shown when the round's first game starts"> · #?</span>;
+    return <span title={t('rounds.chess960Later')}> · #?</span>;
   }
   return (
     <>

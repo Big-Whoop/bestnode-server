@@ -1,5 +1,7 @@
 package ch.fahsel.bestnode.server.account;
 
+import ch.fahsel.bestnode.server.i18n.Text;
+
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -21,12 +23,12 @@ final class Usernames {
 	}
 
 	/** Why a username cannot be registered, or empty. */
-	static Optional<String> invalidUsername(String username) {
+	static Optional<Text> invalidUsername(String username) {
 		if (username == null || !USERNAME.matcher(username).matches()) {
-			return Optional.of("3 to 32 characters of a-z, 0-9, _ and -, starting with a letter");
+			return Optional.of(Text.of("server.account.charactersZStartingWith"));
 		}
 		if (RESERVED.contains(username)) {
-			return Optional.of("this name is reserved");
+			return Optional.of(Text.of("server.account.thisNameReserved"));
 		}
 		return Optional.empty();
 	}

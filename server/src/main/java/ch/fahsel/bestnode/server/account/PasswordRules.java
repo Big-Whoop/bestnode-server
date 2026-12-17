@@ -1,5 +1,7 @@
 package ch.fahsel.bestnode.server.account;
 
+import ch.fahsel.bestnode.server.i18n.Text;
+
 import java.util.Locale;
 import java.util.Optional;
 
@@ -18,31 +20,31 @@ final class PasswordRules {
 	}
 
 	/** The first rule the password breaks, as a sentence, or empty. */
-	static Optional<String> broken(String password, String username, String email) {
+	static Optional<Text> broken(String password, String username, String email) {
 		if (password == null || password.codePointCount(0, password.length()) < MIN) {
-			return Optional.of("the password needs at least " + MIN + " characters");
+			return Optional.of(Text.of("server.password.passwordNeedsAtLeast", "min", MIN));
 		}
 		if (password.codePointCount(0, password.length()) > MAX) {
-			return Optional.of("the password may have at most " + MAX + " characters");
+			return Optional.of(Text.of("server.password.passwordMayHaveAt", "max", MAX));
 		}
 		if (password.codePoints().noneMatch(Character::isUpperCase)) {
-			return Optional.of("the password needs an upper-case letter");
+			return Optional.of(Text.of("server.password.passwordNeedsUpperCase"));
 		}
 		if (password.codePoints().noneMatch(Character::isLowerCase)) {
-			return Optional.of("the password needs a lower-case letter");
+			return Optional.of(Text.of("server.password.passwordNeedsLowerCase"));
 		}
 		if (password.codePoints().noneMatch(Character::isDigit)) {
-			return Optional.of("the password needs a digit");
+			return Optional.of(Text.of("server.password.passwordNeedsDigit"));
 		}
 		if (password.codePoints().allMatch(Character::isLetterOrDigit)) {
-			return Optional.of("the password needs a character that is neither a letter nor a digit");
+			return Optional.of(Text.of("server.password.passwordNeedsCharacterThat"));
 		}
 		String lower = password.toLowerCase(Locale.ROOT);
 		if (username != null && !username.isEmpty() && lower.contains(username.toLowerCase(Locale.ROOT))) {
-			return Optional.of("the password may not contain the username");
+			return Optional.of(Text.of("server.password.passwordMayNotContain"));
 		}
 		if (email != null && !email.isEmpty() && lower.contains(email.toLowerCase(Locale.ROOT))) {
-			return Optional.of("the password may not contain the e-mail address");
+			return Optional.of(Text.of("server.password.passwordMayNotContain2"));
 		}
 		return Optional.empty();
 	}

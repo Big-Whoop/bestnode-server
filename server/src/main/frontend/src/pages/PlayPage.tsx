@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+import { Rich } from '@/components/Rich';
 import { useState } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
@@ -29,7 +31,7 @@ function Download({
       <div className="flex flex-wrap items-center gap-3">
         {first ? (
           <a href={url} target="_blank" rel="noreferrer" className={buttonLink}>
-            Downloads for {details.name}
+            {t('playPage.downloadsFor', { system: details.name })}
           </a>
         ) : (
           <a
@@ -69,14 +71,12 @@ export function PlayPage() {
       {/* no title: the menu says which page this is */}
       <CardHeader className="flex-col items-start gap-1">
         <p className="text-muted-foreground text-sm">
-          The BestNode client runs chess engines on your computer and plays the
-          games this site assigns to them. It downloads a few strong engines for
-          you; no Java and no engine of your own needed.
+          {t('playPage.intro')}
         </p>
       </CardHeader>
       <CardContent className="flex flex-col gap-6 py-4">
         <section className="flex flex-col gap-3">
-          {step(1, "Download the client")}
+          {step(1, t('playPage.step1'))}
           {mine && (
             <Download system={mine} url={site.clientDownloadUrl} first />
           )}
@@ -87,7 +87,7 @@ export function PlayPage() {
               onClick={() => setOthers(!others)}
               aria-expanded={others}
             >
-              Other systems {others ? "▴" : "▾"}
+              {t('playPage.others')} {others ? "▴" : "▾"}
             </button>
           )}
           {(others || !mine) &&
@@ -101,24 +101,21 @@ export function PlayPage() {
             ))}
         </section>
         <section className="flex flex-col gap-2">
-          {step(2, "Start it")}
+          {step(2, t('playPage.step2'))}
           <p className="text-sm">
-            Install and start BestNode Client. It has no window of its own: it
-            opens its page in your browser.
+            {t('playPage.start')}
           </p>
         </section>
         <section className="flex flex-col gap-2">
-          {step(3, "Set it up for this site")}
+          {step(3, t('playPage.step3'))}
           <a
             href={setupLink(site.clientSetupUrl, site.siteUrl)}
             className={`${buttonLink} self-start`}
           >
-            Set up the client for this server
+            {t('playPage.setup')}
           </a>
           <p className="text-muted-foreground text-sm">
-            Start the client first; this opens its setup with this server filled
-            in. You sign in there, pick how much of your computer it may use and
-            which engines it downloads.
+            {t('playPage.setupHint')}
           </p>
         </section>
         {/* F31: the same client in a container, for those who would rather not install it */}
@@ -129,14 +126,12 @@ export function PlayPage() {
             onClick={() => setContainer(!container)}
             aria-expanded={container}
           >
-            With Docker or Podman instead {container ? "▴" : "▾"}
+            {t('playPage.container')} {container ? "▴" : "▾"}
           </button>
           {container && (
             <>
               <p className="text-sm">
-                On Linux the client also runs in a container, with its engines
-                inside: they see none of your files and only the processors and
-                memory you give the container. Instead of steps 1 and 2:
+                {t('playPage.containerText')}
               </p>
               <div className="flex gap-3 text-sm">
                 {(["docker", "podman"] as const).map((each) => (
@@ -158,19 +153,16 @@ export function PlayPage() {
                 {containerCommands(site.clientComposeUrl, engine)}
               </pre>
               <p className="text-muted-foreground text-sm">
-                The last line prints a link to the client&apos;s page with a
-                key; open it once, then continue with step 3. The Compose file
-                says how to limit processors and memory and how to add engines
-                of your own;{" "}
-                <a
-                  className="underline"
-                  href={site.clientContainerDocsUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  the client&apos;s README
-                </a>{" "}
-                has the rest.
+                <Rich
+                  k="playPage.containerAfter"
+                  tags={{
+                    link: (text) => (
+                      <a className="underline" href={site.clientContainerDocsUrl} target="_blank" rel="noreferrer">
+                        {text}
+                      </a>
+                    ),
+                  }}
+                />
               </p>
             </>
           )}

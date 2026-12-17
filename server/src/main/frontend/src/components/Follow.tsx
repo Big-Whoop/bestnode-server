@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+import { Rich } from '@/components/Rich';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
@@ -299,7 +301,7 @@ export function FollowSelect({
     </option>
   );
   const waiting = follow && running && follow.from === current && follow.seen != null && ended(view, current);
-  const label = current === TOURNAMENT_PAGE && view.status === 'registering' ? 'Follow from the start' : 'Follow';
+  const label = current === TOURNAMENT_PAGE && view.status === 'registering' ? t('follow.fromStart') : t('follow.label');
   return (
     <label className="flex min-w-0 items-center gap-2 text-sm">
       <span className="text-muted-foreground shrink-0">{label}</span>
@@ -309,22 +311,22 @@ export function FollowSelect({
         disabled={!running}
         title={
           waiting
-            ? 'Waiting for a game to switch to'
+            ? t('follow.waitingTitle')
             : current === TOURNAMENT_PAGE
-              ? 'Opens the chosen game as soon as it is played'
-              : 'Switches to the chosen game once this game has ended'
+              ? t('follow.opensTitle')
+              : t('follow.switchesTitle')
         }
         onChange={(event) => onChange(targetOf(event.target.value))}
       >
-        {follow && running ? <option value="">Unfollow</option> : <option value="" disabled hidden>Choose a game…</option>}
-        {option({ kind: 'next' }, 'Next starting')}
-        {option({ kind: 'any' }, 'Any running')}
-        {option({ kind: 'strongest' }, 'Strongest in this tournament')}
+        {follow && running ? <option value="">{t('follow.unfollow')}</option> : <option value="" disabled hidden>{t('follow.choose')}</option>}
+        {option({ kind: 'next' }, t('follow.next'))}
+        {option({ kind: 'any' }, t('follow.any'))}
+        {option({ kind: 'strongest' }, t('follow.strongest'))}
         {option({ kind: 'site', variant: variantOf(view) }, siteLabel(variantOf(view)))}
         {otherSite && option(otherSite, siteLabel(otherSite.variant))}
         {entrants.map((entrant) => option({ kind: 'engine', entrant }, name(entrant)))}
       </select>
-      {waiting && <span className="text-muted-foreground truncate text-xs">waiting…</span>}
+      {waiting && <span className="text-muted-foreground truncate text-xs">{t('follow.waiting')}</span>}
     </label>
   );
 }
@@ -427,18 +429,18 @@ function Side({
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
         followed && 'ring-primary ring-2',
       )}
-      title={followed ? `${color}, the engine you follow` : color}
+      title={followed ? t('follow.followedSide', { side: t(`common.Side.${color}`) }) : t(`common.Side.${color}`)}
       data-side={color}
       data-followed={followed || undefined}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="sr-only">{followed ? `${color}, the engine you follow:` : `${color}:`}</span>
+        <span className="sr-only">{followed ? `${t('follow.followedSide', { side: t(`common.Side.${color}`) })}:` : `${t(`common.Side.${color}`)}:`}</span>
         <span className={cn('truncate text-base leading-tight font-semibold', score === '0' && 'text-muted-foreground line-through')}>{player.name}</span>
         <span className="text-muted-foreground truncate text-xs" title={partsOf(entrant).client ?? undefined}>
           {player.owner || '\u00a0'}
         </span>
-        <span className="text-muted-foreground truncate text-xs tabular-nums" title="Place, points and games in the standings now" data-standing>
-          {player.standing || 'not placed yet'}
+        <span className="text-muted-foreground truncate text-xs tabular-nums" title={t('follow.standingTitle')} data-standing>
+          {player.standing || t('follow.notPlaced')}
         </span>
       </div>
       {score && (
@@ -517,7 +519,7 @@ function EndedGame({ view, game, followed }: { view: TournamentView; game: strin
           round: 0,
         } as Pairing)
       : undefined);
-  const label = named ? `Game ${labelOf(named)} has ended` : `Game ${stored?.header.round ?? ''} has ended`;
+  const label = t('follow.ended', { label: named ? labelOf(named) : (stored?.header.round ?? '') });
   const result = stored?.end?.result ?? (named?.outcome && named.outcome !== '0-0' ? named.outcome : null);
   return (
     <div className="flex flex-col gap-2">
@@ -537,16 +539,16 @@ function SiteSide({ side, color, followed }: { side: StrongGame['game']['white']
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
         followed && 'ring-primary ring-2',
       )}
-      title={followed ? `${color}, the stronger engine` : color}
+      title={followed ? t('follow.strongerSide', { side: t(`common.Side.${color}`) }) : t(`common.Side.${color}`)}
       data-side={color}
       data-followed={followed || undefined}
     >
-      <span className="sr-only">{followed ? `${color}, the stronger engine:` : `${color}:`}</span>
+      <span className="sr-only">{t('follow.sideLabel', { side: followed ? t('follow.strongerSide', { side: t(`common.Side.${color}`) }) : t(`common.Side.${color}`) })}</span>
       <span className="truncate text-base leading-tight font-semibold">{side.name}</span>
       <span className="text-muted-foreground truncate text-xs" title={side.client}>
         {ownerLine(side.client) || '\u00a0'}
       </span>
-      <span className="text-muted-foreground truncate text-xs tabular-nums" title="Place of its setup in the site's ranking" data-site-rank>
+      <span className="text-muted-foreground truncate text-xs tabular-nums" title={t('follow.siteRankTitle')} data-site-rank>
         {siteRankText(side.place, side.provisional)}
       </span>
     </div>
@@ -558,10 +560,14 @@ function SiteGameCard({ game, tournament }: { game: StrongGame; tournament: stri
   const stronger = strongerSide(game);
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold">Now following into game {game.game.round}</h2>
+      <h2 className="text-sm font-semibold">{t('follow.into', { label: String(game.game.round) })}</h2>
       {game.game.tournament !== tournament && (
         <p className="text-muted-foreground text-sm" data-other-tournament>
-          In <span className="text-foreground font-medium">{game.game.tournamentName ?? 'another tournament'}</span>
+          <Rich
+            k="follow.inTournament"
+            params={{ tournament: game.game.tournamentName ?? t('follow.anotherTournament') }}
+            tags={{ name: (text) => <span className="text-foreground font-medium">{text}</span> }}
+          />
         </p>
       )}
       <div className="grid grid-cols-2 gap-1.5">
@@ -597,16 +603,16 @@ function Going({ control, view, to, site: listed }: { control: FollowControl; vi
       {site ? (
         <SiteGameCard game={site} tournament={view.id} />
       ) : game ? (
-        <GameCard view={view} pairing={game} heading={`Now following into game ${labelOf(game)}`} followed={followed} />
+        <GameCard view={view} pairing={game} heading={t('follow.into', { label: labelOf(game) })} followed={followed} />
       ) : (
-        <p>You are now following the next game.</p>
+        <p>{t('follow.nextGame')}</p>
       )}
       <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={control.unfollow} title="Stay on this game and follow no more">
-          Unfollow ({left})
+        <Button variant="outline" onClick={control.unfollow} title={t('follow.stayTitle')}>
+          {t('follow.unfollowIn', { seconds: left })}
         </Button>
         <Button ref={ok} className="transition-none" onClick={control.ok} data-default>
-          OK
+          {t('common.ok')}
         </Button>
       </div>
     </>
@@ -625,7 +631,7 @@ export function FollowDialogs({ control, view }: { control: FollowControl; view:
   return (
     <>
       {dialog && (
-        <Modal key={dialog.kind} label="Follow" wide onCancel={dialog.kind === 'going' ? () => undefined : control.ok}>
+        <Modal key={dialog.kind} label={t('follow.label')} wide onCancel={dialog.kind === 'going' ? () => undefined : control.ok}>
           {dialog.game !== TOURNAMENT_PAGE && (
             <>
               <EndedGame
@@ -641,10 +647,10 @@ export function FollowDialogs({ control, view }: { control: FollowControl; view:
               <p>{control.follow ? waitingText(view, control.follow.target, (control.siteGames?.length ?? 0) > 0) : ''}</p>
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={control.unfollow}>
-                  Unfollow
+                  {t('follow.unfollow')}
                 </Button>
                 <Button onClick={control.ok} data-default>
-                  OK
+                  {t('common.ok')}
                 </Button>
               </div>
             </>
@@ -655,7 +661,7 @@ export function FollowDialogs({ control, view }: { control: FollowControl; view:
               <p>{stoppedText(view, dialog.target)}</p>
               <div className="flex justify-end">
                 <Button onClick={control.ok} data-default>
-                  OK
+                  {t('common.ok')}
                 </Button>
               </div>
             </>
@@ -663,19 +669,14 @@ export function FollowDialogs({ control, view }: { control: FollowControl; view:
         </Modal>
       )}
       {leaving && (
-        <Modal label="End your follow" onCancel={leaving.stay}>
-          <h2 className="font-semibold">End your follow?</h2>
-          <p>
-            {isSite(control.follow)
-              ? 'You are following the strongest engine on the site.'
-              : 'You are following games of this tournament.'}{' '}
-            Going to another page, or another game, ends your follow.
-          </p>
+        <Modal label={t('follow.endTitle')} onCancel={leaving.stay}>
+          <h2 className="font-semibold">{t('follow.endQuestion')}</h2>
+          <p>{t(isSite(control.follow) ? 'follow.endTextSite' : 'follow.endText')}</p>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={leaving.stay} data-default>
-              Cancel
+              {t('common.cancel')}
             </Button>
-            <Button onClick={leaving.leave}>OK</Button>
+            <Button onClick={leaving.leave}>{t('common.ok')}</Button>
           </div>
         </Modal>
       )}

@@ -1,5 +1,10 @@
 package ch.fahsel.bestnode.server.account;
 
+import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.Locale;
+import ch.fahsel.bestnode.server.i18n.Messages;
+import ch.fahsel.bestnode.server.i18n.Text;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -85,12 +90,9 @@ class UserManagement {
 			.flatMap(user -> passwords.matches(password == null ? "" : password, user.passwordHash())
 				.flatMap(right -> right ? Mono.just(user)
 						: Mono.fromRunnable(() -> throttle.record(key, AccountService.SIGN_IN_WINDOW, Instant.now()))
-							.then(Mono.<AccountStore.StoredUser>error(Refusal.unauthorized("the password is wrong")))))
-			.flatMap(user -> closeAccount(user, null, "your account is closed", """
-					Your account %s is closed, as you asked. Its e-mail address, password and clients are deleted; \
-					the games it played stay under its username, which nobody else can take.
-
-					If it was not you, write to the site's admins.""".formatted(user.username())))
+							.then(Mono.<AccountStore.StoredUser>error(Refusal.unauthorized("server.users.passwordWrong")))))
+			.flatMap(user -> closeAccount(user, null, Messages.BUNDLED.choose(user.language(),
+					List.of(Locale.of(Messages.BUNDLED.of(exchange.getRequest())))), "closed"))
 			.then(Mono.fromRunnable(() -> sessions.clear(exchange)));
 	}
 
@@ -102,7 +104,7 @@ class UserManagement {
 		if (state != null && !state.isBlank()) {
 			filter = UserState.of(state).orElse(null);
 			if (filter == null) {
-				return Mono.error(Refusal.invalid("state", "active, unconfirmed, setting-up, blocked or closed"));
+				return Mono.error(Refusal.invalid("state", "server.users.activeUnconfirmedSettingUp"));
 			}
 		}
 		var request = new UserQuery(query == null ? "" : query.strip().toLowerCase(java.util.Locale.ROOT), filter,
@@ -116,7 +118,7 @@ class UserManagement {
 	/** One user with their clients, tournaments, series and what closing them would do. */
 	Mono<UserDetail> detail(UUID id) {
 		return store.userRow(id, properties.admins())
-			.switchIfEmpty(Mono.error(Refusal.notFound("no such user")))
+			.switchIfEmpty(Mono.error(Refusal.notFound("server.users.noSuchUser")))
 			.flatMap(row -> Mono.zip(clients.clients(id).collectList(), tournaments.connectedClients(),
 					store.tournamentsOf(id, row.username()).collectList(), store.seriesOf(id).collectList(),
 					row.closedAt() == null ? tournaments.footprint(id, row.username())
@@ -155,10 +157,10 @@ class UserManagement {
 	Mono<Void> sendReset(Account admin, UUID id) {
 		return open(id).flatMap(user -> {
 			if (user.email() == null) {
-				return Mono.error(Refusal.conflict(null, "this account has no e-mail address"));
+				return Mono.error(Refusal.conflict(null, "server.users.thisAccountHasNo"));
 			}
 			LOG.info("{} sent {} a password reset link", admin.username(), user.username());
-			return accounts.sendReset(user, Instant.now());
+			return accounts.sendReset(user, Instant.now(), Messages.BUNDLED.choose(user.mailLanguage(), List.of()));
 		});
 	}
 
@@ -172,11 +174,11 @@ class UserManagement {
 	Mono<UserDetail> block(Account admin, UUID id, String note) {
 		String text = note == null || note.isBlank() ? null : note.strip();
 		if (text != null && text.length() > MAX_NOTE) {
-			return Mono.error(Refusal.invalid("note", "at most " + MAX_NOTE + " characters"));
+			return Mono.error(Refusal.invalid("note", "server.clients.atMostCharacters", "max", MAX_NOTE));
 		}
 		return open(id).flatMap(user -> {
 			if (user.disabled()) {
-				return Mono.error(Refusal.conflict(null, user.username() + " is blocked already"));
+				return Mono.error(Refusal.conflict(null, "server.users.blockedAlready", "username", user.username()));
 			}
 			Instant now = Instant.now();
 			return notMe(admin, user, "block")
@@ -184,9 +186,7 @@ class UserManagement {
 				.then(store.deleteSessions(user.id(), null))
 				.then(revokeClients(user))
 				.then(tournaments.leave(user.id(), user.username(), false, now))
-				.flatMap(left -> mail(user, "your account is blocked", """
-						An admin blocked your account %s. You cannot sign in, and your clients cannot connect, until an \
-						admin unblocks it.%s""".formatted(user.username(), text == null ? "" : "\n\nThe admin's note:\n" + text))
+				.flatMap(left -> (text == null ? mail(user, "blocked") : mail(user, "blockedWithNote", "note", text))
 					.doOnSuccess(done -> LOG.info("{} blocked {}: {} running entries withdrawn, {} entries before the "
 							+ "start removed", admin.username(), user.username(), left.entriesRunning(),
 							left.entriesBeforeStart())));
@@ -197,13 +197,11 @@ class UserManagement {
 	Mono<UserDetail> unblock(Account admin, UUID id) {
 		return open(id).flatMap(user -> {
 			if (!user.disabled()) {
-				return Mono.error(Refusal.conflict(null, user.username() + " is not blocked"));
+				return Mono.error(Refusal.conflict(null, "server.users.notBlocked", "username", user.username()));
 			}
 			return store.unblock(user.id())
 				.then(tournaments.unblocked(user.id()))
-				.then(mail(user, "your account is open again", """
-						An admin unblocked your account %s. You can sign in again, and your clients connect again."""
-					.formatted(user.username())))
+				.then(mail(user, "unblocked"))
 				.doOnSuccess(done -> LOG.info("{} unblocked {}", admin.username(), user.username()));
 		}).then(Mono.defer(() -> detail(id)));
 	}
@@ -211,9 +209,7 @@ class UserManagement {
 	/** An admin deletes a user: as closing it, with a mail that an admin did it. */
 	Mono<Void> delete(Account admin, UUID id) {
 		return open(id).flatMap(user -> notMe(admin, user, "delete")
-			.then(closeAccount(user, admin, "your account was deleted", """
-					An admin deleted your account %s. Its e-mail address, password and clients are deleted; the games \
-					it played stay under its username.""".formatted(user.username()))));
+			.then(closeAccount(user, admin, Messages.BUNDLED.choose(user.mailLanguage(), List.of()), "deleted")));
 	}
 
 	// Closing
@@ -222,9 +218,9 @@ class UserManagement {
 	 * Closes an account (ADR 0057): disabled at once, its clients closed, out of the tournaments, its books deleted or
 	 * kept, a last mail, then a tombstone, or removed entirely without history.
 	 */
-	private Mono<Void> closeAccount(AccountStore.StoredUser user, Account admin, String subject, String text) {
+	private Mono<Void> closeAccount(AccountStore.StoredUser user, Account admin, String language, String mail) {
 		if (user.mustSetUp()) {
-			return Mono.error(Refusal.conflict(null, "the initial admin is set up first"));
+			return Mono.error(Refusal.conflict(null, "server.users.initialAdminSetUp"));
 		}
 		Instant now = Instant.now();
 		return store.hasHistory(user.id(), user.username())
@@ -236,7 +232,7 @@ class UserManagement {
 						.flatMap(released -> {
 							// a book kept for others makes history; one used only by the user's own deleted tournaments does not
 							boolean history = played || released.kept() > 0;
-							return mail(user, subject, text)
+							return mailIn(user, language, mail)
 							.then((history ? store.tombstone(user.id(), admin == null ? null : admin.id(), now)
 									: store.deleteUser(user.id())).as(transaction::transactional))
 							.doOnSuccess(done -> LOG.info("{} {} {}{}: {} running entries withdrawn, {} tournaments "
@@ -255,17 +251,16 @@ class UserManagement {
 			return Mono.error(Refusal.invalid("username", invalid.get()));
 		}
 		return tournaments.involved(user.username())
-			.flatMap(involved -> involved ? Mono.<Void>error(Refusal.conflict("username", user.username()
-					+ " plays in or is entered in a tournament that is not finished; rename after it"))
+			.flatMap(involved -> involved ? Mono.<Void>error(Refusal.conflict("username", "server.users.playsEnteredTournamentThat", "username", user.username()))
 					: Mono.<Void>empty())
 			.then(store.usernameTaken(name))
 			.flatMap(taken -> taken && !name.equalsIgnoreCase(user.username())
-					? Mono.<Void>error(Refusal.conflict("username", "this username is taken")) : Mono.<Void>empty())
+					? Mono.<Void>error(Refusal.conflict("username", "server.account.thisUsernameTaken")) : Mono.<Void>empty())
 			.then(clients.clients(user.id()).collectList())
 			.flatMap(owned -> store.rename(user.id(), user.username(), name, Instant.now())
 				.as(transaction::transactional)
 				.onErrorMap(DataIntegrityViolationException.class,
-						error -> Refusal.conflict("username", "this username is taken"))
+						error -> Refusal.conflict("username", "server.account.thisUsernameTaken"))
 				.then(tournaments.renamed(user.id(), name))
 				.then(Mono.fromRunnable(() -> owned
 					.forEach(client -> revocations.renamed(user.username() + "/" + client.name())))))
@@ -275,34 +270,29 @@ class UserManagement {
 
 	private Mono<Void> changeEmail(Account admin, AccountStore.StoredUser user, String email) {
 		if (!Usernames.validEmail(email)) {
-			return Mono.error(Refusal.invalid("email", "an e-mail address"));
+			return Mono.error(Refusal.invalid("email", "server.account.eMailAddress"));
 		}
 		return store.userByEmail(email)
 			.hasElement()
-			.flatMap(taken -> taken ? Mono.<Void>error(Refusal.conflict("email", "this e-mail address has an account"))
+			.flatMap(taken -> taken ? Mono.<Void>error(Refusal.conflict("email", "server.account.thisEMailAddress"))
 					: Mono.<Void>empty())
 			.then(Mono.defer(() -> {
 				boolean wasAdmin = sessions.account(user).admin();
-				var changed = new AccountStore.StoredUser(user.id(), user.username(), email, user.passwordHash(),
-						user.confirmedAt(), user.disabled(), user.createdAt(), user.admin(), user.mustSetUp());
+				var changed = user.withEmail(email);
 				// mail tokens sent to the old address no longer work
 				Mono<Void> write = store.setEmail(user.id(), email).then(store.deleteMailTokens(user.id()));
 				return wasAdmin && !sessions.account(changed).admin() ? guarded(user, write)
 						: write.as(transaction::transactional);
 			}))
 			.onErrorMap(DataIntegrityViolationException.class,
-					error -> Refusal.conflict("email", "this e-mail address has an account"))
-			.then(user.email() == null ? Mono.<Void>empty() : mail(user, "your e-mail address was changed", """
-					An admin changed the e-mail address of your account %s to %s. Mails go there from now on.
-
-					If this is wrong, write to the site's admins.""".formatted(user.username(), email)))
+					error -> Refusal.conflict("email", "server.account.thisEMailAddress"))
+			.then(user.email() == null ? Mono.<Void>empty() : mail(user, "emailChanged", "email", email))
 			.doOnSuccess(done -> LOG.info("{} changed the e-mail address of {}", admin.username(), user.username()));
 	}
 
 	private Mono<Void> setAdmin(Account admin, AccountStore.StoredUser user, boolean flag) {
 		if (!flag && user.confirmed() && properties.admin(user.email())) {
-			return Mono.error(Refusal.conflict("admin", user.username()
-					+ " is an admin from the configuration (bestnode.account.admins)"));
+			return Mono.error(Refusal.conflict("admin", "server.users.adminFromConfigurationBestnode", "username", user.username()));
 		}
 		if (flag == user.admin()) {
 			return Mono.empty();
@@ -319,8 +309,8 @@ class UserManagement {
 	/** An account that is not closed; a closed one is read-only. */
 	private Mono<AccountStore.StoredUser> open(UUID id) {
 		return store.userRow(id, properties.admins())
-			.switchIfEmpty(Mono.error(Refusal.notFound("no such user")))
-			.flatMap(row -> row.closedAt() != null ? Mono.error(Refusal.conflict(null, "the account is closed"))
+			.switchIfEmpty(Mono.error(Refusal.notFound("server.users.noSuchUser")))
+			.flatMap(row -> row.closedAt() != null ? Mono.error(Refusal.conflict(null, "server.users.accountClosed"))
 					: store.userById(id));
 	}
 
@@ -341,12 +331,13 @@ class UserManagement {
 			.filter(other -> !other.equals(user.id()))
 			.hasElements()
 			.flatMap(others -> others ? Mono.<Void>empty()
-					: Mono.error(Refusal.conflict(null, "BestNode needs at least one other admin first")));
+					: Mono.error(Refusal.conflict(null, "server.users.bestnodeNeedsAtLeast")));
 	}
 
 	private static Mono<Void> notMe(Account admin, AccountStore.StoredUser user, String what) {
 		return Objects.equals(admin.id(), user.id())
-				? Mono.error(Refusal.conflict(null, "you cannot " + what + " yourself; close your account on the account page"))
+				? Mono.error(Refusal.conflict(null, "server.users.youCannotYourselfClose", "what",
+						Text.of("server.users.yourself." + what)))
 				: Mono.empty();
 	}
 
@@ -356,13 +347,22 @@ class UserManagement {
 			.then();
 	}
 
-	/** A mail to the user, if they have an address; a mail that cannot be sent does not stop what it tells. */
-	private Mono<Void> mail(AccountStore.StoredUser user, String subject, String text) {
+	/**
+	 * A mail to the user in their language, the setting or the one last detected (F48), if they have an address; a
+	 * mail that cannot be sent does not stop what it tells.
+	 */
+	private Mono<Void> mail(AccountStore.StoredUser user, String mail, Object... params) {
+		return mailIn(user, Messages.BUNDLED.choose(user.mailLanguage(), List.of()), mail, params);
+	}
+
+	private Mono<Void> mailIn(AccountStore.StoredUser user, String language, String mail, Object... params) {
 		if (user.email() == null) {
 			return Mono.empty();
 		}
-		return mailer.send(user.email(), subject, text).onErrorResume(Refusal.class, error -> {
-			LOG.warn("The mail \"{}\" to {} could not be sent: {}", subject, user.username(), error.getMessage());
+		List<Object> all = new ArrayList<>(List.of("username", user.username()));
+		all.addAll(Arrays.asList(params));
+		return mailer.send(user.email(), language, mail, all.toArray()).onErrorResume(Refusal.class, error -> {
+			LOG.warn("The mail \"{}\" to {} could not be sent: {}", mail, user.username(), error.getMessage());
 			return Mono.empty();
 		});
 	}

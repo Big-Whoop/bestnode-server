@@ -1,3 +1,4 @@
+import { locale, t } from './i18n';
 import { formatElo, formatError } from './elo';
 import type { HistoryPoint, PeriodKind, PeriodView, RankingView, SetupRow, SetupView, WinView } from './types';
 
@@ -41,7 +42,7 @@ export function idNameMarks(view: Pick<SetupView, 'history' | 'idNames'>): IdNam
     const day = name.first.slice(0, 10);
     const index = view.history.findIndex((point) => point.day >= day);
     if (index >= 0) {
-      marks.push({ index, idName: name.displayName ?? name.idName ?? 'no id name' });
+      marks.push({ index, idName: name.displayName ?? name.idName ?? t('rankings.noIdName') });
     }
   }
   return marks;
@@ -142,32 +143,48 @@ export function featuresText(
 }
 
 /** The kinds of periods besides all time, as the page names them (F51). */
-export const PERIOD_KINDS: [PeriodKind, string][] = [
-  ['month', 'Month'],
-  ['season', 'Season'],
-  ['year', 'Year'],
-];
+export function periodKinds(): [PeriodKind, string][] {
+  return (['month', 'season', 'year'] as const).map((kind) => [kind, t(`rankings.kind.${kind}`)]);
+}
+
+/**
+ * How a period is shown, in the chosen language: `December 2026`, `Winter 2026/27`, `2026`. Built from its key
+ * (`2026-12`, `2026-winter`, `2026`), not from the server's English label.
+ */
+export function periodLabel(period: { kind: PeriodKind; key: string }): string {
+  const [year, part] = period.key.split('-');
+  if (period.kind === 'month') {
+    return new Date(Date.UTC(Number(year), Number(part) - 1, 1)).toLocaleDateString(locale(), { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  }
+  if (period.kind === 'season') {
+    const next = String((Number(year) + 1) % 100).padStart(2, '0');
+    return part === 'winter' ? t('rankings.season.winter', { year, next }) : t(`rankings.season.${part as 'spring' | 'summer' | 'autumn'}`, { year });
+  }
+  return year;
+}
 
 /** How long until `to`: `ends in 14 days`, `ends in 5 hours`, `ends in 20 minutes`. */
 export function endsInText(to: string, now: Date = new Date()): string {
   const minutes = Math.max(0, Math.round((new Date(to).getTime() - now.getTime()) / 60_000));
   if (minutes >= 48 * 60) {
-    return `ends in ${Math.round(minutes / (24 * 60))} days`;
+    return t('rankings.endsInDays', { count: Math.round(minutes / (24 * 60)) });
   }
   if (minutes >= 120) {
-    return `ends in ${Math.round(minutes / 60)} hours`;
+    return t('rankings.endsInHours', { count: Math.round(minutes / 60) });
   }
-  return `ends in ${minutes} minute${minutes === 1 ? '' : 's'}`;
+  return t('rankings.endsInMinutes', { count: minutes });
 }
 
 /** The heading of a period's ranking: `December 2026 · running · ends in 14 days`, `November 2026 · final`. */
 export function periodText(period: PeriodView, now: Date = new Date()): string {
-  return period.final ? `${period.label} · final` : `${period.label} · running · ${endsInText(period.to, now)}`;
+  return period.final
+    ? t('rankings.periodFinal', { period: periodLabel(period) })
+    : t('rankings.periodRunning', { period: periodLabel(period), ends: endsInText(period.to, now) });
 }
 
 /** The line a current period shows while no setup is listed in it yet. */
 export function emptyPeriodText(kind: PeriodKind): string {
-  return `No setup has ${LISTED_GAMES} games this ${kind} yet.`;
+  return t(`rankings.emptyPeriod.${kind}`, { count: LISTED_GAMES });
 }
 
 /** Each setup's wins of finished periods, newest first (F51). */
@@ -181,12 +198,10 @@ export function winsBySetup(wins: WinView[] | undefined): Map<number, WinView[]>
 
 /** `Won December 2026, 2026`. */
 export function winsTitle(wins: WinView[]): string {
-  return `Won ${wins.map((win) => win.label).join(', ')}`;
+  return t('rankings.won', { periods: wins.map((win) => periodLabel(win)).join(', ') });
 }
 
 /** `1st`, `2nd`, `3rd`, `4th`. */
 export function ordinal(place: number): string {
-  const tens = place % 100;
-  const suffix = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][place % 10] ?? 'th');
-  return `${place}${suffix}`;
+  return t('common.ordinal', { count: place });
 }

@@ -1,6 +1,8 @@
 import { displayNames, ownerLine, partsOf } from './names';
+import { terminationText } from './gameState';
 import { formatPoints } from './tournamentState';
-import { pawns } from './adjudication';
+import { movesShown, pawns } from './adjudication';
+import { t } from './i18n';
 import type { Adjudication, Color, GameView, Pairing, RankingView, StrongGame, TournamentView, Variant } from './types';
 
 /**
@@ -314,12 +316,14 @@ export function strongerSide(game: StrongGame): Color {
 
 /** A side's place on the site in words: "#3 on the site", "provisional" added, or "not ranked". */
 export function siteRankText(place: number | null, provisional: boolean): string {
-  return place == null ? 'not ranked on the site' : `#${place} on the site${provisional ? ' · provisional' : ''}`;
+  return place == null
+    ? t('follow.site.notRanked')
+    : t(provisional ? 'follow.site.placeProvisional' : 'follow.site.place', { place });
 }
 
 /** The name of a follow of the site in the dropdown: with the variant when it is not standard chess. */
 export function siteLabel(variant: Variant): string {
-  return variant === 'standard' ? 'Strongest on the site' : 'Strongest on the site (Chess960)';
+  return t(variant === 'standard' ? 'follow.site.label' : 'follow.site.label960');
 }
 
 /**
@@ -366,7 +370,8 @@ function sideToMove(game: Pick<GameView, 'header' | 'moves'>): Color {
 }
 
 const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const side = (color: Color) => t(`common.side.${color}`);
+const capital = (color: Color) => t(`common.Side.${color}`);
 
 /**
  * How a game ended, in a sentence: "White wins on time after black's clock ran out.", "Drawn after black stalemates
@@ -377,73 +382,74 @@ export function endSentence(game: Pick<GameView, 'header' | 'moves' | 'end'>): s
   if (!end) {
     return '';
   }
-  const why = end.reason ?? end.termination;
+  const why = end.reason ?? (end.termination ? terminationText(end.termination) : '');
   if (end.interrupted) {
-    return `Interrupted: ${why}. A replacement game continues it.`;
+    return t('end.interrupted', { why });
   }
   if (!end.result) {
-    return `Not counted: ${why}.`;
+    return t('end.notCounted', { why });
   }
   const winner: Color | null = end.result === '1-0' ? 'white' : end.result === '0-1' ? 'black' : null;
-  const verdict = winner ? `${capital(winner)} wins` : 'Drawn';
+  const verdict = winner ? t('end.wins', { winner: capital(winner) }) : t('end.drawn');
   const mover = sideToMove(game);
   if (end.termination === 'time forfeit') {
     const flagged = winner ? other(winner) : mover;
-    const cannotMate = winner ? '' : `, and ${other(flagged)} cannot mate`;
-    return `${verdict} on time after ${flagged}'s clock ran out${cannotMate}.`;
+    return winner
+      ? t('end.timeWin', { verdict, flagged: side(flagged) })
+      : t('end.timeDraw', { verdict, flagged: side(flagged), other: side(other(flagged)) });
   }
   if (end.termination === 'adjudication') {
     return adjudicationSentence(verdict, winner, game.header.adjudication, why);
   }
   switch (end.reason) {
     case 'checkmate':
-      return `${verdict} after ${other(mover)} mates ${mover}.`;
+      return t('end.checkmate', { verdict, mater: side(other(mover)), mated: side(mover) });
     case 'stalemate':
-      return `${verdict} after ${other(mover)} stalemates ${mover}.`;
+      return t('end.stalemate', { verdict, mater: side(other(mover)), mated: side(mover) });
     case 'threefold repetition':
-      return `${verdict} by threefold repetition.`;
+      return t('end.repetition', { verdict });
     case 'fifty-move rule':
-      return `${verdict} by the 50-move rule.`;
+      return t('end.fifty', { verdict });
     case 'insufficient material':
-      return `${verdict}: neither side can mate any more.`;
+      return t('end.material', { verdict });
     default:
-      return `${verdict}: ${why}.`;
+      return t('end.other', { verdict, why });
   }
 }
 
 /** Why the adjudication rules (F15) ended a game, in the words of the rule of the game's tournament. */
 function adjudicationSentence(verdict: string, winner: Color | null, rules: Adjudication | null | undefined, why: string): string {
   if (why.startsWith('draw rule:') && rules?.draw) {
-    return `${verdict} by adjudication: both engines saw the position within ±${pawns(rules.draw.withinCp)} for ${rules.draw.moves} move${rules.draw.moves === 1 ? '' : 's'}.`;
+    return t('end.adjudication.draw', { verdict, pawns: pawns(rules.draw.withinCp), moves: movesShown(rules.draw.moves) });
   }
   if (why.startsWith('win rule:') && rules?.win && winner) {
-    const moves = `${rules.win.moves} move${rules.win.moves === 1 ? '' : 's'}`;
+    const moves = movesShown(rules.win.moves);
+    const params = { verdict, pawns: pawns(rules.win.atLeastCp), moves };
     return rules.win.bothAgree
-      ? `${verdict} by adjudication: both engines saw ${capital(winner)} ${pawns(rules.win.atLeastCp)} or more ahead for ${moves}.`
-      : `${verdict} by adjudication: ${other(winner)}'s engine saw itself ${pawns(rules.win.atLeastCp)} or more behind for ${moves}.`;
+      ? t('end.adjudication.winAgree', { ...params, winner: capital(winner) })
+      : t('end.adjudication.winLoser', { ...params, loser: side(other(winner)) });
   }
   const table = /^tablebase: (\w+), (.*)$/.exec(why);
   if (table) {
-    return `${verdict} by adjudication: ${tableSentence(table[1], table[2])}.`;
+    return t('end.adjudication.table', { verdict, table: tableSentence(table[1], table[2]) });
   }
   if (why.startsWith('move limit:') && rules?.maxMoves != null) {
-    return `${verdict} by adjudication: the game reached the move limit of ${rules.maxMoves} moves.`;
+    return t('end.adjudication.maxMoves', { verdict, count: String(rules.maxMoves) });
   }
-  return `${verdict} by adjudication: ${why}.`;
+  return t('end.adjudication.other', { verdict, why });
 }
 
 /** What the tables (`material`, such as KRvKB) showed, from the server's verdict such as "draw, cursed win for white". */
 function tableSentence(material: string, verdict: string): string {
-  const shows = `the tablebase shows the position (${material}) as`;
   const win = /^win for (white|black)(, 50-move rule ignored)?$/.exec(verdict);
   if (win) {
-    return `${shows} won for ${capital(win[1] as Color)}${win[2] ? ', the 50-move rule ignored' : ''}`;
+    return t(win[2] ? 'end.table.won50' : 'end.table.won', { material, winner: capital(win[1] as Color) });
   }
   const cursed = /^draw, cursed win for (white|black)$/.exec(verdict);
   if (cursed) {
-    return `${shows} won for ${capital(cursed[1] as Color)}, but not within the 50-move rule`;
+    return t('end.table.cursed', { material, winner: capital(cursed[1] as Color) });
   }
-  return verdict === 'draw' ? `${shows} drawn` : `tablebase, ${material}, ${verdict}`;
+  return verdict === 'draw' ? t('end.table.drawn', { material }) : t('end.table.other', { material, verdict });
 }
 
 /**
@@ -453,33 +459,34 @@ function tableSentence(material: string, verdict: string): string {
 export function waitingText(view: TournamentView, target: FollowTarget, sitePlaying = true): string {
   switch (target.kind) {
     case 'strongest':
-      return 'You are following the strongest engine of this tournament into its next game as soon as it starts…';
+      return t('follow.waiting.strongest');
     case 'site':
-      return `${sitePlaying ? '' : 'No ranked engine plays right now. '}You are following the strongest engine on the site into its next game as soon as one starts…`;
+      return t(sitePlaying ? 'follow.waiting.site' : 'follow.waiting.siteIdle');
     case 'engine':
-      return `You are following ${entrantName(view, target.entrant)} into the next game as soon as it starts…`;
+      return t('follow.waiting.engine', { engine: entrantName(view, target.entrant) });
     case 'next':
-      return 'You are following into the next game as soon as it starts…';
+      return t('follow.waiting.next');
     case 'any':
-      return 'You are following into the next game being played as soon as there is one…';
+      return t('follow.waiting.any');
   }
 }
 
 /** Why following has ended, below the line of the dialog. */
 export function stoppedText(view: TournamentView, target: FollowTarget): string {
   if (view.status !== 'running') {
-    return 'The tournament has ended, and with it your follow.';
+    return t('follow.stopped.ended');
   }
   switch (target.kind) {
     case 'engine':
-      return `${entrantName(view, target.entrant)} has no more games in this tournament, so your follow has ended.`;
+      return t('follow.stopped.engine', { engine: entrantName(view, target.entrant) });
     case 'next':
-      return 'No more games start in this tournament, so your follow has ended.';
+      return t('follow.stopped.next');
     case 'any':
+      return t('follow.stopped.any');
     case 'strongest':
-      return 'No more games are played in this tournament, so your follow has ended.';
+      return t('follow.stopped.strongest');
     case 'site':
-      return 'Your follow has ended.';
+      return t('follow.stopped.site');
   }
 }
 
@@ -493,7 +500,7 @@ export function playerOf(view: TournamentView, entrant: string): { name: string;
     name: entrantName(view, entrant),
     owner: ownerLine(partsOf(entrant).client),
     standing: standing
-      ? `#${standing.place}${standing.shared ? '=' : ''} · ${formatPoints(standing.points)} of ${standing.played}`
+      ? t('follow.standing', { place: `${standing.place}${standing.shared ? '=' : ''}`, points: formatPoints(standing.points), played: String(standing.played) })
       : '',
   };
 }

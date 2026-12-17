@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { accountApi, pagesApi } from './api';
+import { chooseLanguage } from './i18n';
 import type { Account, PagesHeader, Site } from './types';
 
 /** The site and who is signed in, loaded at start and again after signing in or out. */
@@ -31,6 +32,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         accountApi.me(),
         pagesApi.header().catch(() => null),
       ]);
+      chooseLanguage(account?.language);
       setState({ site, account, pages, loaded: true, error: null });
     } catch (error) {
       setState((previous) => ({ ...previous, loaded: true, error: (error as Error).message }));

@@ -1,7 +1,9 @@
 package ch.fahsel.bestnode.server.tablebase;
 
+import ch.fahsel.bestnode.server.i18n.Answer;
+import ch.fahsel.bestnode.server.i18n.Text;
+
 import ch.fahsel.bestnode.server.account.Account;
-import java.util.Map;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -40,7 +42,7 @@ class TablebaseDownloadController {
 		}
 		if (request == null || request.target() == null || !TablebaseDownloads.validTarget(request.target())) {
 			return Mono.just(ResponseEntity.badRequest()
-				.body(Map.of("status", 400, "reason", "the target is 0, 5 or 6 pieces")));
+				.body(Answer.of(400, null, Text.of("server.tablebases.target"))));
 		}
 		return answer(account, Mono.defer(() -> downloads.target(request.target())));
 	}
@@ -68,17 +70,17 @@ class TablebaseDownloadController {
 		}
 		return work.map(view -> ResponseEntity.ok((Object) view))
 			.onErrorResume(TablebaseDownloadException.class, error -> Mono.just(ResponseEntity.status(HttpStatus.CONFLICT)
-				.body(Map.of("status", 409, "reason", error.getMessage()))));
+				.body(Answer.of(409, null, Text.of("server.problem", "problem", error.getMessage())))));
 	}
 
 	private static Optional<ResponseEntity<Object>> refused(Account account) {
 		if (account == null) {
 			return Optional.of(ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-				.body(Map.of("status", 401, "reason", "sign in")));
+				.body(Answer.of(401, null, Text.of("server.tournaments.sign"))));
 		}
 		if (!account.admin()) {
 			return Optional.of(ResponseEntity.status(HttpStatus.FORBIDDEN)
-				.body(Map.of("status", 403, "reason", "only admins manage the server's tablebases")));
+				.body(Answer.of(403, null, Text.of("server.tablebases.adminsOnly"))));
 		}
 		return Optional.empty();
 	}

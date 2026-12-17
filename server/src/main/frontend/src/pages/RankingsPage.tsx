@@ -1,3 +1,4 @@
+import { locale, t } from '@/lib/i18n';
 import { useState, type ReactNode } from 'react';
 import { Problem } from '@/components/Form';
 import { Link } from '@/components/Link';
@@ -12,7 +13,8 @@ import {
   emptyPeriodText,
   featuresText,
   LISTED_GAMES,
-  PERIOD_KINDS,
+  periodKinds,
+  periodLabel,
   periodText,
   weekChanges,
   winsBySetup,
@@ -24,9 +26,9 @@ import type { PeriodKind, PeriodSummary, PeriodView, RankingView, SetupRow, User
 import { ownerLine } from '@/lib/names';
 import { cn } from '@/lib/utils';
 
-const VARIANTS: [Variant, string][] = [
-  ['standard', 'Standard'],
-  ['chess960', 'Chess960'],
+const variants = (): [Variant, string][] => [
+  ['standard', t('common.standard')],
+  ['chess960', t('common.chess960')],
 ];
 
 /** Two or more links of which one is shown as chosen. */
@@ -50,13 +52,13 @@ function Choice<T extends string>({ options, chosen, href, label }: { options: [
 /** What the ranking counts, all rated games (F46) or a period's (F51), and when it was computed or frozen. */
 export function computedText(ranking: Pick<RankingView, 'computedAt' | 'period'>): string {
   if (!ranking.computedAt) {
-    return 'Not computed yet';
+    return t('rankings.notComputed');
   }
-  const computed = new Date(ranking.computedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  const computed = new Date(ranking.computedAt).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
   if (ranking.period) {
-    return ranking.period.final ? `Frozen ${computed}` : `Computed ${computed}`;
+    return ranking.period.final ? t('rankings.frozen', { when: computed }) : t('rankings.computedPeriod', { when: computed });
   }
-  return `All rated games · computed ${computed}`;
+  return t('rankings.computed', { when: computed });
 }
 
 /** A rating as `+142 ±18`, the interval muted; provisional ones end in `?`. */
@@ -129,7 +131,12 @@ function Week({ change }: { change: WeekChange | undefined }) {
     return <span />;
   }
   const { places, elo } = change;
-  const title = `${places === 0 ? 'Same place' : places > 0 ? `${places} place${places === 1 ? '' : 's'} up` : `${-places} place${places === -1 ? '' : 's'} down`} and ${formatElo(elo)} Elo in 7 days`;
+  const title =
+    places === 0
+      ? t('rankings.weekSame', { elo: formatElo(elo) })
+      : places > 0
+        ? t('rankings.weekUp', { count: places, elo: formatElo(elo) })
+        : t('rankings.weekDown', { count: -places, elo: formatElo(elo) });
   return (
     <span className={cn('text-center text-xs font-semibold tabular-nums', places > 0 ? 'text-success' : 'text-muted-foreground')} title={title} data-week>
       {places === 0 ? '–' : places > 0 ? `▲${places}` : `▼${-places}`}
@@ -149,19 +156,19 @@ function SetupsList({ variant, ranking }: { variant: Variant; ranking: RankingVi
     <div className="divide-y divide-border text-sm" data-setups>
       <div className={cn('text-muted-foreground grid items-end gap-3 px-4 py-1 text-xs', SETUP_GRID)}>
         <span className="text-right">#</span>
-        <span title={ranking.period ? undefined : 'Places gained or lost in 7 days'} className="text-center">
+        <span title={ranking.period ? undefined : t('rankings.weekTitle')} className="text-center">
           {ranking.period ? '' : '±'}
         </span>
-        <span>Setup</span>
-        <span className="hidden md:block">Owner and machine</span>
+        <span>{t('rankings.setup')}</span>
+        <span className="hidden md:block">{t('rankings.ownerMachine')}</span>
         <span className="hidden lg:block">
           <Axis axis={axis} />
         </span>
-        <span className="text-right" title="Elo relative to the listed setups' mean, with its 95 % interval">
-          Elo
+        <span className="text-right" title={t('rankings.eloTitle')}>
+          {t('rankings.elo')}
         </span>
-        <span className="hidden text-right lg:block">Games</span>
-        <span className="hidden text-right lg:block">Last played</span>
+        <span className="hidden text-right lg:block">{t('rankings.games')}</span>
+        <span className="hidden text-right lg:block">{t('rankings.lastPlayed')}</span>
       </div>
       {rows.map((row, index) => {
         const firstApart = !row.connected && (index === 0 || rows[index - 1].connected);
@@ -194,7 +201,7 @@ function SetupsList({ variant, ranking }: { variant: Variant; ranking: RankingVi
               {row.connected && row.elo != null ? (
                 <Rating elo={row.elo} error={row.eloError} provisional={row.provisional} />
               ) : (
-                <span className="text-xs italic">not connected yet</span>
+                <span className="text-xs italic">{t('rankings.notConnected')}</span>
               )}
             </span>
             <span className="text-muted-foreground hidden text-right text-xs tabular-nums lg:block">{row.games}</span>
@@ -214,12 +221,12 @@ function UsersList({ variant, rows, wins }: { variant: Variant; rows: UserRow[];
     <div className="divide-y divide-border text-sm" data-users>
       <div className={cn('text-muted-foreground grid items-end gap-3 px-4 py-1 text-xs', USER_GRID)}>
         <span className="text-right">#</span>
-        <span>User</span>
-        <span>Best setup</span>
+        <span>{t('rankings.user')}</span>
+        <span>{t('rankings.bestSetup')}</span>
         <span className="hidden lg:block">
           <Axis axis={axis} />
         </span>
-        <span className="text-right">Elo</span>
+        <span className="text-right">{t('rankings.elo')}</span>
       </div>
       {rows.map((row) => (
         <div key={row.user} data-provisional={row.provisional || undefined} className={cn('grid items-center gap-3 px-4 py-2', USER_GRID, row.provisional && 'text-muted-foreground')}>
@@ -227,7 +234,7 @@ function UsersList({ variant, rows, wins }: { variant: Variant; rows: UserRow[];
           <span className={cn('truncate', !row.provisional && 'font-semibold')}>{row.user}</span>
           <span className="flex min-w-0 items-center gap-1.5">
             <Link href={setupPath(variant, row.setup)} className="min-w-0 truncate hover:underline">
-              {row.displayName ?? `Setup ${row.setup}`}
+              {row.displayName ?? t('setup.setup', { id: row.setup })}
             </Link>
             <Wins wins={wins.get(row.setup)} />
           </span>
@@ -268,9 +275,9 @@ function PeriodHeading({ variant, tab, period }: { variant: Variant; tab: 'setup
     );
   return (
     <span className="flex items-center gap-1 text-sm" data-period>
-      {arrow(period.previous, '‹', `Previous ${period.kind}`)}
+      {arrow(period.previous, '‹', t(`rankings.previous.${period.kind}`))}
       <span className="font-semibold">{periodText(period)}</span>
-      {arrow(period.next, '›', `Next ${period.kind}`)}
+      {arrow(period.next, '›', t(`rankings.next.${period.kind}`))}
     </span>
   );
 }
@@ -283,7 +290,7 @@ function UserHighlight({ label, row }: { label: string; row: UserRow }) {
       <div className="min-w-0">
         <div className="text-muted-foreground text-[11px] tracking-wide uppercase">{label}</div>
         <div className="truncate font-semibold">{row.user}</div>
-        <div className="text-muted-foreground truncate text-xs">{row.displayName ?? `Setup ${row.setup}`}</div>
+        <div className="text-muted-foreground truncate text-xs">{row.displayName ?? t('setup.setup', { id: row.setup })}</div>
       </div>
       <span className="ml-auto shrink-0">{row.elo != null && <Rating elo={row.elo} error={row.eloError} big />}</span>
     </Card>
@@ -303,35 +310,35 @@ function HallOfFame({ variant, kind, tab }: { variant: Variant; kind: PeriodKind
   return (
     <Card data-hall-of-fame>
       <CardHeader className="flex flex-row items-center justify-between px-4">
-        <h2 className="font-semibold">Hall of fame</h2>
+        <h2 className="font-semibold">{t('rankings.hallOfFame')}</h2>
         {pages > 1 && (
           <span className="flex items-center gap-2 text-xs">
             <button type="button" className="rounded px-1.5 hover:bg-muted disabled:opacity-40" disabled={page === 0} onClick={() => setPage(page - 1)}>
-              Newer
+              {t('rankings.newer')}
             </button>
             <span className="text-muted-foreground">
               {page + 1} / {pages}
             </span>
             <button type="button" className="rounded px-1.5 hover:bg-muted disabled:opacity-40" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
-              Older
+              {t('rankings.older')}
             </button>
           </span>
         )}
       </CardHeader>
       <div className="divide-y divide-border text-sm">
         <div className={cn('text-muted-foreground grid gap-3 px-4 py-1 text-xs', HALL_GRID)}>
-          <span>Period</span>
-          <span>Winner</span>
-          <span className="hidden md:block">Best user</span>
-          <span className="text-right">Elo</span>
-          <span className="hidden text-right md:block">Games</span>
+          <span>{t('rankings.period')}</span>
+          <span>{t('rankings.winner')}</span>
+          <span className="hidden md:block">{t('rankings.bestUser')}</span>
+          <span className="text-right">{t('rankings.elo')}</span>
+          <span className="hidden text-right md:block">{t('rankings.games')}</span>
         </div>
         {data.periods.map((summary: PeriodSummary) => {
           const winner = summary.podium[0];
           return (
             <div key={summary.period.key} className={cn('grid items-center gap-3 px-4 py-2', HALL_GRID)}>
               <Link href={rankingsPath(variant, tab, kind, summary.period.key)} className="truncate hover:underline">
-                {summary.period.label}
+                {periodLabel(summary.period)}
               </Link>
               <span className="min-w-0">
                 {winner ? (
@@ -342,7 +349,7 @@ function HallOfFame({ variant, kind, tab }: { variant: Variant; kind: PeriodKind
                     <span className="text-muted-foreground block truncate text-xs">{[ownerLine(winner.client), featuresText(winner)].filter(Boolean).join(' · ')}</span>
                   </>
                 ) : (
-                  <span className="text-muted-foreground text-xs italic">no setup with {LISTED_GAMES} games</span>
+                  <span className="text-muted-foreground text-xs italic">{t('rankings.noListedSetup', { count: LISTED_GAMES })}</span>
                 )}
               </span>
               <span className="hidden truncate md:block">{summary.winner?.user ?? ''}</span>
@@ -366,7 +373,7 @@ function PreviousWinner({ variant, kind }: { variant: Variant; kind: PeriodKind 
   }
   return (
     <span className="text-muted-foreground block text-xs">
-      Winner {last.period.label}:{' '}
+      {t('rankings.winnerOf', { period: periodLabel(last.period) })}{' '}
       <Link href={setupPath(variant, winner.id)} className="text-foreground font-semibold hover:underline">
         {winner.displayName ?? winner.version ?? winner.engine}
       </Link>{' '}
@@ -392,7 +399,7 @@ export function RankingsPage({ variant, tab, period, periodKey }: { variant: Var
   const climber = ranking && !shown ? climberOf(ranking) : null;
   const owner = (row: SetupRow) => [ownerLine(row.client), featuresText(row)].filter(Boolean).join(' · ');
   const secondTile = shown?.final && bestUser ? 'user' : climber ? 'climber' : null;
-  const bestLabel = !shown ? 'Best setup' : shown.final ? `Winner ${shown.label}` : `Leading ${shown.label}`;
+  const bestLabel = !shown ? t('rankings.bestSetup') : t(shown.final ? 'rankings.winnerIn' : 'rankings.leadingIn', { period: periodLabel(shown) });
   const wins = winsBySetup(ranking?.wins);
   return (
     <div className="flex flex-col gap-4">
@@ -400,22 +407,21 @@ export function RankingsPage({ variant, tab, period, periodKey }: { variant: Var
       <div className="grid gap-4 lg:grid-cols-4">
         <Card className={cn('flex flex-col justify-between gap-3 px-5 py-4', best && secondTile ? 'lg:col-span-2' : best || secondTile ? 'lg:col-span-3' : 'lg:col-span-4')}>
           <p className="text-muted-foreground text-sm">
-            A setup is an engine version on the machine it runs on, with its threads and hash. Its Elo is relative to the listed setups' mean; the
-            bar is the 95 % interval.
+            {t('rankings.intro')}
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <Choice label="Variant" options={VARIANTS} chosen={variant} href={(value) => rankingsPath(value, tab, period)} />
+            <Choice label={t('rankings.variant')} options={variants()} chosen={variant} href={(value) => rankingsPath(value, tab, period)} />
             <Choice
-              label="Period"
-              options={[['all', 'All time'], ...PERIOD_KINDS]}
+              label={t('rankings.period')}
+              options={[['all', t('rankings.allTime')], ...periodKinds()]}
               chosen={period ?? 'all'}
               href={(value) => (value === 'all' ? rankingsPath(variant, tab) : rankingsPath(variant, tab, value))}
             />
             <Choice
-              label="Ranking"
+              label={t('rankings.ranking')}
               options={[
-                ['setups', 'Setups'],
-                ['users', 'Users'],
+                ['setups', t('rankings.setups')],
+                ['users', t('rankings.users')],
               ]}
               chosen={tab}
               href={(value) => rankingsPath(variant, value, period, periodKey)}
@@ -428,13 +434,13 @@ export function RankingsPage({ variant, tab, period, periodKey }: { variant: Var
             mark={<PlaceNumber place={1} big />}
             row={best}
             value={<Rating elo={best.elo!} error={best.eloError} big />}
-            sub={shown ? `${owner(best)} · ${best.games} games` : owner(best)}
+            sub={shown ? t('rankings.ownerGames', { owner: owner(best), count: best.games }) : owner(best)}
           />
         )}
-        {secondTile === 'user' && bestUser && shown && <UserHighlight label={`Best user ${shown.label}`} row={bestUser} />}
+        {secondTile === 'user' && bestUser && shown && <UserHighlight label={t('rankings.bestUserIn', { period: periodLabel(shown) })} row={bestUser} />}
         {secondTile === 'climber' && climber && (
           <Highlight
-            label="Climber of the week"
+            label={t('rankings.climber')}
             mark={<span className="text-success text-3xl font-bold">▲</span>}
             row={climber.row}
             value={<span className="text-success text-2xl font-bold tabular-nums">{formatElo(climber.change.elo)}</span>}
@@ -462,21 +468,18 @@ export function RankingsPage({ variant, tab, period, periodKey }: { variant: Var
             </div>
           )}
           {rows === 0 ? (
-            <p className="text-muted-foreground px-4 py-4 text-sm">{shown ? `No rated games in ${shown.label}.` : 'No rated games yet.'}</p>
+            <p className="text-muted-foreground px-4 py-4 text-sm">{shown ? t('rankings.nonePeriod', { period: periodLabel(shown) }) : t('rankings.none')}</p>
           ) : tab === 'users' ? (
             <UsersList variant={variant} rows={ranking.users} wins={wins} />
           ) : (
             <SetupsList variant={variant} ranking={ranking} />
           )}
           <p className="text-muted-foreground border-t border-border px-4 py-2 text-xs">
-            A setup is one engine of one client of one user, in one version, on one processor, with one setting of threads and
-            hash; when any of them changes, the engine plays as another setup, and switching back continues the old one.
-            {shown
-              ? ` This ranking counts only the rated games that ended in ${shown.label} (UTC), so every setup starts from zero; a finished ${shown.kind} stays as it ended.`
-              : ' Ratings come from all rated tournaments and are relative to the mean of the listed setups.'}{' '}
-            A setup with fewer than {LISTED_GAMES} games is provisional (?).
-            {shown ? '' : ' ▲▼ are the places gained or lost in 7 days.'} A cup marks the months, seasons and years a setup won.
-            {tab === 'users' && ' Each user is listed with their best setup.'}
+            {t('rankings.explainSetup')}{' '}
+            {shown ? t(`rankings.explainPeriod.${shown.kind}`, { period: periodLabel(shown) }) : t('rankings.explainAllTime')}{' '}
+            {t('rankings.explainProvisional', { count: LISTED_GAMES })}
+            {shown ? '' : ` ${t('rankings.explainWeek')}`} {t('rankings.explainCup')}
+            {tab === 'users' && ` ${t('rankings.explainUsers')}`}
           </p>
         </Card>
       )}

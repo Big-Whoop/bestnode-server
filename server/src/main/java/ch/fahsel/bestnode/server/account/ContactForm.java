@@ -93,7 +93,7 @@ class ContactForm {
 
 	/** Sends one message to the recipients, so that the admin sees that it arrives. */
 	Mono<Void> test(Account admin) {
-		return recipients().flatMap(to -> to.isEmpty() ? Mono.error(Refusal.invalid("recipients", "set the recipients first"))
+		return recipients().flatMap(to -> to.isEmpty() ? Mono.error(Refusal.invalid("recipients", "server.contact.setRecipientsFirst"))
 				: mailer.sendContact(to, admin.email(), "[" + site.siteName() + "] Contact: test message", """
 						This is a test message from the contact form of %s, sent by the admin %s.
 
@@ -109,20 +109,20 @@ class ContactForm {
 		return Mono.zip(recipients(), guests()).flatMap(both -> {
 			List<String> to = both.getT1();
 			if (to.isEmpty() || !mailer.sends()) {
-				return Mono.error(new Refusal(503, null, "the contact form is off"));
+				return Mono.error(new Refusal(503, null, "server.contact.contactFormOff"));
 			}
 			if (sender == null && !both.getT2()) {
-				return Mono.error(Refusal.unauthorized("sign in to write to the operator"));
+				return Mono.error(Refusal.unauthorized("server.contact.signWriteOperator"));
 			}
 			String name = line("name", message.name(), 0, MAX_NAME);
 			String subject = line("subject", message.subject(), 1, MAX_SUBJECT);
 			String address = message.email() == null ? "" : message.email().strip();
 			if (!Usernames.validEmail(address) || address.indexOf('\r') >= 0 || address.indexOf('\n') >= 0) {
-				return Mono.error(Refusal.invalid("email", "an e-mail address, so that the operator can answer"));
+				return Mono.error(Refusal.invalid("email", "server.contact.eMailAddressSo"));
 			}
 			String text = message.message() == null ? "" : message.message().strip();
 			if (text.length() < MIN_MESSAGE || text.length() > MAX_MESSAGE) {
-				return Mono.error(Refusal.invalid("message", MIN_MESSAGE + " to " + MAX_MESSAGE + " characters"));
+				return Mono.error(Refusal.invalid("message", "server.contact.characters", "min", MIN_MESSAGE, "max", MAX_MESSAGE));
 			}
 			Instant now = Instant.now();
 			if (message.website() != null && !message.website().isBlank() || message.openedAt() == null
@@ -163,12 +163,12 @@ class ContactForm {
 				continue;
 			}
 			if (!Usernames.validEmail(address)) {
-				throw Refusal.invalid("recipients", "not an e-mail address: " + address);
+				throw Refusal.invalid("recipients", "server.contact.notEMailAddress", "address", address);
 			}
 			addresses.add(address);
 		}
 		if (addresses.size() > MAX_RECIPIENTS) {
-			throw Refusal.invalid("recipients", "at most " + MAX_RECIPIENTS + " addresses");
+			throw Refusal.invalid("recipients", "server.contact.atMostAddresses", "max", MAX_RECIPIENTS);
 		}
 		return List.copyOf(addresses);
 	}
@@ -177,10 +177,11 @@ class ContactForm {
 	private static String line(String field, String value, int min, int max) {
 		String text = value == null ? "" : value.strip();
 		if (text.indexOf('\r') >= 0 || text.indexOf('\n') >= 0) {
-			throw Refusal.invalid(field, "one line, without line breaks");
+			throw Refusal.invalid(field, "server.contact.oneLineWithoutLine");
 		}
 		if (text.length() < min || text.length() > max) {
-			throw Refusal.invalid(field, (min == 0 ? "at most " : min + " to ") + max + " characters");
+			throw min == 0 ? Refusal.invalid(field, "server.contact.atMost", "max", max)
+					: Refusal.invalid(field, "server.contact.characters", "min", min, "max", max);
 		}
 		return text;
 	}

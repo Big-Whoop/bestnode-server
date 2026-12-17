@@ -1,18 +1,36 @@
+import { has, t } from './i18n';
 import type { Format, Standing, StandingsColumn } from './types';
 
 /** The tiebreaks an owner may choose (F38), as the server's `Tiebreak` names them. */
-export const TIEBREAKS: StandingsColumn[] = [
-  { key: 'sonneborn-berger', label: 'SB', name: 'Sonneborn-Berger' },
-  { key: 'direct-encounter', label: 'DE', name: 'Direct encounter' },
-  { key: 'wins', label: 'W', name: 'Wins' },
-  { key: 'wins-black', label: 'WB', name: 'Wins with Black' },
-  { key: 'games-black', label: 'GB', name: 'Games with Black' },
-  { key: 'buchholz', label: 'BH', name: 'Buchholz' },
-  { key: 'buchholz-cut-1', label: 'BH-C1', name: 'Buchholz cut 1' },
-  { key: 'median-buchholz', label: 'MBH', name: 'Median Buchholz' },
-  { key: 'progressive', label: 'PS', name: 'Progressive score' },
-  { key: 'koya', label: 'KS', name: 'Koya score' },
-];
+export const TIEBREAKS: StandingsColumn[] = (
+  [
+    'sonneborn-berger',
+    'direct-encounter',
+    'wins',
+    'wins-black',
+    'games-black',
+    'buchholz',
+    'buchholz-cut-1',
+    'median-buchholz',
+    'progressive',
+    'koya',
+  ] as const
+).map((key) => ({
+  key,
+  get label() {
+    return t(`tiebreak.${key}.label`);
+  },
+  get name() {
+    return t(`tiebreak.${key}.name`);
+  },
+}));
+
+/** A standings column the server names, in the chosen language where the key has a text (F48). */
+export function columnShown(column: StandingsColumn): StandingsColumn {
+  const label = `tiebreak.${column.key}.label`;
+  const name = `tiebreak.${column.key}.name`;
+  return { ...column, label: has(label) ? t(label) : column.label, name: has(name) ? t(name) : column.name };
+}
 
 /** The most tiebreaks a tournament may have (F38). */
 export const MAX_TIEBREAKS = 5;
@@ -31,7 +49,7 @@ export function defaultTiebreaks(format: Format): string[] {
 
 /** The short labels of tiebreaks, "SB, DE, W"; "points only" for none. */
 export function tiebreakLabels(keys: string[]): string {
-  return keys.length === 0 ? 'points only' : keys.map((key) => TIEBREAKS.find((each) => each.key === key)?.label ?? key).join(', ');
+  return keys.length === 0 ? t('tiebreak.none') : keys.map((key) => TIEBREAKS.find((each) => each.key === key)?.label ?? key).join(', ');
 }
 
 /**

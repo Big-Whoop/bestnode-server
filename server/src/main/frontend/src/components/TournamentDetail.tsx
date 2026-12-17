@@ -1,3 +1,5 @@
+import { locale, t } from '@/lib/i18n';
+import { Rich } from '@/components/Rich';
 import { type ReactNode, useEffect, useState } from 'react';
 import { HeadToHeadDialog, MatchBox, summaryText } from '@/components/HeadToHead';
 import { LiveBoards } from '@/components/LiveBoards';
@@ -29,7 +31,7 @@ import { formatElo, formatError, formatPercent } from '@/lib/elo';
 import { navigate } from '@/lib/router';
 import { displayNames, ownerLine, partsOf } from '@/lib/names';
 import { manages, useSession } from '@/lib/session';
-import { decidingTiebreaks, formatTiebreak } from '@/lib/tiebreaks';
+import { columnShown, decidingTiebreaks, formatTiebreak } from '@/lib/tiebreaks';
 import {
   allowedActions,
   deleteQuestion,
@@ -49,26 +51,18 @@ import { cn } from '@/lib/utils';
 
 
 /** Settings stored before F11 have no round mode: they play with available opponents. */
-export const ROUND_MODES = { 'round-by-round': 'Round by round', 'available-opponents': 'Available opponents' } as const;
+const roundModeText = (mode: 'round-by-round' | 'available-opponents') => t(`detail.roundMode.${mode}`);
 
 function since(iso: string | null | undefined): string {
   if (!iso) {
     return '';
   }
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 }
 
-export const VISIBILITIES = {
-  public: 'Everyone may watch',
-  users: 'Signed-in users may watch',
-  participants: 'Participants may watch',
-} as const;
-
-const SEEDINGS = { ranking: 'Seeded by ranking', random: 'Seeded at random', slots: 'Seeded in slot order' } as const;
-
 function slotsText(listed: number, open: number): string {
-  const parts = [listed > 0 ? `${listed} slot${listed === 1 ? '' : 's'}` : null, open > 0 ? `${open} open` : null].filter(Boolean);
-  return parts.length === 0 ? 'no slots' : parts.join(' + ');
+  const parts = [listed > 0 ? t('detail.slots', { count: listed }) : null, open > 0 ? t('detail.openSlots', { count: open }) : null].filter(Boolean);
+  return parts.length === 0 ? t('detail.noSlots') : parts.join(' + ');
 }
 
 /**
@@ -83,34 +77,34 @@ export function Settings({ view }: { view: TournamentView }) {
   };
   const rows = [
     row(
-      'Format',
+      t('detail.format'),
       gauntletText(view),
       settings.format === 'swiss' && swissRoundsNote(settings.swiss?.rounds, view.entries.filter((entry) => entry.status !== 'removed').length, view.roundsPerCycle),
-      settings.format === 'swiss' && settings.seeding && SEEDINGS[settings.seeding],
-      settings.variant === 'chess960' && 'Chess960',
-      ROUND_MODES[settings.roundMode ?? 'available-opponents'],
-      settings.rated && hasTimeOdds(settings) ? 'Not rated (time odds)' : settings.rated ? 'Rated' : 'Not rated',
+      settings.format === 'swiss' && settings.seeding && t(`detail.seeding.${settings.seeding}`),
+      settings.variant === 'chess960' && t('common.chess960'),
+      roundModeText(settings.roundMode ?? 'available-opponents'),
+      settings.rated && hasTimeOdds(settings) ? t('detail.notRatedOdds') : settings.rated ? t('detail.rated') : t('detail.notRated'),
     ),
-    row('Time', settingsShortForm(settings)),
-    row('Engines', `MultiPV ${settings.multiPv}`, settings.ponder ? 'Ponder on' : 'Ponder off', maxParallelText(settings)),
-    row('Openings', settings.openings ? openingsText(settings.openings) : positionsText(settings), positionsPerText(settings)),
+    row(t('detail.time'), settingsShortForm(settings)),
+    row(t('detail.engines'), t('detail.multiPv', { count: settings.multiPv }), settings.ponder ? t('detail.ponderOn') : t('detail.ponderOff'), maxParallelText(settings)),
+    row(t('detail.openings'), settings.openings ? openingsText(settings.openings) : positionsText(settings), positionsPerText(settings)),
     row(
-      'Entries',
+      t('detail.entries'),
       slotsText(settings.slots.length, settings.openSlots ?? 0),
-      settings.autoJoin ? 'Auto-join on' : 'Auto-join off',
+      settings.autoJoin ? t('detail.autoJoinOn') : t('detail.autoJoinOff'),
       // whose engines auto-join adds (F41); in yolo mode there is no owner
-      settings.autoJoin && view.owner != null && `Auto-join adds: ${engineJoinText(settings.engineJoin)}`,
+      settings.autoJoin && view.owner != null && t('detail.autoJoinAdds', { engines: engineJoinText(settings.engineJoin) }),
     ),
     row(
-      'Watching',
-      VISIBILITIES[settings.visibility ?? 'public'],
-      (settings.followWaitSeconds ?? 20) === 0 ? 'No wait for followers' : `Waits ${settings.followWaitSeconds ?? 20} s for followers`,
+      t('detail.watching'),
+      t(`detail.visibility.${settings.visibility ?? 'public'}`),
+      (settings.followWaitSeconds ?? 20) === 0 ? t('detail.noWait') : t('detail.waits', { seconds: settings.followWaitSeconds ?? 20 }),
     ),
-    row('Owner', view.owner),
+    row(t('detail.owner'), view.owner),
   ].filter((entry) => entry != null);
   const rules = rulesText(settings.adjudication).map((rule) => {
     const colon = rule.indexOf(': ');
-    return colon < 0 ? { label: 'Rule', value: rule } : { label: rule.slice(0, colon), value: rule.slice(colon + 2) };
+    return colon < 0 ? { label: t('detail.rule'), value: rule } : { label: rule.slice(0, colon), value: rule.slice(colon + 2) };
   });
   const { site } = useSession();
   const warning = tablebaseWarning(settings.adjudication, site?.tablebasePieces);
@@ -122,7 +116,7 @@ export function Settings({ view }: { view: TournamentView }) {
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs" data-settings>
         {duration && (
           <div className="contents" data-duration>
-            <dt className="text-muted-foreground">Duration</dt>
+            <dt className="text-muted-foreground">{t('detail.duration')}</dt>
             <dd className={running ? 'text-info' : undefined}>{duration}</dd>
           </div>
         )}
@@ -205,7 +199,7 @@ export function EntryStandings({
   const scored = view.standings.standings.length > 0;
   // one column per tiebreak, in the tournament's order; the one that decided between a row and the row above in the
   // normal text colour, the others muted (F38)
-  const tiebreaks = view.standings.tiebreaks ?? [];
+  const tiebreaks = (view.standings.tiebreaks ?? []).map(columnShown);
   const deciding = decidingTiebreaks(view.standings.standings, tiebreaks);
   const name = displayNames(view.entries);
   const gauntlet = view.settings.format === 'gauntlet';
@@ -235,24 +229,24 @@ export function EntryStandings({
   const summary = summaryText(view.standings.summary);
   const title = (
     <div className="min-w-0">
-      <h2 className="font-semibold">{scored ? 'Standings' : 'Entries'}</h2>
+      <h2 className="font-semibold">{scored ? t('detail.standings') : t('detail.entries')}</h2>
       {summary && <p className="text-muted-foreground text-xs">{summary}</p>}
     </div>
   );
   const controls = (
     <div className="flex items-center gap-2">
       {summary && rows.length >= 2 && (
-        <Button variant="ghost" className="h-7 text-xs" title="Elo difference, LOS and results of two entries" onClick={() => setPair([rows[0].entrant, rows[1].entrant])}>
-          Compare
+        <Button variant="ghost" className="h-7 text-xs" title={t('detail.compareTitle')} onClick={() => setPair([rows[0].entrant, rows[1].entrant])}>
+          {t('detail.compare')}
         </Button>
       )}
-      <span className="text-muted-foreground text-sm">{view.entries.filter((entry) => entry.status === 'active').length} entries</span>
+      <span className="text-muted-foreground text-sm">{t('detail.entryCount', { count: view.entries.filter((entry) => entry.status === 'active').length })}</span>
     </div>
   );
   const body = (
     <>
       {pair && <HeadToHeadDialog view={view} pair={pair} onPair={setPair} onClose={() => setPair(null)} name={name} />}
-      {rows.length === 0 && <CardContent className="text-muted-foreground text-sm">No entry yet.</CardContent>}
+      {rows.length === 0 && <CardContent className="text-muted-foreground text-sm">{t('detail.noEntry')}</CardContent>}
       {rows.length > 0 && (
         // beside the board the list scrolls itself, so that the table's header can stick to its top
         <div className={single ? undefined : 'overflow-x-auto'}>
@@ -262,22 +256,22 @@ export function EntryStandings({
                 <tr className="border-b border-border">
                   <th className="px-3 py-1 text-left">#</th>
                   {moved && (
-                    <th className="px-1 py-1 text-center" title={`Places gained or lost by points with round ${movement.round}`}>
+                    <th className="px-1 py-1 text-center" title={t('detail.movedTitle', { round: movement.round })}>
                       ±
                     </th>
                   )}
                   {seeded && (
-                    <th className="px-1 py-1 text-right" title="Seed: the entry's place in the order at the start, 1 the highest">
-                      Seed
+                    <th className="px-1 py-1 text-right" title={t('detail.seedTitle')}>
+                      {t('detail.seed')}
                     </th>
                   )}
-                  <th className="px-2 py-1 text-left">Entry</th>
-                  <th className="px-2 py-1 text-right">Pts</th>
-                  <th className="hidden px-2 py-1 text-right @xl:table-cell" title="Elo relative to the field average, with its 95 % interval">
-                    Elo
+                  <th className="px-2 py-1 text-left">{t('detail.entry')}</th>
+                  <th className="px-2 py-1 text-right">{t('detail.points')}</th>
+                  <th className="hidden px-2 py-1 text-right @xl:table-cell" title={t('detail.eloTitle')}>
+                    {t('detail.elo')}
                   </th>
-                  <th className="hidden px-2 py-1 text-right @xl:table-cell" title="Likelihood of being stronger than the entry below">
-                    LOS
+                  <th className="hidden px-2 py-1 text-right @xl:table-cell" title={t('detail.losTitle')}>
+                    {t('detail.los')}
                   </th>
                   {tiebreaks.map((tiebreak, index) => (
                     <th
@@ -288,13 +282,13 @@ export function EntryStandings({
                       {tiebreak.label}
                     </th>
                   ))}
-                  <th className="px-2 py-1 text-right">Games</th>
-                  <th className="hidden px-2 py-1 text-right @xl:table-cell" title="Points in per cent of the games">
+                  <th className="px-2 py-1 text-right">{t('detail.games')}</th>
+                  <th className="hidden px-2 py-1 text-right @xl:table-cell" title={t('detail.percentTitle')}>
                     %
                   </th>
                   {withForm && (
-                    <th className="hidden px-2 py-1 text-left @xl:table-cell" title="The last six results, oldest first">
-                      Form
+                    <th className="hidden px-2 py-1 text-left @xl:table-cell" title={t('detail.formTitle')}>
+                      {t('detail.form')}
                     </th>
                   )}
                   {columns.map((column, index) => (
@@ -303,8 +297,8 @@ export function EntryStandings({
                     </th>
                   ))}
                   {Array.from({ length: swissRounds }, (_, index) => (
-                    <th key={`r${index + 1}`} className="hidden px-2 py-1 text-center @3xl:table-cell" title={`Round ${index + 1}: result, opponent's seed, colour; points after it`}>
-                      R{index + 1}
+                    <th key={`r${index + 1}`} className="hidden px-2 py-1 text-center @3xl:table-cell" title={t('detail.roundColumnTitle', { round: index + 1 })}>
+                      {t('detail.roundColumn', { round: index + 1 })}
                     </th>
                   ))}
                   {!single && <th className="hidden @xl:table-cell" />}
@@ -320,17 +314,17 @@ export function EntryStandings({
                   <>
                     {entry && actions.includes('remove') && mayLeave(entry) && (
                       <Button variant="ghost" onClick={() => act(() => tournamentsApi.leave(view.id, entry))}>
-                        Remove
+                        {t('detail.remove')}
                       </Button>
                     )}
                     {entry && actions.includes('withdraw') && entry.status === 'active' && mayLeave(entry) && (
                       <Button
                         variant="ghost"
                         onClick={() =>
-                          act(() => tournamentsApi.leave(view.id, entry), `Withdraw ${entry.id}? Its remaining games are lost.`)
+                          act(() => tournamentsApi.leave(view.id, entry), t('detail.withdrawQuestion', { entry: entry.id }))
                         }
                       >
-                        Withdraw
+                        {t('detail.withdraw')}
                       </Button>
                     )}
                   </>
@@ -340,7 +334,7 @@ export function EntryStandings({
                   gauntlet && scored && group && rows[at - 1]?.standing?.group !== group ? (
                     <tr key={`group-${group}`} className="border-b border-border bg-muted/50">
                       <td colSpan={width} className="text-muted-foreground px-3 py-1 text-xs font-semibold">
-                        {group === 'challenger' ? 'Challengers' : 'Field'}
+                        {group === 'challenger' ? t('detail.challengers') : t('detail.field')}
                       </td>
                     </tr>
                   ) : null;
@@ -363,23 +357,23 @@ export function EntryStandings({
                       <div className="flex min-w-0 items-center gap-2">
                         <span
                           className={`h-2 w-2 shrink-0 rounded-full ${entry?.connected ? 'bg-success' : 'bg-muted-foreground'}`}
-                          title={entry?.connected ? 'connected' : 'not connected'}
+                          title={entry?.connected ? t('detail.connected') : t('detail.notConnected')}
                         />
                         <span className={cn('min-w-0 truncate font-medium', standing?.withdrawn && 'text-muted-foreground line-through')} title={entry?.engineIdName ? `UCI: ${entry.engineIdName}` : undefined}>
                           {name(entrant)}
                         </span>
                         {oddsBadge(controlOf(view.settings), view.settings.timeOdds?.[entrant]) && (
-                          <span className="text-muted-foreground shrink-0 text-xs tabular-nums" title="Time odds: this entry's time control" data-odds>
+                          <span className="text-muted-foreground shrink-0 text-xs tabular-nums" title={t('detail.oddsTitle')} data-odds>
                             {oddsBadge(controlOf(view.settings), view.settings.timeOdds?.[entrant])}
                           </span>
                         )}
                         {entry?.auto && (
                           <span
                             className="rounded border border-border px-1 text-[10px] font-semibold text-muted-foreground uppercase"
-                            title="Joined by itself at the start: its owner lets it join matching tournaments."
+                            title={t('detail.autoTitle')}
                             data-auto
                           >
-                            auto
+                            {t('detail.auto')}
                           </span>
                         )}
                         {playing && liveLinks && (
@@ -387,7 +381,7 @@ export function EntryStandings({
                             href={`/games/${encodeURIComponent(playing.gameId!)}`}
                             className="shrink-0 rounded bg-info-strong px-1.5 text-[10px] font-semibold text-info-foreground uppercase"
                           >
-                            live
+                            {t('rounds.live')}
                           </Link>
                         )}
                       </div>
@@ -395,8 +389,13 @@ export function EntryStandings({
                         const running = gamesRunning(view.games, entrant);
                         const owner = ownerLine(entry?.client ?? partsOf(entrant).client);
                         const parallel = entryParallelText(entry, running);
-                        const away = entry?.absentSince ? `away since ${since(entry.absentSince)}` : null;
-                        const withdrawn = entry?.status === 'withdrawn' ? `withdrawn${entry.withdrawnReason ? `: ${entry.withdrawnReason}` : ''}` : null;
+                        const away = entry?.absentSince ? t('detail.awaySince', { time: since(entry.absentSince) }) : null;
+                        const withdrawn =
+                          entry?.status === 'withdrawn'
+                            ? entry.withdrawnReason
+                              ? t('detail.withdrawnBecause', { reason: entry.withdrawnReason })
+                              : t('detail.withdrawn')
+                            : null;
                         // beside the board the line stays one line: shorter words, cut with an ellipsis, all of it on hover
                         const shown = single ? entryParallelShort(entry, running) : parallel;
                         return (
@@ -458,7 +457,7 @@ export function EntryStandings({
                                 <button
                                   type="button"
                                   className={cn('rounded px-1 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', !single && heat(results))}
-                                  title={`Head-to-head: ${name(entrant)} vs ${name(column)}`}
+                                  title={t('detail.headToHead', { a: name(entrant), b: name(column) })}
                                   onClick={() => setPair([entrant, column])}
                                 >
                                   {cell.text}
@@ -479,14 +478,14 @@ export function EntryStandings({
                                     <button
                                       type="button"
                                       className={cn('rounded px-1 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', cell.open && 'text-info')}
-                                      title={`Round ${cell.round}: ${name(entrant)} vs ${name(cell.opponent)}${cell.open ? ' (being played)' : ''}`}
+                                      title={t(cell.open ? 'detail.swissRoundOpen' : 'detail.swissRound', { round: cell.round, a: name(entrant), b: name(cell.opponent) })}
                                       onClick={() => setPair([entrant, cell.opponent!])}
                                     >
                                       {cell.text}
                                       {cell.score && <div className="text-xs text-muted-foreground">{cell.score}</div>}
                                     </button>
                                   ) : cell ? (
-                                    <span title={`Round ${cell.round}: the bye, a won encounter`}>
+                                    <span title={t('detail.swissBye', { round: cell.round })}>
                                       {cell.text}
                                       {cell.score && <div className="text-xs text-muted-foreground">{cell.score}</div>}
                                     </span>
@@ -558,28 +557,40 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
     <Card>
       <CardHeader>
         <h2 className="font-semibold">
-          {way.kind === 'ask' ? 'Ask for another slot' : way.kind === 'filler' ? 'Join as filler' : 'Enter an engine'}
+          {way.kind === 'ask' ? t('enter.ask') : way.kind === 'filler' ? t('enter.filler') : t('enter.enter')}
         </h2>
         {way.kind === 'enter' && (
-          <span className="text-muted-foreground text-xs">{way.slot === 'open' ? 'into an open slot' : 'into your slot'}</span>
+          <span className="text-muted-foreground text-xs">{way.slot === 'open' ? t('enter.openSlot') : t('enter.yourSlot')}</span>
         )}
       </CardHeader>
-      {way.kind === 'none' && <CardContent className="text-muted-foreground text-sm">You cannot enter: {way.reason}.</CardContent>}
+      {way.kind === 'none' && <CardContent className="text-muted-foreground text-sm">{t('enter.cannot', { reason: way.reason })}</CardContent>}
       {way.kind === 'filler' && (
         <CardContent className="text-muted-foreground text-xs">
-          You have an entry already. A filler takes no slot now: at the start, the open slots still free go to fillers first,
-          shared evenly among users, then to engines that join by themselves. Fillers left over are dropped.
+          {t('enter.fillerText')}
         </CardContent>
       )}
       {way.kind === 'ask' && (
         <CardContent className="text-muted-foreground text-xs">
-          You have a slot already. The owner accepts or declines a request; requests still open at the start are declined.
+          {t('enter.askText')}
         </CardContent>
       )}
       {way.kind !== 'none' && candidates.length === 0 && (
         <CardContent className="text-muted-foreground text-sm">
-          No engine of yours is connected. Start a client and approve it on your <Link href="/account" className="underline">account page</Link>, or see{' '}
-          <Link href="/play" className="underline">Play with your engines</Link> for how to get one.
+          <Rich
+            k="enter.noEngine"
+            tags={{
+              account: (text) => (
+                <Link href="/account" className="underline">
+                  {text}
+                </Link>
+              ),
+              play: (text) => (
+                <Link href="/play" className="underline">
+                  {text}
+                </Link>
+              ),
+            }}
+          />
         </CardContent>
       )}
       {way.kind !== 'none' && (
@@ -589,13 +600,13 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
               <div className="flex flex-wrap items-baseline gap-x-3">
                 <span className="font-medium">{client.name}</span>
                 <span className="text-muted-foreground text-xs">
-                  {!client.connected ? 'not connected' : client.engines.length === 0 ? 'has not reported its engines yet' : limitsText(client.limits)}
+                  {!client.connected ? t('enter.notConnected') : client.engines.length === 0 ? t('enter.notReported') : limitsText(client.limits)}
                 </span>
               </div>
               {engines.map((engine) => {
                 const reason =
                   whyNotEnter(client, engine, view) ??
-                  (asked(client.name, engine.name) ? 'asked' : offered(client.name, engine.name) ? 'filler' : null);
+                  (asked(client.name, engine.name) ? t('enter.asked') : offered(client.name, engine.name) ? t('enter.offered') : null);
                 return (
                   <div key={engine.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-4">
                     <span title={engine.idName ? `UCI: ${engine.idName}` : undefined}>{engine.displayName ?? engine.idName ?? engine.name}</span>
@@ -605,15 +616,15 @@ function Enter({ view, act }: { view: TournamentView; act: (run: () => Promise<u
                       <span className="text-muted-foreground text-xs">{reason}</span>
                     ) : way.kind === 'enter' ? (
                       <Button variant="outline" onClick={() => act(() => tournamentsApi.enter(view.id, way.slot, client.name, engine.name))}>
-                        Enter
+                        {t('enter.button')}
                       </Button>
                     ) : way.kind === 'filler' ? (
                       <Button variant="outline" onClick={() => act(() => tournamentsApi.joinAsFiller(view.id, client.name, engine.name))}>
-                        Join as filler
+                        {t('enter.fillerButton')}
                       </Button>
                     ) : (
                       <Button variant="outline" onClick={() => act(() => tournamentsApi.request(view.id, client.name, engine.name))}>
-                        Ask
+                        {t('enter.askButton')}
                       </Button>
                     )}
                   </div>
@@ -643,8 +654,8 @@ function Fillers({ view, act }: { view: TournamentView; act: (run: () => Promise
   return (
     <Card data-fillers>
       <CardHeader>
-        <h2 className="font-semibold">Fillers</h2>
-        <span className="text-muted-foreground text-xs">fill free open slots at the start, before auto-join</span>
+        <h2 className="font-semibold">{t('fillers.title')}</h2>
+        <span className="text-muted-foreground text-xs">{t('fillers.text')}</span>
       </CardHeader>
       <div className="divide-y divide-border text-sm">
         {fillers.map((filler) => (
@@ -654,7 +665,7 @@ function Fillers({ view, act }: { view: TournamentView; act: (run: () => Promise
             <span className="flex-1" />
             {(owner || filler.user === account?.username) && (
               <Button variant="ghost" onClick={() => act(() => tournamentsApi.removeFiller(view.id, filler.id))}>
-                {filler.user === account?.username ? 'Take back' : 'Remove'}
+                {filler.user === account?.username ? t('fillers.takeBack') : t('fillers.remove')}
               </Button>
             )}
           </div>
@@ -677,7 +688,7 @@ function AutoJoinCandidates({ view }: { view: TournamentView }) {
       <span>{autoJoinText(preview)}</span>
       {candidates.length > 0 && (
         <button type="button" className="ml-2 text-foreground underline-offset-2 hover:underline" onClick={() => setOpen(!open)}>
-          {open ? 'Hide' : 'Show'}
+          {open ? t('autoJoin.hide') : t('autoJoin.show')}
         </button>
       )}
       {open && candidates.length > 0 && (
@@ -707,7 +718,7 @@ function Requests({ view, act }: { view: TournamentView; act: (run: () => Promis
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-semibold">{owner ? 'Requested slots' : 'Your requests'}</h2>
+        <h2 className="font-semibold">{owner ? t('requests.owner') : t('requests.yours')}</h2>
         <span className="text-muted-foreground text-sm">{shown.length}</span>
       </CardHeader>
       <div className="divide-y divide-border text-sm">
@@ -719,17 +730,17 @@ function Requests({ view, act }: { view: TournamentView; act: (run: () => Promis
             {owner ? (
               <>
                 <Button variant="outline" onClick={() => act(() => tournamentsApi.accept(view.id, request.id))}>
-                  Accept
+                  {t('requests.accept')}
                 </Button>
                 <Button variant="ghost" onClick={() => act(() => tournamentsApi.decline(view.id, request.id))}>
-                  Decline
+                  {t('requests.decline')}
                 </Button>
               </>
             ) : (
               <>
-                <span className="text-muted-foreground text-xs">pending</span>
+                <span className="text-muted-foreground text-xs">{t('requests.pending')}</span>
                 <Button variant="ghost" onClick={() => act(() => tournamentsApi.takeBack(view.id, request.id))}>
-                  Take back
+                  {t('requests.takeBack')}
                 </Button>
               </>
             )}
@@ -769,19 +780,32 @@ function StartLines({ view }: { view: TournamentView }) {
     <>
       {start.seriesId && (
         <CardContent className="text-sm" data-series-line>
-          Part of the series{' '}
-          <Link href={`/series/${encodeURIComponent(start.seriesId)}`} className="underline">
-            {start.seriesName ?? 'that ended'}
-          </Link>
+          <Rich
+            k="startLine.series"
+            params={{ name: start.seriesName ?? t('startLine.seriesEnded') }}
+            tags={{
+              link: (text) => (
+                <Link href={`/series/${encodeURIComponent(start.seriesId!)}`} className="underline">
+                  {text}
+                </Link>
+              ),
+            }}
+          />
         </CardContent>
       )}
       {line && view.status === 'registering' && start.afterId ? (
         <CardContent className="text-muted-foreground text-sm" data-start-line>
-          Starts when{' '}
-          <Link href={`/tournaments/${encodeURIComponent(start.afterId)}`} className="underline">
-            {start.afterName}
-          </Link>{' '}
-          ends{start.breakMinutes ? `, after a break of ${start.breakMinutes} min` : ''}.
+          <Rich
+            k={start.breakMinutes ? 'startLine.afterBreak' : 'startLine.after'}
+            params={{ name: start.afterName, minutes: start.breakMinutes }}
+            tags={{
+              link: (text) => (
+                <Link href={`/tournaments/${encodeURIComponent(start.afterId!)}`} className="underline">
+                  {text}
+                </Link>
+              ),
+            }}
+          />
         </CardContent>
       ) : (
         line && (
@@ -792,7 +816,7 @@ function StartLines({ view }: { view: TournamentView }) {
       )}
       {start.note && (
         <CardContent className="text-sm text-danger" data-start-note>
-          Cancelled before its start: {start.note}.
+          {t('startLine.cancelled', { note: start.note })}
         </CardContent>
       )}
     </>
@@ -904,22 +928,22 @@ export function TournamentCard({
           )}
           {actions.includes('edit') && (
             <Button variant="outline" onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/edit`)}>
-              Edit
+              {t('card.edit')}
             </Button>
           )}
           {account && (
-            <Button variant="outline" title="A new tournament of yours with these settings; entries are made anew" onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/clone`)}>
-              Clone
+            <Button variant="outline" title={t('card.cloneTitle')} onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/clone`)}>
+              {t('card.clone')}
             </Button>
           )}
           {mayCreateSeries(account, site) && (
             <Button
               variant="outline"
-              title="A series that opens a tournament with these settings on the days and at the times you choose"
+              title={t('card.recurringTitle')}
               onClick={() => navigate(`/tournaments/${encodeURIComponent(id)}/recurring`)}
               data-make-recurring
             >
-              Make recurring
+              {t('card.recurring')}
             </Button>
           )}
           {deleting && (
@@ -934,28 +958,28 @@ export function TournamentCard({
               }
               data-delete
             >
-              Delete
+              {t('card.delete')}
             </Button>
           )}
           {starting === 'start' && actions.includes('start') && (
-            <Button onClick={() => act(() => tournamentsApi.start(id))}>Start</Button>
+            <Button onClick={() => act(() => tournamentsApi.start(id))}>{t('card.start')}</Button>
           )}
           {starting === 'queue' && (
             <Button onClick={() => act(() => tournamentsApi.queue(id))} data-queue>
-              Queue
+              {t('card.queue')}
             </Button>
           )}
           {starting === 'unqueue' && (
             <Button variant="outline" onClick={() => act(() => tournamentsApi.unqueue(id))} data-unqueue>
-              Leave queue
+              {t('card.unqueue')}
             </Button>
           )}
           {actions.includes('cancel') && (
             <Button
               variant="outline"
-              onClick={() => act(() => tournamentsApi.cancel(id), `Cancel ${view.settings.name}? Running games are stopped and not counted.`)}
+              onClick={() => act(() => tournamentsApi.cancel(id), t('card.cancelQuestion', { name: view.settings.name }))}
             >
-              Cancel
+              {t('card.cancel')}
             </Button>
           )}
           {follow}
@@ -988,7 +1012,16 @@ export function TournamentCard({
           <span>{pauseLine(view.pause)}</span>
           {view.pause.scope === 'site' && account?.admin && (
             <span className="text-muted-foreground">
-              The site's pause is lifted on the <Link href="/site-settings" className="underline">site settings</Link> page.
+              <Rich
+                k="card.sitePause"
+                tags={{
+                  link: (text) => (
+                    <Link href="/site-settings" className="underline">
+                      {text}
+                    </Link>
+                  ),
+                }}
+              />
             </span>
           )}
         </CardContent>
@@ -1005,16 +1038,15 @@ export function TournamentCard({
       )}
       <AutoJoinCandidates view={view} />
       {view.status === 'registering' && startingEntries(view) < 2 && owner && (
-        <CardContent className="text-muted-foreground text-sm">The tournament can start with two entries.</CardContent>
+        <CardContent className="text-muted-foreground text-sm">{t('card.twoEntries')}</CardContent>
       )}
       {invitations.length > 0 && (
         <CardContent className="flex flex-wrap items-center gap-3 bg-info-strong/10 text-sm">
           <span>
-            {view.owner ?? 'The owner'} invites you to {invitations.length === 1 ? 'a slot' : `${invitations.length} slots`}: enter one of your
-            engines below.
+            {t('card.invites', { owner: view.owner ?? t('card.theOwner'), count: invitations.length })}
           </span>
-          <Button variant="ghost" onClick={() => act(() => tournamentsApi.declineInvitation(id), 'Decline the invitation? Your empty slots are removed.')}>
-            Decline
+          <Button variant="ghost" onClick={() => act(() => tournamentsApi.declineInvitation(id), t('card.declineQuestion'))}>
+            {t('card.decline')}
           </Button>
         </CardContent>
       )}
@@ -1046,7 +1078,7 @@ export function TournamentDetail({
     <div className={cn('flex flex-col', single ? 'shared-host gap-3' : 'gap-4')}>
       <TournamentCard view={view} error={error} act={act} failure={failure} single={single} follow={follow} />
       {!single && <Podium view={view} />}
-      {!single && view.status === 'running' && <LiveBoards kind="tournament" tournament={view.id} title="Running games" />}
+      {!single && view.status === 'running' && <LiveBoards kind="tournament" tournament={view.id} title={t('card.runningGames')} />}
       <MatchBox view={view} name={displayNames(view.entries)} />
       {single && (
         // beside the board: standings on top, the rounds below, sharing the column's height (Peter, 2026-12-14)

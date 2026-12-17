@@ -59,7 +59,7 @@ class AdminNotificationsTests {
 		throttle.clear();
 		TestAccounts.user(database, "root");
 		database.sql("update app_user set email = 'root@example.org' where username = 'root'").then().block(WAIT);
-		database.sql("delete from site_setting where key = 'admin-notifications'").then().block(WAIT);
+		database.sql("delete from site_setting where key like 'admin-notifications%'").then().block(WAIT);
 		saveSettings(Map.of("registrationOpen", true)).expectStatus().isOk();
 	}
 
@@ -177,6 +177,27 @@ class AdminNotificationsTests {
 			.exchange().expectStatus().isOk();
 		awaitNotification(output, "loud");
 		assertThat(notifications(output, "quiet")).isZero();
+	}
+
+	@Test
+	void theMailsAreInTheLanguageOfTheAdminWhoSetTheAddress(CapturedOutput output) {
+		root().put().uri("/api/site-settings").header("Accept-Language", "de-CH")
+			.bodyValue(Map.of("adminNotificationAddress", ADMINS)).exchange().expectStatus().isOk();
+		root().post().uri("/api/site-settings/test-notification").header("Accept-Language", "de-CH").exchange()
+			.expectStatus().isNoContent();
+		assertThat(mails(output, ADMINS, "Testbenachrichtigung")).isEqualTo(1);
+
+		// the notifications go out later, in the language stored with the address
+		register("deutsch", "deutsch@example.org").expectStatus().isAccepted();
+		guest().post().uri("/api/account/confirmation")
+			.bodyValue(Map.of("token", mailed(output, CONFIRM, "deutsch@example.org"))).exchange()
+			.expectStatus().isOk();
+		Instant until = Instant.now().plus(WAIT);
+		while (mails(output, ADMINS, "Neue Registrierung: deutsch\n") == 0) {
+			assertThat(Instant.now()).as("the German notification").isBefore(until);
+			pause();
+		}
+		assertThat(mails(output, ADMINS, "Benutzername: deutsch")).isEqualTo(1);
 	}
 
 	// Helpers

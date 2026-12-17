@@ -843,6 +843,8 @@ export interface Account {
   yolo: boolean;
   /** The initial admin before its setup, which may do nothing else yet (F13). */
   setupRequired?: boolean;
+  /** The language the user chose, a language file's subtag; absent or null: the browser's (F48). */
+  language?: string | null;
 }
 
 /** One of the user's clients on the account page. */
@@ -1182,8 +1184,8 @@ export interface UserDetail {
   blockNote: string | null;
   closedBy: string | null;
   clients: { name: string; machine: string | null; lastSeen: string | null; connected: boolean }[];
-  tournaments: { id: string; name: string; status: string; owned: boolean; activeEntries: number }[];
-  series: { id: string; name: string; state: string }[];
+  tournaments: { id: string; name: string; status: TournamentStatus; owned: boolean; activeEntries: number }[];
+  series: { id: string; name: string; state: SeriesState }[];
   closure: Closure;
 }
 

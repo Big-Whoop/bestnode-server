@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { Field, input, Notice, Panel, Problem, useSubmit } from '@/components/Form';
 import { PauseBadge, PauseButtons } from '@/components/Pause';
@@ -57,19 +58,19 @@ export function SiteSettingsPage() {
   }, [pause]);
   if (account && !account.admin) {
     return (
-      <Panel title="Site settings">
-        <p className="text-sm">Only admins change the site's settings.</p>
+      <Panel title={t('site.title')}>
+        <p className="text-sm">{t('site.adminsOnly')}</p>
       </Panel>
     );
   }
   return (
-    <Panel title="Site settings">
+    <Panel title={t('site.title')}>
       <Problem text={loadFailure ?? submit.failure} />
       {open != null && (
         <div className="flex flex-col gap-1">
           <Switch
             checked={open}
-            label="Registration open"
+            label={t('site.registration')}
             onCheckedChange={(checked) =>
               void submit.run(async () => {
                 const saved = await accountApi.saveSiteSettings(checked);
@@ -78,14 +79,14 @@ export function SiteSettingsPage() {
               })
             }
           />
-          <span className="text-muted-foreground text-xs">When closed, nobody can register and the link is hidden.</span>
+          <span className="text-muted-foreground text-xs">{t('site.registrationHint')}</span>
         </div>
       )}
       {usersSeries != null && (
         <div className="flex flex-col gap-1">
           <Switch
             checked={usersSeries}
-            label="Users may create series"
+            label={t('site.usersSeries')}
             onCheckedChange={(checked) =>
               void submit.run(async () => {
                 const saved = await accountApi.saveUsersMayCreateSeries(checked);
@@ -95,14 +96,14 @@ export function SiteSettingsPage() {
             }
           />
           <span className="text-muted-foreground text-xs">
-            When on, every user may create recurring tournaments (series), up to the server's limit each; admins always may.
+            {t('site.usersSeriesHint')}
           </span>
         </div>
       )}
       {pause !== undefined && (
         <div className="flex flex-col gap-2" data-site-pause>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold">Pause every tournament</span>
+            <span className="text-sm font-semibold">{t('site.pauseAll')}</span>
             {pause && <PauseBadge pause={pause} />}
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -116,15 +117,15 @@ export function SiteSettingsPage() {
           <span className={pause ? 'text-sm text-warning' : 'text-muted-foreground text-xs'}>
             {pause
               ? pauseLine(pause)
-              : 'After running games: no new game starts, running games play to their end. After current moves: also no new move once each engine to move has moved; the clients keep their engines loaded, even across a server restart.'}
+              : t('site.pauseHint')}
           </span>
           {soon.length > 0 && (
             <div className="flex flex-col gap-1 text-sm" data-pause-series-offer>
-              <span>Series that start a tournament within 24 hours (it starts, its games wait for the pause):</span>
+              <span>{t('site.soonSeries')}</span>
               <ul className="text-muted-foreground flex flex-col gap-0.5">
                 {soon.map((each) => (
                   <li key={each.id}>
-                    {each.name}: {each.nextStart ? when(each.nextStart) : 'back to back, when the running one ends'}
+                    {each.name}: {each.nextStart ? when(each.nextStart) : t('site.backToBack')}
                   </li>
                 ))}
               </ul>
@@ -138,7 +139,7 @@ export function SiteSettingsPage() {
                     })
                   }
                 >
-                  Also pause these series
+                  {t('site.pauseSeries')}
                 </Button>
               </div>
             </div>
@@ -176,20 +177,20 @@ function AdminNotificationsSection({ saved: initial, mailWorks }: { saved: strin
         });
       }}
     >
-      <span className="text-sm font-semibold">Admin notifications</span>
+      <span className="text-sm font-semibold">{t('notifications.title')}</span>
       <Field
-        label="Notification address"
+        label={t('notifications.address')}
         problem={submit.problems.adminNotificationAddress}
-        hint="New confirmed registrations are mailed to this address. Leave empty for none."
+        hint={t('notifications.hint')}
       >
         <input className={input} type="email" value={address} onChange={(e) => setAddress(e.target.value)} />
       </Field>
-      {!mailWorks && <span className="text-sm text-warning">This server cannot send mail: its operator has not set up a mail server.</span>}
+      {!mailWorks && <span className="text-sm text-warning">{t('notifications.noMail')}</span>}
       <Problem text={submit.failure} />
-      {sent && <Notice>A test mail was sent to {sent}.</Notice>}
+      {sent && <Notice>{t('notifications.sent', { address: sent })}</Notice>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={submit.busy || !changed}>
-          Save
+          {t('common.save')}
         </Button>
         <Button
           type="button"
@@ -203,7 +204,7 @@ function AdminNotificationsSection({ saved: initial, mailWorks }: { saved: strin
             });
           }}
         >
-          Send test mail
+          {t('notifications.test')}
         </Button>
       </div>
     </form>

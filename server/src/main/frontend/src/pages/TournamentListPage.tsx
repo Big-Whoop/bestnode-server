@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { ListedFollow } from '@/components/Follow';
 import { Link } from '@/components/Link';
@@ -43,7 +44,7 @@ function TournamentRow({ tournament, now }: { tournament: TournamentSummary; now
         )}
         {tournament.start?.seriesId && (
           <span className="inline-flex h-6 shrink-0 items-center rounded-md bg-muted px-2 text-xs font-semibold text-muted-foreground" data-series>
-            series
+            {t('list.series')}
           </span>
         )}
         {tournament.pause && <PauseBadge pause={tournament.pause} />}
@@ -53,29 +54,29 @@ function TournamentRow({ tournament, now }: { tournament: TournamentSummary; now
       </span>
       <span className="text-muted-foreground">
         {scheduleText(settings, tournament.challengerNames ?? (tournament.challengers ?? []).map((entrant) => partsOf(entrant).engine), tournament.entries - (tournament.challengers ?? []).length)}
-        {settings.variant === 'chess960' ? ' · Chess960' : ''} · MultiPV {settings.multiPv}
+        {settings.variant === 'chess960' ? ` · ${t('common.chess960')}` : ''} · {t('list.multiPv', { count: settings.multiPv })}
         {settings.openings ? ` · ${openingsText(settings.openings)}` : ''}
-        {settings.ponder ? ' · Ponder' : ''}
-        {settings.visibility && settings.visibility !== 'public' ? ` · ${settings.visibility} only` : ''}
-        {settings.openSlots > 0 ? ` · ${settings.openSlots} open` : ''}
+        {settings.ponder ? ` · ${t('list.ponder')}` : ''}
+        {settings.visibility && settings.visibility !== 'public' ? ` · ${t(`list.visibility.${settings.visibility}`)}` : ''}
+        {settings.openSlots > 0 ? ` · ${t('list.open', { count: settings.openSlots })}` : ''}
         {tournament.status === 'registering' && settings.autoJoin && (settings.openSlots > 0 || settings.slots.some((slot) => slot.user))
-          ? ' · auto-join'
+          ? ` · ${t('list.autoJoin')}`
           : ''}
-        {tournament.owner ? ` · by ${tournament.owner}` : ''}
+        {tournament.owner ? ` · ${t('list.by', { owner: tournament.owner })}` : ''}
       </span>
       <span className="text-right tabular-nums">
         {tournament.status === 'registering' && tournament.start?.startsAt && (
           <span className="text-muted-foreground" data-starts>
-            Starts {startsColumn(tournament.start.startsAt)} ·{' '}
+            {t('list.starts', { when: startsColumn(tournament.start.startsAt) })} ·{' '}
           </span>
         )}
         {tournament.status === 'registering' && !tournament.start?.startsAt && tournament.start?.afterName && (
           <span className="text-muted-foreground" data-starts>
-            Starts after {tournament.start.afterName} ·{' '}
+            {t('list.startsAfter', { name: tournament.start.afterName })} ·{' '}
           </span>
         )}
-        {tournament.entries} entries
-        {tournament.status !== 'registering' && ` · ${tournament.gamesPlayed}/${tournament.games} games`}
+        {t('list.entries', { count: tournament.entries })}
+        {tournament.status !== 'registering' && ` · ${t('list.games', { done: tournament.gamesPlayed, all: tournament.games })}`}
         {duration && (
           <>
             {' · '}
@@ -194,7 +195,7 @@ function RunningSection({ running, action }: { running: TournamentSummary[]; act
   return (
     <Card data-running>
       <CardHeader>
-        <h2 className="font-semibold">Running</h2>
+        <h2 className="font-semibold">{t('list.running')}</h2>
         <span className="flex items-center gap-3">
           <span className="text-muted-foreground text-sm">{running.length}</span>
           <FoldButton folded={folded} onFold={setFolded} />
@@ -214,7 +215,7 @@ function RunningSection({ running, action }: { running: TournamentSummary[]; act
               aria-expanded={moreShown}
               data-more-running
             >
-              {moreShown ? `Hide the other ${rest.length} ▴` : `${rest.length} more running ▾`}
+              {moreShown ? t('list.hideOthers', { count: rest.length }) : t('list.moreRunning', { count: rest.length })}
             </button>
           )}
           {moreShown && rest.length > 0 && (
@@ -280,11 +281,11 @@ export function TournamentListPage() {
   const [openShown, openPager] = useLocalPage('open', open);
   const { data: site } = usePolled(pauseApi.site, 10_000, []);
   const sections: { key: string; title: string; shown: TournamentSummary[]; total: number; pager?: ReactNode }[] = [
-    { key: 'invitations', title: 'Invitations', shown: invitationsShown, total: open.filter((t) => t.invited).length, pager: invitationsPager },
-    { key: 'running', title: 'Running', shown: running.data ?? [], total: (running.data ?? []).length },
-    { key: 'registering', title: 'Open for entries', shown: openShown, total: open.length, pager: openPager },
-    { key: 'finished', title: 'Finished', shown: finished.page?.tournaments ?? [], total: finished.page?.total ?? 0, pager: finished.pager },
-    { key: 'cancelled', title: 'Cancelled', shown: cancelled.page?.tournaments ?? [], total: cancelled.page?.total ?? 0, pager: cancelled.pager },
+    { key: 'invitations', title: t('list.invitations'), shown: invitationsShown, total: open.filter((t) => t.invited).length, pager: invitationsPager },
+    { key: 'running', title: t('list.running'), shown: running.data ?? [], total: (running.data ?? []).length },
+    { key: 'registering', title: t('list.openForEntries'), shown: openShown, total: open.length, pager: openPager },
+    { key: 'finished', title: t('list.finished'), shown: finished.page?.tournaments ?? [], total: finished.page?.total ?? 0, pager: finished.pager },
+    { key: 'cancelled', title: t('list.cancelled'), shown: cancelled.page?.tournaments ?? [], total: cancelled.page?.total ?? 0, pager: cancelled.pager },
   ];
   const error = running.error ?? registering.error ?? finished.error ?? cancelled.error;
   // the button sits in the header of the first list shown, so that it takes no row of its own
@@ -293,7 +294,7 @@ export function TournamentListPage() {
   const empty = loaded && !first;
   const newTournament = account && (
     <Button className="h-7 px-2.5" onClick={() => navigate('/tournaments/new')} data-new-tournament>
-      New tournament
+      {t('list.new')}
     </Button>
   );
   return (
@@ -308,7 +309,7 @@ export function TournamentListPage() {
       {!first && (empty || newTournament) && (
         <Card>
           <CardContent className="text-muted-foreground flex items-center justify-between gap-2 text-sm">
-            <span>{empty && 'No tournament yet.'}</span>
+            <span>{empty && t('list.none')}</span>
             {newTournament}
           </CardContent>
         </Card>

@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Modal } from '@/components/ui/modal';
@@ -10,25 +11,35 @@ const select =
 const PENTANOMIAL = ['LL', 'LD', 'DD+WL', 'WD', 'WW'];
 
 const MODELS = {
-  trinomial: 'Each game counted on its own (wins, draws, losses).',
-  pentanomial: 'Each pair of games from one opening with colours swapped counted as one unit, as Fishtest does.',
-} as const;
+  get trinomial() {
+    return t('h2h.model.trinomial');
+  },
+  get pentanomial() {
+    return t('h2h.model.pentanomial');
+  },
+};
 
 /** The head-to-head of `a` against `b`: Elo difference with its 95 % interval, LOS, results and pairs (F18). */
 export function HeadToHeadBody({ view, a, b, name }: { view: TournamentView; a: string; b: string; name: (entrant: string) => string }) {
   const result = headToHead(view.games, a, b);
   if (!result) {
-    return <p className="text-muted-foreground">No counted game between {name(a)} and {name(b)} yet.</p>;
+    return <p className="text-muted-foreground">{t('h2h.none', { a: name(a), b: name(b) })}</p>;
   }
   return (
     <div className="flex flex-col gap-2 tabular-nums">
       <p className="font-semibold">
-        {name(a)} vs {name(b)}: {formatElo(result.elo, 1)} <span className="text-muted-foreground">{formatError(result.error, 1)}</span> Elo, LOS{' '}
+        {name(a)} {t('h2h.vs')} {name(b)}: {formatElo(result.elo, 1)} <span className="text-muted-foreground">{formatError(result.error, 1)}</span> {t('h2h.eloLos')}{' '}
         {formatPercent(result.los, 1)}
       </p>
       <p>
-        W {result.wins} · D {result.draws} · L {result.losses} ({result.games} {result.games === 1 ? 'game' : 'games'}), score{' '}
-        {formatPercent(result.score, 1)}, draws {formatPercent(result.drawRatio, 1)}
+        {t('h2h.results', {
+          wins: result.wins,
+          draws: result.draws,
+          losses: result.losses,
+          count: result.games,
+          score: formatPercent(result.score, 1),
+          drawRatio: formatPercent(result.drawRatio, 1),
+        })}
       </p>
       {result.pairs && (
         <table className="w-full max-w-xs text-center text-xs">
@@ -56,8 +67,8 @@ export function HeadToHeadBody({ view, a, b, name }: { view: TournamentView; a: 
         <span title={MODELS[result.model]} className="underline decoration-dotted">
           {result.model}
         </span>
-        {result.pairs && ` · ${result.pairs.reduce((sum, count) => sum + count, 0)} pairs`}
-        {result.waiting && ' · 1 game waiting for its pair'}
+        {result.pairs && t('h2h.pairs', { count: result.pairs.reduce((sum, count) => sum + count, 0) })}
+        {result.waiting && ` ${t('h2h.waiting')}`}
       </p>
     </div>
   );
@@ -91,17 +102,17 @@ export function HeadToHeadDialog({
     </select>
   );
   return (
-    <Modal label="Head-to-head" onCancel={onClose}>
-      <h2 className="font-semibold">Head-to-head</h2>
+    <Modal label={t('h2h.title')} onCancel={onClose}>
+      <h2 className="font-semibold">{t('h2h.title')}</h2>
       <div className="flex flex-wrap items-center gap-2">
-        {chooser(a, b, (entrant) => onPair([entrant, b]), 'First entry')}
-        <span className="text-muted-foreground">vs</span>
-        {chooser(b, a, (entrant) => onPair([a, entrant]), 'Second entry')}
+        {chooser(a, b, (entrant) => onPair([entrant, b]), t('h2h.first'))}
+        <span className="text-muted-foreground">{t('h2h.vs')}</span>
+        {chooser(b, a, (entrant) => onPair([a, entrant]), t('h2h.second'))}
       </div>
       <HeadToHeadBody view={view} a={a} b={b} name={name} />
       <div className="flex justify-end">
         <Button data-default onClick={onClose}>
-          Close
+          {t('common.close')}
         </Button>
       </div>
     </Modal>
@@ -117,7 +128,7 @@ export function MatchBox({ view, name }: { view: TournamentView; name: (entrant:
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-semibold">Match</h2>
+        <h2 className="font-semibold">{t('h2h.match')}</h2>
       </CardHeader>
       <CardContent className="text-sm">
         <HeadToHeadBody view={view} a={match[0]} b={match[1]} name={name} />
@@ -131,6 +142,11 @@ export function summaryText(summary: StandingsSummary | null | undefined): strin
   if (!summary || summary.games === 0) {
     return null;
   }
-  const games = `${summary.games} ${summary.games === 1 ? 'game' : 'games'}`;
-  return `${games}: White ${summary.whiteWins}, draws ${summary.draws}, Black ${summary.blackWins} (${Math.round((summary.draws / summary.games) * 100)} % draws)`;
+  return t('h2h.summary', {
+    count: summary.games,
+    white: summary.whiteWins,
+    draws: summary.draws,
+    black: summary.blackWins,
+    ratio: Math.round((summary.draws / summary.games) * 100),
+  });
 }

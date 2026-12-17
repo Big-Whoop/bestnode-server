@@ -1,22 +1,25 @@
+import { locale, t } from './i18n';
 import { scaled, timePerSide } from './clock';
 import { MAX_GAMES, clockOf, oddsOf, preset, type TournamentForm } from './tournamentForm';
-import { defaultSwissRounds, swissRounds, totalGames } from './schedule';
+import { FORMATS, defaultSwissRounds, swissRounds, totalGames } from './schedule';
 import { defaultTiebreaks, tiebreakLabels } from './tiebreaks';
 import type { BookView, EngineJoin } from './types';
 
 /** The form's sections in order (F40). */
-export const SECTIONS = [
-  { id: 'format', title: 'Format' },
-  { id: 'entries', title: 'Entries' },
-  { id: 'clock', title: 'Clock' },
-  { id: 'openings', title: 'Openings' },
-  { id: 'engines', title: 'Engines and hardware' },
-  { id: 'adjudication', title: 'Adjudication' },
-  { id: 'standings', title: 'Standings' },
-  { id: 'start', title: 'Start and audience' },
-] as const;
+const SECTION_IDS = ['format', 'entries', 'clock', 'openings', 'engines', 'adjudication', 'standings', 'start'] as const;
 
-export type SectionId = (typeof SECTIONS)[number]['id'];
+export type SectionId = (typeof SECTION_IDS)[number];
+
+export const SECTIONS: readonly { id: SectionId; readonly title: string; readonly short: string }[] = SECTION_IDS.map((id) => ({
+  id,
+  get title() {
+    return t(`form.section.${id}`);
+  },
+  /** The title in the summary's narrow column. */
+  get short() {
+    return t(`form.sectionShort.${id}`);
+  },
+}));
 
 /** The section of each form field that can have a problem; the name sits above the sections. */
 const FIELD_SECTIONS: Record<string, SectionId> = {
@@ -92,7 +95,7 @@ export function presetOf(form: TournamentForm, serverPieces: number): 'none' | '
 export function clockText(form: Pick<TournamentForm, 'seconds' | 'incrementMs'> & Partial<Pick<TournamentForm, 'clockType' | 'firstMoves' | 'stages'>>): string {
   if (form.clockType === 'movetime') {
     const move = form.seconds.trim() === '' ? NaN : Number(form.seconds);
-    return Number.isFinite(move) ? `${Number(move.toFixed(3))} s per move` : '–';
+    return Number.isFinite(move) ? t('form.clock.perMove', { seconds: Number(move.toFixed(3)) }) : '–';
   }
   if ((form.firstMoves ?? '').trim() !== '' || (form.stages ?? []).length > 0) {
     // "40/120′, then 60′+15″" (F35)
@@ -108,7 +111,7 @@ export function clockText(form: Pick<TournamentForm, 'seconds' | 'incrementMs'> 
       return `${moves.trim() ? `${moves.trim()}/` : ''}${time(seconds)}${increment > 0 ? `+${Number(increment.toFixed(3))}″` : ''}`;
     };
     const all = [stage(form.firstMoves ?? '', form.seconds, form.incrementMs), ...(form.stages ?? []).map((each) => stage(each.moves, each.seconds, each.incrementMs))];
-    return all.some((each) => each.includes('NaN')) ? '–' : all.join(', then ');
+    return all.some((each) => each.includes('NaN')) ? '–' : all.join(t('form.clock.then'));
   }
   const seconds = Number(form.seconds);
   const increment = Number(form.incrementMs) / 1000;
@@ -148,10 +151,10 @@ function swissOf(form: TournamentForm): { rounds: number | null } {
 export function swissDefaultText(form: TournamentForm): string {
   const { entrants } = entriesOf(form);
   if (entrants < 2) {
-    return 'the default: log2 of the entries, rounded up, plus 2 rounds';
+    return t('form.swiss.defaultNoEntries');
   }
   const rounds = Math.min(defaultSwissRounds(entrants), entrants - 1);
-  return `the default, ${rounds} round${rounds === 1 ? '' : 's'} for ${entrants} entries`;
+  return t('form.swiss.default', { count: rounds, entries: entrants });
 }
 
 /** Whether the game count with every slot filled is above what a tournament may start with (F17); a warning only. */
@@ -181,9 +184,13 @@ export function durationText(ms: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   if (hours >= 48) {
-    return `${Math.round(hours / 24)} days`;
+    return t('form.duration.days', { days: Math.round(hours / 24) });
   }
-  return hours > 0 ? `${hours} h${rest > 0 ? ` ${rest} min` : ''}` : `${rest} min`;
+  return hours > 0
+    ? rest > 0
+      ? t('duration.hoursMinutes', { hours, minutes: rest })
+      : t('duration.hours', { hours })
+    : t('duration.minutes', { minutes: rest });
 }
 
 /** The duration line (F40 answer 4): a lower bound, rounds × one game's estimate; null without a schedule. */
@@ -193,8 +200,8 @@ export function durationLine(form: TournamentForm): string | null {
   if (rounds <= 0 || game == null) {
     return null;
   }
-  const open = Number(form.openSlots) > 0 ? ' with open slots filled' : '';
-  return `about ${durationText(rounds * game)} if every round's games run at once${open}`;
+  const duration = durationText(rounds * game);
+  return Number(form.openSlots) > 0 ? t('form.duration.lineOpen', { duration }) : t('form.duration.line', { duration });
 }
 
 /**
@@ -211,9 +218,6 @@ export function gameEstimateMs(form: TournamentForm): number | null {
   return 2 * timePerSide(scaled(timeControl ?? { initialMs, incrementMs }, largest), 60);
 }
 
-const SEEDING_NAMES = { ranking: 'seeded by ranking', random: 'seeded at random', slots: 'seeded in slot order' } as const;
-
-const PRESET_NAMES = { none: 'None', fishtest: 'Fishtest', tcec: 'TCEC', custom: 'Custom' } as const;
 
 /** The start choice of the form (F40): by hand, at a time (F34 `startsAt`), or as a series (F34). */
 export type StartMode = 'manual' | 'at' | 'series';
@@ -231,7 +235,6 @@ export interface SummaryContext {
   moment?: (iso: string) => string;
 }
 
-const VISIBILITY = { public: 'everyone', users: 'signed-in users', participants: 'participants only' } as const;
 
 /** One line in words per section (F40), for the section headers, the contents list and the summary. */
 export function summaryOf(form: TournamentForm, context: SummaryContext): Record<SectionId, string> {
@@ -241,63 +244,80 @@ export function summaryOf(form: TournamentForm, context: SummaryContext): Record
   const cycles = Number(form.cycles) || 1;
   const swissRoundCount = form.format === 'swiss' ? roundCount({ ...form, gamesPerEncounter: 1 }) : 0;
   const format = [
-    form.format === 'gauntlet' ? 'Gauntlet' : form.format === 'swiss' ? 'Swiss' : 'Round robin',
-    form.format === 'swiss' && swissRoundCount > 0 ? `${swissRoundCount} round${swissRoundCount === 1 ? '' : 's'}` : null,
-    form.format !== 'swiss' && cycles > 1 ? `${cycles} cycles` : null,
-    form.gamesPerEncounter === 2 ? 'game pairs' : 'single games',
-    form.variant === 'chess960' ? 'Chess960' : 'standard chess',
+    FORMATS[form.format] ?? FORMATS['round-robin'],
+    form.format === 'swiss' && swissRoundCount > 0 ? t('form.summary.rounds', { count: swissRoundCount }) : null,
+    form.format !== 'swiss' && cycles > 1 ? t('form.summary.cycles', { count: cycles }) : null,
+    form.gamesPerEncounter === 2 ? t('form.summary.pairs') : t('form.summary.single'),
+    form.variant === 'chess960' ? t('common.chess960') : t('form.summary.standardChess'),
   ];
   const challengers = form.format === 'gauntlet' ? form.slots.filter((slot) => slot.challenger).length : 0;
   const entries = [
-    own > 0 ? `${own} engine${own === 1 ? '' : 's'}` : null,
-    challengers > 0 ? `${challengers} challenger${challengers === 1 ? '' : 's'}` : null,
-    invited > 0 ? `${invited} invited` : null,
-    open > 0 ? `${open} open slot${open === 1 ? '' : 's'}` : null,
-    form.autoJoin && (open > 0 || invited > 0) ? 'auto-join' : null,
+    own > 0 ? t('form.summary.engines', { count: own }) : null,
+    challengers > 0 ? t('form.summary.challengers', { count: challengers }) : null,
+    invited > 0 ? t('form.summary.invited', { count: invited }) : null,
+    open > 0 ? t('form.summary.openSlots', { count: open }) : null,
+    form.autoJoin && (open > 0 || invited > 0) ? t('form.summary.autoJoin') : null,
     form.autoJoin && (open > 0 || invited > 0) ? ownEnginesWords(form.engineJoin) : null,
-    form.format === 'swiss' ? SEEDING_NAMES[form.seeding] : null,
+    form.format === 'swiss' ? t(`form.seeding.${form.seeding}`) : null,
   ].filter(Boolean);
   const preset = presetOf(form, context.serverPieces);
-  const pieces = form.tablebaseOn ? `, tablebases up to ${form.tablebasePieces}` : '';
-  const custom = [form.drawOn ? 'draw' : null, form.winOn ? 'win' : null, form.limitOn ? `${form.maxMoves} moves` : null, form.tablebaseOn ? `tablebases up to ${form.tablebasePieces}` : null]
+  const custom = [
+    form.drawOn ? t('form.summary.draw') : null,
+    form.winOn ? t('form.summary.win') : null,
+    form.limitOn ? t('form.summary.maxMoves', { count: form.maxMoves }) : null,
+    form.tablebaseOn ? t('form.summary.tablebases', { pieces: form.tablebasePieces }) : null,
+  ]
     .filter(Boolean)
     .join(', ');
-  const moment = context.moment ?? ((iso: string) => new Date(iso).toLocaleString());
+  const named = (name: string) => (form.tablebaseOn ? t('form.preset.tablebases', { preset: name, pieces: form.tablebasePieces }) : name);
+  const moment = context.moment ?? ((iso: string) => new Date(iso).toLocaleString(locale()));
   const start =
     context.startMode === 'at' && context.startsAt
       ? moment(context.startsAt)
       : context.startMode === 'series'
-        ? `Series: ${context.seriesRule ?? 'no rule yet'}`
-        : 'When you press Start';
+        ? t('form.summary.series', { rule: context.seriesRule ?? t('form.summary.noRule') })
+        : t('form.summary.manual');
   return {
     format: format.filter(Boolean).join(' · '),
-    entries: entries.length > 0 ? entries.join(', ') : 'No entries yet',
-    clock: `${clockText(form)}${Object.keys(oddsOf(form, {})).length > 0 ? ' · time odds' : ''}`,
+    entries: entries.length > 0 ? entries.join(', ') : t('form.summary.noEntries'),
+    clock: `${clockText(form)}${Object.keys(oddsOf(form, {})).length > 0 ? ` · ${t('form.summary.timeOdds')}` : ''}`,
     openings: openingsText(form, context.books),
-    engines: [`MultiPV ${form.multiPv}`, form.ponder ? 'ponder' : 'no ponder', form.maxParallel > 0 ? `${form.maxParallel} game${form.maxParallel === 1 ? '' : 's'} at once` : null]
+    engines: [
+      `MultiPV ${form.multiPv}`,
+      form.ponder ? t('form.summary.ponder') : t('form.summary.noPonder'),
+      form.maxParallel > 0 ? t('form.summary.atOnce', { count: form.maxParallel }) : null,
+    ]
       .filter(Boolean)
       .join(' · '),
-    adjudication: preset === 'custom' ? `Custom: ${custom}` : preset === 'tcec' ? `TCEC${pieces}` : preset === 'fishtest' ? `Fishtest${pieces}` : PRESET_NAMES.none,
-    standings: `${form.rated ? 'Rated' : 'Not rated'} · ${tiebreakLabels(form.tiebreaks ?? defaultTiebreaks(form.format))}`,
-    start: `${start} · ${VISIBILITY[form.visibility]}`,
+    adjudication:
+      preset === 'custom'
+        ? t('form.preset.custom', { rules: custom })
+        : preset === 'tcec'
+          ? named('TCEC')
+          : preset === 'fishtest'
+            ? named('Fishtest')
+            : t('form.preset.none'),
+    standings: `${form.rated ? t('form.summary.rated') : t('form.summary.notRated')} · ${tiebreakLabels(form.tiebreaks ?? defaultTiebreaks(form.format))}`,
+    start: `${start} · ${t(`form.visibility.${form.visibility}`)}`,
   };
 }
 
 /** Where the start positions come from, in words. */
 function openingsText(form: TournamentForm, books: BookView[]): string {
-  const per = form.positionsPer === 'encounter' ? 'each pairing its own' : 'all boards of a round the same';
+  const per = form.positionsPer === 'encounter' ? t('form.openings.perPairing') : t('form.openings.perRound');
   if (form.source === 'book') {
     const book = books.find((each) => each.id === form.book);
-    return book ? `${book.name}, ${form.bookOrder === 'random' ? 'random' : 'in order'}, ${per}` : 'Opening book, none chosen';
+    const order = form.bookOrder === 'random' ? t('form.openings.random') : t('form.openings.inOrder');
+    return book ? t('form.openings.book', { book: book.name, order, per }) : t('form.openings.noBook');
   }
   const lines = form.startFens.trim();
   if (lines === '') {
-    return form.variant === 'chess960' ? `Chess960, drawn at the start, ${per}` : 'Initial position';
+    return form.variant === 'chess960' ? t('form.openings.chess960Drawn', { per }) : t('form.openings.initial');
   }
   const count = lines.split(form.variant === 'chess960' && /^\d/.test(lines) ? /[\s,]+/ : '\n').filter((each) => each.trim() !== '').length;
   return form.variant === 'chess960' && /^\d/.test(lines)
-    ? `${count} Chess960 position${count === 1 ? '' : 's'}, ${per}`
-    : `${count} FEN${count === 1 ? '' : 's'}, ${per}`;
+    ? t('form.openings.chess960', { count, per })
+    : t('form.openings.fens', { count, per });
 }
 
 /** The kinds of start positions the Openings section offers (F40). */
@@ -330,13 +350,13 @@ export function shownFields(form: Pick<TournamentForm, 'format' | 'source' | 'st
 export function startsAtOf(local: string, now: number = Date.now()): { iso?: string; problem?: string } {
   const at = local ? new Date(local).getTime() : NaN;
   if (Number.isNaN(at)) {
-    return { problem: 'choose a date and time' };
+    return { problem: t('form.startsAt.choose') };
   }
   if (at < now + 60_000) {
-    return { problem: 'at least a minute ahead' };
+    return { problem: t('form.startsAt.minute') };
   }
   if (at > now + 90 * 86_400_000) {
-    return { problem: 'at most 90 days ahead' };
+    return { problem: t('form.startsAt.days') };
   }
   return { iso: new Date(at).toISOString() };
 }
@@ -348,11 +368,18 @@ export function startsAtOf(local: string, now: number = Date.now()): { iso?: str
 export function ownEnginesWords(join: readonly EngineJoin[]): string | null {
   const sameClient = join.includes('same-client');
   const otherClients = join.includes('other-clients');
-  const yours = sameClient && otherClients ? 'yours' : sameClient ? 'yours from the same client' : otherClients ? 'yours from other clients' : null;
+  const yours =
+    sameClient && otherClients
+      ? t('form.join.yours')
+      : sameClient
+        ? t('form.join.yoursSame')
+        : otherClients
+          ? t('form.join.yoursOther')
+          : null;
   if (!join.includes('other-users')) {
-    return yours ? `auto-join only ${yours}` : null;
+    return yours ? t('form.join.only', { yours }) : null;
   }
-  return yours ? `auto-join also ${yours}` : null;
+  return yours ? t('form.join.also', { yours }) : null;
 }
 
 /** Whose engines auto-join adds (F41), as the tournament page names it; settings stored before F41 let everyone in. */
@@ -360,9 +387,16 @@ export function engineJoinText(join: readonly EngineJoin[] | null | undefined): 
   const choices = join ?? ['same-client', 'other-clients', 'other-users'];
   const sameClient = choices.includes('same-client');
   const otherClients = choices.includes('other-clients');
-  const owners = sameClient && otherClients ? "the owner's" : sameClient ? "the owner's from clients already in" : otherClients ? "the owner's from further clients" : null;
+  const owners =
+    sameClient && otherClients
+      ? t('join.owners')
+      : sameClient
+        ? t('join.ownersSame')
+        : otherClients
+          ? t('join.ownersOther')
+          : null;
   if (!choices.includes('other-users')) {
-    return `only ${owners ?? "the owner's"}`;
+    return t('join.only', { owners: owners ?? t('join.owners') });
   }
-  return owners ? `${owners} and other users'` : "other users' only";
+  return owners ? t('join.andOthers', { owners }) : t('join.othersOnly');
 }

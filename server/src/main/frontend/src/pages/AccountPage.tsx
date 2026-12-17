@@ -1,3 +1,5 @@
+import { Rich } from '@/components/Rich';
+import { detect, LANGUAGES, locale, t } from '@/lib/i18n';
 import { useState } from 'react';
 import { Field, input, NewPassword, Notice, Problem, Redirect, useSubmit } from '@/components/Form';
 import { Button } from '@/components/ui/button';
@@ -17,7 +19,7 @@ export function linkUrl(location: Pick<Location, 'protocol' | 'host'> = window.l
 }
 
 function when(iso: string | null | undefined): string {
-  return iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'never';
+  return iso ? new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : t('account.never');
 }
 
 /** A token shown once, with a copy button and where it goes. */
@@ -25,7 +27,7 @@ function TokenShown({ token, onClose }: { token: NewToken; onClose: () => void }
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex flex-col gap-2 rounded-md border border-warning/50 bg-warning/10 p-3 text-sm">
-      <span className="font-medium">The token of {token.name}. It is shown only now.</span>
+      <span className="font-medium">{t('account.tokenOf', { name: token.name })}</span>
       <div className="flex gap-2">
         <code className="bg-background min-w-0 flex-1 truncate rounded border border-border px-2 py-1 font-mono text-xs" data-testid="token">
           {token.token}
@@ -39,15 +41,14 @@ function TokenShown({ token, onClose }: { token: NewToken; onClose: () => void }
             )
           }
         >
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? t('account.copied') : t('account.copy')}
         </Button>
       </div>
       <span className="text-muted-foreground text-xs">
-        In the client's web UI, add the server <code className="font-mono">{linkUrl()}</code> with this token; or in its
-        settings file set <code className="font-mono">url: {linkUrl()}</code> and <code className="font-mono">token:</code> to it.
+        <Rich k="account.tokenWhere" params={{ url: linkUrl() }} tags={{ code: (text) => <code className="font-mono">{text}</code> }} />
       </span>
       <Button variant="ghost" className="self-start" onClick={onClose}>
-        Done
+        {t('account.done')}
       </Button>
     </div>
   );
@@ -63,10 +64,10 @@ function Machine({ client, reload }: { client: AccountClient; reload: () => void
   if (editing == null) {
     return (
       <span className="flex items-center gap-2 text-xs">
-        <span className="text-muted-foreground">Machine:</span>
-        <span className={client.machine ? '' : 'text-muted-foreground italic'}>{client.machine || 'not described'}</span>
+        <span className="text-muted-foreground">{t('account.machine')}</span>
+        <span className={client.machine ? '' : 'text-muted-foreground italic'}>{client.machine || t('account.notDescribed')}</span>
         <Button variant="ghost" className="h-6 px-2 text-xs" onClick={() => setEditing(client.machine ?? '')}>
-          Edit
+          {t('account.edit')}
         </Button>
       </span>
     );
@@ -89,19 +90,19 @@ function Machine({ client, reload }: { client: AccountClient; reload: () => void
           className={`${input} min-w-0 flex-1 sm:max-w-md`}
           value={editing}
           maxLength={MAX_MACHINE}
-          placeholder="e.g. Ryzen 9 9950X, 64 GB"
-          aria-label={`Machine of ${client.fullName}`}
+          placeholder={t('account.machineExample')}
+          aria-label={t('account.machineOf', { client: client.fullName })}
           onChange={(e) => setEditing(e.target.value)}
           autoFocus
         />
         <Button type="submit" variant="outline" disabled={submit.busy}>
-          Save
+          {t('common.save')}
         </Button>
         <Button type="button" variant="ghost" onClick={() => setEditing(null)}>
-          Cancel
+          {t('common.cancel')}
         </Button>
       </div>
-      <span className="text-muted-foreground text-xs">Shown in the rankings next to this client's engines; up to {MAX_MACHINE} characters.</span>
+      <span className="text-muted-foreground text-xs">{t('account.machineHint', { count: MAX_MACHINE })}</span>
       <Problem text={submit.problems.machine ?? submit.failure} />
     </form>
   );
@@ -113,7 +114,7 @@ function ClientRow({ client, reload, show }: { client: AccountClient; reload: ()
   // each engine by the name it is shown under, with its UCI name where its owner gave it another (F23)
   const engines = (client.engines ?? []).map((engine) => {
     const shown = engine.displayName ?? engine.idName ?? engine.name;
-    return engine.idName && engine.idName !== shown ? `${shown} (UCI ${engine.idName})` : shown;
+    return engine.idName && engine.idName !== shown ? t('account.uciName', { name: shown, uci: engine.idName }) : shown;
   });
   return (
     <div className="flex flex-col gap-1 px-3 py-2 text-sm">
@@ -135,45 +136,45 @@ function ClientRow({ client, reload, show }: { client: AccountClient; reload: ()
           >
             <input className={`${input} w-48`} value={renaming} onChange={(e) => setRenaming(e.target.value)} autoFocus />
             <Button type="submit" variant="outline" disabled={submit.busy}>
-              Save
+              {t('common.save')}
             </Button>
             <Button type="button" variant="ghost" onClick={() => setRenaming(null)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
           </form>
         )}
-        <span className="text-muted-foreground text-xs">token …{client.tokenHint}</span>
+        <span className="text-muted-foreground text-xs">{t('account.tokenHint', { hint: client.tokenHint })}</span>
         <span className="flex-1" />
         {renaming == null && (
           <>
             <Button variant="ghost" onClick={() => setRenaming(client.name)}>
-              Rename
+              {t('account.rename')}
             </Button>
             <Button
               variant="ghost"
               onClick={() => {
-                if (window.confirm(`A new token for ${client.fullName}? The old one stops working at once.`)) {
+                if (window.confirm(t('account.newTokenQuestion', { client: client.fullName }))) {
                   void submit.run(() => accountApi.newToken(client.name).then(show));
                 }
               }}
             >
-              New token
+              {t('account.newToken')}
             </Button>
             <Button
               variant="ghost"
               onClick={() => {
-                if (window.confirm(`Delete ${client.fullName}? Its token stops working.`)) {
+                if (window.confirm(t('account.deleteQuestion', { client: client.fullName }))) {
                   void submit.run(() => accountApi.deleteClient(client.name)).then((ok) => ok && reload());
                 }
               }}
             >
-              Delete
+              {t('account.delete')}
             </Button>
           </>
         )}
       </div>
       <span className="text-muted-foreground text-xs">
-        created {when(client.createdAt)} · last connected {when(client.lastSeenAt)}
+        {t('account.created', { created: when(client.createdAt), seen: when(client.lastSeenAt) })}
         {engines.length > 0 && ` · ${engines.join(', ')}`}
       </span>
       <Machine client={client} reload={reload} />
@@ -192,12 +193,11 @@ function Clients() {
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-semibold">Clients</h2>
+        <h2 className="font-semibold">{t('account.clients')}</h2>
         <span className="text-muted-foreground text-sm">{clients?.length ?? ''}</span>
       </CardHeader>
       <CardContent className="text-muted-foreground text-xs">
-        A client runs your engines and plays for you. Click Connect in its web UI to approve it here in the browser, or
-        create one by hand and copy its token into the client.
+        {t('account.clientsText')}
       </CardContent>
       {token && (
         <CardContent>
@@ -225,11 +225,16 @@ function Clients() {
         ))}
         {clients && clients.length === 0 && (
           <p className="text-muted-foreground px-3 py-2 text-sm">
-            No client yet.{' '}
-            <Link href="/play" className="text-foreground underline">
-              Play with your engines
-            </Link>{' '}
-            shows how to get one.
+            <Rich
+              k="account.noClient"
+              tags={{
+                link: (text) => (
+                  <Link href="/play" className="text-foreground underline">
+                    {text}
+                  </Link>
+                ),
+              }}
+            />
           </p>
         )}
       </div>
@@ -246,14 +251,51 @@ function Clients() {
           }}
         >
           <div className="w-60">
-            <Field label="New client" problem={submit.problems.name ?? submit.failure ?? undefined} hint="e.g. the machine's name">
+            <Field label={t('account.newClient')} problem={submit.problems.name ?? submit.failure ?? undefined} hint={t('account.newClientHint')}>
               <input className={input} value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
           </div>
           <Button type="submit" variant="outline" disabled={submit.busy || !name.trim()} className="mb-5">
-            Create
+            {t('account.create')}
           </Button>
         </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The language of the site for this account (F48): Automatic (the browser's) or one per language file. */
+function LanguageChoice({ setting }: { setting: string | null }) {
+  const { refresh } = useSession();
+  const submit = useSubmit();
+  const languages = Object.entries(LANGUAGES).sort(([, a], [, b]) => a.name.localeCompare(b.name));
+  return (
+    <Card data-language>
+      <CardHeader>
+        <h2 className="font-semibold">{t('account.language')}</h2>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-1">
+        <select
+          className={`${input} max-w-xs`}
+          aria-label={t('account.language')}
+          value={setting ?? ''}
+          disabled={submit.busy}
+          onChange={(event) =>
+            void submit.run(async () => {
+              await accountApi.setLanguage(event.target.value || null);
+              await refresh();
+            })
+          }
+        >
+          <option value="">{t('account.automatic', { language: LANGUAGES[detect(navigator.languages)].name })}</option>
+          {languages.map(([code, { name }]) => (
+            <option key={code} value={code}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <span className="text-muted-foreground text-xs">{t('account.languageHint')}</span>
+        <Problem text={submit.failure} />
       </CardContent>
     </Card>
   );
@@ -267,7 +309,7 @@ function ChangePassword() {
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-semibold">Change the password</h2>
+        <h2 className="font-semibold">{t('account.changePassword')}</h2>
       </CardHeader>
       <CardContent>
         <form
@@ -284,14 +326,14 @@ function ChangePassword() {
             });
           }}
         >
-          <Field label="Current password" problem={submit.problems.current}>
+          <Field label={t('account.currentPassword')} problem={submit.problems.current}>
             <input className={input} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
           </Field>
-          <NewPassword value={password} onChange={setPassword} problem={submit.problems.password} label="New password" />
+          <NewPassword value={password} onChange={setPassword} problem={submit.problems.password} label={t('auth.newPassword')} />
           <Problem text={submit.failure} />
-          {done && <Notice>The password is changed. Every other session is signed out.</Notice>}
+          {done && <Notice>{t('account.changed')}</Notice>}
           <Button type="submit" className="self-start" disabled={submit.busy || !current || !passwordOk(password)}>
-            Change
+            {t('account.change')}
           </Button>
         </form>
       </CardContent>
@@ -313,13 +355,13 @@ function CloseAccount({ username }: { username: string }) {
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-semibold">Close the account</h2>
+        <h2 className="font-semibold">{t('account.closeTitle')}</h2>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">
         {!open ? (
           <>
             <p className="text-muted-foreground">
-              Closing your account is final. Your games stay on the site under your username, which nobody else can take.
+              {t('account.closeText')}
             </p>
             <Button
               variant="outline"
@@ -332,7 +374,7 @@ function CloseAccount({ username }: { username: string }) {
               }
               data-close-account
             >
-              Close account…
+              {t('account.closeButton')}
             </Button>
           </>
         ) : (
@@ -348,25 +390,25 @@ function CloseAccount({ username }: { username: string }) {
               });
             }}
           >
-            <p>When you close your account:</p>
+            <p>{t('account.whenClosed')}</p>
             <ul className="list-disc pl-5">
-              {closure && closureLines(closure).map((line) => <li key={line}>{line[0].toUpperCase() + line.slice(1)}.</li>)}
+              {closure && closureLines(closure).map((line) => <li key={line}>{line[0].toLocaleUpperCase(locale()) + line.slice(1)}.</li>)}
             </ul>
-            <p className="font-medium text-danger">This cannot be undone.</p>
-            <PrivacyLink after=" for what this site keeps and deletes." />
-            <Field label={`Type your username, ${username}`}>
+            <p className="font-medium text-danger">{t('account.final')}</p>
+            <PrivacyLink text="privacy.closing" />
+            <Field label={t('account.typeName', { username })}>
               <input className={input} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
             </Field>
-            <Field label="Password" problem={submit.problems.password}>
+            <Field label={t('auth.password')} problem={submit.problems.password}>
               <input className={input} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             </Field>
             <Problem text={submit.failure} />
             <div className="flex gap-2">
               <Button type="submit" variant="outline" className="text-danger" disabled={submit.busy || !password || !typedName(typed, username)}>
-                Close my account
+                {t('account.closeMine')}
               </Button>
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-                Keep it
+                {t('account.keep')}
               </Button>
             </div>
           </form>
@@ -391,7 +433,7 @@ export function AccountPage() {
     return (
       <Card className="mx-auto max-w-2xl">
         <CardContent className="text-sm">
-          This site runs in yolo mode: there are no accounts, everyone acts as the one admin, and clients connect with a name only.
+          {t('account.yolo')}
         </CardContent>
       </Card>
     );
@@ -404,13 +446,13 @@ export function AccountPage() {
             <h1 className="text-lg font-semibold">{account.username}</h1>
             <p className="text-muted-foreground text-sm">
               {account.email}
-              {account.admin && ' · admin'}
+              {account.admin && ` · ${t('account.admin')}`}
             </p>
           </div>
           <Button
             variant="outline"
             onClick={() => {
-              if (window.confirm('Sign out on every device, this one included?')) {
+              if (window.confirm(t('account.signOutQuestion'))) {
                 void submit.run(() => accountApi.signOutEverywhere()).then(async (ok) => {
                   if (ok) {
                     await refresh();
@@ -420,11 +462,12 @@ export function AccountPage() {
               }
             }}
           >
-            Sign out everywhere
+            {t('account.signOutEverywhere')}
           </Button>
         </CardHeader>
         <Problem text={submit.failure} />
       </Card>
+      <LanguageChoice setting={account.language ?? null} />
       <Clients />
       <ChangePassword />
       <CloseAccount username={account.username} />

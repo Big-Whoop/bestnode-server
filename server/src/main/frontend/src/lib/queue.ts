@@ -1,32 +1,20 @@
+import { t } from './i18n';
 import { clockTime } from './pause';
 import type { QueueView } from './types';
 
 /** 1st, 2nd, 3rd, 4th, … 11th, 12th, 13th, 21st. */
 export function ordinal(n: number): string {
-  const tens = n % 100;
-  if (tens >= 11 && tens <= 13) {
-    return `${n}th`;
-  }
-  switch (n % 10) {
-    case 1:
-      return `${n}st`;
-    case 2:
-      return `${n}nd`;
-    case 3:
-      return `${n}rd`;
-    default:
-      return `${n}th`;
-  }
+  return t('common.ordinal', { count: n });
 }
 
 /** The badge of a queued tournament, such as "Queued (2nd)"; empty when it is not queued (F33). */
 export function queueBadge(position: number | null | undefined): string {
-  return position && position > 0 ? `Queued (${ordinal(position)})` : '';
+  return position && position > 0 ? t('queue.badge', { position: ordinal(position) }) : '';
 }
 
 /** The running tournament in words: its name, or "the owner's running tournament" when it is not public. */
 function runningName(queue: QueueView): string {
-  return queue.running?.name ?? "the owner's running tournament";
+  return queue.running?.name ?? t('queue.ownersRunning');
 }
 
 /**
@@ -39,20 +27,22 @@ export function queueLine(queue: QueueView | null | undefined): string {
   }
   if (queue.position > 0) {
     const before = queue.position - 1;
-    const others = before === 0 ? '' : before === 1 ? ' and the tournament queued before it' : ` and the ${before} tournaments queued before it`;
+    const running = runningName(queue);
     return queue.running
       ? before === 0
-        ? `Queued: starts by itself when ${runningName(queue)} ends.`
-        : `Queued: starts by itself after ${runningName(queue)}${others}.`
-      : `Queued: starts by itself in a moment.`;
+        ? t('queue.whenEnds', { running })
+        : before === 1
+          ? t('queue.afterOne', { running })
+          : t('queue.afterMany', { running, count: String(before) })
+      : t('queue.moment');
   }
-  return queue.running ? `Starts by itself when ${runningName(queue)} ends, if you queue it.` : '';
+  return queue.running ? t('queue.ifQueued', { running: runningName(queue) }) : '';
 }
 
 /** Why the start from the queue was refused, in one sentence; empty when it was not (F33). */
 export function refusalLine(queue: QueueView | null | undefined, time: (iso: string) => string = clockTime): string {
   const refusal = queue?.refusal;
-  return refusal ? `Could not start by itself at ${time(refusal.at)}: ${refusal.reason}. Start it or queue it again.` : '';
+  return refusal ? t('queue.refused', { time: time(refusal.at), reason: refusal.reason }) : '';
 }
 
 /**

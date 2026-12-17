@@ -109,14 +109,14 @@ public class UserManagementController {
 	}
 
 	private Mono<Void> accountsOn() {
-		return properties.yolo() ? Mono.error(Refusal.notFound("there are no accounts in yolo mode")) : Mono.empty();
+		return properties.yolo() ? Mono.error(Refusal.notFound("server.account.thereAreNoAccounts")) : Mono.empty();
 	}
 
 	private Mono<Void> signedIn(Account account) {
 		if (properties.yolo() || account != null && account.yolo()) {
-			return Mono.error(Refusal.notFound("there are no accounts in yolo mode"));
+			return Mono.error(Refusal.notFound("server.account.thereAreNoAccounts"));
 		}
-		return account == null ? Mono.error(Refusal.unauthorized("sign in first")) : Mono.empty();
+		return account == null ? Mono.error(Refusal.unauthorized("server.account.signFirst")) : Mono.empty();
 	}
 
 	public record PasswordBody(String password) {

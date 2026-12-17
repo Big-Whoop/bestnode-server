@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { Problem, useSubmit } from '@/components/Form';
 import { Button } from '@/components/ui/button';
@@ -67,18 +68,17 @@ export function TablebaseCard({ onChanged }: { onChanged?: () => void }) {
   };
   return (
     <div className="flex flex-col gap-2" data-tablebases>
-      <span className="text-sm font-semibold">Tablebases</span>
+      <span className="text-sm font-semibold">{t('tablebases.title')}</span>
       <span className="text-sm" data-tablebases-state>
         {stateLine(view)}
       </span>
       {view.off ? (
         <span className="text-muted-foreground text-xs" data-tablebases-off>
-          Downloads are off: {view.off}. Set bestnode.tablebases.download.folder (BESTNODE_TABLEBASE_FOLDER) to a folder the
-          server may write to; tables in bestnode.tablebases.syzygy-paths are used as before.
+          {t('tablebases.off', { reason: view.off })}
         </span>
       ) : (
         <>
-          <div className="flex flex-col gap-1" role="radiogroup" aria-label="Tablebases to have">
+          <div className="flex flex-col gap-1" role="radiogroup" aria-label={t('tablebases.toHave')}>
             {[0, 5, 6].map((target) => {
               const needs = target > 0 ? toDownload(view, target) : 0;
               return (
@@ -93,7 +93,7 @@ export function TablebaseCard({ onChanged }: { onChanged?: () => void }) {
                   <span>{targetLabel(view, target)}</span>
                   {target > 0 && (
                     <span className="text-muted-foreground text-xs">
-                      {needs > 0 ? `${size(needs)} to download` : 'all there'}
+                      {needs > 0 ? t('tablebases.toDownload', { size: size(needs) }) : t('tablebases.allThere')}
                     </span>
                   )}
                 </label>
@@ -101,8 +101,8 @@ export function TablebaseCard({ onChanged }: { onChanged?: () => void }) {
             })}
           </div>
           <span className="text-muted-foreground text-xs">
-            {view.freeBytes != null ? `${size(view.freeBytes)} free in ${view.folder}` : `Folder: ${view.folder}`}. Only the
-            WDL files are downloaded, one at a time, each checked against its SHA-256; a complete level is used at once.
+            {view.freeBytes != null ? t('tablebases.free', { size: size(view.freeBytes), folder: view.folder ?? '' }) : t('tablebases.folder', { folder: view.folder ?? '' })}{' '}
+            {t('tablebases.wdlOnly')}
           </span>
           {short && (
             <span className="text-sm text-warning" data-tablebases-short>
@@ -121,12 +121,12 @@ export function TablebaseCard({ onChanged }: { onChanged?: () => void }) {
                 <div className="h-full bg-info-strong" style={{ width: `${bar.total > 0 ? (100 * bar.done) / bar.total : 0}%` }} />
               </div>
               <span className="text-sm">
-                {view.state === 'paused' ? 'Paused. ' : ''}
+                {view.state === 'paused' ? `${t('tablebases.pausedPrefix')} ` : ''}
                 {progressLine(view)}
               </span>
               {view.state === 'downloading' && view.current && (
                 <span className="text-muted-foreground text-xs">
-                  {view.current.checking ? 'Checking' : 'Downloading'} {view.current.name}
+                  {t(view.current.checking ? 'tablebases.checking' : 'tablebases.downloading', { name: view.current.name })}
                 </span>
               )}
             </div>
@@ -139,31 +139,31 @@ export function TablebaseCard({ onChanged }: { onChanged?: () => void }) {
           {view.state === 'done' && view.target > 0 && (
             <span className="text-sm" data-tablebases-done>
               {view.available >= view.target
-                ? `Active: complete up to ${view.available} pieces`
-                : `Downloaded up to ${view.target} pieces; the server uses up to ${view.available} (bestnode.tablebases.max-pieces)`}
-              {view.changedAt ? ` since ${when(view.changedAt)}` : ''}.
+                ? t('tablebases.active', { count: view.available })
+                : t('tablebases.downloadedOnly', { target: view.target, count: view.available })}
+              {view.changedAt ? ` ${t('tablebases.since', { when: when(view.changedAt) })}` : ''}.
             </span>
           )}
           <Problem text={submit.failure} />
           <div className="flex flex-wrap gap-2">
             {chosen !== view.target && (
               <Button disabled={submit.busy || (!removes && short != null)} onClick={apply}>
-                {chosen > view.target ? (rest > 0 ? 'Download' : 'Use') : removes ? 'Remove' : 'Set'}
+                {chosen > view.target ? (rest > 0 ? t('tablebases.download') : t('tablebases.use')) : removes ? t('tablebases.remove') : t('tablebases.set')}
               </Button>
             )}
             {view.state === 'downloading' && (
               <Button variant="outline" disabled={submit.busy} onClick={() => void submit.run(async () => setView(await tablebasesApi.pause()))}>
-                Pause
+                {t('common.pause')}
               </Button>
             )}
             {(view.state === 'paused' || view.state === 'failed') && (
               <Button variant="outline" disabled={submit.busy} onClick={() => void submit.run(async () => setView(await tablebasesApi.resume()))}>
-                Resume
+                {t('common.resume')}
               </Button>
             )}
             {view.state === 'done' && view.target > 0 && (
               <Button variant="outline" disabled={submit.busy} onClick={() => void submit.run(async () => setView(await tablebasesApi.check()))}>
-                Check files
+                {t('tablebases.checkFiles')}
               </Button>
             )}
           </div>

@@ -1,5 +1,7 @@
 package ch.fahsel.bestnode.server.account;
 
+import ch.fahsel.bestnode.server.i18n.Text;
+
 import ch.fahsel.bestnode.server.game.SiteProperties;
 import java.time.Duration;
 import java.time.Instant;
@@ -95,12 +97,12 @@ public class ClientAccounts {
 	private Mono<NewToken> create(UUID userId, String username, String name) {
 		return store.count(userId).flatMap(count -> {
 			if (count >= properties.maxClients()) {
-				return Mono.error(Refusal.conflict("name", "a user has at most " + properties.maxClients() + " clients"));
+				return Mono.error(Refusal.conflict("name", "server.clients.userHasAtMost", "maxClients", properties.maxClients()));
 			}
 			String token = Secrets.clientToken();
 			return store.create(UUID.randomUUID(), userId, name, Secrets.hash(token), hint(token), Instant.now())
 				.onErrorMap(DataIntegrityViolationException.class,
-						error -> Refusal.conflict("name", "you already have a client called " + name))
+						error -> Refusal.conflict("name", "server.clients.youAlreadyHaveClient", "name", name))
 				.doOnSuccess(done -> LOG.info("Client {}/{} created", username, name))
 				.thenReturn(new NewToken(username + "/" + name, token));
 		});
@@ -109,7 +111,7 @@ public class ClientAccounts {
 	/** A new token for a client; the old one stops working and a client connected with it is closed. */
 	Mono<NewToken> newToken(Account account, String name) {
 		return store.client(account.id(), name)
-			.switchIfEmpty(Mono.error(Refusal.notFound("you have no client called " + name)))
+			.switchIfEmpty(Mono.error(Refusal.notFound("server.clients.youHaveNoClient", "name", name)))
 			.flatMap(client -> {
 				String token = Secrets.clientToken();
 				String qualified = account.username() + "/" + client.name();
@@ -124,10 +126,10 @@ public class ClientAccounts {
 
 	Mono<Void> rename(Account account, String name, String newName) {
 		return checkedName(newName).then(store.client(account.id(), name))
-			.switchIfEmpty(Mono.error(Refusal.notFound("you have no client called " + name)))
+			.switchIfEmpty(Mono.error(Refusal.notFound("server.clients.youHaveNoClient", "name", name)))
 			.flatMap(client -> unused(account, client).then(store.rename(client.id(), newName.strip()))
 				.onErrorMap(DataIntegrityViolationException.class,
-						error -> Refusal.conflict("name", "you already have a client called " + newName))
+						error -> Refusal.conflict("name", "server.clients.youAlreadyHaveClient2", "newName", newName))
 				.doOnSuccess(done -> revocations.renamed(account.username() + "/" + client.name())));
 	}
 
@@ -138,16 +140,16 @@ public class ClientAccounts {
 	Mono<Void> machine(Account account, String name, String machine) {
 		String text = machine == null || machine.isBlank() ? null : machine.strip();
 		if (text != null && text.length() > MAX_MACHINE) {
-			return Mono.error(Refusal.invalid("machine", "at most " + MAX_MACHINE + " characters"));
+			return Mono.error(Refusal.invalid("machine", "server.clients.atMostCharacters", "max", MAX_MACHINE));
 		}
 		return store.client(account.id(), name)
-			.switchIfEmpty(Mono.error(Refusal.notFound("you have no client called " + name)))
+			.switchIfEmpty(Mono.error(Refusal.notFound("server.clients.youHaveNoClient", "name", name)))
 			.flatMap(client -> store.machine(client.id(), text));
 	}
 
 	Mono<Void> delete(Account account, String name) {
 		return store.client(account.id(), name)
-			.switchIfEmpty(Mono.error(Refusal.notFound("you have no client called " + name)))
+			.switchIfEmpty(Mono.error(Refusal.notFound("server.clients.youHaveNoClient", "name", name)))
 			.flatMap(client -> unused(account, client).then(store.delete(client.id()))
 				.doOnSuccess(done -> {
 					LOG.info("Client {}/{} deleted", account.username(), client.name());
@@ -157,8 +159,7 @@ public class ClientAccounts {
 
 	private Mono<Void> unused(Account account, ClientStore.StoredClient client) {
 		return use.inUse(account.username() + "/" + client.name())
-			.flatMap(used -> used ? Mono.error(Refusal.conflict(null, "the client " + client.name()
-					+ " plays or has an entry in a tournament that is not finished")) : Mono.<Void>empty());
+			.flatMap(used -> used ? Mono.error(Refusal.conflict(null, "server.clients.clientPlaysHasEntry", "name", client.name())) : Mono.<Void>empty());
 	}
 
 	// Device authorization (RFC 8628)
@@ -172,11 +173,11 @@ public class ClientAccounts {
 			String sw = software == null || software.isBlank() ? null
 					: software.strip().substring(0, Math.min(100, software.strip().length()));
 			if (sw != null && sw.chars().anyMatch(Character::isISOControl)) {
-				return Mono.error(Refusal.invalid("software", "printable characters"));
+				return Mono.error(Refusal.invalid("software", "server.clients.printableCharacters"));
 			}
 			return store.deleteExpiredAuthorizations(now).then(store.countPending(now)).flatMap(pending -> {
 				if (pending >= MAX_PENDING) {
-					return Mono.error(new Refusal(503, null, "too many clients wait for approval; try again later"));
+					return Mono.error(new Refusal(503, null, "server.clients.tooManyClientsWait"));
 				}
 				// a new pair of codes on each try: a user code may already be taken by a pending authorization
 				return Mono.defer(() -> {
@@ -249,7 +250,7 @@ public class ClientAccounts {
 			return store.pendingByUserCode(normalCode(userCode), Instant.now())
 				.switchIfEmpty(Mono.defer(() -> {
 					throttle.record(key, WRONG_CODES_WINDOW, Instant.now());
-					return Mono.error(Refusal.notFound("no client waits with this code; it may have expired"));
+					return Mono.error(Refusal.notFound("server.clients.noClientWaitsWith"));
 				}));
 		});
 	}
@@ -305,17 +306,17 @@ public class ClientAccounts {
 	}
 
 	private static Mono<Void> checkedName(String name) {
-		String problem = name == null ? "a name is needed" : validName(name.strip());
+		Text problem = name == null ? Text.of("server.clients.nameNeeded") : validName(name.strip());
 		return problem == null ? Mono.empty() : Mono.error(Refusal.invalid("name", problem));
 	}
 
 	/** Why a client name is not valid, or {@code null}: 1 to 100 printable characters without {@code /}. */
-	static String validName(String name) {
+	static Text validName(String name) {
 		if (name.isEmpty() || name.length() > MAX_NAME || name.chars().anyMatch(Character::isISOControl)) {
-			return "1 to " + MAX_NAME + " printable characters";
+			return Text.of("server.clients.nameLength", "max", MAX_NAME);
 		}
 		if (name.contains("/")) {
-			return "no / in the name";
+			return Text.of("server.clients.noSlash");
 		}
 		return null;
 	}

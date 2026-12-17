@@ -21,7 +21,7 @@ describe('schedule (F17)', () => {
     expect(totalGames({ format: 'gauntlet', gamesPerEncounter: 2, cycles: 50 }, 7, 2)).toBe(1000);
     const slots = [{ engine: { client: 'a/pc', engine: 'sf' }, challenger: true }, { user: 'b', challenger: true }, { user: 'c' }];
     expect(sizeText({ format: 'gauntlet', gamesPerEncounter: 2, cycles: 50, slots, openSlots: 4 })).toBe(
-      '2 challengers × 5 field · 20 games per cycle · 1000 games',
+      '2 challengers × 5 field · 20 games per cycle · 1,000 games',
     );
     expect(sizeText({ format: 'round-robin', gamesPerEncounter: 1, cycles: 1, slots, openSlots: 3 })).toBe('6 entries · 15 games');
   });

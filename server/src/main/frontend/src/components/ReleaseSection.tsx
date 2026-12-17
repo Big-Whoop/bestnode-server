@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+import { Rich } from '@/components/Rich';
 import { useEffect, useState } from 'react';
 import { Problem, useSubmit } from '@/components/Form';
 import { Button } from '@/components/ui/button';
@@ -27,49 +29,51 @@ export function ReleaseSection({ update, onSkip }: { update: SiteUpdate | null; 
   return (
     <div className="flex flex-col gap-1 text-sm" data-release>
       <span>
-        This server runs <span className="font-semibold">{release.version}</span>
-        {earlyAccess ? ' in early access: it installs every release once no game runs.' : '.'}
+        <Rich
+          k={earlyAccess ? 'release.runsEarly' : 'release.runs'}
+          params={{ version: release.version }}
+          tags={{ b: (text) => <span className="font-semibold">{text}</span> }}
+        />
       </span>
       <span className="text-muted-foreground text-xs">
-        {release.selfUpdate ? 'Self-update on' : 'Self-update off'}
+        {release.selfUpdate ? t('release.selfUpdateOn') : t('release.selfUpdateOff')}
         {release.selfUpdateNote ? `: ${release.selfUpdateNote}` : ''}.
       </span>
       {release.latest ? (
         <span>
-          Newest release: {release.latest}
+          {t('release.newest', { version: release.latest })}
           {release.notes && (
             <>
               {' '}
               (
               <a className="underline" href={release.notes} target="_blank" rel="noreferrer">
-                notes
+                {t('release.notes')}
               </a>
               )
             </>
           )}
-          {release.prepared.includes(release.latest) ? ', downloaded and verified.' : '.'}
+          {release.prepared.includes(release.latest) ? t('release.verified') : '.'}
         </span>
       ) : (
         <span className="text-muted-foreground">
-          {release.checking ?? 'No newer release'}
-          {release.lastCheck ? ` (checked ${when(release.lastCheck)})` : ''}.
+          {release.checking ?? t('release.noNewer')}
+          {release.lastCheck ? ` ${t('release.checked', { when: when(release.lastCheck) })}` : ''}.
         </span>
       )}
-      {release.preparing && <span className="text-muted-foreground">Downloading {release.preparing}…</span>}
+      {release.preparing && <span className="text-muted-foreground">{t('release.downloading', { version: release.preparing })}</span>}
       {release.failure && <span className="text-danger">{release.failure}</span>}
       {release.broken && (
         <span className="text-danger">
-          {release.broken.version} was undone: {release.broken.reason}
+          {t('release.undone', { version: release.broken.version, reason: release.broken.reason })}
         </span>
       )}
       {waiting && (
         <span className="text-warning" data-early-access>
-          Early access installs {waiting.serverVersion} once {waiting.runningGames ?? 0} running{' '}
-          {waiting.runningGames === 1 ? 'game has' : 'games have'} ended.
+          {t('release.earlyWaits', { version: waiting.serverVersion ?? '', count: waiting.runningGames ?? 0 })}
         </span>
       )}
       {release.skipped.length > 0 && (
-        <span className="text-muted-foreground text-xs">Skipped: {release.skipped.join(', ')}.</span>
+        <span className="text-muted-foreground text-xs">{t('release.skipped', { versions: release.skipped.join(', ') })}</span>
       )}
       <Problem text={submit.failure} />
       <div className="flex flex-wrap gap-2">
@@ -79,7 +83,7 @@ export function ReleaseSection({ update, onSkip }: { update: SiteUpdate | null; 
           disabled={submit.busy || release.checking != null}
           onClick={() => void submit.run(async () => setRelease(await releaseApi.check()))}
         >
-          Check now
+          {t('release.check')}
         </Button>
         {waiting && (
           <Button
@@ -87,7 +91,7 @@ export function ReleaseSection({ update, onSkip }: { update: SiteUpdate | null; 
            
             disabled={submit.busy}
             onClick={() => {
-              if (window.confirm(`Skip ${waiting.serverVersion}? Early access waits for the next release.`)) {
+              if (window.confirm(t('release.skipQuestion', { version: waiting.serverVersion ?? '' }))) {
                 void submit.run(async () => {
                   await onSkip();
                   setRelease(await releaseApi.get());
@@ -95,7 +99,7 @@ export function ReleaseSection({ update, onSkip }: { update: SiteUpdate | null; 
               }
             }}
           >
-            Skip {waiting.serverVersion}
+            {t('release.skip', { version: waiting.serverVersion ?? '' })}
           </Button>
         )}
       </div>

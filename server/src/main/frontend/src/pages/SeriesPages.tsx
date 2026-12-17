@@ -1,3 +1,4 @@
+import { locale, t } from '@/lib/i18n';
 import { type ReactNode, useState } from 'react';
 import { Chip } from '@/components/FeaturedTournament';
 import { Problem, useSubmit } from '@/components/Form';
@@ -46,28 +47,28 @@ export function SeriesListPage() {
       <Problem text={error} />
       <Card>
         <CardHeader>
-          <h1 className="font-semibold">Series</h1>
+          <h1 className="font-semibold">{t('seriesPage.title')}</h1>
           <span className="text-muted-foreground text-sm">{series.length}</span>
         </CardHeader>
-        {data && series.length === 0 && <CardContent className="text-muted-foreground text-sm">No series yet.</CardContent>}
+        {data && series.length === 0 && <CardContent className="text-muted-foreground text-sm">{t('seriesPage.none')}</CardContent>}
         <div className="divide-y divide-border text-sm">
           {series.map((each) => (
             <Link key={each.id} href={seriesHref(each.id)} className="flex flex-col gap-0.5 px-3 py-2 hover:bg-muted" data-series-row>
               <span className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{each.name}</span>
                 <StateBadge state={each.state} />
-                {each.owner && <span className="text-muted-foreground">by {each.owner}</span>}
+                {each.owner && <span className="text-muted-foreground">{t('seriesPage.by', { owner: each.owner })}</span>}
               </span>
               <span className="text-muted-foreground">
                 {ruleInWords(each.rule, each.opensBeforeMinutes)}
-                {each.state === 'active' && each.nextStart ? ` · next ${when(each.nextStart)}` : ''}
+                {each.state === 'active' && each.nextStart ? ` · ${t('seriesPage.next', { when: when(each.nextStart) })}` : ''}
               </span>
             </Link>
           ))}
         </div>
         {mayCreateSeries(account, site) && (
           <CardContent className="text-muted-foreground text-sm">
-            A new series starts from a tournament: open one and press Make recurring.
+            {t('seriesPage.howNew')}
           </CardContent>
         )}
       </Card>
@@ -104,7 +105,7 @@ export function SeriesPage({ id }: { id: string }) {
         <div className={cn('grid gap-x-8 gap-y-4 px-5 py-4', next && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]')} data-banner>
           <div className="flex min-w-0 flex-col gap-2">
             <Link href="/series" className="text-muted-foreground w-fit text-xs hover:text-foreground">
-              ← Series{series.owner ? ` · by ${series.owner}` : ''}
+              {series.owner ? t('seriesPage.backBy', { owner: series.owner }) : t('seriesPage.back')}
             </Link>
             <div className="flex min-w-0 flex-wrap items-center gap-3">
               <h1 className="min-w-0 truncate text-3xl font-bold" title={series.name}>
@@ -117,7 +118,7 @@ export function SeriesPage({ id }: { id: string }) {
             </p>
             {series.rule.backToBack && backToBackState(series.occurrences) && (
               <p className="text-info text-sm" data-back-to-back-state>
-                Back to back: {backToBackState(series.occurrences)}
+                {t('seriesPage.backToBack', { state: backToBackState(series.occurrences) })}
               </p>
             )}
             <div className="flex flex-wrap gap-1.5">
@@ -132,25 +133,25 @@ export function SeriesPage({ id }: { id: string }) {
           <div className="flex flex-wrap items-center gap-2 border-t border-border px-5 py-2.5">
             {manages && series.state !== 'ended' && (
               <Button variant="outline" onClick={() => navigate(`${seriesHref(id)}/edit`)}>
-                Change
+                {t('seriesPage.change')}
               </Button>
             )}
             {manages && series.state === 'active' && (
               <Button variant="outline" onClick={() => act(() => seriesApi.pause(id))} data-pause-series>
-                Pause
+                {t('common.pause')}
               </Button>
             )}
             {manages && series.state === 'paused' && (
               <Button variant="outline" onClick={() => act(() => seriesApi.resume(id))} data-resume-series>
-                Resume
+                {t('common.resume')}
               </Button>
             )}
             {manages && series.state !== 'ended' && (
               <Button
                 variant="outline"
-                onClick={() => act(() => seriesApi.end(id), `End ${series.name}? No further tournament opens; an open one stays.`)}
+                onClick={() => act(() => seriesApi.end(id), t('seriesPage.endQuestion', { name: series.name }))}
               >
-                End
+                {t('seriesPage.end')}
               </Button>
             )}
             {manages && series.occurrences.length === 0 && (
@@ -160,22 +161,22 @@ export function SeriesPage({ id }: { id: string }) {
                   act(async () => {
                     await seriesApi.remove(id);
                     navigate('/series');
-                  }, `Delete ${series.name}?`)
+                  }, t('seriesPage.deleteQuestion', { name: series.name }))
                 }
               >
-                Delete
+                {t('seriesPage.delete')}
               </Button>
             )}
             <span className="text-muted-foreground ml-auto text-xs">
               {series.rule.backToBack
-                ? 'Each one starts when the one before ends; one with too few entries waits until a second comes.'
-                : `A start may be up to ${series.lateStartMinutes} min late${series.waitForPrevious ? '; each one waits until the one before has ended' : ''}.`}
+                ? t('seriesPage.backToBackRule')
+                : t(series.waitForPrevious ? 'seriesPage.lateWait' : 'seriesPage.late', { minutes: series.lateStartMinutes })}
             </span>
           </div>
         )}
         {series.state === 'paused' && (
           <CardContent className="border-t border-border px-5 text-sm text-warning">
-            Paused: no tournament opens until it is resumed; the starts in between are not made up.
+            {t('seriesPage.paused')}
           </CardContent>
         )}
         {series.warning && (
@@ -190,8 +191,8 @@ export function SeriesPage({ id }: { id: string }) {
           {series.state !== 'ended' && series.upcoming.length > 0 && (
             <Card>
               <CardHeader className="px-4">
-                <h2 className="font-semibold">Coming up</h2>
-                {series.rule.zone !== browserZone() && <span className="text-muted-foreground text-xs">in your time, {series.rule.zone} in brackets</span>}
+                <h2 className="font-semibold">{t('seriesPage.comingUp')}</h2>
+                {series.rule.zone !== browserZone() && <span className="text-muted-foreground text-xs">{t('seriesPage.inYourTime', { zone: series.rule.zone })}</span>}
               </CardHeader>
               <div className="divide-y divide-border text-sm">
                 {series.upcoming.map((upcoming) => (
@@ -205,12 +206,12 @@ export function SeriesPage({ id }: { id: string }) {
                       upcoming.due &&
                       act(
                         () => (skip ? seriesApi.skip(id, upcoming.due!) : seriesApi.unskip(id, upcoming.due!)),
-                        skip && upcoming.tournamentId ? `Skip ${upcoming.name ?? 'this start'}? Its open tournament is cancelled.` : undefined,
+                        skip && upcoming.tournamentId ? t('seriesPage.skipQuestion', { name: upcoming.name ?? t('seriesPage.thisStart') }) : undefined,
                       )
                     }
                   />
                 ))}
-                {series.rule.backToBack && <div className="text-muted-foreground px-4 py-2 text-xs">Then one after the other.</div>}
+                {series.rule.backToBack && <div className="text-muted-foreground px-4 py-2 text-xs">{t('recurrence.oneAfterAnother')}</div>}
               </div>
             </Card>
           )}
@@ -219,11 +220,11 @@ export function SeriesPage({ id }: { id: string }) {
           {winners.length > 0 && <Winners winners={winners} />}
           <Card>
             <CardHeader className="px-4">
-              <h2 className="font-semibold">Tournaments</h2>
+              <h2 className="font-semibold">{t('seriesPage.tournaments')}</h2>
               <span className="text-muted-foreground text-sm">{series.occurrences.length}</span>
             </CardHeader>
             {series.occurrences.length === 0 ? (
-              <CardContent className="text-muted-foreground px-4 text-sm">None yet.</CardContent>
+              <CardContent className="text-muted-foreground px-4 text-sm">{t('seriesPage.noneYet')}</CardContent>
             ) : (
               <div className="divide-y divide-border">
                 {series.occurrences.map((occurrence) => (
@@ -245,27 +246,27 @@ function NextStart({ next, zone, now }: { next: SeriesUpcoming; zone: string; no
     <div className="bg-muted flex items-center gap-5 self-end rounded-lg px-5 py-4" data-next-start>
       {left && (
         <div className="flex shrink-0 flex-col items-center">
-          <span className="text-muted-foreground text-[11px] tracking-wide uppercase">starts in</span>
+          <span className="text-muted-foreground text-[11px] tracking-wide uppercase">{t('seriesPage.startsIn')}</span>
           <span className="text-4xl font-bold tabular-nums">{left.value}</span>
           <span className="text-muted-foreground text-xs">{left.unit}</span>
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-semibold">{next.name ?? 'Next start'}</span>
-          {next.tournamentId && <OccurrenceBadge kind="open">open</OccurrenceBadge>}
+          <span className="truncate font-semibold">{next.name ?? t('seriesPage.nextStart')}</span>
+          {next.tournamentId && <OccurrenceBadge kind="open">{t('seriesPage.badge.open')}</OccurrenceBadge>}
         </span>
         <span className="text-muted-foreground text-sm">
-          {next.due ? <Moment iso={next.due} zone={zone} /> : `starts when ${next.after ?? 'the one before'} ends`}
+          {next.due ? <Moment iso={next.due} zone={zone} /> : t('seriesPage.startsWhen', { name: next.after ?? t('seriesPage.theOneBefore') })}
         </span>
-        {!next.tournamentId && <span className="text-muted-foreground text-xs">opens {when(next.opensAt, now)}</span>}
+        {!next.tournamentId && <span className="text-muted-foreground text-xs">{t('seriesPage.opens', { when: when(next.opensAt, now) })}</span>}
       </div>
       {next.tournamentId && (
         <Link
           href={`/tournaments/${encodeURIComponent(next.tournamentId)}`}
           className="bg-primary text-primary-foreground inline-flex h-9 shrink-0 items-center rounded-md px-4 text-sm font-medium hover:opacity-90"
         >
-          Enter →
+          {t('seriesPage.enter')}
         </Link>
       )}
     </div>
@@ -286,29 +287,29 @@ function OccurrenceBadge({ kind, children }: { kind: 'live' | 'open' | 'finished
 /** An occurrence's badge: live blue, finished green, missed red (the server was down), the rest grey. */
 function occurrenceBadge(occurrence: SeriesOccurrence): [string, 'live' | 'open' | 'finished' | 'muted' | 'error'] {
   if (occurrence.state === 'missed') {
-    return ['missed', 'error'];
+    return [t('seriesPage.badge.missed'), 'error'];
   }
   if (occurrence.state === 'skipped') {
-    return ['skipped', 'muted'];
+    return [t('seriesPage.badge.skipped'), 'muted'];
   }
   switch (occurrence.status) {
     case 'running':
-      return ['live', 'live'];
+      return [t('seriesPage.badge.live'), 'live'];
     case 'registering':
-      return ['open', 'open'];
+      return [t('seriesPage.badge.open'), 'open'];
     case 'finished':
-      return ['finished', 'finished'];
+      return [t('seriesPage.badge.finished'), 'finished'];
     case 'cancelled':
-      return ['cancelled', 'muted'];
+      return [t('seriesPage.badge.cancelled'), 'muted'];
     default:
-      return ['deleted', 'muted'];
+      return [t('seriesPage.badge.deleted'), 'muted'];
   }
 }
 
 function OccurrenceRow({ occurrence, zone, now }: { occurrence: SeriesOccurrence; zone: string; now: number }) {
   const [word, kind] = occurrenceBadge(occurrence);
   const duration = occurrence.state === 'opened' ? durationShort(occurrence, now) : null;
-  const details = [occurrence.state === 'opened' ? `${occurrence.entries} entr${occurrence.entries === 1 ? 'y' : 'ies'}` : null, duration].filter(Boolean).join(' · ');
+  const details = [occurrence.state === 'opened' ? t('seriesPage.entries', { count: occurrence.entries }) : null, duration].filter(Boolean).join(' · ');
   const body = (
     <>
       <OccurrenceBadge kind={kind}>{word}</OccurrenceBadge>
@@ -322,7 +323,7 @@ function OccurrenceRow({ occurrence, zone, now }: { occurrence: SeriesOccurrence
       </span>
       {occurrence.winner ? (
         <span className="min-w-0 text-right">
-          <span className="text-muted-foreground block text-xs">winner</span>
+          <span className="text-muted-foreground block text-xs">{t('seriesPage.winner')}</span>
           <b className="block truncate">{occurrence.winner}</b>
         </span>
       ) : (
@@ -348,8 +349,8 @@ function Winners({ winners }: { winners: { name: string; wins: number }[] }) {
   return (
     <Card data-winners>
       <CardHeader className="px-4">
-        <h2 className="font-semibold">Winners</h2>
-        <span className="text-muted-foreground text-xs">tournaments won</span>
+        <h2 className="font-semibold">{t('seriesPage.winners')}</h2>
+        <span className="text-muted-foreground text-xs">{t('seriesPage.won')}</span>
       </CardHeader>
       <div className="divide-y divide-border">
         {winners.slice(0, 5).map((winner, index) => (
@@ -387,15 +388,15 @@ function UpcomingRow({
         <span className="min-w-0">
           <span className="font-medium">{upcoming.name}</span>
           <span className="text-muted-foreground block text-xs">
-            starts when {upcoming.after ?? 'the one before'} ends{upcoming.tournamentId ? ' · open for entries' : ''}
+            {t(upcoming.tournamentId ? 'seriesPage.startsWhenOpen' : 'seriesPage.startsWhen', { name: upcoming.after ?? t('seriesPage.theOneBefore') })}
           </span>
         </span>
         {upcoming.tournamentId ? (
           <Link href={`/tournaments/${encodeURIComponent(upcoming.tournamentId)}`} className="text-brand text-sm font-medium">
-            Enter →
+            {t('seriesPage.enter')}
           </Link>
         ) : (
-          <OccurrenceBadge kind="muted">planned</OccurrenceBadge>
+          <OccurrenceBadge kind="muted">{t('seriesPage.badge.planned')}</OccurrenceBadge>
         )}
       </div>
     );
@@ -404,25 +405,25 @@ function UpcomingRow({
   return (
     <div className={cn('grid grid-cols-[3.25rem_minmax(0,1fr)_auto_auto] items-center gap-3 px-4 py-2', upcoming.skipped && 'text-muted-foreground')} data-upcoming>
       <span className="bg-muted flex flex-col items-center rounded-md py-1 leading-tight">
-        <span className="text-muted-foreground text-[10px] uppercase">{date.toLocaleDateString([], { weekday: 'short' })}</span>
+        <span className="text-muted-foreground text-[10px] uppercase">{date.toLocaleDateString(locale(), { weekday: 'short' })}</span>
         <span className={cn('font-bold tabular-nums', upcoming.skipped && 'line-through')}>{date.getDate()}</span>
       </span>
       <span className="min-w-0">
         <Moment iso={upcoming.due} zone={zone} />
         <span className="text-muted-foreground block text-xs">
-          {upcoming.skipped ? 'skipped' : upcoming.tournamentId ? 'open for entries' : `opens ${when(upcoming.opensAt, now)}`}
+          {upcoming.skipped ? t('seriesPage.skipped') : upcoming.tournamentId ? t('seriesPage.openForEntries') : t('seriesPage.opens', { when: when(upcoming.opensAt, now) })}
         </span>
       </span>
       {upcoming.tournamentId && !upcoming.skipped ? (
         <Link href={`/tournaments/${encodeURIComponent(upcoming.tournamentId)}`} className="text-brand text-sm font-medium">
-          Enter →
+          {t('seriesPage.enter')}
         </Link>
       ) : (
-        <OccurrenceBadge kind="muted">{upcoming.skipped ? 'skipped' : 'planned'}</OccurrenceBadge>
+        <OccurrenceBadge kind="muted">{upcoming.skipped ? t('seriesPage.badge.skipped') : t('seriesPage.badge.planned')}</OccurrenceBadge>
       )}
       {manages ? (
         <Button variant="ghost" className="h-7 text-xs" onClick={() => onSkip(!upcoming.skipped)} data-skip>
-          {upcoming.skipped ? 'Unskip' : 'Skip'}
+          {upcoming.skipped ? t('seriesPage.unskip') : t('seriesPage.skip')}
         </Button>
       ) : (
         <span />

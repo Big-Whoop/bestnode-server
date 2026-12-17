@@ -148,7 +148,7 @@ class ClientStore {
 			.fetch()
 			.rowsUpdated()
 			.flatMap(rows -> rows > 0 ? Mono.<Void>empty()
-					: Mono.error(Refusal.conflict(null, "this code was approved or denied already")));
+					: Mono.error(Refusal.conflict(null, "server.clients.thisCodeWasApproved")));
 	}
 
 	Mono<Void> deny(UUID id) {
@@ -157,7 +157,7 @@ class ClientStore {
 			.fetch()
 			.rowsUpdated()
 			.flatMap(rows -> rows > 0 ? Mono.<Void>empty()
-					: Mono.error(Refusal.conflict(null, "this code was approved already")));
+					: Mono.error(Refusal.conflict(null, "server.clients.thisCodeWasApproved2")));
 	}
 
 	/** Marks the token as handed out, once; whether this call did it. */

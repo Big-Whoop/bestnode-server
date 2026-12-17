@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { Field, input, Notice, Problem, useSubmit } from '@/components/Form';
 import { Button } from '@/components/ui/button';
@@ -30,14 +31,11 @@ export function ContactCard({ onChanged }: { onChanged: () => void }) {
   const saved = settings.recipients.join(', ');
   return (
     <div className="flex flex-col gap-2" data-contact-settings>
-      <span className="text-sm font-semibold">Contact form</span>
-      <span className="text-muted-foreground text-xs">
-        Visitors write to you through the form at /contact; the message comes by mail with their address to reply to.
-        These addresses are never shown to them. Without an address the form is off.
-      </span>
-      {!settings.mail && <Problem text="This server sends no mail (spring.mail.host is not set), so the form stays off." />}
+      <span className="text-sm font-semibold">{t('contactCard.title')}</span>
+      <span className="text-muted-foreground text-xs">{t('contactCard.text')}</span>
+      {!settings.mail && <Problem text={t('contactCard.noMail')} />}
       <Problem text={submit.failure ?? submit.failed?.failure.reason} />
-      {sent && <Notice>A test message went to {saved}.</Notice>}
+      {sent && <Notice>{t('contactCard.sent', { recipients: saved })}</Notice>}
       <form
         className="flex flex-col gap-2"
         onSubmit={(event) => {
@@ -48,12 +46,12 @@ export function ContactCard({ onChanged }: { onChanged: () => void }) {
           });
         }}
       >
-        <Field label="Recipients" hint="Up to 5 e-mail addresses, separated by commas.">
+        <Field label={t('contactCard.recipients')} hint={t('contactCard.recipientsHint')}>
           <input className={input} value={recipients} onChange={(e) => setRecipients(e.target.value)} />
         </Field>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="outline" disabled={submit.busy || recipients === saved}>
-            Save
+            {t('common.save')}
           </Button>
           <Button
             type="button"
@@ -67,13 +65,13 @@ export function ContactCard({ onChanged }: { onChanged: () => void }) {
               })
             }
           >
-            Send test message
+            {t('contactCard.test')}
           </Button>
         </div>
       </form>
       <Switch
         checked={settings.guests}
-        label="Guests may write"
+        label={t('contactCard.guests')}
         onCheckedChange={(checked) => void submit.run(async () => take(await pagesApi.saveContactSettings({ guests: checked })))}
       />
     </div>

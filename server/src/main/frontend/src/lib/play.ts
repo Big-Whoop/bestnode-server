@@ -1,27 +1,42 @@
+import { t } from './i18n';
+
 /** The systems the client has installers for (F25), in the order the Play page lists them. */
 export type ClientSystem = 'windows' | 'macos' | 'linux';
 
 export const CLIENT_SYSTEMS: ClientSystem[] = ['windows', 'macos', 'linux'];
 
 /** What each system downloads and how an unsigned app is opened the first time. */
-export const SYSTEM_DETAILS: Record<ClientSystem, { name: string; files: string; firstOpen: string }> = {
+export const SYSTEM_DETAILS: Record<ClientSystem, { readonly name: string; readonly files: string; readonly firstOpen: string }> = {
   windows: {
-    name: 'Windows 10 and 11',
+    get name() {
+      return t('play.system.windows.name');
+    },
     files: 'BestNode-Client-<version>.msi',
-    firstOpen:
-      'Windows SmartScreen may warn about an unknown app: click "More info", then "Run anyway". The installer needs no administrator.',
+    get firstOpen() {
+      return t('play.system.windows.firstOpen');
+    },
   },
   macos: {
-    name: 'macOS 13 or later',
-    files: 'BestNode-Client-<version>-arm64.dmg (Apple silicon) or -x64.dmg (Intel)',
-    firstOpen:
-      'Drag BestNode-Client to Applications. The first time macOS refuses to open it: open System Settings, Privacy & Security, and click "Open Anyway".',
+    get name() {
+      return t('play.system.macos.name');
+    },
+    get files() {
+      return t('play.system.macos.files');
+    },
+    get firstOpen() {
+      return t('play.system.macos.firstOpen');
+    },
   },
   linux: {
-    name: 'Linux (x86-64 and arm64)',
-    files: 'BestNode-Client-<version>-x86_64.AppImage or -aarch64.AppImage; a portable .tar.gz too',
-    firstOpen:
-      'Allow executing the AppImage as a program (file properties, or chmod +x), then double click it. Without FUSE start it with --appimage-extract-and-run.',
+    get name() {
+      return t('play.system.linux.name');
+    },
+    get files() {
+      return t('play.system.linux.files');
+    },
+    get firstOpen() {
+      return t('play.system.linux.firstOpen');
+    },
   },
 };
 

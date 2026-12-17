@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { clockTime } from './pause';
 import { when } from './update';
 import type { TournamentStatus } from './types';
@@ -13,19 +14,19 @@ export interface Timed {
 export function formatDuration(ms: number): string {
   const minutes = Math.floor(Math.max(0, ms) / 60_000);
   if (minutes < 1) {
-    return 'under 1 min';
+    return t('duration.underMinute');
   }
   if (minutes < 60) {
-    return `${minutes} min`;
+    return t('duration.minutes', { minutes });
   }
   const hours = Math.floor(minutes / 60);
   if (hours < 24) {
     const rest = minutes % 60;
-    return `${hours} h${rest > 0 ? ` ${rest} min` : ''}`;
+    return rest > 0 ? t('duration.hoursMinutes', { hours, minutes: rest }) : t('duration.hours', { hours });
   }
   const days = Math.floor(hours / 24);
   const rest = hours % 24;
-  return `${days} d${rest > 0 ? ` ${rest} h` : ''}`;
+  return rest > 0 ? t('duration.daysHours', { days, hours: rest }) : t('duration.days', { days });
 }
 
 /**
@@ -49,7 +50,7 @@ export function durationShort(tournament: Timed, now: number = Date.now()): stri
   if (ms == null) {
     return null;
   }
-  return tournament.endedAt ? formatDuration(ms) : `running ${formatDuration(ms)}`;
+  return tournament.endedAt ? formatDuration(ms) : t('duration.running', { duration: formatDuration(ms) });
 }
 
 /**
@@ -63,9 +64,9 @@ export function durationLine(tournament: Timed, now: number = Date.now(), time: 
   }
   const start = when(tournament.startedAt!, now, time);
   if (!tournament.endedAt) {
-    return `${formatDuration(ms)} so far, since ${start}`;
+    return t('duration.soFar', { duration: formatDuration(ms), start });
   }
   const sameDay = new Date(tournament.startedAt!).toDateString() === new Date(tournament.endedAt).toDateString();
   const end = sameDay ? time(tournament.endedAt) : when(tournament.endedAt, now, time);
-  return `${formatDuration(ms)}, ${start} to ${end}`;
+  return t('duration.fromTo', { duration: formatDuration(ms), start, end });
 }

@@ -1,11 +1,9 @@
+import { t } from '@/lib/i18n';
 import { Button } from '@/components/ui/button';
 import { modeText, pauseChoices, pauseWord } from '@/lib/pause';
 import type { PauseMode, PauseView } from '@/lib/types';
 
-const TITLES: Record<PauseMode, string> = {
-  drain: 'No new games; running games play to their end',
-  freeze: 'No new games and no new moves once each engine to move has moved; the clients keep their engines loaded',
-};
+const title = (mode: PauseMode) => t(`pause.title.${mode}`);
 
 /** "Paused · after current moves" or "Pausing · …", in the warning colour (F24). */
 export function PauseBadge({ pause }: { pause: PauseView }) {
@@ -41,13 +39,13 @@ export function PauseButtons({
   return (
     <>
       {pauseChoices(mode).map((choice) => (
-        <Button key={choice} variant="outline" title={TITLES[choice]} onClick={() => onPause(choice)} data-pause-button={choice}>
-          Pause {modeText(choice)}
+        <Button key={choice} variant="outline" title={title(choice)} onClick={() => onPause(choice)} data-pause-button={choice}>
+          {t('pause.button', { mode: modeText(choice) })}
         </Button>
       ))}
       {resumable && (
         <Button onClick={onResume} data-resume>
-          Resume
+          {t('pause.resume')}
         </Button>
       )}
     </>

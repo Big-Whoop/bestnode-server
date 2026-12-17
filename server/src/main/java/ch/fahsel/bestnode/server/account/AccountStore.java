@@ -13,7 +13,7 @@ import reactor.core.publisher.Mono;
 @Component
 class AccountStore {
 
-	private static final String USER_COLUMNS = "u.id, u.username, u.email, u.password_hash, u.confirmed_at, u.disabled, u.created_at, u.admin, u.must_set_up";
+	private static final String USER_COLUMNS = "u.id, u.username, u.email, u.password_hash, u.confirmed_at, u.disabled, u.created_at, u.admin, u.must_set_up, u.language, u.detected_language";
 
 	private final DatabaseClient database;
 
@@ -69,10 +69,13 @@ class AccountStore {
 
 	Mono<Void> createUser(StoredUser user) {
 		var spec = database.sql("""
-				insert into app_user (id, username, email, password_hash, confirmed_at, disabled, created_at)
-				values (:id, :username, :email, :passwordHash, :confirmedAt, false, :createdAt)
+				insert into app_user (id, username, email, password_hash, confirmed_at, disabled, created_at,
+				                      detected_language)
+				values (:id, :username, :email, :passwordHash, :confirmedAt, false, :createdAt, :detectedLanguage)
 				""").bind("id", user.id()).bind("username", user.username()).bind("email", user.email())
 			.bind("createdAt", user.createdAt());
+		spec = user.detectedLanguage() == null ? spec.bindNull("detectedLanguage", String.class)
+				: spec.bind("detectedLanguage", user.detectedLanguage());
 		spec = user.passwordHash() == null ? spec.bindNull("passwordHash", String.class)
 				: spec.bind("passwordHash", user.passwordHash());
 		spec = user.confirmedAt() == null ? spec.bindNull("confirmedAt", Instant.class)
@@ -153,6 +156,20 @@ class AccountStore {
 				""").bind("name", oldName).bind("id", id).bind("at", at).then()
 			.then(database.sql("update app_user set username = :name where id = :id").bind("id", id).bind("name", newName)
 				.then());
+	}
+
+	/** The user's language setting (F48): a language file's subtag, or {@code null} for the browser's. */
+	Mono<Void> setLanguage(UUID id, String language) {
+		var spec = database.sql("update app_user set language = :language where id = :id").bind("id", id);
+		return (language == null ? spec.bindNull("language", String.class) : spec.bind("language", language)).then();
+	}
+
+	/** The language detected for the user at registration or sign-in (F48). */
+	Mono<Void> setDetectedLanguage(UUID id, String language) {
+		return database.sql("update app_user set detected_language = :language where id = :id")
+			.bind("id", id)
+			.bind("language", language)
+			.then();
 	}
 
 	Mono<Void> setEmail(UUID id, String email) {
@@ -487,7 +504,8 @@ class AccountStore {
 		return new StoredUser(row.get("id", UUID.class), row.get("username", String.class), row.get("email", String.class),
 				row.get("password_hash", String.class), row.get("confirmed_at", Instant.class),
 				Boolean.TRUE.equals(row.get("disabled", Boolean.class)), row.get("created_at", Instant.class),
-				Boolean.TRUE.equals(row.get("admin", Boolean.class)), Boolean.TRUE.equals(row.get("must_set_up", Boolean.class)));
+				Boolean.TRUE.equals(row.get("admin", Boolean.class)), Boolean.TRUE.equals(row.get("must_set_up", Boolean.class)),
+				row.get("language", String.class), row.get("detected_language", String.class));
 	}
 
 	/**
@@ -502,9 +520,16 @@ class AccountStore {
 	 * @param createdAt when the account was registered
 	 * @param admin whether the account itself is an admin, besides {@code bestnode.account.admins} (F13)
 	 * @param mustSetUp whether it is the initial admin before its setup (F13)
+	 * @param language the language the user chose, a language file's subtag, or {@code null} for the browser's (F48)
+	 * @param detectedLanguage the language last detected for the user at registration or sign-in, or {@code null}
 	 */
 	record StoredUser(UUID id, String username, String email, String passwordHash, Instant confirmedAt, boolean disabled,
-			Instant createdAt, boolean admin, boolean mustSetUp) {
+			Instant createdAt, boolean admin, boolean mustSetUp, String language, String detectedLanguage) {
+
+		StoredUser(UUID id, String username, String email, String passwordHash, Instant confirmedAt, boolean disabled,
+				Instant createdAt, boolean admin, boolean mustSetUp) {
+			this(id, username, email, passwordHash, confirmedAt, disabled, createdAt, admin, mustSetUp, null, null);
+		}
 
 		/** A user who is neither an admin by the database nor the initial admin. */
 		StoredUser(UUID id, String username, String email, String passwordHash, Instant confirmedAt, boolean disabled,
@@ -514,6 +539,23 @@ class AccountStore {
 
 		boolean confirmed() {
 			return confirmedAt != null;
+		}
+
+		/** The same user with another password hash. */
+		StoredUser withPassword(String hash) {
+			return new StoredUser(id, username, email, hash, confirmedAt, disabled, createdAt, admin, mustSetUp, language,
+					detectedLanguage);
+		}
+
+		/** The same user with another e-mail address. */
+		StoredUser withEmail(String address) {
+			return new StoredUser(id, username, address, passwordHash, confirmedAt, disabled, createdAt, admin, mustSetUp,
+					language, detectedLanguage);
+		}
+
+		/** The language of the mails that no request of the user triggers: the setting, else the last detected one. */
+		String mailLanguage() {
+			return language != null ? language : detectedLanguage;
 		}
 	}
 

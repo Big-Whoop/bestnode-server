@@ -9,8 +9,14 @@ import java.util.UUID;
  * @param username public, shown on tournaments, games and PGN
  * @param email private, never shown to others; {@code null} for the yolo admin
  * @param admin whether the user may do everything an owner may on every tournament
+ * @param language the language the user chose for the site, or {@code null} for the browser's (F48)
  */
-public record Account(UUID id, String username, String email, boolean admin) {
+public record Account(UUID id, String username, String email, boolean admin, String language) {
+
+	/** An account with the browser's language. */
+	public Account(UUID id, String username, String email, boolean admin) {
+		this(id, username, email, admin, null);
+	}
 
 	/** Everyone, in yolo mode. */
 	public static final Account YOLO = new Account(null, "yolo", null, true);

@@ -1,3 +1,5 @@
+import { t } from './i18n';
+import { andList } from './pause';
 import type {
   Account,
   Candidate,
@@ -128,45 +130,50 @@ export function deleteQuestion(view: TournamentView, owner: boolean, admin: bool
   const name = view.settings.name;
   const played = view.games.filter((game) => game.status === 'played').length;
   const playing = view.games.filter((game) => game.status === 'playing').length;
-  const games = (count: number, what: string) => (count === 1 ? `1 ${what} game` : `${count} ${what} games`);
   if (view.status === 'running') {
-    const stopped =
-      playing === 0 ? '' : playing === 1 ? ' Its running game is stopped.' : ` Its ${playing} running games are stopped.`;
-    const gone = played > 0 ? ` It is gone with its ${games(played, 'played')}.` : '';
-    return `Delete ${name} while it runs?${stopped}${gone} This cannot be undone.`;
+    if (played > 0) {
+      const stopped =
+        playing === 0 ? '' : playing === 1 ? t('delete.stoppedOne') : t('delete.stoppedMany', { count: playing });
+      return t('delete.runningPlayed', { name, stopped, count: played });
+    }
+    return playing === 0
+      ? t('delete.running', { name })
+      : playing === 1
+        ? t('delete.runningGame', { name })
+        : t('delete.runningGames', { name, count: playing });
   }
   if (played > 0) {
-    return `Delete ${name} with its ${games(played, 'played')}? This cannot be undone.`;
+    return t('delete.played', { name, count: played });
   }
-  return `Delete ${name}? This cannot be undone.`;
+  return t('delete.plain', { name });
 }
 
 /** Why an engine of a client cannot enter, as the server would answer; null when it can. */
 export function whyNotEnter(client: ClientView, engine: EngineView, view: TournamentView): string | null {
   const { settings } = view;
   if (view.status !== 'registering') {
-    return 'entries are closed';
+    return t('enter.closed');
   }
   if (view.entries.some((entry) => entry.id === `${client.name}/${engine.name}`)) {
-    return 'already entered';
+    return t('enter.entered');
   }
   if (!client.connected) {
-    return 'not connected';
+    return t('enter.notConnected');
   }
   if (settings.multiPv >= 2 && (engine.multiPvMax ?? 0) < settings.multiPv) {
-    return engine.multiPvMax == null ? 'lacks MultiPV' : `lacks MultiPV ≥ ${settings.multiPv}`;
+    return engine.multiPvMax == null ? t('enter.lacksMultiPv') : t('enter.lacksMultiPvAtLeast', { multiPv: String(settings.multiPv) });
   }
   if (settings.ponder && !engine.ponder) {
-    return 'lacks Ponder';
+    return t('enter.lacksPonder');
   }
   if (settings.variant === 'chess960' && !engine.chess960) {
-    return 'lacks Chess960';
+    return t('enter.lacksChess960');
   }
   // One game's footprint per entry of the client must fit its hard limits (F22); the server also counts the
   // client's running tournaments.
   const limits = client.limits;
   if (!limits) {
-    return 'has not reported its engines yet';
+    return t('enter.notReported');
   }
   const footprints = view.entries
     .filter((entry) => entry.client === client.name && entry.status === 'active')
@@ -175,7 +182,7 @@ export function whyNotEnter(client: ClientView, engine: EngineView, view: Tourna
   const threads = footprints.reduce((sum, footprint) => sum + (footprint?.threads ?? 0), 0);
   const memoryMb = footprints.reduce((sum, footprint) => sum + (footprint?.memoryMb ?? 0), 0);
   if (threads > limits.threads || memoryMb > limits.memoryMb) {
-    return `${client.name} cannot carry one more game per entry: its limits are ${limitsText(limits)}`;
+    return t('enter.limits', { client: client.name, limits: limitsText(limits) });
   }
   return null;
 }
@@ -207,10 +214,10 @@ export type Way = { kind: 'enter'; slot: string } | { kind: 'filler' } | { kind:
 
 export function wayIn(view: TournamentView, account: Account | null): Way {
   if (!account) {
-    return { kind: 'none', reason: 'sign in to enter' };
+    return { kind: 'none', reason: t('enter.signIn') };
   }
   if (view.status !== 'registering') {
-    return { kind: 'none', reason: 'entries are closed' };
+    return { kind: 'none', reason: t('enter.closed') };
   }
   if (account.yolo) {
     const empty = view.settings.slots.find(
@@ -223,7 +230,7 @@ export function wayIn(view: TournamentView, account: Account | null): Way {
       return { kind: 'enter', slot: 'open' };
     }
     // every open slot is taken: one more engine waits as filler (F30)
-    return view.settings.openSlots > 0 ? { kind: 'filler' } : { kind: 'none', reason: 'no slot is free' };
+    return view.settings.openSlots > 0 ? { kind: 'filler' } : { kind: 'none', reason: t('enter.noSlot') };
   }
   const mine = emptySlotsOf(view, account.username);
   if (mine.length > 0 && mine[0].id) {
@@ -241,7 +248,7 @@ export function wayIn(view: TournamentView, account: Account | null): Way {
   if (invited || tookOpen) {
     return { kind: 'ask' };
   }
-  return { kind: 'none', reason: 'no open slot is free' };
+  return { kind: 'none', reason: t('enter.noOpenSlot') };
 }
 
 /** What auto-join brings when a registering tournament starts now (F21). */
@@ -312,19 +319,19 @@ export function fillersJoining(view: TournamentView): number {
 
 /** The auto-join line of a registering tournament (F21). */
 export function autoJoinText(preview: AutoJoinPreview): string {
-  const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
   const slots = [
-    preview.openSlots > 0 ? `${preview.openSlots} free open slot${preview.openSlots === 1 ? '' : 's'}` : null,
-    preview.invitedSlots > 0 ? `${preview.invitedSlots} invited slot${preview.invitedSlots === 1 ? '' : 's'}` : null,
-  ].filter(Boolean);
+    preview.openSlots > 0 ? t('autoJoin.openSlots', { count: preview.openSlots }) : null,
+    preview.invitedSlots > 0 ? t('autoJoin.invitedSlots', { count: preview.invitedSlots }) : null,
+  ].filter((slot): slot is string => slot != null);
   if (slots.length === 0) {
-    return 'Auto-join: no free open or invited slot to fill.';
+    return t('autoJoin.nothing');
   }
   const matching =
-    preview.engines === 0 ? 'no engine matches now' : `${plural(preview.engines, 'engine')} of ${plural(preview.users, 'user')} match now`;
-  const verb = preview.openSlots + preview.invitedSlots === 1 ? 'is' : 'are';
-  const from = preview.fillers > 0 && preview.openSlots > 0 ? 'from fillers first, then from them,' : 'from them';
-  return `Auto-join: ${matching}. Up to ${slots.join(' and ')} ${verb} filled ${from} when the tournament starts.`;
+    preview.engines === 0
+      ? t('autoJoin.noEngine')
+      : t('autoJoin.engines', { count: preview.engines, users: t('autoJoin.users', { count: preview.users }) });
+  const params = { matching, slots: andList(slots), count: preview.openSlots + preview.invitedSlots };
+  return preview.fillers > 0 && preview.openSlots > 0 ? t('autoJoin.lineFillers', params) : t('autoJoin.line', params);
 }
 
 /** How a client's hard limits read: `16 threads, 64.0 GB, auto-join 25 %` (F22). */
@@ -333,7 +340,7 @@ export function limitsText(limits: ClientView['limits']): string {
     return '';
   }
   const memory = limits.memoryMb < 1024 ? `${limits.memoryMb} MB` : `${(limits.memoryMb / 1024).toFixed(1)} GB`;
-  return `${limits.threads} thread${limits.threads === 1 ? '' : 's'}, ${memory}, auto-join ${limits.autoJoinPercent} %`;
+  return t('limits.text', { count: limits.threads, memory, percent: limits.autoJoinPercent });
 }
 
 /** A game's result from its status: `1-0`, `+/−` for forfeits, `playing`, or empty while pending. */
@@ -344,11 +351,11 @@ export function gameResult(game: Pairing): string {
     case 'forfeit':
       return game.outcome === '1-0' ? '+/−' : game.outcome === '0-1' ? '−/+' : '−/−';
     case 'playing':
-      return 'playing';
+      return t('pairing.playing');
     case 'aborted':
-      return 'aborted';
+      return t('pairing.aborted');
     case 'interrupted':
-      return 'interrupted';
+      return t('pairing.interrupted');
     default:
       return '';
   }

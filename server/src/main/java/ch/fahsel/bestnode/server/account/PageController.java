@@ -89,7 +89,7 @@ public class PageController {
 	public Mono<Preview> preview(@RequestBody Preview markdown) {
 		String body = markdown.body() == null ? "" : markdown.body();
 		if (body.length() > SitePages.MAX_BODY) {
-			return Mono.error(Refusal.invalid("body", "at most " + SitePages.MAX_BODY + " characters"));
+			return Mono.error(Refusal.invalid("body", "server.clients.atMostCharacters", "max", SitePages.MAX_BODY));
 		}
 		return Mono.fromSupplier(() -> new Preview(null, pages.html(body)));
 	}

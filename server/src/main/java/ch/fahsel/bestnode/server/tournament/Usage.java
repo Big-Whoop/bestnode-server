@@ -1,5 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.server.i18n.Text;
+
 import ch.fahsel.bestnode.protocol.Footprint;
 import ch.fahsel.bestnode.protocol.Limits;
 import java.util.Collection;
@@ -152,16 +154,14 @@ final class Usage {
 	 *
 	 * @return the reason, or empty when they fit
 	 */
-	static Optional<String> admission(String client, Limits limits, Collection<Seat> reservations) {
+	static Optional<Text> admission(String client, Limits limits, Collection<Seat> reservations) {
 		Footprint all = reservations.stream().map(Seat::footprint).reduce(NOTHING, Footprint::plus);
 		Footprint auto = reservations.stream().filter(Seat::auto).map(Seat::footprint).reduce(NOTHING, Footprint::plus);
 		if (!within(all, limits.all())) {
-			return Optional.of(client + " cannot carry one more game per entry: its entries need " + shown(all)
-					+ ", its limits are " + shown(limits.all()));
+			return Optional.of(Text.of("server.tournaments.cannotCarryOneMore", "client", client, "need", shown(all), "limits", shown(limits.all())));
 		}
 		if (!within(auto, limits.autoJoined())) {
-			return Optional.of(client + " cannot carry one more game per auto-joined entry: they need " + shown(auto)
-					+ ", its auto-join share is " + shown(limits.autoJoined()));
+			return Optional.of(Text.of("server.tournaments.cannotCarryOneMore2", "client", client, "need", shown(auto), "share", shown(limits.autoJoined())));
 		}
 		return Optional.empty();
 	}

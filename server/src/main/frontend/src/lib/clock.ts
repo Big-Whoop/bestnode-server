@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { Clocks, Color, Stage, TimeControl } from './types';
 
 /** A side's time now: the running clock counts down from the moment its `clocks` arrived. */
@@ -73,7 +74,7 @@ export function settingsShortForm(settings: {
   timeControl?: TimeControl | null;
   timeOdds?: Record<string, number> | null;
 }): string {
-  return `${shortForm(controlOf(settings))}${hasTimeOdds(settings) ? ' · time odds' : ''}`;
+  return `${shortForm(controlOf(settings))}${hasTimeOdds(settings) ? t('clock.timeOdds') : ''}`;
 }
 
 /** Whether entries have time odds (F35): such a tournament is not rated. */
@@ -186,7 +187,7 @@ export function toControlText(
   if (left == null) {
     return null;
   }
-  return `${left} ${left === 1 ? 'move' : 'moves'} to the control`;
+  return t('clock.toControl', { count: left });
 }
 
 /** What a side gains after its clock move `played` (from 0): its stage's increment, and the next stage's time with the move that ends a stage; mirrors `TimeControl.gainAfter`. */

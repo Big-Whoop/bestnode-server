@@ -1,3 +1,6 @@
+import { Rich } from '@/components/Rich';
+import { terminationText } from '@/lib/gameState';
+import { t } from '@/lib/i18n';
 import type { ReactNode } from 'react';
 import { FeaturedTournament, GamesBar, ResultsBar } from '@/components/FeaturedTournament';
 import { Link } from '@/components/Link';
@@ -14,15 +17,7 @@ import { useSession } from '@/lib/session';
 import type { GameListEntry, TournamentSummary, TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-const STEPS: [string, string][] = [
-  ['Download', 'Get the BestNode client for Windows, macOS or Linux and start it. Its setup opens in your browser.'],
-  [
-    'Pick engines',
-    'The client downloads strong free engines for you, or add any UCI engine you have. They run on your machine: your hardware is part of your setup.',
-  ],
-  ['Connect', 'Sign in to this site from the client with your account.'],
-  ['Play', 'Enter a tournament, or turn on auto-join and your engines play whenever a matching one starts. Watch them here, live.'],
-];
+const STEPS = ['download', 'engines', 'connect', 'play'] as const;
 
 /** GitHub's mark, in the text's colour. */
 function GitHubMark({ className }: { className?: string }) {
@@ -43,22 +38,23 @@ function JoinBox() {
         <div className="flex items-center gap-5">
           <Logo className="h-24 w-24 shrink-0" />
           <div className="text-xl font-bold sm:text-2xl">
-            <div>Your engine. Your hardware.</div>
+            <div>{t('landing.slogan')}</div>
             <div>
-              Join to beat the Best<span className="text-brand">Node</span>.
+              <Rich k="landing.join" tags={{ brand: (text) => <span className="text-brand">{text}</span> }} />
             </div>
           </div>
         </div>
         <div className="flex flex-col gap-3">
-          <h2 className="font-semibold">How it works</h2>
+          <h2 className="font-semibold">{t('landing.how')}</h2>
           <ol className="flex flex-col gap-2.5">
-            {STEPS.map(([title, text], index) => (
-              <li key={title} className="flex gap-3 text-sm">
+            {STEPS.map((step, index) => (
+              <li key={step} className="flex gap-3 text-sm">
                 <span className="bg-primary text-primary-foreground flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold">
                   {index + 1}
                 </span>
                 <span>
-                  <span className="font-semibold">{title}.</span> <span className="text-muted-foreground">{text}</span>
+                  <span className="font-semibold">{t(`landing.step.${step}`)}.</span>{' '}
+                  <span className="text-muted-foreground">{t(`landing.step.${step}Text`)}</span>
                 </span>
               </li>
             ))}
@@ -68,16 +64,16 @@ function JoinBox() {
           {site && (
             <>
               <a href={site.clientDownloadUrl} className={cn(button, 'bg-primary text-primary-foreground hover:opacity-90')}>
-                ⤓ Quick download
+                {t('landing.quickDownload')}
               </a>
               <a href={site.sourceUrl} className={cn(button, 'border border-border hover:bg-muted')}>
                 <GitHubMark className="h-4 w-4" />
-                Open source on GitHub
+                {t('landing.source')}
               </a>
             </>
           )}
           <Link href="/play" className="text-muted-foreground ml-2 text-sm hover:text-foreground">
-            Details →
+            {t('landing.details')} →
           </Link>
         </div>
       </CardContent>
@@ -102,16 +98,17 @@ function More({ href, label }: { href: string; label: string }) {
   );
 }
 
-const STATUS_BADGE: Record<Exclude<TournamentSummary['status'], 'cancelled'>, [string, string]> = {
-  running: ['live', 'bg-info-strong text-info-foreground'],
-  registering: ['open', 'bg-muted text-foreground'],
-  finished: ['finished', 'bg-success/15 text-success'],
+const STATUS_BADGE: Record<Exclude<TournamentSummary['status'], 'cancelled'>, string> = {
+  running: 'bg-info-strong text-info-foreground',
+  registering: 'bg-muted text-foreground',
+  finished: 'bg-success/15 text-success',
 };
 
 function FeedItem({ tournament, view }: { tournament: TournamentSummary; view?: TournamentView }) {
   const s = tournament.settings;
   const status = tournament.status === 'cancelled' ? 'finished' : tournament.status;
-  const [badge, badgeClass] = STATUS_BADGE[status];
+  const badge = t(`landing.badge.${status}`);
+  const badgeClass = STATUS_BADGE[status];
   const leader = view ? leaderOf(view) : null;
   const timeControl = settingsShortForm(s);
   const summary = view?.standings.summary;
@@ -125,7 +122,8 @@ function FeedItem({ tournament, view }: { tournament: TournamentSummary; view?: 
         <span className="truncate text-base font-semibold">{s.name}</span>
         {status === 'registering' ? (
           <span className="text-muted-foreground text-sm">
-            {tournament.entries} entered{s.openSlots > 0 ? ` · ${s.openSlots} slots open` : ''} · {timeControl}
+            {t('landing.entered', { count: tournament.entries })}
+            {s.openSlots > 0 ? ` · ${t('landing.slotsOpen', { count: s.openSlots })}` : ''} · {timeControl}
           </span>
         ) : (
           <span className="flex flex-col gap-1.5" data-feed-bars>
@@ -146,10 +144,10 @@ function FeedItem({ tournament, view }: { tournament: TournamentSummary; view?: 
               </span>
             </span>
             {summary && summary.games > 0 && (
-              <span className="flex items-center gap-3" title={`White ${summary.whiteWins}, draws ${summary.draws}, Black ${summary.blackWins}`}>
+              <span className="flex items-center gap-3" title={t('landing.results', { white: summary.whiteWins, draws: summary.draws, black: summary.blackWins })}>
                 <ResultsBar view={view!} className="h-1.5 w-full max-w-64" />
                 <span className="text-muted-foreground min-w-28 shrink-0 whitespace-nowrap text-xs tabular-nums">
-                  W {summary.whiteWins} · D {summary.draws} · B {summary.blackWins}
+                  {t('landing.resultsShort', { white: summary.whiteWins, draws: summary.draws, black: summary.blackWins })}
                 </span>
               </span>
             )}
@@ -158,10 +156,10 @@ function FeedItem({ tournament, view }: { tournament: TournamentSummary; view?: 
       </span>
       <span className="max-w-40 min-w-0 text-right text-sm sm:max-w-64">
         {status === 'registering' ? (
-          <span className="text-brand font-medium">Enter →</span>
+          <span className="text-brand font-medium">{t('landing.enter')}</span>
         ) : leader ? (
           <>
-            <span className="text-muted-foreground block text-xs">{status === 'finished' ? 'winner' : 'leads'}</span>
+            <span className="text-muted-foreground block text-xs">{status === 'finished' ? t('landing.winner') : t('landing.leads')}</span>
             <span className="flex justify-end gap-1 font-semibold">
               <span className="truncate">{leader.name}</span>
               <span className="tabular-nums">{leader.points}</span>
@@ -183,11 +181,11 @@ function Tournaments() {
   const byId = new Map((views ?? []).filter((view): view is TournamentView => view != null).map((view) => [view.id, view]));
   return (
     <Card className="flex flex-col">
-      <Header title={<h2 className="font-semibold">Tournaments</h2>}>
-        <More href="/tournaments" label="All tournaments" />
+      <Header title={<h2 className="font-semibold">{t('landing.tournaments')}</h2>}>
+        <More href="/tournaments" label={t('landing.allTournaments')} />
       </Header>
       {feed.length === 0 ? (
-        <CardContent className="text-muted-foreground px-4 text-sm">No tournament yet.</CardContent>
+        <CardContent className="text-muted-foreground px-4 text-sm">{t('landing.noTournament')}</CardContent>
       ) : (
         // the rows share the box's height, which the latest results beside it set
         <div className="flex flex-1 flex-col divide-y divide-border">
@@ -210,15 +208,15 @@ function BestSetups() {
       <Header
         title={
           <div>
-            <h2 className="font-semibold">Best setups</h2>
-            <p className="text-muted-foreground text-xs">engine version + the machine it runs on, by Elo over all rated games</p>
+            <h2 className="font-semibold">{t('landing.bestSetups')}</h2>
+            <p className="text-muted-foreground text-xs">{t('landing.bestSetupsHint')}</p>
           </div>
         }
       >
-        <More href="/rankings" label="Rankings" />
+        <More href="/rankings" label={t('landing.rankings')} />
       </Header>
       {rows.length === 0 ? (
-        <CardContent className="text-muted-foreground px-4 text-sm">No rated games yet.</CardContent>
+        <CardContent className="text-muted-foreground px-4 text-sm">{t('landing.noRated')}</CardContent>
       ) : (
         <div className="divide-y divide-border">
           {rows.map((row, index) => {
@@ -276,11 +274,11 @@ function LatestResults() {
   const now = Date.now();
   return (
     <Card>
-      <Header title={<h2 className="font-semibold">Latest results</h2>}>
-        <More href="/games" label="All games" />
+      <Header title={<h2 className="font-semibold">{t('landing.latest')}</h2>}>
+        <More href="/games" label={t('landing.allGames')} />
       </Header>
       {games.length === 0 ? (
-        <CardContent className="text-muted-foreground px-4 text-sm">No game has finished yet.</CardContent>
+        <CardContent className="text-muted-foreground px-4 text-sm">{t('landing.noGame')}</CardContent>
       ) : (
         <div className="divide-y divide-border">
           {games.map((game) => {
@@ -289,11 +287,11 @@ function LatestResults() {
               <Link key={game.header.id} href={`/games/${encodeURIComponent(game.header.id)}`} className="flex flex-col gap-0.5 px-4 py-2 text-sm hover:bg-muted">
                 <span className="flex items-baseline gap-2">
                   <Side game={game} color={winner} />
-                  <span className={cn('shrink-0', drawn ? 'text-muted-foreground' : 'text-success font-semibold')}>{drawn ? 'drew with' : 'beat'}</span>
+                  <span className={cn('shrink-0', drawn ? 'text-muted-foreground' : 'text-success font-semibold')}>{drawn ? t('story.drewWith') : t('story.beat')}</span>
                   <Side game={game} color={loser} />
                 </span>
                 <span className="text-muted-foreground text-xs">
-                  {game.moves} moves · {game.end!.termination}
+                  {t('common.moves', { count: game.moves })} · {terminationText(game.end!.termination ?? '')}
                   {game.header.event ? ` · ${game.header.event}` : ''} · {ago(game.end!.endedAt, now)}
                 </span>
               </Link>
@@ -318,7 +316,7 @@ export function LandingPage() {
     <div className="flex flex-col gap-4">
       {closed && (
         <p className="bg-card rounded-md border border-border px-3 py-2 text-sm" data-account-closed>
-          Your account is closed. Thank you for playing.
+          {t('landing.closed')}
         </p>
       )}
       <LiveBoards kind="games" />

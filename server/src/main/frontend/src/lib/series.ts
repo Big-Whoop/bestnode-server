@@ -1,4 +1,6 @@
-import { clockTime } from './pause';
+import { t } from './i18n';
+import { FORMATS } from './schedule';
+import { andList, clockTime } from './pause';
 import { until, when } from './update';
 import { settingsShortForm } from './clock';
 import type { Account, SeriesOccurrence, SeriesRule, SeriesState, SeriesView, Site, StartView, TournamentSettings } from './types';
@@ -6,29 +8,20 @@ import type { Account, SeriesOccurrence, SeriesRule, SeriesState, SeriesView, Si
 /** The weekdays as a rule names them, Monday first. */
 export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
-const DAY_NAMES: Record<string, string> = {
-  mon: 'Mon',
-  tue: 'Tue',
-  wed: 'Wed',
-  thu: 'Thu',
-  fri: 'Fri',
-  sat: 'Sat',
-  sun: 'Sun',
-};
 
 /** The days of a rule in words: "Every day", "Mondays to Fridays", "Saturdays and Sundays" or "Every Mon, Wed and Fri". */
 export function daysInWords(days: string[]): string {
   const set = WEEKDAYS.filter((day) => days.includes(day));
   if (set.length === 7) {
-    return 'Every day';
+    return t('series.days.every');
   }
   if (set.join() === 'mon,tue,wed,thu,fri') {
-    return 'Mondays to Fridays';
+    return t('series.days.weekdays');
   }
   if (set.join() === 'sat,sun') {
-    return 'Saturdays and Sundays';
+    return t('series.days.weekend');
   }
-  return `Every ${list(set.map((day) => DAY_NAMES[day]))}`;
+  return t('series.days.list', { days: list(set.map((day) => t(`day.${day}`))) });
 }
 
 /** A duration in minutes in words: "0 min", "45 min", "1 h", "1 h 30 min", "1 day", "2 days 3 h". */
@@ -36,9 +29,13 @@ export function minutesInWords(minutes: number): string {
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   const rest = minutes % 60;
-  const parts = [days > 0 ? `${days} ${days === 1 ? 'day' : 'days'}` : '', hours > 0 ? `${hours} h` : '', rest > 0 ? `${rest} min` : ''];
+  const parts = [
+    days > 0 ? t('series.minutes.days', { count: days }) : '',
+    hours > 0 ? t('duration.hours', { hours }) : '',
+    rest > 0 ? t('duration.minutes', { minutes: rest }) : '',
+  ];
   const words = parts.filter(Boolean).join(' ');
-  return words || '0 min';
+  return words || t('duration.minutes', { minutes: 0 });
 }
 
 /**
@@ -49,11 +46,11 @@ export function ruleInWords(rule: SeriesRule, opensBeforeMinutes: number, today:
   if (rule.backToBack) {
     return backToBackInWords(rule, opensBeforeMinutes);
   }
-  const opens = opensBeforeMinutes > 0 ? `opens ${minutesInWords(opensBeforeMinutes)} before` : 'opens at the start';
-  const from = rule.first && rule.first > today ? `, from ${rule.first}` : '';
-  const to = rule.last ? `, until ${rule.last}` : '';
-  const when = rule.cron ? `Cron ${rule.cron}` : `${daysInWords(rule.days)} at ${list(rule.times)}`;
-  return `${when}, ${rule.zone}${from}${to}; ${opens}`;
+  const opens = opensBeforeMinutes > 0 ? t('series.opens.before', { time: minutesInWords(opensBeforeMinutes) }) : t('series.opens.atStart');
+  const from = rule.first && rule.first > today ? t('series.rule.from', { date: rule.first }) : '';
+  const to = rule.last ? t('series.rule.until', { date: rule.last }) : '';
+  const when = rule.cron ? t('series.rule.cron', { cron: rule.cron }) : t('series.rule.at', { days: daysInWords(rule.days), times: list(rule.times) });
+  return t('series.rule.line', { when, zone: rule.zone, from, to, opens });
 }
 
 /**
@@ -62,12 +59,12 @@ export function ruleInWords(rule: SeriesRule, opensBeforeMinutes: number, today:
  */
 export function backToBackInWords(rule: SeriesRule, opensBeforeMinutes: number): string {
   const first = rule.firstStart
-    ? `first start ${localDate(Date.parse(rule.firstStart), rule.zone)} ${localClock(rule.firstStart, rule.zone)} (${rule.zone})`
-    : 'first start when the tournament it follows ends';
-  const pause = rule.breakMinutes ? `, ${minutesInWords(rule.breakMinutes)} break` : '';
-  const to = rule.last ? `, until ${rule.last}` : '';
-  const opens = opensBeforeMinutes > 0 ? `${minutesInWords(opensBeforeMinutes)} ahead` : 'at its start';
-  return `Back to back, ${first}${pause}${to}; the next opens when one starts, or ${opens} when none runs`;
+    ? t('series.b2b.first', { date: localDate(Date.parse(rule.firstStart), rule.zone), time: localClock(rule.firstStart, rule.zone), zone: rule.zone })
+    : t('series.b2b.firstAfter');
+  const pause = rule.breakMinutes ? t('series.b2b.break', { time: minutesInWords(rule.breakMinutes) }) : '';
+  const to = rule.last ? t('series.rule.until', { date: rule.last }) : '';
+  const opens = opensBeforeMinutes > 0 ? t('series.b2b.ahead', { time: minutesInWords(opensBeforeMinutes) }) : t('series.b2b.atStart');
+  return t('series.b2b.line', { first, pause, to, opens });
 }
 
 /** The colour of a series' state badge: active is blue like running, paused amber, ended grey (spec F34). */
@@ -84,7 +81,7 @@ export function stateClass(state: SeriesState): string {
 
 /** A state in words, capitalised. */
 export function stateWord(state: SeriesState): string {
-  return state.charAt(0).toUpperCase() + state.slice(1);
+  return t(`series.state.${state}`);
 }
 
 /** The date `YYYY-MM-DD` of a moment in a time zone. */
@@ -138,17 +135,21 @@ export function startLine(start: StartView | null | undefined, now: number = Dat
     return '';
   }
   if (start.afterName) {
-    const pause = start.breakMinutes ? `, after a break of ${minutesInWords(start.breakMinutes)}` : '';
-    return `Starts when ${start.afterName} ends${pause}.`;
+    return start.breakMinutes
+      ? t('series.start.afterBreak', { name: start.afterName, time: minutesInWords(start.breakMinutes) })
+      : t('series.start.after', { name: start.afterName });
   }
   if (start.waitingReason) {
-    const cancel = start.until ? `, cancelled at ${time(start.until)} if it still cannot start` : '';
-    return `Waiting to start: ${start.waitingReason}${cancel}.`;
+    return start.until
+      ? t('series.start.waitingUntil', { reason: start.waitingReason, time: time(start.until) })
+      : t('series.start.waiting', { reason: start.waitingReason });
   }
   if (start.startsAt) {
-    const left = until(start.startsAt, now);
-    const pause = start.breakMinutes ? `, after a break of ${minutesInWords(start.breakMinutes)}` : '';
-    return `Starts automatically at ${time(start.startsAt)} (${left === 'now' ? 'now' : `in ${left}`})${pause}.`;
+    const due = new Date(start.startsAt).getTime() <= now;
+    const left = due ? t('series.start.now') : t('series.start.in', { time: until(start.startsAt, now) });
+    return start.breakMinutes
+      ? t('series.start.atBreak', { time: time(start.startsAt), left, pause: minutesInWords(start.breakMinutes) })
+      : t('series.start.at', { time: time(start.startsAt), left });
   }
   return '';
 }
@@ -179,7 +180,7 @@ export function templateOf(settings: TournamentSettings, owner: string | null, o
 
 /** "a", "a and b", "a, b and c". */
 function list(items: string[]): string {
-  return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+  return andList(items);
 }
 
 /** How a series form says when it starts: by weekdays and times, by a cron expression, or back to back (F45). */
@@ -242,7 +243,13 @@ export function backToBackState(occurrences: SeriesOccurrence[]): string {
   const running = occurrences.find((each) => each.status === 'running');
   const open = occurrences.find((each) => each.status === 'registering');
   const short = (name?: string | null) => (name && /#\d+$/.test(name) ? name.slice(name.lastIndexOf('#')) : (name ?? ''));
-  const parts = [running && `${short(running.name)} running`, open && `${short(open.name)} open${running ? `, starts when ${short(running.name)} ends` : ''}`];
+  const parts = [
+    running && t('series.b2bState.running', { name: short(running.name) }),
+    open &&
+      (running
+        ? t('series.b2bState.openAfter', { name: short(open.name), running: short(running.name) })
+        : t('series.b2bState.open', { name: short(open.name) })),
+  ];
   return parts.filter(Boolean).join(', ');
 }
 
@@ -276,9 +283,10 @@ export function ruleOfRecurrence(form: RecurrenceForm): SeriesRule {
   return { days: form.days, times: parseTimes(form.times), zone: form.zone.trim(), first: form.first, last: form.last || null };
 }
 
-export const DAY_LABELS: Record<string, string> = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
-
-const FORMATS: Record<TournamentSettings['format'], string> = { 'round-robin': 'Round robin', gauntlet: 'Gauntlet', swiss: 'Swiss' };
+export const DAY_LABELS: Readonly<Record<string, string>> = Object.defineProperties(
+  {} as Record<string, string>,
+  Object.fromEntries(WEEKDAYS.map((day) => [day, { enumerable: true, get: () => t(`day.${day}`) }])),
+);
 
 /** A series' settings as the chips of its page's banner (Peter 2026-12-15); when it opens is in the rule's line. */
 export function seriesChips(series: Pick<SeriesView, 'settings' | 'waitForPrevious'> & { rule?: SeriesRule }): string[] {
@@ -287,13 +295,13 @@ export function seriesChips(series: Pick<SeriesView, 'settings' | 'waitForPrevio
   return [
     FORMATS[s.format] ?? s.format,
     settingsShortForm(s),
-    s.variant === 'chess960' ? 'Chess960' : null,
-    slots > 0 ? `${slots} slot${slots === 1 ? '' : 's'}` : null,
-    s.rated ? 'Rated' : null,
-    s.autoJoin ? 'Auto-join' : null,
-    series.rule?.backToBack ? 'Back to back' : null,
-    series.rule?.backToBack && series.rule.breakMinutes ? `${series.rule.breakMinutes} min break` : null,
-    !series.rule?.backToBack && series.waitForPrevious ? 'waits for the one before' : null,
+    s.variant === 'chess960' ? t('common.chess960') : null,
+    slots > 0 ? t('series.chip.slots', { count: slots }) : null,
+    s.rated ? t('series.chip.rated') : null,
+    s.autoJoin ? t('series.chip.autoJoin') : null,
+    series.rule?.backToBack ? t('series.chip.backToBack') : null,
+    series.rule?.backToBack && series.rule.breakMinutes ? t('series.chip.break', { minutes: series.rule.breakMinutes }) : null,
+    !series.rule?.backToBack && series.waitForPrevious ? t('series.chip.waits') : null,
   ].filter((chip): chip is string => chip != null);
 }
 

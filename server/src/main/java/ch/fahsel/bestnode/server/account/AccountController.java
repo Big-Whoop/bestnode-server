@@ -1,5 +1,10 @@
 package ch.fahsel.bestnode.server.account;
 
+import ch.fahsel.bestnode.server.i18n.Messages;
+import ch.fahsel.bestnode.server.i18n.Text;
+import ch.fahsel.bestnode.server.i18n.Translatable;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import ch.fahsel.bestnode.server.tablebase.Tablebases;
 import java.util.List;
 import java.util.Map;
@@ -93,24 +98,27 @@ public class AccountController {
 	@PutMapping("/site-settings")
 	@PreAuthorize("hasRole('ADMIN')")
 	public Mono<SiteSettings> changeSiteSettings(@AuthenticationPrincipal Account account,
-			@RequestBody SiteSettings settings) {
+			@RequestBody SiteSettings settings, ServerWebExchange exchange) {
 		if (properties.yolo()) {
-			return Mono.error(Refusal.notFound("there is no registration in yolo mode"));
+			return Mono.error(Refusal.notFound("server.account.thereNoRegistrationYolo"));
 		}
 		Mono<Void> registration = settings.registrationOpen() == null ? Mono.empty()
 				: accounts.setRegistrationOpen(account, settings.registrationOpen());
 		Mono<Void> series = settings.usersMayCreateSeries() == null ? Mono.empty()
 				: accounts.setUsersMayCreateSeries(account, settings.usersMayCreateSeries());
 		Mono<Void> address = settings.adminNotificationAddress() == null ? Mono.empty()
-				: notifications.setAddress(account, settings.adminNotificationAddress());
+				: notifications.setAddress(account, settings.adminNotificationAddress(),
+						Messages.BUNDLED.of(exchange.getRequest()));
 		return address.then(registration).then(series).then(siteSettings());
 	}
 
 	/** Sends a test mail to the admin notification address (F50). */
 	@PostMapping("/site-settings/test-notification")
 	@PreAuthorize("hasRole('ADMIN')")
-	public Mono<ResponseEntity<Void>> testNotification(@AuthenticationPrincipal Account account) {
-		return notifications.sendTest(account).thenReturn(ResponseEntity.noContent().build());
+	public Mono<ResponseEntity<Void>> testNotification(@AuthenticationPrincipal Account account,
+			ServerWebExchange exchange) {
+		return notifications.sendTest(account, Messages.BUNDLED.of(exchange.getRequest()))
+			.thenReturn(ResponseEntity.noContent().build());
 	}
 
 	// Registration
@@ -118,7 +126,7 @@ public class AccountController {
 	@PostMapping("/account/registration")
 	public Mono<ResponseEntity<Void>> register(@RequestBody Registration registration, ServerWebExchange exchange) {
 		return accounts.register(registration.username(), registration.email(), registration.password(),
-				registration.connect(), ip(exchange))
+				registration.connect(), ip(exchange), Messages.BUNDLED.of(exchange.getRequest()))
 			.thenReturn(ResponseEntity.accepted().build());
 	}
 
@@ -129,7 +137,7 @@ public class AccountController {
 
 	@PostMapping("/account/confirmation/resend")
 	public Mono<ResponseEntity<Void>> resend(@RequestBody EmailBody body, ServerWebExchange exchange) {
-		return accounts.resend(body.email(), ip(exchange)).thenReturn(ResponseEntity.accepted().build());
+		return accounts.resend(body.email(), ip(exchange), Messages.BUNDLED.of(exchange.getRequest())).thenReturn(ResponseEntity.accepted().build());
 	}
 
 	// Sign-in
@@ -150,7 +158,7 @@ public class AccountController {
 			.map(authentication -> {
 				Account account = authentication.getPrincipal();
 				return ResponseEntity.ok(new AccountView(account.username(), account.email(), account.admin(),
-						account.yolo(), authentication.setupRequired()));
+						account.yolo(), authentication.setupRequired(), account.language()));
 			})
 			.defaultIfEmpty(ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
 	}
@@ -161,9 +169,17 @@ public class AccountController {
 		return accountsOn().then(ReactiveSecurityContextHolder.getContext())
 			.mapNotNull(context -> context.getAuthentication() instanceof AccountAuthentication authentication
 					? authentication : null)
-			.switchIfEmpty(Mono.error(Refusal.unauthorized("sign in first")))
+			.switchIfEmpty(Mono.error(Refusal.unauthorized("server.account.signFirst")))
 			.flatMap(authentication -> accounts.setUp(authentication.getPrincipal(), authentication.sessionId(),
 					body.username(), body.email(), body.password()));
+	}
+
+	/** Sets the signed-in user's language (F48): a language there is a file for, or {@code null} for the browser's. */
+	@PutMapping("/account/language")
+	public Mono<ResponseEntity<Void>> setLanguage(@AuthenticationPrincipal Account account,
+			@RequestBody LanguageChoice body) {
+		return signedIn(account).then(Mono.defer(() -> accounts.setLanguage(account, body.language())))
+			.thenReturn(ResponseEntity.noContent().build());
 	}
 
 	@DeleteMapping("/account/sessions")
@@ -177,7 +193,8 @@ public class AccountController {
 
 	@PostMapping("/account/password-reset")
 	public Mono<ResponseEntity<Void>> requestReset(@RequestBody EmailBody body, ServerWebExchange exchange) {
-		return accounts.requestReset(body.email(), ip(exchange)).thenReturn(ResponseEntity.accepted().build());
+		return accounts.requestReset(body.email(), ip(exchange), Messages.BUNDLED.of(exchange.getRequest()))
+			.thenReturn(ResponseEntity.accepted().build());
 	}
 
 	@PutMapping("/account/password-reset")
@@ -191,7 +208,7 @@ public class AccountController {
 		return signedIn(account).then(ReactiveSecurityContextHolder.getContext())
 			.mapNotNull(context -> context.getAuthentication() instanceof AccountAuthentication authentication
 					? authentication.sessionId() : null)
-			.switchIfEmpty(Mono.error(Refusal.unauthorized("sign in first")))
+			.switchIfEmpty(Mono.error(Refusal.unauthorized("server.account.signFirst")))
 			.flatMap(session -> accounts.changePassword(account, session, body.current(), body.password()))
 			.thenReturn(ResponseEntity.noContent().build());
 	}
@@ -289,11 +306,11 @@ public class AccountController {
 		if (refusal.retryAfter() != null) {
 			builder.header(HttpHeaders.RETRY_AFTER, Long.toString(Math.max(1, refusal.retryAfter().toSeconds())));
 		}
-		return builder.body(new Failure(refusal.status(), refusal.field(), refusal.getMessage()));
+		return builder.body(new Failure(refusal.status(), refusal.field(), refusal.getMessage(), refusal.text()));
 	}
 
 	private Mono<Void> accountsOn() {
-		return properties.yolo() ? Mono.error(Refusal.notFound("there are no accounts in yolo mode")) : Mono.empty();
+		return properties.yolo() ? Mono.error(Refusal.notFound("server.account.thereAreNoAccounts")) : Mono.empty();
 	}
 
 	/**
@@ -302,9 +319,9 @@ public class AccountController {
 	 */
 	private static Mono<Void> signedIn(Account account) {
 		if (account == null) {
-			return Mono.error(Refusal.unauthorized("sign in first"));
+			return Mono.error(Refusal.unauthorized("server.account.signFirst"));
 		}
-		return account.yolo() ? Mono.error(Refusal.notFound("there are no accounts in yolo mode")) : Mono.empty();
+		return account.yolo() ? Mono.error(Refusal.notFound("server.account.thereAreNoAccounts")) : Mono.empty();
 	}
 
 	private String ip(ServerWebExchange exchange) {
@@ -316,9 +333,15 @@ public class AccountController {
 	 *
 	 * @param status the HTTP status
 	 * @param field the request field, or {@code null}
-	 * @param reason in words
+	 * @param reason in words: English, or the request's language once answered (F48)
+	 * @param text the reason by key
 	 */
-	public record Failure(int status, String field, String reason) {
+	public record Failure(int status, String field, String reason, @JsonIgnore Text text) implements Translatable {
+
+		@Override
+		public Failure in(String language) {
+			return new Failure(status, field, text.in(language), text);
+		}
 	}
 
 	/**
@@ -363,8 +386,18 @@ public class AccountController {
 	 * @param admin whether an admin
 	 * @param yolo whether the site runs in yolo mode
 	 * @param setupRequired whether this is the initial admin, which must set itself up before anything else (F13)
+	 * @param language the language the user chose, or {@code null} for the browser's (F48)
 	 */
-	public record AccountView(String username, String email, boolean admin, boolean yolo, boolean setupRequired) {
+	public record AccountView(String username, String email, boolean admin, boolean yolo, boolean setupRequired,
+			String language) {
+	}
+
+	/**
+	 * A user's choice of language (F48).
+	 *
+	 * @param language a language file's subtag, or {@code null} for the browser's
+	 */
+	public record LanguageChoice(String language) {
 	}
 
 	/** The initial admin's setup (F13). */

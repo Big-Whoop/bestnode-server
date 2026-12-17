@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useRef, useState } from 'react';
 import { StaticBoard } from '@/components/StaticBoard';
 import type { Color } from '@/lib/types';
@@ -12,8 +13,8 @@ import { cn } from '@/lib/utils';
 export function StartPosition({
   fen,
   orientation,
-  label = 'view',
-  title = 'Start position',
+  label = t('start.view'),
+  title = t('start.title'),
   bare = false,
 }: {
   fen: string;
@@ -73,8 +74,8 @@ export function StartPosition({
               type="button"
               className="text-muted-foreground hover:bg-muted hover:text-foreground -mr-1 rounded px-1.5 text-lg leading-6"
               onClick={() => dialog.current?.close()}
-              aria-label="Close"
-              title="Close"
+              aria-label={t('common.close')}
+              title={t('common.close')}
             >
               ×
             </button>
@@ -89,11 +90,11 @@ export function StartPosition({
                 'hover:bg-muted flex shrink-0 items-center gap-1 rounded px-1 text-xs',
                 copied === 'yes' ? 'text-success' : copied === 'failed' ? 'text-danger' : 'text-muted-foreground hover:text-foreground',
               )}
-              aria-label="Copy FEN"
-              title="Copy FEN"
+              aria-label={t('start.copy')}
+              title={t('start.copy')}
             >
               {copied === 'yes' ? <CheckIcon /> : <CopyIcon />}
-              {copied === 'yes' ? 'Copied' : copied === 'failed' ? 'Copy failed' : null}
+              {copied === 'yes' ? t('start.copied') : copied === 'failed' ? t('start.copyFailed') : null}
             </button>
           </div>
         </div>

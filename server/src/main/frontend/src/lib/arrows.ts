@@ -28,6 +28,8 @@ export interface Arrow {
   weight: number;
 }
 
+import { t } from './i18n';
+
 export interface ArrowOptions {
   arrows: boolean;
   reply: boolean;
@@ -36,11 +38,18 @@ export interface ArrowOptions {
 /** Which arrows the board shows: the side to move's lines, those and the expected reply of the other side, or none. */
 export type ArrowMode = 'active' | 'both' | 'none';
 
-export const ARROW_MODES: { mode: ArrowMode; label: string; title: string }[] = [
-  { mode: 'active', label: 'Active', title: 'Arrows of the active player' },
-  { mode: 'both', label: 'Both', title: 'Arrows of the active player and the expected reply' },
-  { mode: 'none', label: 'None', title: 'No arrows' },
-];
+// labels are getters, read in the language chosen when they are shown (F48)
+export const ARROW_MODES: { mode: ArrowMode; readonly label: string; readonly title: string }[] = (
+  ['active', 'both', 'none'] as const
+).map((mode) => ({
+  mode,
+  get label() {
+    return t(`arrows.${mode}`);
+  },
+  get title() {
+    return t(`arrows.${mode}.title`);
+  },
+}));
 
 export function arrowOptions(mode: ArrowMode): ArrowOptions {
   return { arrows: mode !== 'none', reply: mode === 'both' };

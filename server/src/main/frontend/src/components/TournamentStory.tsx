@@ -1,5 +1,7 @@
 // The tournament page's lively parts (Peter 2026-12-15, proposal "Arena"): the banner, the podium, the entries' form
+import { terminationText } from '@/lib/gameState';
 // and place changes, and the latest results. Only the palette's theme tokens.
+import { t } from '@/lib/i18n';
 import type { ReactNode } from 'react';
 import { Chip, chipsOf, GamesBar, ResultsBar } from '@/components/FeaturedTournament';
 import { roundText } from '@/components/RoundProgress';
@@ -12,6 +14,7 @@ import { formOf, latestPairings, podiumOf, type FormResult } from '@/lib/tournam
 import { formatPoints, playsInRounds, progressOf } from '@/lib/tournamentState';
 import type { TournamentView } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { Rich } from '@/components/Rich';
 
 /** A place: the first in the warning's gold, the others muted. */
 export function PlaceNumber({ place, shared, big }: { place: number; shared?: boolean; big?: boolean }) {
@@ -25,9 +28,8 @@ export function PlaceNumber({ place, shared, big }: { place: number; shared?: bo
 
 /** The last results, oldest first: a win green, a draw grey, a loss an empty box (red stays for errors). */
 export function FormBoxes({ form }: { form: FormResult[] }) {
-  const words = { W: 'won', D: 'drawn', L: 'lost' };
   return (
-    <span className="inline-flex gap-0.5" title={form.length ? `Last games: ${form.map((r) => words[r]).join(', ')}` : undefined} data-form>
+    <span className="inline-flex gap-0.5" title={form.length ? t('story.lastGames', { results: form.map((r) => t(`story.form.${r}`)).join(', ') }) : undefined} data-form>
       {form.map((result, index) => (
         <span
           key={index}
@@ -38,7 +40,7 @@ export function FormBoxes({ form }: { form: FormResult[] }) {
             result === 'L' && 'border border-border text-muted-foreground',
           )}
         >
-          {result}
+          {t(`story.letter.${result}`)}
         </span>
       ))}
     </span>
@@ -50,7 +52,7 @@ export function MoveMark({ move, round }: { move: number | undefined; round: num
   if (move === undefined) {
     return null;
   }
-  const title = `${move === 0 ? 'No change' : move > 0 ? `${move} place${move === 1 ? '' : 's'} up` : `${-move} place${move === -1 ? '' : 's'} down`} with round ${round}`;
+  const title = move === 0 ? t('story.noChange', { round }) : move > 0 ? t('story.up', { count: move, round }) : t('story.down', { count: -move, round });
   return (
     <span className={cn('text-xs font-semibold tabular-nums', move > 0 ? 'text-success' : 'text-muted-foreground')} title={title} data-move>
       {move === 0 ? '–' : move > 0 ? `▲${move}` : `▼${-move}`}
@@ -90,10 +92,10 @@ export function TournamentBanner({
     <div className={cn('grid gap-x-8 gap-y-3', started && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]')} data-banner>
       <div className="flex min-w-0 flex-col gap-2">
         {listed ? (
-          view.owner && <span className="text-muted-foreground text-xs">by {view.owner}</span>
+          view.owner && <span className="text-muted-foreground text-xs">{t('story.by', { owner: view.owner })}</span>
         ) : (
           <Link href="/tournaments" className="text-muted-foreground w-fit text-xs hover:text-foreground">
-            ← Tournaments{view.owner ? ` · by ${view.owner}` : ''}
+            {view.owner ? t('story.backBy', { owner: view.owner }) : t('story.back')}
           </Link>
         )}
         <div className="flex min-w-0 flex-wrap items-center gap-3">
@@ -115,7 +117,7 @@ export function TournamentBanner({
             <Chip key={chip}>{chip}</Chip>
           ))}
           <button type="button" className="text-muted-foreground px-1 text-xs hover:text-foreground" onClick={() => onSettings(!settingsOpen)} aria-expanded={settingsOpen}>
-            All settings {settingsOpen ? '▴' : '▾'}
+            {t('story.allSettings')} {settingsOpen ? '▴' : '▾'}
           </button>
         </div>
         {settingsOpen && <div className="pt-1">{settings}</div>}
@@ -124,7 +126,7 @@ export function TournamentBanner({
         <div className="flex flex-col justify-end gap-3 text-sm">
           {leader && (
             <span className="flex min-w-0 items-baseline gap-2" data-leader>
-              <span className="text-muted-foreground shrink-0 text-xs">{view.status === 'finished' ? 'won by' : 'leads'}</span>
+              <span className="text-muted-foreground shrink-0 text-xs">{view.status === 'finished' ? t('story.wonBy') : t('story.leads')}</span>
               <b className="truncate text-lg">{leader.name}</b>
               <span className="text-muted-foreground truncate text-xs">{leader.owner}</span>
               <span className="ml-auto shrink-0 font-semibold tabular-nums">{formatPoints(leader.points)}</span>
@@ -133,7 +135,7 @@ export function TournamentBanner({
           <div className="flex flex-col gap-1">
             <span className="flex justify-between tabular-nums">
               <span>
-                <b className="text-lg">{done}</b> of {all} games
+                <Rich k="featured.gamesDone" params={{ done, all }} tags={{ b: (text) => <b className="text-lg">{text}</b> }} />
               </span>
               <span className="flex gap-2">
                 {segmented && released && (
@@ -141,7 +143,7 @@ export function TournamentBanner({
                     {roundText(view, released.round)}
                   </span>
                 )}
-                {total.running > 0 && <span className="text-info">{total.running} running</span>}
+                {total.running > 0 && <span className="text-info">{t('featured.running', { count: total.running })}</span>}
               </span>
             </span>
             <GamesBar view={view} />
@@ -149,11 +151,11 @@ export function TournamentBanner({
           {summary && summary.games > 0 && (
             <div className="flex flex-col gap-1">
               <span className="flex justify-between tabular-nums">
-                <span>White {summary.whiteWins}</span>
+                <span>{t('featured.white', { count: summary.whiteWins })}</span>
                 <span className="text-muted-foreground">
-                  draws {summary.draws} ({Math.round((100 * summary.draws) / summary.games)} %)
+                  {t('featured.draws', { count: summary.draws, percent: Math.round((100 * summary.draws) / summary.games) })}
                 </span>
-                <span>Black {summary.blackWins}</span>
+                <span>{t('featured.black', { count: summary.blackWins })}</span>
               </span>
               <ResultsBar view={view} />
             </div>
@@ -187,7 +189,7 @@ export function Podium({ view }: { view: TournamentView }) {
               </div>
               <div className="ml-auto text-right">
                 <div className="text-3xl font-bold tabular-nums">{formatPoints(standing.points)}</div>
-                <div className="text-muted-foreground text-xs">of {standing.played}</div>
+                <div className="text-muted-foreground text-xs">{t('story.of', { count: standing.played })}</div>
               </div>
             </div>
             {standing.elo != null && standing.eloError != null && (
@@ -200,7 +202,7 @@ export function Podium({ view }: { view: TournamentView }) {
             )}
             <div className="flex items-center justify-between text-xs">
               <FormBoxes form={formOf(view, standing.entrant)} />
-              {running > 0 && <span className="text-info">{running} running</span>}
+              {running > 0 && <span className="text-info">{t('featured.running', { count: running })}</span>}
             </div>
           </Card>
         );
@@ -232,7 +234,7 @@ export function TournamentResults({ view }: { view: TournamentView }) {
   return (
     <Card data-latest-results>
       <CardHeader className="px-4">
-        <h2 className="font-semibold">Latest results</h2>
+        <h2 className="font-semibold">{t('story.latest')}</h2>
       </CardHeader>
       <div className="divide-y divide-border">
         {pairings.map((pairing) => {
@@ -247,12 +249,12 @@ export function TournamentResults({ view }: { view: TournamentView }) {
             <>
               <span className="flex items-baseline gap-2">
                 {side(first)}
-                <span className={cn('shrink-0', drawn ? 'text-muted-foreground' : 'text-success font-semibold')}>{drawn ? 'drew with' : 'beat'}</span>
+                <span className={cn('shrink-0', drawn ? 'text-muted-foreground' : 'text-success font-semibold')}>{drawn ? t('story.drewWith') : t('story.beat')}</span>
                 {side(second)}
               </span>
               <span className="text-muted-foreground text-xs">
-                Round {pairing.round}.{pairing.board}
-                {pairing.termination ? ` · ${pairing.termination}` : ''}
+                {t('story.round', { round: pairing.round, board: pairing.board })}
+                {pairing.termination ? ` · ${terminationText(pairing.termination)}` : ''}
               </span>
             </>
           );

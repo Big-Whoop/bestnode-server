@@ -1,17 +1,14 @@
+import { t } from './i18n';
 import type { Lowering, OnlineClient, OnlineEngine, OnlineReservation, OnlineState, OnlineUser } from '@/lib/types';
 
 /** The states, busiest first (F43). */
 export const STATES: OnlineState[] = ['on-move', 'playing', 'starting', 'held', 'away', 'reserved', 'idle'];
 
-export const STATE_LABEL: Record<OnlineState, string> = {
-  'on-move': 'On move',
-  playing: 'Playing',
-  starting: 'Starting',
-  held: 'Held',
-  away: 'Away',
-  reserved: 'Reserved',
-  idle: 'Idle',
-};
+// getters, read in the language chosen when they are shown (F48)
+export const STATE_LABEL: Readonly<Record<OnlineState, string>> = Object.defineProperties(
+  {} as Record<OnlineState, string>,
+  Object.fromEntries(STATES.map((state) => [state, { enumerable: true, get: () => t(`online.state.${state}`) }])),
+);
 
 /** The filter chips: the states one looks for. Playing also finds engines whose game starts or is held. */
 export const CHIPS: OnlineState[] = ['on-move', 'playing', 'reserved', 'idle', 'away'];
@@ -30,35 +27,37 @@ export function chipStates(chips: Set<OnlineState>): Set<OnlineState> {
 export function waitsFor(reservation: OnlineReservation): string {
   switch (reservation.waitsFor) {
     case 'next-round':
-      return 'waits for the next round';
+      return t('online.waits.nextRound');
     case 'pause':
-      return 'waits: the tournament is paused';
+      return t('online.waits.pause');
     case 'no-game-left':
-      return 'has no game left';
+      return t('online.waits.noGameLeft');
     case 'opponent-playing':
-      return 'waits for its opponent';
+      return t('online.waits.opponent');
     case 'room':
-      return 'waits for room on a client';
+      return t('online.waits.room');
     default:
-      return 'waits for its next game';
+      return t('online.waits.nextGame');
   }
 }
 
 /** "lowering to 8 threads · 16 GB after Cup A, Cup B": a client's pending lowering (F44). */
 export function loweringText(lowering: Lowering): string {
-  const to = `lowering to ${lowering.limits.threads} threads · ${memory(lowering.limits.memoryMb)}`;
+  const params = { threads: lowering.limits.threads, memory: memory(lowering.limits.memoryMb) };
   if (lowering.when === 'after-games') {
-    return `${to} after the running games`;
+    return t('online.lowering.afterGames', params);
   }
   const names = (lowering.tournaments ?? []).map((tournament) => tournament.name);
-  return names.length > 0 ? `${to} after ${names.join(', ')}` : `${to} after the running tournaments`;
+  return names.length > 0
+    ? t('online.lowering.afterNamed', { ...params, names: names.join(', ') })
+    : t('online.lowering.afterTournaments', params);
 }
 
 /** "2 on move, 1 idle": the engines' states counted, busiest first. */
 export function summary(engines: OnlineEngine[]): string {
   return STATES.map((state) => [state, engines.filter((engine) => engine.state === state).length] as const)
     .filter(([, count]) => count > 0)
-    .map(([state, count]) => `${count} ${STATE_LABEL[state].toLowerCase()}`)
+    .map(([state, count]) => t(`online.count.${state}`, { count }))
     .join(', ');
 }
 
@@ -70,7 +69,7 @@ export function gameCounts(engine: OnlineEngine): string | null {
   return (['on-move', 'playing', 'starting', 'held', 'away'] as OnlineState[])
     .map((state) => [state, engine.games.filter((game) => game.state === state).length] as const)
     .filter(([, count]) => count > 0)
-    .map(([state, count]) => `${STATE_LABEL[state].toLowerCase()} in ${count}`)
+    .map(([state, count]) => t(`online.inGames.${state as 'on-move' | 'playing' | 'starting' | 'held' | 'away'}`, { count }))
     .join(', ');
 }
 
@@ -78,16 +77,16 @@ export function gameCounts(engine: OnlineEngine): string | null {
 export function connectedFor(iso: string, now: number): string {
   const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
   if (minutes < 1) {
-    return 'just now';
+    return t('online.since.now');
   }
   if (minutes < 60) {
-    return `for ${minutes} min`;
+    return t('online.since.minutes', { minutes });
   }
   const hours = Math.floor(minutes / 60);
   if (hours < 48) {
-    return minutes % 60 === 0 ? `for ${hours} h` : `for ${hours} h ${minutes % 60} min`;
+    return minutes % 60 === 0 ? t('online.since.hours', { hours }) : t('online.since.hoursMinutes', { hours, minutes: minutes % 60 });
   }
-  return `for ${Math.floor(hours / 24)} d`;
+  return t('online.since.days', { days: Math.floor(hours / 24) });
 }
 
 /** "4 GB" or "512 MB". */

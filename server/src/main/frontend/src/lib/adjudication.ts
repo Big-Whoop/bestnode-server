@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { Adjudication, Color, MoveView } from './types';
 
 /**
@@ -181,28 +182,31 @@ export function progress(rules: Adjudication | null | undefined, plies: Ply[], f
   return result;
 }
 
+/** "3 moves" in the chosen language, for texts shown to the user. */
+export function movesShown(count: number): string {
+  return t('common.moves', { count });
+}
+
 /** The rules that are on, one line each, for the tournament page. */
 export function rulesText(rules: Adjudication | null | undefined): string[] {
   const lines: string[] = [];
   if (rules?.draw) {
     const { fromMove, moves, withinCp, quietOnly } = rules.draw;
-    lines.push(
-      `Draw rule: from move ${fromMove}, ${movesText(moves)} within ±${pawns(withinCp)}${quietOnly ? ', quiet moves only' : ''}`,
-    );
+    const params = { fromMove: String(fromMove), moves: movesShown(moves), pawns: pawns(withinCp) };
+    lines.push(t(quietOnly ? 'adjudication.rules.drawQuiet' : 'adjudication.rules.draw', params));
   }
   if (rules?.win) {
     const { moves, atLeastCp, bothAgree } = rules.win;
-    lines.push(
-      `Win rule: ${movesText(moves)} at ${pawns(atLeastCp)} or more behind, ${bothAgree ? 'both engines agree' : 'the losing engine decides'}`,
-    );
+    const params = { moves: movesShown(moves), pawns: pawns(atLeastCp) };
+    lines.push(t(bothAgree ? 'adjudication.rules.winAgree' : 'adjudication.rules.winLoser', params));
   }
   if (rules?.maxMoves != null) {
-    lines.push(`Move limit: ${rules.maxMoves} moves`);
+    lines.push(t('adjudication.rules.maxMoves', { count: String(rules.maxMoves) }));
   }
   if (rules?.tablebase) {
     const { maxPieces, results, ignore50 } = rules.tablebase;
-    const ends = { all: 'wins and draws', decisive: 'only wins', draws: 'only draws' }[results ?? 'all'];
-    lines.push(`Tablebases: up to ${maxPieces} pieces, ${ends}${ignore50 ? ', 50-move rule ignored' : ''}`);
+    const ends = t(`adjudication.ends.${results ?? 'all'}`);
+    lines.push(t(ignore50 ? 'adjudication.rules.tablebase50' : 'adjudication.rules.tablebase', { pieces: maxPieces, ends }));
   }
   return lines;
 }
@@ -218,6 +222,6 @@ export function tablebaseWarning(rules: Adjudication | null | undefined, serverP
     return null;
   }
   return serverPieces === 0
-    ? 'This server has no tablebases now; positions are played out.'
-    : `Tablebases are available only up to ${serverPieces} pieces on this server; positions with ${serverPieces + 1} pieces are played out.`;
+    ? t('adjudication.tablebaseNone')
+    : t('adjudication.tablebaseFewer', { pieces: serverPieces, more: serverPieces + 1 });
 }

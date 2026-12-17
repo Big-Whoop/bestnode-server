@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { chooseTheme, type ThemeChoice, useTheme } from '@/lib/theme';
 
@@ -29,17 +30,17 @@ function Moon() {
   );
 }
 
-const CHOICES: { value: ThemeChoice; label: string; icon: () => React.ReactNode }[] = [
-  { value: 'light', label: 'Light', icon: Sun },
-  { value: 'system', label: 'As the system', icon: Screen },
-  { value: 'dark', label: 'Dark', icon: Moon },
+const CHOICES: { value: ThemeChoice; readonly label: string; icon: () => React.ReactNode }[] = [
+  { value: 'light', get label() { return t('theme.light'); }, icon: Sun },
+  { value: 'system', get label() { return t('theme.system'); }, icon: Screen },
+  { value: 'dark', get label() { return t('theme.dark'); }, icon: Moon },
 ];
 
 /** Light, the system's or dark theme, chosen in the header and kept in this browser (theme.ts). */
 export function ThemeToggle() {
   const { choice } = useTheme();
   return (
-    <div role="group" aria-label="Theme" className="inline-flex rounded-md border border-border p-0.5">
+    <div role="group" aria-label={t('theme.label')} className="inline-flex rounded-md border border-border p-0.5">
       {CHOICES.map(({ value, label, icon: Icon }) => {
         const chosen = value === choice;
         return (

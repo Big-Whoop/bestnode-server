@@ -1,5 +1,7 @@
 package ch.fahsel.bestnode.server.tournament;
 
+import ch.fahsel.bestnode.server.i18n.Text;
+
 import ch.fahsel.bestnode.protocol.LimitsChange;
 import ch.fahsel.bestnode.protocol.LimitsCheck;
 import ch.fahsel.bestnode.protocol.Message;
@@ -297,8 +299,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 			submit(new Input.Request(request, reply));
 			return reply.asMono();
 		}).timeout(ANSWER_TIMEOUT, Mono.fromSupplier(() -> new Effects()
-			.fail(new Failure(503, null, "the tournaments did not answer within " + ANSWER_TIMEOUT
-					+ "; the request may still take effect"))));
+			.fail(new Failure(503, null, Text.of("server.tournaments.tournamentsDidNotAnswer", "seconds", ANSWER_TIMEOUT.toSeconds())))));
 	}
 
 	private synchronized void submit(Input input) {
@@ -422,7 +423,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 		catch (RuntimeException e) {
 			LOG.error("Handling {} failed: {}", input, e.getMessage(), e);
 			Sinks.One<Effects> reply = input instanceof Input.Request request ? request.reply() : null;
-			return new Handled(new Effects().fail(new Failure(500, null, "the server failed: " + e.getMessage())),
+			return new Handled(new Effects().fail(new Failure(500, null, Text.of("server.tournaments.serverFailed", "problem", e.getMessage()))),
 					reply);
 		}
 	}

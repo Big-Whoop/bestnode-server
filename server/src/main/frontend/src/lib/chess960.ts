@@ -1,3 +1,4 @@
+import { t } from './i18n';
 /**
  * Chess960 start positions by number (F14): 0 to 959 in the standard (Scharnagl) numbering, 518 being the standard
  * arrangement. The server has the same functions (`game.Chess960`).
@@ -148,7 +149,7 @@ export function positionsText(settings: {
   cycles?: number | null;
 }): string | null {
   if (settings.startFens.length > 0) {
-    return `${settings.startFens.length} start position${settings.startFens.length === 1 ? '' : 's'}`;
+    return t('positions.startFens', { count: settings.startFens.length });
   }
   if (settings.variant !== 'chess960') {
     return null;
@@ -158,8 +159,10 @@ export function positionsText(settings: {
   if (dfrc.length > 0 || (numbers.length === 0 && settings.chess960Draw === 'dfrc')) {
     // F14's and F17's rules play each position with both colours only with 2 games per encounter or 2 cycles (F39)
     const oneColour = (settings.gamesPerEncounter ?? 1) === 1 && (settings.cycles ?? 1) === 1;
-    const text = dfrc.length > 0 ? `${dfrc.length} DFRC position${dfrc.length === 1 ? '' : 's'}` : 'DFRC drawn';
-    return oneColour ? `${text} (DFRC positions are played with one colour only)` : text;
+    const text = dfrc.length > 0 ? t('positions.dfrc', { count: dfrc.length }) : t('positions.dfrcDrawn');
+    return oneColour ? t('positions.dfrcOneColour', { text }) : text;
   }
-  return numbers.length === 0 ? 'positions picked at random at the start' : `position${numbers.length === 1 ? '' : 's'} ${numbers.join(', ')}`;
+  return numbers.length === 0
+    ? t('positions.random')
+    : t('positions.numbers', { count: numbers.length, numbers: numbers.join(', ') });
 }

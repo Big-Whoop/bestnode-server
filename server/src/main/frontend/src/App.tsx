@@ -24,6 +24,7 @@ import { TournamentPage } from '@/pages/TournamentPage';
 import { accountApi, onlineApi, usePolled } from '@/lib/api';
 import { navigate, route, usePath, type Route } from '@/lib/router';
 import { SessionProvider, useSession } from '@/lib/session';
+import { t, useLanguage } from '@/lib/i18n';
 
 /** The pages a guest may open on a site without guest spectating. */
 const GUEST_PAGES: Route['page'][] = ['signIn', 'register', 'confirm', 'passwordForgotten', 'reset', 'connect', 'play', 'sitePage', 'contact'];
@@ -135,13 +136,13 @@ function UserMenu() {
       <span className="flex items-center gap-3 text-sm">
         {/* yolo mode has no menu: its one page of the user's own is linked here (F19) */}
         <Link href="/opening-books" className="text-muted-foreground hover:text-foreground">
-          Opening books
+          {t('app.nav.openingBooks')}
         </Link>
         <span
           className="rounded bg-warning px-2 py-0.5 text-xs font-semibold text-card uppercase"
-          title="No accounts: everyone who reaches this site is the admin, and clients connect with a name only"
+          title={t('app.yolo.title')}
         >
-          yolo mode
+          {t('app.yolo.badge')}
         </span>
       </span>
     );
@@ -151,11 +152,11 @@ function UserMenu() {
       <div className="flex gap-3 text-sm">
         {site?.registrationOpen && (
           <Link href="/register" className="text-muted-foreground hover:text-foreground">
-            Register
+            {t('app.nav.register')}
           </Link>
         )}
         <Link href={`/sign-in?next=${encodeURIComponent(window.location.pathname)}`} className="font-medium">
-          Sign in
+          {t('app.nav.signIn')}
         </Link>
       </div>
     );
@@ -170,22 +171,22 @@ function UserMenu() {
         <div role="menu" className="bg-card absolute right-0 z-20 mt-1 w-44 rounded-md border border-border py-1 shadow-md" onClick={() => setOpen(false)}>
           {!account.setupRequired && (
             <Link href="/account" className={item}>
-              Account
+              {t('app.menu.account')}
             </Link>
           )}
           {!account.setupRequired && (
             <Link href="/opening-books" className={item}>
-              Opening books
+              {t('app.nav.openingBooks')}
             </Link>
           )}
           {account.admin && (
             <Link href="/site-settings" className={item}>
-              Site settings
+              {t('app.menu.siteSettings')}
             </Link>
           )}
           {account.admin && !account.yolo && (
             <Link href="/admin/users" className={item}>
-              Users
+              {t('app.menu.users')}
             </Link>
           )}
           <button
@@ -199,7 +200,7 @@ function UserMenu() {
                 .then(() => navigate('/'))
             }
           >
-            Sign out
+            {t('app.menu.signOut')}
           </button>
         </div>
       )}
@@ -216,10 +217,10 @@ function OnlineLink({ active }: { active: boolean }) {
   return (
     <span className="flex items-center gap-1">
       <Link href="/online" className={active ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'}>
-        Online
+        {t('app.nav.online')}
       </Link>
       {data.clients > 0 && (
-        <span className="rounded-full bg-info-strong px-1.5 text-xs text-primary-foreground" title={`${data.clients} connected ${data.clients === 1 ? 'client' : 'clients'}`}>
+        <span className="rounded-full bg-info-strong px-1.5 text-xs text-primary-foreground" title={t('app.nav.connectedClients', { count: data.clients })}>
           {data.clients}
         </span>
       )}
@@ -243,7 +244,7 @@ function PageLinks({ path }: { path: string }) {
       ))}
       {pages.contact && (
         <Link href="/contact" className={style(path === '/contact')}>
-          Contact
+          {t('app.nav.contact')}
         </Link>
       )}
     </>
@@ -269,13 +270,13 @@ function Shell() {
         </Link>
         {/* on a phone the links take a line of their own below the logo, so nothing runs off the screen */}
         <nav className="order-last flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-sm sm:order-none sm:w-auto sm:flex-1">
-          {link('/tournaments', path.startsWith('/tournaments'), 'Tournaments')}
-          {link('/series', path.startsWith('/series'), 'Series')}
-          {link('/games', path === '/games' || path.startsWith('/games/'), 'Games')}
-          {link('/rankings', path.startsWith('/rankings'), 'Rankings')}
+          {link('/tournaments', path.startsWith('/tournaments'), t('app.nav.tournaments'))}
+          {link('/series', path.startsWith('/series'), t('app.nav.series'))}
+          {link('/games', path === '/games' || path.startsWith('/games/'), t('app.nav.games'))}
+          {link('/rankings', path.startsWith('/rankings'), t('app.nav.rankings'))}
           <OnlineLink active={path === '/online'} />
           <UpdateNotice update={update} />
-          <span className="ml-auto">{link('/play', path === '/play', 'Play with your engines')}</span>
+          <span className="ml-auto">{link('/play', path === '/play', t('app.nav.play'))}</span>
           <PageLinks path={path} />
         </nav>
         <div className="ml-auto flex items-center gap-3 sm:ml-0">
@@ -295,9 +296,11 @@ function Shell() {
 }
 
 export function App() {
+  // a new language renders every page again, from its start (F48)
+  const language = useLanguage();
   return (
     <SessionProvider>
-      <Shell />
+      <Shell key={language} />
     </SessionProvider>
   );
 }

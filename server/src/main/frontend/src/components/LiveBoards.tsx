@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { Chessground } from '@lichess-org/chessground';
 import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
@@ -113,7 +114,7 @@ const MiniBoard = memo(function MiniBoard({ board }: { board: BoardView }) {
       <div className={cn('h-full w-full', board.state === 'ended' && 'opacity-50')}>
         <div ref={element} className="h-full w-full" />
       </div>
-      <svg className="pointer-events-none absolute inset-0 z-[3] h-full w-full" viewBox="0 0 8 8" aria-label="analysis arrows">
+      <svg className="pointer-events-none absolute inset-0 z-[3] h-full w-full" viewBox="0 0 8 8" aria-label={t('boards.arrowsLabel')}>
         {shown.map((arrow, index) => {
           const g = geometry(arrow, 'white');
           const color = ARROW_COLORS[arrow.kind];
@@ -125,7 +126,7 @@ const MiniBoard = memo(function MiniBoard({ board }: { board: BoardView }) {
           );
         })}
       </svg>
-      {board.state === 'ended' && <EndOverlay result={board.end?.result ?? 'not counted'} reason={board.end?.reason} />}
+      {board.state === 'ended' && <EndOverlay result={board.end?.result ?? t('boards.notCounted')} reason={board.end?.reason} />}
     </div>
   );
 });
@@ -168,7 +169,7 @@ function EvalBar({ board }: { board: BoardView }) {
     <div
       className={cn('eval-bar relative h-1.5 shrink-0 overflow-hidden rounded-full', board.state === 'ended' && 'opacity-50')}
       role="meter"
-      aria-label={shown ? `evaluation ${shown}` : 'no evaluation yet'}
+      aria-label={shown ? t('boards.evaluation', { value: shown }) : t('boards.noEvaluation')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(share * 100)}
@@ -181,11 +182,11 @@ function EvalBar({ board }: { board: BoardView }) {
 }
 
 function tooltip(board: BoardView): string {
-  const side = (label: string, s: BoardView['white']) => `${label}: ${nameOf(s)} (${ownerLine(s.client)})`;
+  const side = (color: Color, s: BoardView['white']) => t('boards.tooltipSide', { Side: t(`common.Side.${color}`), name: nameOf(s), owner: ownerLine(s.client) });
   return [
-    side('White', board.white),
-    side('Black', board.black),
-    `${board.tournament ? `${board.tournament} · ` : ''}round ${board.round}`,
+    side('white', board.white),
+    side('black', board.black),
+    `${board.tournament ? `${board.tournament} · ` : ''}${t('boards.tooltipRound', { round: board.round })}`,
     board.opening?.name ? `${board.opening.name} (${board.opening.book})` : board.opening ? board.opening.book : null,
   ]
     .filter(Boolean)
@@ -224,9 +225,9 @@ function Tile({ entry, sort, now, showTournament, stacked }: { entry: Received; 
           {board.round}
         </span>
         {board.state === 'waiting' ? (
-          <span className="text-warning shrink-0">waiting for a client</span>
+          <span className="text-warning shrink-0">{t('boards.waiting')}</span>
         ) : board.state === 'paused' ? (
-          <span className="shrink-0">paused</span>
+          <span className="shrink-0">{t('boards.paused')}</span>
         ) : (
           value && <span className="text-foreground shrink-0 font-semibold">{value}</span>
         )}
@@ -242,9 +243,9 @@ function GridPicker({ cols, rows, onPick }: { cols: number; rows: number; onPick
   const [hover, setHover] = useState<[number, number] | null>(null);
   const [hc, hr] = hover ?? [cols, rows];
   return (
-    <div className="bg-card absolute top-full right-0 z-20 mt-1 w-56 rounded-md border border-border p-3 shadow-md" role="dialog" aria-label="Boards">
+    <div className="bg-card absolute top-full right-0 z-20 mt-1 w-56 rounded-md border border-border p-3 shadow-md" role="dialog" aria-label={t('boards.title')}>
       <div className="mb-2 flex items-baseline justify-between text-sm">
-        <span className="font-medium">Boards</span>
+        <span className="font-medium">{t('boards.title')}</span>
         <span className="text-muted-foreground tabular-nums">
           {hc} × {hr} = {hc * hr}
         </span>
@@ -266,13 +267,13 @@ function GridPicker({ cols, rows, onPick }: { cols: number; rows: number; onPick
                   'aspect-square rounded-sm border',
                   !ok ? 'border-dashed border-border opacity-40' : inside ? 'border-primary bg-primary' : 'bg-muted border-border hover:border-primary',
                 )}
-                aria-label={`${c} by ${r}`}
+                aria-label={t('boards.gridSize', { cols: c, rows: r })}
               />
             );
           }),
         )}
       </div>
-      <p className="text-muted-foreground mt-2 text-xs">Columns × rows, at most {MAX_COLUMNS} × {MAX_ROWS}. The boards are as large as the window lets them be.</p>
+      <p className="text-muted-foreground mt-2 text-xs">{t('boards.gridHint', { cols: MAX_COLUMNS, rows: MAX_ROWS })}</p>
     </div>
   );
 }
@@ -292,7 +293,7 @@ function Chip({ children, onRemove }: { children: ReactNode; onRemove: () => voi
   return (
     <span className="bg-muted inline-flex h-6 items-center gap-1 rounded-full border border-border pr-1 pl-2 text-xs whitespace-nowrap">
       {children}
-      <button type="button" className="text-muted-foreground hover:text-foreground px-0.5" aria-label="remove" onClick={onRemove}>
+      <button type="button" className="text-muted-foreground hover:text-foreground px-0.5" aria-label={t('boards.remove')} onClick={onRemove}>
         ×
       </button>
     </span>
@@ -343,7 +344,7 @@ function AddList({ label, options, onAdd }: { label: string; options: { value: s
       value=""
       onChange={(event) => event.target.value && onAdd(event.target.value)}
     >
-      <option value="">+ add</option>
+      <option value="">{t('boards.add')}</option>
       {options.map((option) => (
         <option key={option.value} value={option.value}>
           {option.label}
@@ -368,11 +369,11 @@ function FilterPanel({
 }) {
   const choices = choicesOf(boards);
   const set = (change: Partial<BoardFilters>) => onChange({ ...filters, ...change });
-  const tournamentName = (id: string) => choices.tournaments.find((t) => t.id === id)?.name ?? 'Tournament';
+  const tournamentName = (id: string) => choices.tournaments.find((t) => t.id === id)?.name ?? t('boards.f.tournament');
   return (
     <div className="bg-muted/40 grid grid-cols-2 gap-x-4 gap-y-3 border-b border-border px-3 py-3 lg:grid-cols-6" data-filter-panel>
       {withTournaments && (
-        <Field label="Tournament" wide>
+        <Field label={t('boards.f.tournament')} wide>
           <div className="flex flex-wrap items-center gap-1">
             {filters.tournaments.map((id) => (
               <Chip key={id} onRemove={() => set({ tournaments: filters.tournaments.filter((other) => other !== id) })}>
@@ -380,14 +381,14 @@ function FilterPanel({
               </Chip>
             ))}
             <AddList
-              label="Add a tournament"
+              label={t('boards.f.addTournament')}
               options={choices.tournaments.filter((t) => !filters.tournaments.includes(t.id)).map((t) => ({ value: t.id, label: t.name }))}
               onAdd={(id) => set({ tournaments: [...filters.tournaments, id] })}
             />
           </div>
         </Field>
       )}
-      <Field label="Engine (either side)" wide>
+      <Field label={t('boards.f.engine')} wide>
         <div className="flex flex-wrap items-center gap-1">
           {filters.engines.map((engine) => (
             <Chip key={engine} onRemove={() => set({ engines: filters.engines.filter((other) => other !== engine) })}>
@@ -395,37 +396,37 @@ function FilterPanel({
             </Chip>
           ))}
           <AddList
-            label="Add an engine"
+            label={t('boards.f.addEngine')}
             options={choices.engines.filter((engine) => !filters.engines.includes(engine)).map((engine) => ({ value: engine, label: engine }))}
             onAdd={(engine) => set({ engines: [...filters.engines, engine] })}
           />
         </div>
       </Field>
-      <Field label="User">
-        <select className={input} aria-label="User" value={filters.user} onChange={(event) => set({ user: event.target.value })}>
-          <option value="">any</option>
+      <Field label={t('boards.f.user')}>
+        <select className={input} aria-label={t('boards.f.user')} value={filters.user} onChange={(event) => set({ user: event.target.value })}>
+          <option value="">{t('boards.f.any')}</option>
           {[...new Set([...choices.users, filters.user].filter(Boolean))].map((user) => (
             <option key={user}>{user}</option>
           ))}
         </select>
       </Field>
-      <Field label="Machine (client)">
-        <select className={input} aria-label="Machine" value={filters.client} onChange={(event) => set({ client: event.target.value })}>
-          <option value="">any</option>
+      <Field label={t('boards.f.machineClient')}>
+        <select className={input} aria-label={t('boards.f.machine')} value={filters.client} onChange={(event) => set({ client: event.target.value })}>
+          <option value="">{t('boards.f.any')}</option>
           {[...new Set([...choices.clients, filters.client].filter(Boolean))].map((client) => (
             <option key={client}>{client}</option>
           ))}
         </select>
       </Field>
-      <Field label="Round / cycle">
-        <input className={input} aria-label="Round" placeholder="e.g. 4 or 4.2" value={filters.round} onChange={(event) => set({ round: event.target.value })} />
+      <Field label={t('boards.f.roundCycle')}>
+        <input className={input} aria-label={t('boards.f.round')} placeholder={t('boards.f.roundExample')} value={filters.round} onChange={(event) => set({ round: event.target.value })} />
       </Field>
-      <Field label="Variant">
-        <div className="flex overflow-hidden rounded-md border border-border text-xs" role="radiogroup" aria-label="Variant">
+      <Field label={t('boards.f.variant')}>
+        <div className="flex overflow-hidden rounded-md border border-border text-xs" role="radiogroup" aria-label={t('boards.f.variant')}>
           {(
             [
-              ['any', 'Any'],
-              ['standard', 'Standard'],
+              ['any', t('boards.f.variantAny')],
+              ['standard', t('common.standard')],
               ['chess960', '960'],
             ] as const
           ).map(([variant, label]) => (
@@ -442,51 +443,51 @@ function FilterPanel({
           ))}
         </div>
       </Field>
-      <Field label="Opening / book">
-        <input className={input} aria-label="Opening" placeholder="opening or book" value={filters.opening} onChange={(event) => set({ opening: event.target.value })} />
+      <Field label={t('boards.f.opening')}>
+        <input className={input} aria-label={t('boards.f.openingLabel')} placeholder={t('boards.f.openingPlaceholder')} value={filters.opening} onChange={(event) => set({ opening: event.target.value })} />
       </Field>
-      <Field label="Eval (White's view, pawns)">
+      <Field label={t('boards.f.eval')}>
         <div className="flex items-center gap-1">
-          <NumberInput label="Eval from" placeholder="−∞" value={filters.evalFrom} onChange={(evalFrom) => set({ evalFrom })} />
-          <span className="text-muted-foreground">to</span>
-          <NumberInput label="Eval to" placeholder="+∞" value={filters.evalTo} onChange={(evalTo) => set({ evalTo })} />
+          <NumberInput label={t('boards.f.evalFrom')} placeholder="−∞" value={filters.evalFrom} onChange={(evalFrom) => set({ evalFrom })} />
+          <span className="text-muted-foreground">{t('boards.f.to')}</span>
+          <NumberInput label={t('boards.f.evalTo')} placeholder="+∞" value={filters.evalTo} onChange={(evalTo) => set({ evalTo })} />
         </div>
       </Field>
-      <Field label="Move">
+      <Field label={t('boards.f.move')}>
         <div className="flex items-center gap-1">
-          <NumberInput label="Move from" placeholder="any" value={filters.moveFrom} onChange={(moveFrom) => set({ moveFrom })} />
-          <span className="text-muted-foreground">to</span>
-          <NumberInput label="Move to" placeholder="any" value={filters.moveTo} onChange={(moveTo) => set({ moveTo })} />
+          <NumberInput label={t('boards.f.moveFrom')} placeholder={t('boards.f.any')} value={filters.moveFrom} onChange={(moveFrom) => set({ moveFrom })} />
+          <span className="text-muted-foreground">{t('boards.f.to')}</span>
+          <NumberInput label={t('boards.f.moveTo')} placeholder={t('boards.f.any')} value={filters.moveTo} onChange={(moveTo) => set({ moveTo })} />
         </div>
       </Field>
-      <Field label="Time left (side to move)">
+      <Field label={t('boards.f.timeLeft')}>
         <div className="flex items-center gap-1">
-          <span className="text-muted-foreground">under</span>
-          <NumberInput label="Time left under" placeholder="any" value={filters.timeLeftUnder} onChange={(timeLeftUnder) => set({ timeLeftUnder })} />
+          <span className="text-muted-foreground">{t('boards.f.under')}</span>
+          <NumberInput label={t('boards.f.timeLeftUnder')} placeholder={t('boards.f.any')} value={filters.timeLeftUnder} onChange={(timeLeftUnder) => set({ timeLeftUnder })} />
           <span className="text-muted-foreground">s</span>
         </div>
       </Field>
-      <Field label="Time control">
-        <select className={input} aria-label="Time control" value={filters.timeControl} onChange={(event) => set({ timeControl: event.target.value })}>
-          <option value="">any</option>
+      <Field label={t('boards.f.timeControl')}>
+        <select className={input} aria-label={t('boards.f.timeControl')} value={filters.timeControl} onChange={(event) => set({ timeControl: event.target.value })}>
+          <option value="">{t('boards.f.any')}</option>
           {[...new Set([...choices.timeControls, filters.timeControl].filter(Boolean))].map((tc) => (
             <option key={tc}>{tc}</option>
           ))}
         </select>
       </Field>
-      <Field label="Elo (both sides at least)">
-        <NumberInput label="Elo at least" placeholder="any" value={filters.eloAtLeast} onChange={(eloAtLeast) => set({ eloAtLeast })} />
+      <Field label={t('boards.f.elo')}>
+        <NumberInput label={t('boards.f.eloAtLeast')} placeholder={t('boards.f.any')} value={filters.eloAtLeast} onChange={(eloAtLeast) => set({ eloAtLeast })} />
       </Field>
-      <Field label="Machine load at least">
-        <NumberInput label="Load at least" placeholder="any" value={filters.loadAtLeast} onChange={(loadAtLeast) => set({ loadAtLeast })} />
+      <Field label={t('boards.f.load')}>
+        <NumberInput label={t('boards.f.loadAtLeast')} placeholder={t('boards.f.any')} value={filters.loadAtLeast} onChange={(loadAtLeast) => set({ loadAtLeast })} />
       </Field>
-      <Field label="Status" wide>
+      <Field label={t('boards.f.status')} wide>
         <div className="flex flex-wrap gap-3 pt-1">
           {(
             [
-              ['playing', 'Playing'],
-              ['waiting', 'Waiting for a client'],
-              ['paused', 'Paused'],
+              ['playing', t('boards.f.playing')],
+              ['waiting', t('boards.f.waiting')],
+              ['paused', t('boards.f.paused')],
             ] as [StatusFilter, string][]
           ).map(([status, label]) => (
             <label key={status} className="flex items-center gap-1.5 text-xs">
@@ -505,10 +506,10 @@ function FilterPanel({
       </Field>
       <div className={cn('col-span-2 flex items-end justify-end gap-2', withTournaments ? 'lg:col-span-6' : 'lg:col-span-2')}>
         <Button variant="ghost" className="h-7 text-xs" onClick={() => onChange(NO_FILTERS)}>
-          Reset
+          {t('boards.f.reset')}
         </Button>
         <Button variant="outline" className="h-7 text-xs" onClick={onDone}>
-          Done
+          {t('boards.f.done')}
         </Button>
       </div>
     </div>
@@ -567,7 +568,7 @@ function useRoom(
   return room;
 }
 
-export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: PageKind; tournament?: string; title?: string }) {
+export function LiveBoards({ kind, tournament, title = t('boards.liveGames') }: { kind: PageKind; tournament?: string; title?: string }) {
   const stream = useBoardStream(tournament ?? null);
   const [settings, update] = useSettings(kind);
   const phone = useMediaQuery('(max-width: 1023px)');
@@ -660,8 +661,8 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
   if (!visible) {
     return null;
   }
-  const tournamentNames = new Map(entries.map((entry) => [entry.board.tournamentId ?? '', entry.board.tournament ?? 'Tournament']));
-  const chips = chipsOf(filters, (id) => tournamentNames.get(id) ?? 'Tournament');
+  const tournamentNames = new Map(entries.map((entry) => [entry.board.tournamentId ?? '', entry.board.tournament ?? t('boards.f.tournament')]));
+  const chips = chipsOf(filters, (id) => tournamentNames.get(id) ?? t('boards.f.tournament'));
   const setFilters = (next: BoardFilters) => {
     update({ filters: next });
     setPage(0);
@@ -688,14 +689,14 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
             type="button"
             className="text-muted-foreground hover:text-foreground w-4 text-sm"
             onClick={() => update({ folded: !settings.folded })}
-            aria-label={settings.folded ? 'Show the boards' : 'Fold the boards'}
-            title={settings.folded ? 'Show the boards' : 'Fold the boards'}
+            aria-label={settings.folded ? t('boards.show') : t('boards.fold')}
+            title={settings.folded ? t('boards.show') : t('boards.fold')}
           >
             {settings.folded ? '˅' : '˄'}
           </button>
           <h2 className="font-semibold">{title}</h2>
           <span className="text-muted-foreground text-sm tabular-nums">
-            {shown.length} of {order.current.length}
+            {t('boards.count', { shown: shown.length, all: order.current.length })}
           </span>
         </div>
         {!phone && chips.length > 0 && (
@@ -710,10 +711,10 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
         {!settings.folded && (
           <div className="relative flex items-center gap-1.5">
             <label className="flex items-center gap-1 text-sm">
-              {!phone && <span className="text-muted-foreground">Sort</span>}
+              {!phone && <span className="text-muted-foreground">{t('boards.sort')}</span>}
               <select
                 className="bg-background h-8 rounded-md border border-border px-2 text-sm"
-                aria-label="Sort"
+                aria-label={t('boards.sort')}
                 value={settings.sort}
                 onChange={(event) => update({ sort: event.target.value as SortKey })}
               >
@@ -729,7 +730,7 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
               className="px-2"
               onClick={() => update({ reversed: !settings.reversed })}
               aria-pressed={settings.reversed}
-              title="Reverse the order"
+              title={t('boards.reverse')}
             >
               ⇅
             </Button>
@@ -737,22 +738,22 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
               variant={settings.hold ? 'default' : 'outline'}
               onClick={() => update({ hold: !settings.hold })}
               aria-pressed={settings.hold}
-              title={settings.hold ? 'Games keep their place until they end; an ended game keeps its board with the result until the next one comes' : 'Hold: games keep their place until they end'}
+              title={settings.hold ? t('boards.holdOn') : t('boards.holdOff')}
               data-hold
             >
-              Hold
+              {t('boards.hold')}
             </Button>
             {!phone && (
               <>
                 <Button variant={panel ? 'default' : 'outline'} onClick={() => setPanel(!panel)} aria-expanded={panel}>
-                  Filter
+                  {t('boards.filter')}
                   {chips.length > 0 && (
                     <span className={cn('rounded-full px-1.5 text-xs tabular-nums', panel ? 'bg-primary-foreground text-primary' : 'bg-primary text-primary-foreground')}>
                       {chips.length}
                     </span>
                   )}
                 </Button>
-                <Button variant={picker ? 'default' : 'outline'} className="tabular-nums" onClick={() => setPicker(!picker)} aria-expanded={picker} title="Boards per row and column">
+                <Button variant={picker ? 'default' : 'outline'} className="tabular-nums" onClick={() => setPicker(!picker)} aria-expanded={picker} title={t('boards.perRow')}>
                   <span aria-hidden className="grid grid-cols-2 gap-px">
                     {[0, 1, 2, 3].map((i) => (
                       <span key={i} className={cn('h-1.5 w-1.5 rounded-[1px]', picker ? 'bg-primary-foreground' : 'bg-foreground')} />
@@ -775,19 +776,19 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
             )}
             {pages > 1 && (
               <div className="flex items-center text-sm tabular-nums">
-                <Button variant="ghost" className="px-2" disabled={current === 0} onClick={() => setPage(current - 1)} aria-label="previous page">
+                <Button variant="ghost" className="px-2" disabled={current === 0} onClick={() => setPage(current - 1)} aria-label={t('boards.previousPage')}>
                   ‹
                 </Button>
                 <span className="text-muted-foreground">
                   {current + 1} / {pages}
                 </span>
-                <Button variant="ghost" className="px-2" disabled={current >= pages - 1} onClick={() => setPage(current + 1)} aria-label="next page">
+                <Button variant="ghost" className="px-2" disabled={current >= pages - 1} onClick={() => setPage(current + 1)} aria-label={t('boards.nextPage')}>
                   ›
                 </Button>
               </div>
             )}
             {!phone && (
-              <Button variant="ghost" className="px-2" onClick={toggleFullscreen} title={fullscreen ? 'Leave full screen' : 'Full screen'}>
+              <Button variant="ghost" className="px-2" onClick={toggleFullscreen} title={fullscreen ? t('boards.leaveFull') : t('boards.full')}>
                 ⤢
               </Button>
             )}
@@ -809,9 +810,9 @@ export function LiveBoards({ kind, tournament, title = 'Live games' }: { kind: P
         <div ref={host} className="p-2">
           {shown.length === 0 ? (
             <CardContent className="text-muted-foreground flex items-center gap-3 text-sm">
-              No running game matches the filter.
+              {t('boards.noMatch')}
               <Button variant="outline" className="h-7 text-xs" onClick={() => setFilters(NO_FILTERS)}>
-                Reset filter
+                {t('boards.resetFilter')}
               </Button>
             </CardContent>
           ) : (

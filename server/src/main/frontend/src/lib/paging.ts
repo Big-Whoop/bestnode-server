@@ -1,3 +1,4 @@
+import { t } from './i18n';
 /** Lists of tournaments and games in pages. */
 
 /** How many rows a page of the tournaments and games lists has. */
@@ -34,7 +35,7 @@ export function rangeText(page: number, total: number, pageSize: number): string
   const shown = pageWithin(page, total, pageSize);
   const first = shown * pageSize + 1;
   const last = Math.min(total, (shown + 1) * pageSize);
-  return `${first}–${last} of ${total}`;
+  return t('paging.range', { first, last, total });
 }
 
 /** The page of the list `name` in a query string, 0 first; the address says page 1 first. */

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { ownerLine, partsOf, shownNameOf } from '@/lib/names';
 import type { GameListEntry, GameResult, TournamentStatus, TournamentSummary, TournamentView } from '@/lib/types';
 
@@ -52,13 +53,13 @@ export function sidesOf(result: GameResult): ['white' | 'black', 'white' | 'blac
 export function ago(iso: string, now: number): string {
   const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
   if (minutes < 1) {
-    return 'just now';
+    return t('ago.now');
   }
   if (minutes < 60) {
-    return `${minutes} min ago`;
+    return t('ago.minutes', { minutes });
   }
   const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `${hours} h ago` : `${Math.floor(hours / 24)} d ago`;
+  return hours < 24 ? t('ago.hours', { hours }) : t('ago.days', { days: Math.floor(hours / 24) });
 }
 
 /** The largest running tournament: the most entries, then the most games. */

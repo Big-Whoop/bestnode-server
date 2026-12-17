@@ -1,3 +1,5 @@
+import { Rich } from '@/components/Rich';
+import { t, type MessageKey } from '@/lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Field, input, Notice, Problem, useSubmit } from '@/components/Form';
 import { Link } from '@/components/Link';
@@ -29,7 +31,7 @@ export function SitePage({ slug }: { slug: string }) {
     return (
       <Card className="mx-auto max-w-2xl">
         <CardContent className="py-4 text-sm">
-          <Problem text="The page could not be loaded. Try again later." />
+          <Problem text={t('page.failed')} />
         </CardContent>
       </Card>
     );
@@ -38,7 +40,7 @@ export function SitePage({ slug }: { slug: string }) {
     return (
       <Card className="mx-auto max-w-2xl">
         <CardContent className="py-4 text-sm">
-          There is no such page. <Link href="/">To the start page</Link>
+          <Rich k="page.missing" tags={{ link: (text) => <Link href="/">{text}</Link> }} />
         </CardContent>
       </Card>
     );
@@ -87,17 +89,17 @@ export function ContactPage() {
   }
   const body = () => {
     if (!state.open) {
-      return <p className="text-sm">The contact form is off on this site.</p>;
+      return <p className="text-sm">{t('contact.off')}</p>;
     }
     if (!state.allowed) {
       return (
         <p className="text-sm">
-          <Link href={`/sign-in?next=${encodeURIComponent('/contact')}`}>Sign in</Link> to write to the operator.
+          <Rich k="contact.signIn" tags={{ link: (text) => <Link href={`/sign-in?next=${encodeURIComponent('/contact')}`}>{text}</Link> }} />
         </p>
       );
     }
     if (sent) {
-      return <Notice>Your message was sent. The operator answers by mail.</Notice>;
+      return <Notice>{t('contact.sent')}</Notice>;
     }
     const problems = submit.problems;
     return (
@@ -112,26 +114,26 @@ export function ContactPage() {
         }}
       >
         <Problem text={submit.failure} />
-        <Field label="Your name" problem={problems.name}>
+        <Field label={t('contact.name')} problem={problems.name}>
           <input className={input} value={name} maxLength={80} autoComplete="name" onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Your e-mail address" problem={problems.email} hint="The operator answers here.">
+        <Field label={t('contact.email')} problem={problems.email} hint={t('contact.emailHint')}>
           <input className={input} type="email" value={email} autoComplete="email" onChange={(e) => setEmail(e.target.value)} />
         </Field>
-        <Field label="Subject" problem={problems.subject}>
+        <Field label={t('contact.subject')} problem={problems.subject}>
           <input className={input} value={subject} maxLength={120} onChange={(e) => setSubject(e.target.value)} />
         </Field>
-        <Field label="Message" problem={problems.message}>
+        <Field label={t('contact.message')} problem={problems.message}>
           <textarea className={`${input} h-40 py-1`} value={message} maxLength={5000} onChange={(e) => setMessage(e.target.value)} />
         </Field>
         {/* a trap for bots: people never see or fill it */}
         <label className="hidden" aria-hidden="true">
-          Website
+          {t('contact.trap')}
           <input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
         </label>
         <div>
           <Button type="submit" disabled={submit.busy || !email || !subject.trim() || message.trim().length < 10}>
-            Send
+            {t('contact.send')}
           </Button>
         </div>
       </form>
@@ -140,7 +142,7 @@ export function ContactPage() {
   return (
     <Card className="mx-auto max-w-md" data-contact>
       <CardHeader>
-        <h1 className="font-semibold">Contact</h1>
+        <h1 className="font-semibold">{t('contact.title')}</h1>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 py-3">{body()}</CardContent>
     </Card>
@@ -148,19 +150,25 @@ export function ContactPage() {
 }
 
 /** "How we handle your data" next to where people give it, when the site has a published privacy notice (F47). */
-export function PrivacyLink({ before = 'See ', after = ' for what this site keeps about you.' }: { before?: string; after?: string }) {
+export function PrivacyLink({ text = 'privacy.you' }: { text?: MessageKey }) {
   const { pages } = useSession();
   if (!pages?.privacy) {
     return null;
   }
-  const title = pages.pages.find((page) => page.slug === pages.privacy)?.title ?? 'the privacy notice';
+  const title = pages.pages.find((page) => page.slug === pages.privacy)?.title ?? t('privacy.fallback');
   return (
     <p className="text-muted-foreground text-xs" data-privacy-link>
-      {before}
-      <Link href={`/p/${pages.privacy}`} className="underline">
-        {title}
-      </Link>
-      {after}
+      <Rich
+        k={text}
+        params={{ title }}
+        tags={{
+          link: (shown) => (
+            <Link href={`/p/${pages.privacy}`} className="underline">
+              {shown}
+            </Link>
+          ),
+        }}
+      />
     </p>
   );
 }

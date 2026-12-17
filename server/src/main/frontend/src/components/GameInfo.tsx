@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { type ReactNode, useEffect, useState } from 'react';
 import { StartPosition } from '@/components/StartPosition';
 import { pliesOf, progress } from '@/lib/adjudication';
@@ -28,15 +29,15 @@ function Mode({ fen, chess960, orientation }: { fen: string; chess960: boolean; 
     const label = chess960Label(fen);
     return (
       <span>
-        {label === 'Chess960' ? 'Chess960, FEN' : label} <StartPosition fen={fen} orientation={orientation} title={label} />
+        {label === 'Chess960' ? t('game.info.chess960Fen') : label} <StartPosition fen={fen} orientation={orientation} title={label} />
       </span>
     );
   }
   return isStandardStart(fen) ? (
-    'Standard'
+    t('common.standard')
   ) : (
     <span>
-      FEN <StartPosition fen={fen} orientation={orientation} />
+      {t('game.info.fen')} <StartPosition fen={fen} orientation={orientation} />
     </span>
   );
 }
@@ -84,11 +85,11 @@ export function GameInfo({
   const reason = running ? '' : endReason(view.end);
   const pgn = view.status === 'finished' && (view.end?.result || view.end?.interrupted);
   const rows: { label: string; value: ReactNode; title?: string }[] = [
-    { label: 'Mode', value: <Mode fen={header.startFen} chess960={header.variant === 'chess960'} orientation={orientation} /> },
+    { label: t('game.info.mode'), value: <Mode fen={header.startFen} chess960={header.variant === 'chess960'} orientation={orientation} /> },
     ...(header.opening
       ? [
           {
-            label: 'Opening',
+            label: t('game.info.opening'),
             value: (
               <span data-opening>
                 {openingLabel(header.opening)}{' '}
@@ -102,7 +103,7 @@ export function GameInfo({
         ]
       : []),
     {
-      label: 'Status',
+      label: t('game.info.status'),
       value: (
         <span className="flex flex-wrap items-center gap-x-2">
           <span
@@ -117,17 +118,17 @@ export function GameInfo({
           </span>
           {pgn && (
             <a className="underline" href={`/api/games/${encodeURIComponent(id)}/pgn`}>
-              PGN
+              {t('game.info.pgn')}
             </a>
           )}
         </span>
       ),
       title: running ? undefined : endText(view.end),
     },
-    { label: 'Time', value: headerShortForm(header) },
-    { label: 'Duration', value: <span className="tabular-nums">{duration == null ? '–' : formatDuration(duration)}</span> },
-    ...(reason ? [{ label: 'Reason', value: reason, title: view.end?.reason ?? undefined }] : []),
-    { label: 'Round', value: header.round },
+    { label: t('game.info.time'), value: headerShortForm(header) },
+    { label: t('game.info.duration'), value: <span className="tabular-nums">{duration == null ? '–' : formatDuration(duration)}</span> },
+    ...(reason ? [{ label: t('game.info.reason'), value: reason, title: view.end?.reason ?? undefined }] : []),
+    { label: t('game.info.round'), value: header.round },
     ...adjudication,
   ];
 
@@ -145,7 +146,7 @@ export function GameInfo({
       <div className="flex items-end justify-between gap-x-2 border-t border-border px-2.5 py-1.5 @[15rem]:justify-start @[15rem]:gap-x-6">
         <div className="flex flex-col gap-0.5">
           <span className="text-muted-foreground text-[10px] leading-3" id={`${id}-arrows`}>
-            Arrows
+            {t('game.info.arrows')}
           </span>
           <div className="flex rounded-md border border-border" role="group" aria-labelledby={`${id}-arrows`}>
             {ARROW_MODES.map((choice, index) => (
@@ -167,9 +168,9 @@ export function GameInfo({
           </div>
         </div>
         <div className="flex flex-col items-end gap-0.5 @[15rem]:items-start">
-          <span className="text-muted-foreground text-[10px] leading-3">Flip board</span>
+          <span className="text-muted-foreground text-[10px] leading-3">{t('game.info.flip')}</span>
           <span className="flex h-[1.375rem] items-center">
-            <Switch small checked={options.flipped} onCheckedChange={options.setFlipped} label="" ariaLabel="Flip board" />
+            <Switch small checked={options.flipped} onCheckedChange={options.setFlipped} label="" ariaLabel={t('game.info.flip')} />
           </span>
         </div>
       </div>
@@ -193,28 +194,28 @@ function adjudicationRows(view: GameView, fens: string[], ply: number): { label:
   const count = (value: number, of: number) => <span className="tabular-nums">{`${value}/${of}`}</span>;
   const rows: { label: string; value: ReactNode; title: string }[] = [];
   if (shown.draw) {
-    rows.push({ label: 'Draw rule', value: count(shown.draw.count, shown.draw.of), title: 'Moves of each engine in a row within the draw window' });
+    rows.push({ label: t('game.info.drawRule'), value: count(shown.draw.count, shown.draw.of), title: t('game.info.drawRuleTitle') });
   }
   if (shown.win) {
     const winner = shown.win.count > 0 ? shown.win.winner : null;
     rows.push({
-      label: 'Win rule',
+      label: t('game.info.winRule'),
       value: (
         <span className="whitespace-nowrap">
           {count(shown.win.count, shown.win.of)}
-          {winner && ` (${winner})`}
+          {winner && ` (${t(`common.side.${winner}`)})`}
         </span>
       ),
-      title: 'Moves in a row of the side on its way to a win by the win rule',
+      title: t('game.info.winRuleTitle'),
     });
   }
   if (shown.moves) {
-    rows.push({ label: 'Move limit', value: count(shown.moves.number, shown.moves.of), title: 'The last move played, against the move limit' });
+    rows.push({ label: t('game.info.moveLimit'), value: count(shown.moves.number, shown.moves.of), title: t('game.info.moveLimitTitle') });
   }
   if (rules?.tablebase) {
     // the tablebase rule (F16) has no count: it names its piece limit, so that the box says it is on
-    rows.push({ label: 'Tablebases', value: `≤${rules.tablebase.maxPieces} pieces`, title: 'Positions with this many pieces are adjudicated by tablebases' });
+    rows.push({ label: t('game.info.tablebases'), value: t('game.info.tablebasePieces', { count: rules.tablebase.maxPieces }), title: t('game.info.tablebasesTitle') });
   }
-  rows.push({ label: '50 moves', value: count(shown.fifty, 50), title: 'Moves without a capture or pawn move' });
+  rows.push({ label: t('game.info.fifty'), value: count(shown.fifty, 50), title: t('game.info.fiftyTitle') });
   return rows;
 }

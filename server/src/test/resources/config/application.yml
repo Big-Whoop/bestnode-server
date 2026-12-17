@@ -1,5 +1,10 @@
 # Overrides for every Spring test. Tests run in yolo mode unless they test accounts, which then use their own
 # database (EmbeddedDatabase.registerAccounts), since a server with users refuses yolo mode (F05).
+spring:
+  r2dbc:
+    pool:               # the cached contexts of all test classes share one PostgreSQL and keep their pools open
+      initial-size: 1
+      max-size: 4
 bestnode:
   account:
     yolo: true

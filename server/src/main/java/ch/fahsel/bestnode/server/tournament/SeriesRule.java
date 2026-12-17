@@ -130,31 +130,31 @@ public record SeriesRule(List<String> days, List<String> times, String zone, Str
 		}
 		if (cron != null && cronExpression().isEmpty()) {
 			return Optional.of(Failure.invalid("rule.cron",
-					"five fields (minute hour day-of-month month day-of-week) or a macro such as @daily"));
+					"server.series.fiveFieldsMinuteHour"));
 		}
 		if (cron == null && (days.isEmpty() || days.stream().anyMatch(day -> !WEEKDAYS.contains(day)))) {
-			return Optional.of(Failure.invalid("rule.days", "at least one of mon, tue, wed, thu, fri, sat, sun"));
+			return Optional.of(Failure.invalid("rule.days", "server.series.atLeastOneMon"));
 		}
 		if (cron == null && (times.isEmpty() || times.size() > MAX_TIMES
 				|| times.stream().anyMatch(time -> !TIME.matcher(time).matches()))) {
-			return Optional.of(Failure.invalid("rule.times", "1 to " + MAX_TIMES + " local times as HH:MM"));
+			return Optional.of(Failure.invalid("rule.times", "server.series.localTimesAsHh", "max", MAX_TIMES));
 		}
 		if (zoneId().isEmpty()) {
-			return Optional.of(Failure.invalid("rule.zone", "an IANA time zone such as Europe/Zurich"));
+			return Optional.of(Failure.invalid("rule.zone", "server.series.ianaTimeZoneSuch"));
 		}
 		Optional<LocalDate> from = date(first);
 		if (from.isEmpty()) {
-			return Optional.of(Failure.invalid("rule.first", "a date as YYYY-MM-DD"));
+			return Optional.of(Failure.invalid("rule.first", "server.series.dateAsYyyyMm"));
 		}
 		if (last != null && date(last).filter(until -> !until.isBefore(from.get())).isEmpty()) {
-			return Optional.of(Failure.invalid("rule.last", "a date as YYYY-MM-DD, not before the first one"));
+			return Optional.of(Failure.invalid("rule.last", "server.series.dateAsYyyyMm2"));
 		}
 		if (cron != null && next(firstDay().minusNanos(1)).isEmpty()) {
-			return Optional.of(Failure.invalid("rule.cron", "an expression that matches between the first and the last date"));
+			return Optional.of(Failure.invalid("rule.cron", "server.series.expressionThatMatchesBetween"));
 		}
 		if (cron != null && shortestGapMinutes() < MIN_CRON_GAP_MINUTES) {
 			return Optional.of(Failure.invalid("rule.cron",
-					"starts at least " + MIN_CRON_GAP_MINUTES + " minutes apart, at most once an hour"));
+					"server.series.startsAtLeastMinutes", "min", MIN_CRON_GAP_MINUTES));
 		}
 		return Optional.empty();
 	}
@@ -162,21 +162,21 @@ public record SeriesRule(List<String> days, List<String> times, String zone, Str
 	/** The first problem of a back-to-back rule (F45), naming its field; the first start's distance is checked elsewhere. */
 	private Optional<Failure> backToBackProblem() {
 		if (!days.isEmpty() || !times.isEmpty() || cron != null) {
-			return Optional.of(Failure.invalid("rule", "back to back takes no days, times or cron expression"));
+			return Optional.of(Failure.invalid("rule", "server.series.backBackTakesNo"));
 		}
 		if (zoneId().isEmpty()) {
-			return Optional.of(Failure.invalid("rule.zone", "an IANA time zone such as Europe/Zurich"));
+			return Optional.of(Failure.invalid("rule.zone", "server.series.ianaTimeZoneSuch"));
 		}
 		if ((firstStart == null) == (firstAfter == null)) {
-			return Optional.of(Failure.invalid("rule.firstStart", "a first start, or the running tournament it follows"));
+			return Optional.of(Failure.invalid("rule.firstStart", "server.series.firstStartRunningTournament"));
 		}
 		if (breakMinutes < 0 || breakMinutes > MAX_BREAK) {
-			return Optional.of(Failure.invalid("rule.breakMinutes", "0 to " + MAX_BREAK + " minutes"));
+			return Optional.of(Failure.invalid("rule.breakMinutes", "server.series.minutes", "max", MAX_BREAK));
 		}
 		if (last != null && date(last)
 			.filter(until -> firstStart == null || !until.isBefore(firstStart.atZone(zoneId().orElseThrow()).toLocalDate()))
 			.isEmpty()) {
-			return Optional.of(Failure.invalid("rule.last", "a date as YYYY-MM-DD, not before the first start"));
+			return Optional.of(Failure.invalid("rule.last", "server.series.dateAsYyyyMm3"));
 		}
 		return Optional.empty();
 	}
