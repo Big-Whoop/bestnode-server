@@ -219,6 +219,6 @@ Last change: [[fill in: date]]
    reach you), with the limits and the trap; the switch turns it to signed-in only.
 3. Recipients on *Site settings* (changeable without a restart, as proposed) or in the configuration like the
    admins' addresses?
-4. Should the template also come in German, or English only like the rest of the web UI? Proposed: English only; an
-   operator may write any language into it.
+4. Should the template also come in German? F48 (languages, German first) is specced now. Proposed: English now, a
+   German template with F48's German; pages per language stay out (an operator writes the language of the site).
 5. Contact messages only by mail (proposed), or also kept in an admin inbox on the site?
