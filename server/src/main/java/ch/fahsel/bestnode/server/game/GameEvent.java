@@ -19,8 +19,16 @@ public sealed interface GameEvent {
 	 * @param gameId the game
 	 * @param header what the game is
 	 * @param budgetMs each side's tolerance budget at the start (F12)
+	 * @param whiteFeatures white's processor, threads and hash (F46), or {@code null} where unknown; not shown to
+	 *        spectators, only used to find the side's setup in the rankings (F49)
+	 * @param blackFeatures black's, as white's
 	 */
-	record GameStarted(UUID gameId, GameHeader header, long budgetMs) implements GameEvent {
+	record GameStarted(UUID gameId, GameHeader header, long budgetMs, Features whiteFeatures,
+			Features blackFeatures) implements GameEvent {
+
+		public GameStarted(UUID gameId, GameHeader header, long budgetMs) {
+			this(gameId, header, budgetMs, null, null);
+		}
 
 		public GameStarted(UUID gameId, GameHeader header) {
 			this(gameId, header, 0);

@@ -1316,3 +1316,35 @@ export interface ContactState {
   open: boolean;
   allowed: boolean;
 }
+
+/** One side of a running game with its setup's place on the site (F49). */
+export interface StrongSide {
+  /** `<client>/<engine>`, as the tournament names it. */
+  entrant: string;
+  /** The name it is shown under (F23). */
+  name: string;
+  /** Its client, `<user>/<client>`. */
+  client: string;
+  /** Its setup's place in the site's ranking; null when it has none. */
+  place: number | null;
+  /** Its setup has fewer than 20 games. */
+  provisional: boolean;
+}
+
+/** A running game of the site, as the follow of the strongest engine on the site chooses from (F49). */
+export interface StrongGame {
+  game: {
+    gameId: string;
+    tournament: string;
+    tournamentName: string | null;
+    /** Round, board and game, such as `3.2.1`. */
+    round: string;
+    startedAt: string;
+    /** It continues an interrupted game (F06). */
+    resume: boolean;
+    white: StrongSide;
+    black: StrongSide;
+  };
+  /** How long the game waits for those following into it: 0, or 10 to 30. */
+  followWaitSeconds: number;
+}

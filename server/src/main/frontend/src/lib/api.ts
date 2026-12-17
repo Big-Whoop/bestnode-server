@@ -10,6 +10,7 @@ import type {
   SitePage,
   SitePageView,
   OnlineView,
+  StrongGame,
   Account,
   AccountClient,
   Closure,
@@ -414,6 +415,11 @@ export const accountApi = {
   /** Lets users who are no admins create series, or not (F34). */
   saveUsersMayCreateSeries: (usersMayCreateSeries: boolean) =>
     call<SiteSettings>('PUT', '/api/site-settings', { usersMayCreateSeries }),
+  /** Sets the admin notification address, "" for none (F50). */
+  saveAdminNotificationAddress: (adminNotificationAddress: string) =>
+    call<SiteSettings>('PUT', '/api/site-settings', { adminNotificationAddress }),
+  /** Sends a test mail to the admin notification address (F50). */
+  testAdminNotification: () => call<void>('POST', '/api/site-settings/test-notification'),
   /** What closing the signed-in user's account would do (F42). */
   closure: () => call<Closure>('GET', '/api/account/closure'),
   /** Closes the signed-in user's account (F42). */
@@ -480,6 +486,10 @@ export interface SiteSettings {
   registrationOpen: boolean;
   /** Whether users who are no admins may create series (F34). */
   usersMayCreateSeries: boolean;
+  /** Where admin notifications go, null for none (F50). */
+  adminNotificationAddress: string | null;
+  /** Whether the server can send mail. */
+  mailWorks: boolean;
 }
 
 /** Recurring tournaments (F34). */
@@ -565,6 +575,27 @@ export function useTournamentStream(id: string): TournamentState {
     return () => source.close();
   }, [id]);
   return state;
+}
+
+/**
+ * The running games of a variant that the viewer may see, strongest first by the site's ranking (F49), while
+ * `variant` is set; null until the first list. Opened with the tab's viewer id, so that it counts as one of its
+ * streams (ADR 0025); `EventSource` reconnects by itself.
+ */
+export function useStrongestStream(variant: Variant | null): StrongGame[] | null {
+  const [games, setGames] = useState<StrongGame[] | null>(null);
+  useEffect(() => {
+    setGames(null);
+    if (!variant) {
+      return undefined;
+    }
+    const source = new EventSource(`/api/live/strongest?variant=${encodeURIComponent(variant)}&viewer=${viewerId()}`);
+    source.addEventListener('games', (event) =>
+      setGames((JSON.parse((event as MessageEvent<string>).data) as { games: StrongGame[] }).games),
+    );
+    return () => source.close();
+  }, [variant]);
+  return games;
 }
 
 /** Follows the running games as boards over SSE, of one tournament or all; `EventSource` reconnects by itself. */

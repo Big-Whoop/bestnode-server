@@ -30,7 +30,7 @@ import reactor.core.publisher.Mono;
  * day's snapshot of every listed setup and freezes every period that has ended and is not frozen yet.
  */
 @Component
-public class RankingsLifecycle implements SmartLifecycle {
+public class RankingsLifecycle implements SmartLifecycle, SiteRanking {
 
 	private static final Logger LOG = LoggerFactory.getLogger(RankingsLifecycle.class);
 
@@ -217,6 +217,39 @@ public class RankingsLifecycle implements SmartLifecycle {
 
 	/** {@link #rating(Variant, String, String, Features)} in {@code ranking}. */
 	static Double rating(Rankings.Ranking ranking, String entrant, String version, Features features) {
+		Rankings.SetupRow row = row(ranking, entrant, version, features);
+		return row == null ? null : row.elo();
+	}
+
+	/**
+	 * Where the setup an engine plays as stands in the latest ranking of a variant (F49): its place, listed setups
+	 * first by place and then provisional ones by rating, found as {@link #rating} finds it; {@code null} before the
+	 * first computation or when the engine has no rated setup.
+	 */
+	@Override
+	public SiteRank rank(Variant variant, String entrant, String version, Features features) {
+		Rankings.Ranking ranking = latest.get().get(variant);
+		return ranking == null ? null : rank(ranking, entrant, version, features);
+	}
+
+	/** {@link #rank(Variant, String, String, Features)} in {@code ranking}. */
+	static SiteRank rank(Rankings.Ranking ranking, String entrant, String version, Features features) {
+		Rankings.SetupRow row = row(ranking, entrant, version, features);
+		return row == null || row.place() == null ? null : new SiteRank(row.place(), row.provisional(), row.id());
+	}
+
+	/**
+	 * A setup's place in a ranking (F49).
+	 *
+	 * @param place from 1: listed setups by rating, then provisional ones by rating
+	 * @param provisional fewer than 20 games
+	 * @param setup the setup's id (F46)
+	 */
+	public record SiteRank(int place, boolean provisional, long setup) {
+	}
+
+	/** The rated row of an engine's setup: the one with its {@code id name} and features, else the one it played last. */
+	private static Rankings.SetupRow row(Rankings.Ranking ranking, String entrant, String version, Features features) {
 		List<Rankings.SetupRow> rated = ranking.setups()
 			.stream()
 			.filter(row -> row.elo() != null && row.setup().equals(entrant))
@@ -227,7 +260,6 @@ public class RankingsLifecycle implements SmartLifecycle {
 					&& Objects.equals(row.threads(), features.threads()) && Objects.equals(row.hashMb(), features.hashMb()))
 			.findFirst()
 			.or(() -> rated.stream().max(Comparator.comparing(Rankings.SetupRow::lastPlayed)))
-			.map(Rankings.SetupRow::elo)
 			.orElse(null);
 	}
 

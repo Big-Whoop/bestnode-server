@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.live;
 
 import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.tournament.TournamentDirector;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,30 +34,39 @@ public class FollowController {
 	/**
 	 * What the tab follows.
 	 *
-	 * @param tournament the tournament
-	 * @param target {@code next}, {@code any} or {@code engine:<entrant>}
+	 * @param tournament the tournament; for a follow of the site the one on screen, or {@code null}
+	 * @param target {@code next}, {@code any}, {@code strongest}, {@code engine:<entrant>} or {@code site:<variant>}
 	 * @param from the game on screen, or {@code null}
 	 * @param to the game the tab goes to once {@code from} has ended, or {@code null}
 	 */
 	public record FollowRequest(UUID tournament, String target, UUID from, UUID to) {
 	}
 
-	/** Keeps what the tab follows; 404 for a tournament the viewer may not see. */
+	/**
+	 * Keeps what the tab follows; 404 for a tournament the viewer may not see. A follow of the site (F49) goes into the
+	 * games of every tournament the viewer may see now; the tab tells again at each switch, which brings them up to date.
+	 */
 	@PutMapping("/api/follows/{viewer}")
 	public Mono<ResponseEntity<Void>> follow(@AuthenticationPrincipal Account account, @PathVariable UUID viewer,
 			@RequestBody FollowRequest request) {
 		Followers.Target target = Followers.Target.parse(request.target());
-		if (request.tournament() == null || target == null) {
+		if (target == null || (request.tournament() == null && !target.site())) {
 			return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
-					"tournament and a target (next, any or engine:<entrant>) are required"));
+					"tournament and a target (next, any, strongest, engine:<entrant> or site:<variant>) are required"));
 		}
-		return tournaments.canSee(request.tournament(), account).map(visible -> {
+		Mono<Boolean> scope = request.tournament() == null ? Mono.just(true)
+				: tournaments.canSee(request.tournament(), account);
+		return scope.flatMap(visible -> {
 			if (!visible) {
-				return ResponseEntity.notFound().<Void>build();
+				return Mono.just(ResponseEntity.notFound().<Void>build());
 			}
-			var follow = new Followers.Follow(request.tournament(), target, request.from(), request.to());
-			return followers.follow(viewer, follow) ? ResponseEntity.noContent().<Void>build()
-					: ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).<Void>build();
+			Mono<Set<UUID>> covered = target.site() ? tournaments.visible(account) : Mono.just(Set.of());
+			return covered.map(tournamentIds -> {
+				var follow = new Followers.Follow(request.tournament(), target, request.from(), request.to(),
+						target.site() ? tournamentIds : null);
+				return followers.follow(viewer, follow) ? ResponseEntity.noContent().<Void>build()
+						: ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).<Void>build();
+			});
 		});
 	}
 

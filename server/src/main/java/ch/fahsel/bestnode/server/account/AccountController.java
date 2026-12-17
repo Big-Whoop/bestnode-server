@@ -48,10 +48,17 @@ public class AccountController {
 
 	private final ClientAddresses addresses;
 
+	private final AdminNotifications notifications;
+
+	private final Mailer mailer;
+
 	AccountController(AccountService accounts, ClientAccounts clients, UserDirectory users, AccountProperties properties,
 			AccessProperties access, ch.fahsel.bestnode.server.game.SiteProperties site, Tablebases tablebases,
-			ClientDownloadProperties clientDownload, ClientAddresses addresses) {
+			ClientDownloadProperties clientDownload, ClientAddresses addresses, AdminNotifications notifications,
+			Mailer mailer) {
 		this.accounts = accounts;
+		this.notifications = notifications;
+		this.mailer = mailer;
 		this.addresses = addresses;
 		this.clientDownload = clientDownload;
 		this.tablebases = tablebases;
@@ -77,9 +84,10 @@ public class AccountController {
 	@GetMapping("/site-settings")
 	@PreAuthorize("hasRole('ADMIN')")
 	public Mono<SiteSettings> siteSettings() {
-		return accounts.registrationOpen()
-			.zipWith(accounts.usersMayCreateSeries())
-			.map(both -> new SiteSettings(both.getT1(), both.getT2()));
+		return Mono.zip(accounts.registrationOpen(), accounts.usersMayCreateSeries(),
+				notifications.address().defaultIfEmpty(""))
+			.map(all -> new SiteSettings(all.getT1(), all.getT2(), all.getT3().isEmpty() ? null : all.getT3(),
+					mailer.canSend()));
 	}
 
 	@PutMapping("/site-settings")
@@ -93,7 +101,16 @@ public class AccountController {
 				: accounts.setRegistrationOpen(account, settings.registrationOpen());
 		Mono<Void> series = settings.usersMayCreateSeries() == null ? Mono.empty()
 				: accounts.setUsersMayCreateSeries(account, settings.usersMayCreateSeries());
-		return registration.then(series).then(siteSettings());
+		Mono<Void> address = settings.adminNotificationAddress() == null ? Mono.empty()
+				: notifications.setAddress(account, settings.adminNotificationAddress());
+		return address.then(registration).then(series).then(siteSettings());
+	}
+
+	/** Sends a test mail to the admin notification address (F50). */
+	@PostMapping("/site-settings/test-notification")
+	@PreAuthorize("hasRole('ADMIN')")
+	public Mono<ResponseEntity<Void>> testNotification(@AuthenticationPrincipal Account account) {
+		return notifications.sendTest(account).thenReturn(ResponseEntity.noContent().build());
 	}
 
 	// Registration
@@ -330,8 +347,12 @@ public class AccountController {
 	 *
 	 * @param registrationOpen whether anyone may register
 	 * @param usersMayCreateSeries whether users who are no admins may create series (F34)
+	 * @param adminNotificationAddress where admin notifications go (F50); {@code null} for none, and in a change
+	 *     {@code null} keeps it and {@code ""} clears it
+	 * @param mailWorks whether the server can send mail; ignored in a change
 	 */
-	public record SiteSettings(Boolean registrationOpen, Boolean usersMayCreateSeries) {
+	public record SiteSettings(Boolean registrationOpen, Boolean usersMayCreateSeries, String adminNotificationAddress,
+			Boolean mailWorks) {
 	}
 
 	/**
