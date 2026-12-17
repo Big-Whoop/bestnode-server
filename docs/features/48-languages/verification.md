@@ -22,7 +22,7 @@
 | 12 | Logs, PGN and protocol unchanged | All existing tests pass; log lines keep their English wording | pass |
 
 Screenshots in [`verification/`](verification/), taken with the server and the client built from these branches,
-an empty database and Chromium set to `de-CH` (one to `fr-CH`).
+an empty database, the dark theme and Chromium set to `de-CH` (one to `fr-CH`).
 
 ## Also in this pull request
 
