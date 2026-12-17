@@ -82,7 +82,8 @@ export function TournamentBanner({
 }) {
   const progress = progressOf(view);
   const { total, released } = progress;
-  const segmented = playsInRounds(view) && progress.rounds.length > 1;
+  // the round's label only when it is played in rounds; the bar has its segments either way
+  const inRounds = playsInRounds(view) && progress.rounds.length > 1;
   const done = total.completed + total.failed;
   const all = done + total.running + total.pending;
   const summary = view.standings.summary;
@@ -138,7 +139,7 @@ export function TournamentBanner({
                 <Rich k="featured.gamesDone" params={{ done, all }} tags={{ b: (text) => <b className="text-lg">{text}</b> }} />
               </span>
               <span className="flex gap-2">
-                {segmented && released && (
+                {inRounds && released && (
                   <span className="text-muted-foreground" data-banner-round>
                     {roundText(view, released.round)}
                   </span>
