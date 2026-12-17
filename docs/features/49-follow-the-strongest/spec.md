@@ -1,6 +1,6 @@
 # F49: Follow the strongest
 
-- **Status:** draft
+- **Status:** approved
 - **Repositories:** server (the client and the protocol do not change)
 - **Builds on:** F03 (game page), F04 (standings), F18 part 2 and F46 (rankings of setups), the follow of
   ADR 0025 (dialogs, countdown, games wait for their followers, tournament-page follow), F26 (live boards).
@@ -20,7 +20,7 @@ engine that leads, wherever it plays, and moves on with the same dialogs, countd
 In:
 
 - Two follow targets: *Strongest in this tournament* and *Strongest on the site*, in the follow dropdown of the game
-  page and the tournament's page, and *Strongest on the site* also on the rankings page.
+  page and the tournament's page (Peter, 2026-12-17: only there).
 - The rule for which game each of them goes to, the same in the page and in the server's start gate.
 - A follow of the site that crosses tournaments: it is kept for the tab, not per tournament, and goes into games of
   every tournament the viewer may see.
@@ -31,6 +31,7 @@ Not in:
 
 - Switching away from a game that is still being played because someone else took the lead. A follow moves only
   once the game on screen has ended, as today.
+- A *Follow the strongest* on the rankings page, the games list or the start page (Peter, 2026-12-17).
 - The live boards (F26) and the tournament list's follow: they keep their own choices. A later feature may add
   "strongest first" as a sort of the boards.
 - A follow of the strongest *user* (by their best setup): the setup is what plays, so the setup is what is followed.
@@ -46,8 +47,8 @@ the order is the entries' place in the site ranking of the tournament's variant 
 the order the standings list them).
 
 **On the site:** the setups by their place in the ranking of a variant (F46), listed setups first by place, then
-provisional setups by rating; a setup without a rating does not count. The variant is the one of the game on screen,
-or the one the rankings page shows when the follow is chosen there; it stays for the whole follow. The server
+provisional setups by rating; a setup without a rating does not count. The variant is the one of the game on screen
+(or of the tournament, on its page); it stays for the whole follow. The server
 records the features of both sides when a game starts (F46), so it finds the setup of each side of a running game by
 those features, and with it its rank; a combination not seen before is a new setup and has no rank yet.
 
@@ -56,7 +57,7 @@ decides, then round, board and game (tournament) or the earlier start (site).
 
 ### Which game a follow goes to
 
-Once the game on screen has ended (or at once on the tournament's page, the rankings page or after choosing), the
+Once the game on screen has ended (or at once on the tournament's page or after choosing), the
 follow goes to **the strongest game being played that fits**, with the rule the other targets already have
 (ADR 0025):
 
@@ -83,8 +84,6 @@ watch), rated or not: the ranking ranks the setup, not the game.
   tournament* and *Strongest on the site*. The second names the variant when it is not standard chess: *Strongest on
   the site (Chess960)*. Greyed out as today when nothing could fit: the tournament option when no game is left, the
   site option never.
-- **Rankings page:** a button *Follow the strongest* above the setups of the shown variant. It opens the strongest
-  game being played at once, or, when none is played, stays on the page with the waiting dialog.
 - **Before the start** the tournament's page keeps "next" as its default (ADR 0025); the new targets are chosen by
   hand.
 
@@ -113,7 +112,7 @@ least 10 s).
 
 - **Targets.** `PUT /api/follows/{viewer}` accepts two more targets: `strongest` (the tournament's) and
   `site:<variant>` (`standard` or `chess960`, the variants with a ranking). For `site:` the request's `tournament` is the tournament of
-  the game on screen, or absent on the rankings page.
+  the game on screen (or of the tournament's page) at the time it was chosen.
 - **Start gate.** A viewer that has not named a game yet is expected by a game that fits its target as the page
   would choose it: for `strongest` a fresh game of the tournament that is the strongest of the fresh games by the
   rule above; for `site:<variant>` a fresh game of a visible tournament of the variant that is the strongest of the
@@ -130,7 +129,7 @@ least 10 s).
 ## Acceptance criteria
 
 1. On a game page of a running tournament, the dropdown offers *Strongest in this tournament* and *Strongest on the
-   site*; on the tournament's page too; the rankings page has *Follow the strongest*.
+   site*; on the tournament's page too. No other page offers them.
 2. With *Strongest in this tournament*, when the game on screen ends and the leader of the standings starts a game,
    the page goes to that game with the going dialog and countdown, and that game waits for the page.
 3. When the leader does not play, the page goes to the fresh game whose stronger side has the best place; when only
@@ -175,14 +174,6 @@ least 10 s).
 
 ## Open questions
 
-1. **Strongest by place or by Elo?** Recommended: place in the standings for a), place in the site ranking for b).
-   The alternative for a) is the Elo estimate of the standings (F18), which reacts less to who has played more games
-   so far.
-2. **Strongest who plays, or strictly the leader?** Recommended: the strongest game being played (the leader's
-   whenever it plays). Strictly the leader would wait, possibly for long, whenever the leader does not play.
-3. **Order before the first counted game:** recommended the site ranking of the entries. Alternatives: the order of
-   the entry list, or no preference ("any").
-4. **Provisional setups on the site** (fewer than 20 games): recommended to count them after the listed setups.
-   Alternative: only listed setups.
-5. **Where the site follow is offered:** recommended game page, tournament's page and rankings page. Should the
-   games list or the start page also get *Follow the strongest*?
+None. Answered by Peter on 2026-12-17: strongest by place (standings in a tournament, ranking on the site); the
+strongest engine that plays, not strictly the leader; before the first counted game the site ranking of the
+entries; provisional setups count after the listed ones; offered only on the game page and the tournament's page.
