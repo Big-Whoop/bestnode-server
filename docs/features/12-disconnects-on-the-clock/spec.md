@@ -132,7 +132,8 @@ with a budget at its start (3 gains).
 Unchanged from F06: running games are interrupted by the server, stored, and continued first as replacement
 games from their position when both clients are back. The server's outage is charged to no one. A client that is
 not back 15 minutes after the server's start no longer holds its replacement game: it starts without it, and its
-clock runs (ADR 0059).
+clock runs (ADR 0059). The same 15 minutes hold for every other game: none starts without an engine whose client has not been
+back since the server's start, so that its clock does not run while it is still on its way back (Peter, 2026-12-17).
 
 ### Upgrade
 

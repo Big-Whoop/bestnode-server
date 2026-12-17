@@ -103,6 +103,13 @@ final class Tournaments {
 	 */
 	private boolean replacementsGoOn;
 
+	/**
+	 * The clients connected at some point since the server's start. Until the restart grace is over, no game starts
+	 * without an engine whose client has not been back since then: the server's outage is charged to no one, so its
+	 * clock does not run while it is still on its way back (F12, ADR 0059).
+	 */
+	private final Set<String> backSinceStart = new HashSet<>();
+
 	/** Since when an entry of a running tournament is away, by tournament and entrant; only shown (F12). */
 	private final Map<EntryKey, Instant> absentSince = new HashMap<>();
 
@@ -1585,6 +1592,7 @@ final class Tournaments {
 		var effects = new Effects();
 		Lobby previous = lobby;
 		lobby = next;
+		backSinceStart.addAll(next.clients());
 		if (stopping) {
 			return effects;
 		}
@@ -4346,7 +4354,8 @@ final class Tournaments {
 	 * runs, so that it does not hold up the tournament; with available opponents only once no open game of the
 	 * tournament has an engine that is there. Replacement games (F06) start without an engine that is away only once
 	 * the clients had 15 minutes to come back after the server's start, since the outage is charged to no
-	 * one; they start first, as with both engines there (F06). {@code pending} is false while the tournament starts no
+	 * one; they start first, as with both engines there (F06). For the same reason, no game at all starts during
+	 * those 15 minutes without an engine whose client has not been back since the server's start. {@code pending} is false while the tournament starts no
 	 * new game: paused (F24) or past its cutoff (F27). While it is paused after current moves, nothing starts without
 	 * an engine: such a game would be held until that engine is back, and starts when the pause is lifted instead.
 	 */
@@ -4366,6 +4375,11 @@ final class Tournaments {
 			boolean whiteHere = here(tournament, pairing.white());
 			boolean blackHere = here(tournament, pairing.black());
 			if (whiteHere && blackHere) {
+				return false;
+			}
+			if (!replacementsGoOn && !(backSinceStart(tournament, pairing.white())
+					&& backSinceStart(tournament, pairing.black()))) {
+				// an engine whose client may still be on its way back after the server's start
 				return false;
 			}
 			if (roundByRound || replacement) {
@@ -4389,6 +4403,11 @@ final class Tournaments {
 			.filter(pairing -> pairing.status() == Pairing.Status.PENDING && canEverFit(tournament, pairing)
 					|| pairing.resumable())
 			.noneMatch(pairing -> here(tournament, pairing.white()) || here(tournament, pairing.black()));
+	}
+
+	/** Whether an entrant's client has been connected since the server's start. */
+	private boolean backSinceStart(Tournament tournament, String entrant) {
+		return tournament.entry(entrant).map(entry -> backSinceStart.contains(entry.client())).orElse(false);
 	}
 
 	/** Whether an entrant's engine is connected. */
