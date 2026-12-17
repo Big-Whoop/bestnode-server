@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { GameCounts, Progress, RoundCounts } from '@/lib/tournamentState';
 import { progressOf } from '@/lib/tournamentState';
 import { cycleOf, roundInCycle } from '@/lib/schedule';
@@ -70,14 +71,20 @@ function Fill({ counts, title, outlined }: { counts: GameCounts; title?: string;
 }
 
 const titleOf = (round: RoundCounts) =>
-  `Round ${round.round}: ${round.completed} completed, ${round.failed > 0 ? `${round.failed} failed, ` : ''}${round.running} running, ${round.pending} pending`;
+  t(round.failed > 0 ? 'round.titleFailed' : 'round.title', {
+    round: round.round,
+    completed: round.completed,
+    failed: round.failed,
+    running: round.running,
+    pending: round.pending,
+  });
 
 /** `Round 5`, `Round 5 of 7` in a Swiss, `Cycle 2, round 3` with cycles. */
 export function roundText(view: Pick<TournamentView, 'settings' | 'roundsPerCycle'>, round: number): string {
   if ((view.settings.cycles ?? 1) > 1 && view.roundsPerCycle) {
-    return `Cycle ${cycleOf(round, view.roundsPerCycle)}, round ${roundInCycle(round, view.roundsPerCycle)}`;
+    return t('round.cycle', { cycle: cycleOf(round, view.roundsPerCycle), round: roundInCycle(round, view.roundsPerCycle) });
   }
-  return view.settings.format === 'swiss' && view.roundsPerCycle ? `Round ${round} of ${view.roundsPerCycle}` : `Round ${round}`;
+  return view.settings.format === 'swiss' && view.roundsPerCycle ? t('round.of', { round, rounds: view.roundsPerCycle }) : t('round.plain', { round });
 }
 
 /** The bar with one segment per round, the released round outlined; one plain bar when the rounds are too many. */
@@ -117,13 +124,13 @@ export function RoundProgress({ view, action }: { view: TournamentView; action?:
       <RoundSegments progress={progress} className="h-2" />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs whitespace-nowrap">
-          (<span className={STATE_TEXT.completed}>completed</span> /{' '}
+          (<span className={STATE_TEXT.completed}>{t('round.legend.completed')}</span> /{' '}
           {failures && (
             <>
-              <span className={STATE_TEXT.failed}>failed</span> /{' '}
+              <span className={STATE_TEXT.failed}>{t('round.legend.failed')}</span> /{' '}
             </>
           )}
-          <span className={STATE_TEXT.running}>running</span> / <span className={STATE_TEXT.pending}>pending</span>)
+          <span className={STATE_TEXT.running}>{t('round.legend.running')}</span> / <span className={STATE_TEXT.pending}>{t('round.legend.pending')}</span>)
         </span>
         {action}
       </div>

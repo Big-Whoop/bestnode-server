@@ -1,3 +1,4 @@
+import { locale, t } from '@/lib/i18n';
 import { useEffect } from 'react';
 import { Link } from '@/components/Link';
 import { Card, CardContent } from '@/components/ui/card';
@@ -7,10 +8,11 @@ import { forgetInterrupted, sawInterrupted } from '@/lib/reconnect';
 import { navigate } from '@/lib/router';
 import type { GameView } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { Rich } from '@/components/Rich';
 
 /** The time of day of an instant, as hours and minutes. */
 function timeOfDay(instant: string): string {
-  return new Date(instant).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(instant).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 /**
@@ -51,42 +53,53 @@ export function GameInterruption({ id, view }: { id: string; view: GameView }) {
       <CardContent className="flex flex-col gap-1 text-sm">
         {held && (
           <p className="rounded-md border border-warning/50 bg-warning/10 px-2 py-1 text-warning" data-held>
-            Paused{held.since ? ` since ${timeOfDay(held.since)}` : ''} · the game continues when it is resumed and both engines are back
+            {held.since ? t('interruption.pausedSince', { time: timeOfDay(held.since) }) : t('interruption.paused')}
           </p>
         )}
         {away.map((side) => (
           <p key={side.color} className={cn('font-medium', held ? 'text-warning' : 'text-danger')}>
-            {side.color === 'white' ? 'White' : 'Black'}'s client is away since {timeOfDay(side.since)} ·{' '}
-            {held ? 'the held game waits for it, its clock stands still' : 'its clock runs when it is to move'}
+            {t(held ? 'interruption.awayHeld' : 'interruption.awayRunning', { Side: t(`common.Side.${side.color}`), time: timeOfDay(side.since) })}
           </p>
         ))}
         {interrupted && (
           <p className="font-medium">
-            Interrupted at move {stoppedAt.number}
+            {t('interruption.at', { number: stoppedAt.number })}
             {view.end?.reason ? `: ${view.end.reason}` : ''}
           </p>
         )}
         {interrupted && replacement && (
           <p>
-            Continued in{' '}
-            <Link className="underline" href={`/games/${encodeURIComponent(replacement)}`}>
-              the replacement game
-            </Link>
+            <Rich
+              k="interruption.continuedIn"
+              tags={{
+                link: (text) => (
+                  <Link className="underline" href={`/games/${encodeURIComponent(replacement)}`}>
+                    {text}
+                  </Link>
+                ),
+              }}
+            />
           </p>
         )}
         {interrupted && !replacement && continuesSoon && (
-          <p className="text-muted-foreground">Continues as soon as both clients can play.</p>
+          <p className="text-muted-foreground">{t('interruption.continuesSoon')}</p>
         )}
         {interrupted && !replacement && pairing?.status === 'forfeit' && (
-          <p className="text-muted-foreground">Not continued: scored as a forfeit.</p>
+          <p className="text-muted-foreground">{t('interruption.forfeit')}</p>
         )}
         {error && <p className="text-xs text-danger">{error}</p>}
         {continues && (
           <p>
-            Continues{' '}
-            <Link className="underline" href={`/games/${encodeURIComponent(continues)}`}>
-              the interrupted game
-            </Link>
+            <Rich
+              k="interruption.continues"
+              tags={{
+                link: (text) => (
+                  <Link className="underline" href={`/games/${encodeURIComponent(continues)}`}>
+                    {text}
+                  </Link>
+                ),
+              }}
+            />
           </p>
         )}
       </CardContent>

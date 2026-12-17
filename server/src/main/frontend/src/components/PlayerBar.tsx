@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { kinds } from '@/lib/arrows';
 import { formatClock, remaining } from '@/lib/clock';
@@ -113,12 +114,12 @@ export function PlayerBar({
         </div>
         <div
           className="[text-box:trim-both_cap_alphabetic] text-muted-foreground overflow-x-clip overflow-y-visible text-xs text-ellipsis whitespace-nowrap"
-          title={standing ? 'Place and Elo estimate in this tournament, standings now' : undefined}
+          title={standing ? t('player.standingTitle') : undefined}
           data-standing={standing ? '' : undefined}
         >
           {standing ? standingText(standing) : odds ? '' : '\u00a0'}
           {odds && (
-            <span title="Time odds: this side's time control" data-odds>
+            <span title={t('player.oddsTitle')} data-odds>
               {standing ? ' · ' : ''}
               {odds}
             </span>
@@ -130,8 +131,8 @@ export function PlayerBar({
           'flex w-[5.25rem] shrink-0 flex-col justify-between overflow-x-clip border-border text-[10px] tabular-nums whitespace-nowrap',
           mirrored ? 'border-l pl-2 @[30rem]:border-l-0 @[30rem]:border-r @[30rem]:pr-2 @[30rem]:pl-0 @[30rem]:text-right' : 'border-l pl-2',
         )}
-        aria-label={`${color} engine stats`}
-        title={ponder ? `pondering on ${ponder.san}` : undefined}
+        aria-label={t('player.statsLabel', { side: t(`common.side.${color}`) })}
+        title={ponder ? t('player.pondering', { move: ponder.san }) : undefined}
       >
         {stats.map((stat) => (
           <span
@@ -160,15 +161,15 @@ export function PlayerBar({
             className={cn('mt-2 flex gap-2 [text-box:trim-both_cap_alphabetic]', mirrored && '@[30rem]:flex-row-reverse')}
           >
             {toControl && (
-              <span className="text-muted-foreground text-[10px] tabular-nums whitespace-nowrap" aria-label={`${color} moves to the control`} data-to-control>
+              <span className="text-muted-foreground text-[10px] tabular-nums whitespace-nowrap" aria-label={t('player.toControlLabel', { side: t(`common.side.${color}`) })} data-to-control>
                 {toControl}
               </span>
             )}
             {budget != null && (
           <span
             className="[text-box:trim-both_cap_alphabetic] text-muted-foreground font-mono text-[10px] tabular-nums"
-            title="Tolerance budget left: how much later than its engine's own time this side may report a move"
-            aria-label={`${color} tolerance budget`}
+            title={t('player.toleranceTitle')}
+            aria-label={t('player.toleranceLabel', { side: t(`common.side.${color}`) })}
           >
             ±{(budget / 1000).toFixed(2)} s
           </span>
@@ -211,10 +212,10 @@ export function EngineLines({
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
       )}
       style={{ height: linesHeight(rows) }}
-      aria-label={`${color} lines`}
+      aria-label={t('player.linesLabel', { side: t(`common.side.${color}`) })}
     >
       {lines.length === 0 ? (
-        <p className="text-muted-foreground truncate">{ponder ? `pondering on ${ponder.san}` : 'No analysis.'}</p>
+        <p className="text-muted-foreground truncate">{ponder ? t('player.pondering', { move: ponder.san }) : t('player.noAnalysis')}</p>
       ) : (
         <div className={cn('grid gap-x-3', slots > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
           {lines.map((line, index) => {
@@ -229,8 +230,8 @@ export function EngineLines({
                   {formatScore(line.score, shown!.color) || '–'}
                 </span>
                 {index === 0 && ponder && (
-                  <span className="text-warning shrink-0" title={`pondering on ${ponder.san}`}>
-                    (ponder {ponder.san})
+                  <span className="text-warning shrink-0" title={t('player.pondering', { move: ponder.san })}>
+                    {t('player.ponderShort', { move: ponder.san })}
                   </span>
                 )}
                 <span className="truncate">{text}</span>
