@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.account;
 
+import ch.fahsel.bestnode.server.i18n.Messages;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -43,17 +44,29 @@ public class PageController {
 
 	/** The header's links: the published pages in order, whether the contact form is on, the privacy notice. */
 	@GetMapping("/pages")
-	public Mono<Header> header() {
+	public Mono<Header> header(ServerWebExchange exchange) {
+		String language = Messages.BUNDLED.of(exchange.getRequest());
 		return pages.published().collectList().zipWith(contact.open()).map(both -> new Header(
-				both.getT1().stream().map(page -> new PageLink(page.slug(), page.title())).toList(), both.getT2(),
+				both.getT1().stream()
+					.map(page -> new PageLink(page.slug(), page.texts().get(page.shownIn(language)).title()))
+					.toList(),
+				both.getT2(),
 				both.getT1().stream().filter(SitePages.Page::privacy).map(SitePages.Page::slug).findFirst().orElse(null)));
 	}
 
-	/** A published page as HTML; an unpublished one only for admins. */
+	/**
+	 * A published page as HTML, in the request's language if the page has it, else in its main language; an
+	 * unpublished one only for admins.
+	 */
 	@GetMapping("/pages/{slug}")
-	public Mono<PageView> page(@AuthenticationPrincipal Account account, @PathVariable String slug) {
-		return pages.bySlug(slug, account != null && account.admin())
-			.map(page -> new PageView(page.slug(), page.title(), pages.html(page.body()), page.updatedAt()));
+	public Mono<PageView> page(@AuthenticationPrincipal Account account, @PathVariable String slug,
+			ServerWebExchange exchange) {
+		String visitor = Messages.BUNDLED.of(exchange.getRequest());
+		return pages.bySlug(slug, account != null && account.admin()).map(page -> {
+			String language = page.shownIn(visitor);
+			SitePages.PageText text = page.texts().get(language);
+			return new PageView(page.slug(), language, text.title(), pages.html(text.body()), page.updatedAt());
+		});
 	}
 
 	// Pages for admins
@@ -157,11 +170,12 @@ public class PageController {
 	 * A page to show.
 	 *
 	 * @param slug its path name
+	 * @param language the language of the title and text shown
 	 * @param title its title
 	 * @param html its text as safe HTML
 	 * @param updatedAt the last change
 	 */
-	public record PageView(String slug, String title, String html, Instant updatedAt) {
+	public record PageView(String slug, String language, String title, String html, Instant updatedAt) {
 	}
 
 	/**

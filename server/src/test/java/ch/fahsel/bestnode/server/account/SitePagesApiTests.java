@@ -81,6 +81,55 @@ class SitePagesApiTests {
 	}
 
 	@Test
+	void aPageHasATextPerLanguageAndVisitorsReadTheirsElseTheMainOne() {
+		WebTestClient admin = admin();
+		String id = create(admin, Map.of("title", "About us", "body", "We play *engines*.", "language", "en"));
+		var german = new HashMap<String, Object>();
+		german.put("de", Map.of("title", "Über uns", "body", "Wir spielen *Engines*."));
+		admin.put().uri("/api/admin/pages/{id}", id).bodyValue(Map.of("texts", german, "published", true)).exchange()
+			.expectStatus().isOk().expectBody()
+			.jsonPath("$.language").isEqualTo("en")
+			.jsonPath("$.texts.en.title").isEqualTo("About us")
+			.jsonPath("$.texts.de.title").isEqualTo("Über uns");
+
+		guest().get().uri("/api/pages").header("Accept-Language", "de-CH, de;q=0.9").exchange().expectBody()
+			.jsonPath("$.pages[0].title").isEqualTo("Über uns");
+		guest().get().uri("/api/pages/about-us").header("Accept-Language", "de").exchange().expectBody()
+			.jsonPath("$.language").isEqualTo("de").jsonPath("$.title").isEqualTo("Über uns")
+			.jsonPath("$.html").isEqualTo("<p>Wir spielen <em>Engines</em>.</p>\n");
+		// a language the page has no text in (or no file at all) gets the main one
+		guest().get().uri("/api/pages/about-us").header("Accept-Language", "fr").exchange().expectBody()
+			.jsonPath("$.language").isEqualTo("en").jsonPath("$.title").isEqualTo("About us");
+
+		// German becomes the main language; then English can go, but never the main language's text
+		admin.put().uri("/api/admin/pages/{id}", id).bodyValue(Map.of("language", "de")).exchange().expectStatus().isOk();
+		var noEnglish = new HashMap<String, Object>();
+		noEnglish.put("en", null);
+		admin.put().uri("/api/admin/pages/{id}", id).bodyValue(Map.of("texts", noEnglish)).exchange().expectStatus().isOk()
+			.expectBody().jsonPath("$.texts.en").doesNotExist().jsonPath("$.texts.de.title").isEqualTo("Über uns");
+		guest().get().uri("/api/pages/about-us").header("Accept-Language", "en").exchange().expectBody()
+			.jsonPath("$.language").isEqualTo("de").jsonPath("$.title").isEqualTo("Über uns");
+		var noGerman = new HashMap<String, Object>();
+		noGerman.put("de", null);
+		admin.put().uri("/api/admin/pages/{id}", id).bodyValue(Map.of("texts", noGerman)).exchange()
+			.expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("language");
+		admin.put().uri("/api/admin/pages/{id}", id).bodyValue(Map.of("language", "en")).exchange()
+			.expectStatus().isBadRequest();
+		admin.put().uri("/api/admin/pages/{id}", id).bodyValue(Map.of("texts", Map.of("xx", Map.of("title", "X"))))
+			.exchange().expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("language");
+		admin.put().uri("/api/admin/pages/{id}", id).bodyValue(Map.of("texts", Map.of("en", Map.of("title", " "))))
+			.exchange().expectStatus().isBadRequest().expectBody().jsonPath("$.field").isEqualTo("title");
+	}
+
+	@Test
+	void aLinkStraightToAPageOrTheFormOpensTheApp() {
+		for (String path : List.of("/p/about-us", "/contact", "/admin/users", "/admin/users/someone",
+				"/rankings/standard/month/2026-12", "/rankings/standard/season/2026-winter/setups")) {
+			guest().get().uri(path).exchange().expectStatus().isOk();
+		}
+	}
+
+	@Test
 	void onlyAdminsChangePages() {
 		String id = create(admin(), Map.of("title", "Rules"));
 		WebTestClient user = TestAccounts.http(port, database, "player");

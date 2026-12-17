@@ -9,6 +9,7 @@ import type {
   ContactState,
   PagesHeader,
   SitePage,
+  SitePageText,
   SitePageView,
   OnlineView,
   StrongGame,
@@ -435,8 +436,15 @@ export const pagesApi = {
   header: () => call<PagesHeader>('GET', '/api/pages'),
   page: (slug: string) => call<SitePageView>('GET', `/api/pages/${encodeURIComponent(slug)}`),
   all: () => call<SitePage[]>('GET', '/api/admin/pages'),
-  create: (title: string) => call<SitePage>('POST', '/api/admin/pages', { title }),
-  change: (id: string, change: Partial<Pick<SitePage, 'title' | 'slug' | 'body' | 'published' | 'position' | 'privacy'>>) =>
+  /** A new page with its title in a language, which becomes its main one. */
+  create: (title: string, language: string) => call<SitePage>('POST', '/api/admin/pages', { title, language }),
+  /** `texts` adds or changes a language's text, `null` removes it; `language` makes one the main language. */
+  change: (
+    id: string,
+    change: Partial<Pick<SitePage, 'slug' | 'published' | 'position' | 'privacy' | 'language'>> & {
+      texts?: Record<string, SitePageText | null>;
+    },
+  ) =>
     call<SitePage>('PUT', `/api/admin/pages/${encodeURIComponent(id)}`, change),
   remove: (id: string) => call<void>('DELETE', `/api/admin/pages/${encodeURIComponent(id)}`),
   preview: (body: string) => call<{ html: string }>('POST', '/api/admin/pages/preview', { body }),

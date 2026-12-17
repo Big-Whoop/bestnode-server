@@ -57,6 +57,15 @@ class UiRoutes {
 			.GET("/rankings/{variant}/{tab}", page)
 			.GET("/rankings/{variant}/setups/{id}", page)
 			.GET("/rankings/{variant}/setups/{user}/{client}/{engine}", page)
+			// a month's, season's or year's ranking (F51)
+			.GET("/rankings/{variant}/{kind}/{key}", page)
+			.GET("/rankings/{variant}/{kind}/{key}/{tab}", page)
+			// the site's own pages and the contact form (F47)
+			.GET("/p/{slug}", page)
+			.GET("/contact", page)
+			// users, for admins (F42)
+			.GET("/admin/users", page)
+			.GET("/admin/users/{id}", page)
 			.build();
 	}
 }

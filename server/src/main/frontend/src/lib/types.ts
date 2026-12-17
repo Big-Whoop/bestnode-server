@@ -1288,6 +1288,8 @@ export interface PagesHeader {
 /** A page to show (F47): its Markdown already as safe HTML from the server. */
 export interface SitePageView {
   slug: string;
+  /** The language of the title and text: the visitor's if the page has it, else its main one. */
+  language: string;
   title: string;
   html: string;
   updatedAt: string;
@@ -1297,12 +1299,20 @@ export interface SitePageView {
 export interface SitePage {
   id: string;
   slug: string;
-  title: string;
-  body: string;
+  /** The main language: visitors whose language has no text see this one. */
+  language: string;
+  /** Title and Markdown by language, the main one among them. */
+  texts: Record<string, SitePageText>;
   published: boolean;
   position: number;
   privacy: boolean;
   updatedAt: string;
+}
+
+/** A site page's title and Markdown in one language. */
+export interface SitePageText {
+  title: string;
+  body: string;
 }
 
 /** The contact form's settings, for admins (F47). */
