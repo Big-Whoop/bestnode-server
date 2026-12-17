@@ -120,11 +120,18 @@ class SeriesRuleTests {
 	}
 
 	@Test
-	void aCronExpressionStartsAtMostOnceAnHour() {
-		assertThat(new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "* * * * *").problem())
-			.hasValueSatisfying(failure -> assertThat(failure.field()).isEqualTo("rule.cron"));
-		assertThat(new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "0,30 20 * * *").problem())
-			.hasValueSatisfying(failure -> assertThat(failure.field()).isEqualTo("rule.cron"));
+	void aCronExpressionMayStartAsOftenAsEveryMinute() {
+		var everyFive = new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "*/5 * * * *");
+		assertThat(everyFive.problem()).isEmpty();
+		assertThat(everyFive.shortestGapMinutes()).isEqualTo(5);
+		assertThat(everyFive.severalPerDay()).isTrue();
+		assertThat(everyFive.upcoming(Instant.parse("2026-12-15T10:02:30Z"), 2))
+			.containsExactly(Instant.parse("2026-12-15T10:05:00Z"), Instant.parse("2026-12-15T10:10:00Z"));
+		var everyMinute = new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "* * * * *");
+		assertThat(everyMinute.problem()).isEmpty();
+		assertThat(everyMinute.shortestGapMinutes()).isEqualTo(1);
+		assertThat(new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "0,30 20 * * *").shortestGapMinutes())
+			.isEqualTo(30);
 		var hourly = new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "@hourly");
 		assertThat(hourly.problem()).isEmpty();
 		assertThat(hourly.shortestGapMinutes()).isEqualTo(60);

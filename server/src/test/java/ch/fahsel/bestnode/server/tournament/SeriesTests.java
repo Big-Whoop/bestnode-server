@@ -200,6 +200,17 @@ class SeriesTests {
 	}
 
 	@Test
+	void aCronSeriesMayStartEveryFiveMinutesWhenItOpensLessThanThatBefore() {
+		var rule = new SeriesRule(null, null, "Europe/Zurich", "2026-12-14", null, "*/5 * * * *");
+		assertRefused(tournaments.createSeries(new SeriesRequest("Fives", settings("x", 2), rule, 5, null, null), ADMIN,
+				0, T0, null), 400);
+		SeriesView series = series(ADMIN, new SeriesRequest("Fives", settings("x", 2), rule, 4, null, null));
+		assertThat(series.rule().cron()).isEqualTo("*/5 * * * *");
+		assertThat(series.upcoming()).extracting(SeriesView.Upcoming::due)
+			.startsWith(series.nextStart(), series.nextStart().plus(Duration.ofMinutes(5)));
+	}
+
+	@Test
 	void anOccurrenceOpensBeforeItsStartAndStartsAtIt() {
 		connect("bob/pc", "carol/pc");
 		SeriesView series = series(ADMIN, request("Daily Blitz"));
