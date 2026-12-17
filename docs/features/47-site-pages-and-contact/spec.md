@@ -114,7 +114,7 @@ Refusals: publishing a page whose body still holds a gap marker `[[fill in: ...]
 - The mail: from `bestnode.mail.from`, to the recipients, `Reply-To` the visitor's address, subject
   `[<site name>] Contact: <subject>`, text with the name, address, username if signed in, time, and the message as
   plain text. Line breaks in name, address and subject are refused (no header injection).
-- Limits (Throttle, per visitor as PR 180 resolves it): 3 messages per address per hour, 3 per visitor e-mail address
+- Limits (Throttle, per visitor as PR 180 resolves it): 3 messages per visitor (IP address) per hour, 3 per sender e-mail address
   per hour, 50 per site per day; beyond them `429` with `Retry-After`.
 - Bots: a hidden field `website` that people leave empty; when filled, the server answers as if sent and sends
   nothing. A message sent less than 3 seconds after the form was opened is treated the same (the form sends the
