@@ -384,6 +384,21 @@ body {
   --color-border: var(--bar-black-border);
 }
 
+/* The live boards' eval bar (F26): Black's bar colour as the track, White's from the left, a tick at equality. */
+.eval-bar {
+  background-color: var(--bar-black-background);
+  box-shadow: inset 0 0 0 1px var(--bar-black-border);
+}
+
+.eval-bar-white {
+  background-color: var(--bar-white-background);
+  box-shadow: inset 0 0 0 1px var(--bar-white-border);
+}
+
+.eval-bar-middle {
+  background-color: var(--color-muted-foreground);
+}
+
 /* In the dark theme the black side's turn glows in the graph's blue. */
 :root[data-theme='dark'] .player-bar-black {
   --turn-glow: var(--graph-background);

@@ -220,19 +220,30 @@ class RankingStoreTests {
 		Rankings.SetupRow row = row(42, 12.5, 70.0, 22);
 		var ranking = new RankingController.RankingView("standard", T0, List.of(row),
 				List.of(new Rankings.UserRow(1, "u9", 42, 12.5, 70.0, false, "SF 18")),
-				List.of(new RankingStore.PastRating(LocalDate.parse("2001-02-23"), 42, 4.0)));
+				List.of(new RankingStore.PastRating(LocalDate.parse("2001-02-23"), 42, 4.0)), null,
+				List.of(new RankingController.WinView(42, "month", "2001-02", "February 2001")));
+		var month = new RankingController.RankingView("standard", T0, List.of(row), List.of(), List.of(),
+				RankingController.PeriodView.of(Period.of(Period.Kind.MONTH, "2001-02"), true, false, T0), List.of());
+		var place = new RankingController.PeriodPlace("month", "2001-02", "February 2001", 1, 12.5, 70.0, 22, false);
 		var page = new RankingController.SetupView("standard", row,
 				List.of(new RankingStore.HistoryPoint(LocalDate.parse("2001-03-02"), 12.5, 70.0, 22)),
-				List.of(new RankingController.IdName("SF 18", "SF 18", T0, T0, 22)), List.of(), 1, List.of(row));
+				List.of(new RankingController.IdName("SF 18", "SF 18", T0, T0, 22)), List.of(), 1, List.of(row),
+				List.of(), List.of(place));
 
 		assertThat(json.writeValueAsString(ranking)).contains("\"id\":42", "\"setup\":\"u9/pc/sf\"",
 				"\"version\":\"SF 18\"", "\"processor\":\"AMD Ryzen 9 7950X 16-Core Processor\"", "\"threads\":16",
 				"\"hashMb\":1024", "\"eloError\":70.0", "\"provisional\":false",
 				"\"users\":[{\"place\":1,\"user\":\"u9\",\"setup\":42",
-				"\"weekAgo\":[{\"day\":\"2001-02-23\",\"setup\":42,\"elo\":4.0}]");
+				"\"weekAgo\":[{\"day\":\"2001-02-23\",\"setup\":42,\"elo\":4.0}]", "\"period\":null",
+				"\"wins\":[{\"setup\":42,\"kind\":\"month\",\"key\":\"2001-02\",\"label\":\"February 2001\"}]");
+		assertThat(json.writeValueAsString(month)).contains("\"period\":{\"kind\":\"month\",\"key\":\"2001-02\"",
+				"\"label\":\"February 2001\"", "\"from\":\"2001-02-01T00:00:00Z\"", "\"to\":\"2001-03-01T00:00:00Z\"",
+				"\"final\":true", "\"previous\":null", "\"next\":\"2001-03\"")
+			.doesNotContain("isFinal");
 		assertThat(json.writeValueAsString(page)).contains("\"history\":[{\"day\":\"2001-03-02\",\"elo\":12.5",
 				"\"idNames\":[{\"displayName\":\"SF 18\",\"idName\":\"SF 18\"", "\"otherTournaments\":1",
-				"\"otherSetups\":[{");
+				"\"otherSetups\":[{", "\"current\":[]",
+				"\"podiums\":[{\"kind\":\"month\",\"key\":\"2001-02\",\"label\":\"February 2001\",\"place\":1");
 	}
 
 	private UUID tournament(String name, boolean rated, Variant variant) {

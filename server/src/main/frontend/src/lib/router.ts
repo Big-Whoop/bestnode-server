@@ -79,7 +79,7 @@ export type Route =
   | { page: 'seriesList' }
   | { page: 'series'; id: string }
   | { page: 'editSeries'; id: string }
-  | { page: 'rankings'; variant: 'standard' | 'chess960'; tab: 'setups' | 'users' }
+  | { page: 'rankings'; variant: 'standard' | 'chess960'; tab: 'setups' | 'users'; period?: 'month' | 'season' | 'year'; key?: string }
   | { page: 'setup'; variant: 'standard' | 'chess960'; setup: string }
   | { page: 'users' }
   | { page: 'online' }
@@ -167,9 +167,15 @@ export function route(path: string): Route {
   if (tournament) {
     return { page: 'tournament', id: decodeURIComponent(tournament[1]) };
   }
-  const rankings = /^\/rankings(?:\/(standard|chess960)(?:\/(users|setups))?)?\/?$/.exec(path);
+  // F51: `/rankings/<variant>/<month|season|year>[/<key>][/users]`
+  const rankings = /^\/rankings(?:\/(standard|chess960)(?:\/(month|season|year)(?:\/(\d{4}(?:-[a-z0-9]+)?))?)?(?:\/(users|setups))?)?\/?$/.exec(path);
   if (rankings) {
-    return { page: 'rankings', variant: (rankings[1] ?? 'standard') as 'standard' | 'chess960', tab: rankings[2] === 'users' ? 'users' : 'setups' };
+    const variant = (rankings[1] ?? 'standard') as 'standard' | 'chess960';
+    const tab = rankings[4] === 'users' ? 'users' : 'setups';
+    if (rankings[2]) {
+      return { page: 'rankings', variant, tab, period: rankings[2] as 'month' | 'season' | 'year', key: rankings[3] };
+    }
+    return { page: 'rankings', variant, tab };
   }
   const setupId = /^\/rankings\/(standard|chess960)\/setups\/(\d+)\/?$/.exec(path);
   if (setupId) {
@@ -197,8 +203,16 @@ function decodable(segment: string): boolean {
   }
 }
 
-/** The path of a ranking's tab (F18). */
-export function rankingsPath(variant: 'standard' | 'chess960', tab: 'setups' | 'users' = 'setups'): string {
+/** The path of a ranking's tab (F18): all time, or a month, season or year (F51), the current one without `key`. */
+export function rankingsPath(
+  variant: 'standard' | 'chess960',
+  tab: 'setups' | 'users' = 'setups',
+  period?: 'month' | 'season' | 'year',
+  key?: string,
+): string {
+  if (period) {
+    return `/rankings/${variant}/${period}${key ? `/${key}` : ''}${tab === 'users' ? '/users' : ''}`;
+  }
   return tab === 'users' ? `/rankings/${variant}/users` : variant === 'standard' ? '/rankings' : `/rankings/${variant}`;
 }
 

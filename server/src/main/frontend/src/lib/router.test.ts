@@ -48,6 +48,12 @@ describe('router', () => {
     expect(route('/rankings/standard/users')).toEqual({ page: 'rankings', variant: 'standard', tab: 'users' });
     expect(route('/rankings/standard/setups/peter/ryzen%209/sf%2017')).toEqual({ page: 'setup', variant: 'standard', setup: 'peter/ryzen 9/sf 17' });
     expect(route('/rankings/shogi')).toEqual({ page: 'landing' });
+    // F51
+    expect(route('/rankings/standard/month')).toEqual({ page: 'rankings', variant: 'standard', tab: 'setups', period: 'month' });
+    expect(route('/rankings/standard/month/2026-11/users')).toEqual({ page: 'rankings', variant: 'standard', tab: 'users', period: 'month', key: '2026-11' });
+    expect(route('/rankings/chess960/season/2026-winter')).toEqual({ page: 'rankings', variant: 'chess960', tab: 'setups', period: 'season', key: '2026-winter' });
+    expect(route('/rankings/standard/year/2026')).toEqual({ page: 'rankings', variant: 'standard', tab: 'setups', period: 'year', key: '2026' });
+    expect(route('/rankings/standard/week')).toEqual({ page: 'landing' });
     expect(route('/rankings/standard/setups/a/b%/c')).toEqual({ page: 'landing' });
     expect(setupPath('chess960', 'peter/ryzen 9/sf')).toBe('/rankings/chess960/setups/peter/ryzen%209/sf');
     expect(route(setupPath('chess960', 'a/b/c'))).toEqual({ page: 'setup', variant: 'chess960', setup: 'a/b/c' });
@@ -56,5 +62,8 @@ describe('router', () => {
     expect(rankingsPath('standard')).toBe('/rankings');
     expect(rankingsPath('chess960')).toBe('/rankings/chess960');
     expect(rankingsPath('chess960', 'users')).toBe('/rankings/chess960/users');
+    expect(rankingsPath('standard', 'setups', 'month')).toBe('/rankings/standard/month');
+    expect(rankingsPath('standard', 'users', 'month', '2026-11')).toBe('/rankings/standard/month/2026-11/users');
+    expect(rankingsPath('chess960', 'setups', 'season', '2026-winter')).toBe('/rankings/chess960/season/2026-winter');
   });
 });

@@ -937,6 +937,71 @@ export interface RankingView {
   users: UserRow[];
   /** The listed setups a week before `computedAt`, best first, from the last snapshot on or before that day. */
   weekAgo?: PastRating[];
+  /** The month, season or year (F51); null for all time. For a frozen period `computedAt` is when it was frozen. */
+  period?: PeriodView | null;
+  /** Every setup's wins of finished periods, newest first (F51). */
+  wins?: WinView[];
+}
+
+/** The kinds of periods of the rankings besides all time (F51). */
+export type PeriodKind = 'month' | 'season' | 'year';
+
+/** A month, season or year of the rankings (F51). */
+export interface PeriodView {
+  kind: PeriodKind;
+  /** `2026-12`, `2026-winter`, `2026` */
+  key: string;
+  /** `December 2026`, `Winter 2026/27`, `2026` */
+  label: string;
+  from: string;
+  /** Exclusive. */
+  to: string;
+  /** Ended, its ranking frozen. */
+  final: boolean;
+  /** The key of the period before, null when that one has no ranking. */
+  previous: string | null;
+  /** The key of the period after, null when it has not begun. */
+  next: string | null;
+}
+
+/** A setup's win of a finished period (F51). */
+export interface WinView {
+  setup: number;
+  kind: PeriodKind;
+  key: string;
+  label: string;
+}
+
+/** A setup's place in a period (F51). */
+export interface PeriodPlace {
+  kind: PeriodKind;
+  key: string;
+  label: string;
+  place: number | null;
+  elo: number | null;
+  eloError: number | null;
+  games: number;
+  provisional: boolean;
+}
+
+/** A finished period in the hall of fame (F51). */
+export interface PeriodSummary {
+  period: PeriodView;
+  /** Its listed setups. */
+  setups: number;
+  /** Its listed users. */
+  users: number;
+  /** Places 1 to 3 among its listed setups. */
+  podium: SetupRow[];
+  winner: UserRow | null;
+}
+
+/** A page of the hall of fame (F51). */
+export interface PeriodsPage {
+  total: number;
+  page: number;
+  pageSize: number;
+  periods: PeriodSummary[];
 }
 
 /** A listed setup's rating on an earlier day. */
@@ -968,6 +1033,10 @@ export interface SetupView {
   otherTournaments: number;
   /** The other setups of the same engine, best first (F46). */
   otherSetups?: SetupRow[];
+  /** Its places in the current month, season and year where it played (F51). */
+  current?: PeriodPlace[];
+  /** The finished periods in which it placed 1 to 3 among the listed setups, newest first (F51). */
+  podiums?: PeriodPlace[];
 }
 
 /** Where a scheduled update stands (F27). */
