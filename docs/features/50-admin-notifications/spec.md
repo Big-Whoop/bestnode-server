@@ -45,7 +45,7 @@ Not in:
 
 A section **Admin notifications** below the existing switches:
 
-- Field *Notification address* (e-mail input), with the hint "New registrations are mailed to this address.
+- Field *Notification address* (e-mail input), with the hint "New confirmed registrations are mailed to this address.
   Leave empty for none."
 - *Save* stores it, *Send test mail* sends the test mail to the saved address (disabled while the field differs
   from the saved value or is empty).
@@ -55,9 +55,11 @@ A section **Admin notifications** below the existing switches:
 
 ### The registration notification
 
-- Sent once per new account, **when the account is created** at `POST /api/account/registration` (it is then
-  still unconfirmed). A registration with an address that already has an account creates nothing and sends no
-  notification. The initial admin (F13) is no registration and sends none.
+- Sent once per new account, **when its e-mail address is confirmed for the first time**: by the confirmation
+  link, or by a password reset link that confirms an unconfirmed account (F05). An account that is never
+  confirmed sends nothing. A registration with an address that already has an account creates nothing and sends
+  no notification. The initial admin (F13), whose address counts as confirmed at setup, is no registration and
+  sends none.
 - Subject: `<site name>: new registration: <username>` (the `<site name>: ` prefix comes from `Mailer`).
 - Body (plain text, the HTML part as for every mail):
 
@@ -66,20 +68,19 @@ A section **Admin notifications** below the existing switches:
 
   Username: <username>
   E-mail: <address>
-  Registered: <time, ISO-8601 in UTC>
-  Confirmed: not yet
+  Registered: <time of registration, ISO-8601 in UTC>
+  Confirmed: <time of confirmation, ISO-8601 in UTC>
 
   See the user:
   <site link>/admin/users/<username>
   ```
 
-- The notification is a branch of the registration's stream after the account is stored, and **never changes
-  the registration's answer**: a failure to send it is logged at `WARN` and dropped (`onErrorResume`), and the
-  user gets the same answer as without a notification address. It is sent after the confirmation mail, so a slow
-  notification does not delay the user's own mail.
+- The notification is a branch of the confirmation's stream after the account is stored as confirmed, and
+  **never changes the confirmation's answer**: a failure to send it is logged at `WARN` and dropped
+  (`onErrorResume`), and the user is signed in as without a notification address.
 - No address set: nothing is sent and nothing is logged.
-- Registrations are already throttled per IP and per address (F05); the notification adds no throttle of its
-  own.
+- Confirmations need a mailed link, so they are already throttled by F05's mail limits; the notification adds no
+  throttle of its own.
 
 ### Language
 
@@ -93,12 +94,15 @@ come from translation keys (`mail.adminNotification.registration.*`).
    the stored value. An invalid address is refused with `400` and the field's message.
 2. A non-admin gets `403` from `GET` and `PUT /api/site-settings` and from the test endpoint; `/api/site` does
    not contain the address.
-3. With an address set, a new registration produces exactly one notification mail to it, with username,
-   e-mail address, time and the *Users* link; with `bestnode.mail.log-only` it appears in the log.
-4. With no address set, a registration sends only the confirmation mail.
-5. A registration with an already known e-mail address sends no notification.
-6. When the notification mail fails, the registration still answers as before, the account exists and the
-   confirmation mail was sent; the failure is in the log at `WARN`.
+3. With an address set, a registration sends no notification; confirming it produces exactly one notification
+   mail, with username, e-mail address, both times and the *Users* link; with `bestnode.mail.log-only` it
+   appears in the log.
+4. A password reset that confirms an unconfirmed account sends the notification once; a later reset or a second
+   use of a confirmation link sends none.
+5. With no address set, a confirmation sends no notification. A registration with an already known e-mail
+   address sends none either.
+6. When the notification mail fails, the confirmation still succeeds and signs the user in; the failure is in
+   the log at `WARN`.
 7. *Send test mail* delivers one test mail to the stored address; without an address the endpoint answers
    `409`.
 8. In yolo mode the section is not shown and `PUT /api/site-settings` keeps answering as today.
@@ -112,12 +116,12 @@ come from translation keys (`mail.adminNotification.registration.*`).
   registration switch and F47's contact recipients.
 - **Separate from F47's contact recipients**, because contact messages go to whoever answers visitors, and
   notifications to whoever runs the site; they may be the same person, but need not be.
-- **Fire and forget.** A notification is informational; it must never make a registration fail or wait.
+- **On confirmation, not on creation** (Peter, 2026-12-17): only real users, no mail for bots that never
+  confirm.
+- **Fire and forget.** A notification is informational; it must never make a confirmation fail or wait.
 - No ADR: nothing here is hard to reverse.
 
 ## Open questions
 
-1. **When to notify:** when the account is created (unconfirmed, as written above, so the admin also sees
-   registrations that never get confirmed, such as bots), or only when the user confirms the address (fewer
-   mails, only real users)? Proposed: at creation, with "Confirmed: not yet" in the mail.
-2. **Test mail button:** keep it (proposed), or leave it out?
+None. Answered by Peter on 2026-12-17: notify only when the address is confirmed; keep the *Send test mail*
+button.
