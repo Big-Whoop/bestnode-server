@@ -50,9 +50,9 @@ Not in:
 
 Seasons are the **meteorological seasons**: spring March to May, summer June to August, autumn September to
 November, winter December to February. A winter is keyed by the year in which it starts: `2026-winter` is December
-2026 to February 2027 and is shown as "Winter 2026/27". (Open question 1.)
+2026 to February 2027 and is shown as "Winter 2026/27".
 
-Periods begin and end at midnight **UTC**, as the daily snapshots already do. (Open question 2.)
+Periods begin and end at midnight **UTC**, as the daily snapshots already do.
 
 A game belongs to the period in which it **ended**, whenever its tournament started. A tournament that runs across
 the end of a month therefore counts in two months.
@@ -63,8 +63,7 @@ the end of a month therefore counts in two months.
   the largest group of setups connected by games is rated. It runs only over the counted games of rated tournaments of
   the variant that ended in the period. A game pair split by the period's end counts as two single games.
 - Setups are the setups of F46, the same ids as all time.
-- A setup is **listed** from 20 counted games in the period and **provisional** below, as all time. (Open
-  question 3.)
+- A setup is **listed** from 20 counted games in the period and **provisional** below, as all time.
 - Users are ranked by their best setup in the period, as all time; users with only provisional setups are listed
   muted after them.
 - Ratings are relative to the mean of the period's listed setups, so they are only comparable within one period.
@@ -77,7 +76,7 @@ the end of a month therefore counts in two months.
   places (setups and users, with Elo, interval, games, score, provisional, connected) as **frozen**. The setup's
   shown name, version and features are stored with it, so the final table does not change when an engine is renamed.
 - A frozen period does not change again: not when a tournament is deleted later, nor when an account is closed. A
-  closed account's rows show its tombstone username, as past games do (F42). (Open question 6.)
+  closed account's rows show its tombstone username, as past games do (F42).
 - If the server was down at a period's end, the first run after it freezes every period that ended meanwhile, each
   from its own games.
 - The **winner** of a period is place 1 among its listed setups, and among its listed users. A period without a
@@ -111,7 +110,7 @@ works for any history.
 ### Pages
 
 - The rankings page gets a second choice next to the variant: **All time · Month · Season · Year**, as links like
-  the variant choice. The page opens on All time, as today. (Open question 4.)
+  the variant choice. The page opens on All time, as today.
 - URLs: `/rankings/{variant}/{month|season|year}[/{key}][/users]`, for example `/rankings/standard/month`,
   `/rankings/standard/month/2026-11/users`. Today's URLs keep their meaning (all time).
 - For a period the heading line reads, for the current one, "December 2026 · running · ends in 14 days · computed
@@ -128,7 +127,7 @@ works for any history.
   its podium places in finished periods ("1st December 2026", "2nd Winter 2026/27"), each linked to that period's
   ranking. Places 1 to 3 use the existing `PlaceNumber` of the standings.
 - In the rankings list, a setup with podium places in finished periods shows a small count of its wins next to its
-  name (title: "Won December 2026, 2026"). (Open question 5.)
+  name (title: "Won December 2026, 2026").
 - Only existing named palette colours.
 - New texts are written as translation keys with English and German entries once F48 is built; until then in English
   like the rest of the page.
@@ -175,17 +174,6 @@ works for any history.
 
 ## Open questions
 
-1. **Seasons.** Meteorological seasons (winter December to February, shown "Winter 2026/27"), or calendar quarters
-   (Q1 to Q4, which fit into a year)? Recommendation: meteorological seasons; they are what "season" means, and the
-   winter crossing the year is a small oddity.
-2. **When a period ends.** At midnight UTC (01:00 in Zurich in winter, 02:00 in summer), as the daily snapshots, or
-   at midnight in a site time zone set on *Site settings*? Recommendation: UTC; one clock for every user, no setting.
-3. **Games to be listed.** 20 counted games in every period, as all time, or fewer for a month (for example 10)?
-   Recommendation: 20 everywhere. One round robin of 11 engines gives 20 games, and fewer make the intervals too wide
-   to call a winner.
-4. **First view and name.** The page opens on All time, or on the current month (which shows newcomers first)? And
-   is the all-time tab called "All time" or "Forever"? Recommendation: open on All time, named "All time".
-5. **Trophies in the list.** Show a setup's count of period wins next to its name in every ranking list, or only on
-   its setup page? Recommendation: in the lists too; it makes winners visible, which is the aim.
-6. **Frozen means frozen.** A finished period never changes, even when an admin deletes a tournament of it later or
-   an account is closed (its rows then show the tombstone name)? Recommendation: yes.
+None. Peter, 2026-12-17, took all six recommendations: meteorological seasons ("Winter 2026/27"); periods end at
+midnight UTC; 20 counted games to be listed in every period; the page opens on All time, named "All time"; a setup's
+count of period wins shows in the ranking lists too; a finished period never changes.
