@@ -219,7 +219,7 @@ export function step(
   };
   // Rank 1 of the tournament now (Peter, 2026-12-17): the first of the order, also when the place is shared.
   const leader = [...ranks].find(([, rank]) => rank === 0)?.[0] ?? null;
-    const isNew = (id: string) => !seen.includes(id);
+  const isNew = (id: string) => !seen.includes(id);
   const fits = (id: string) => {
     switch (target.kind) {
       case 'next':

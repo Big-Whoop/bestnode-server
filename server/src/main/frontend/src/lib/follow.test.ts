@@ -325,7 +325,7 @@ describe('follow', () => {
       expect(step(view, 'g1', follow({ kind: 'strongest' }, 'g1', []))).toEqual({ action: 'go', gameId: 'g4' });
       const idle = ranked([game(1, 'e', 'f', 'played', 'g1'), game(2, 'd', 'c', 'playing', 'g2'), game(3, 'b', 'f', 'playing', 'g3'), game(4, 'a', 'e', 'pending', null)]);
       expect(step(idle, 'g1', follow({ kind: 'strongest' }, 'g1', []), 0, strength(idle)).action).toBe('wait');
-      expect(step(idle, 'g1', follow({ kind: 'strongest' }, 'g1', []), 99_000).action).toBe('wait');
+      expect(step(idle, 'g1', { ...follow({ kind: 'strongest' }, 'g1', []), endedAt: 0 }, 99_000).action).toBe('wait');
     });
 
     it('follows whoever holds rank 1 at the switch, the first of a shared place', () => {
