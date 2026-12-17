@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { type Follow, SETTLE_MS, TOURNAMENT_PAGE, countdownSeconds, endSentence, playerOf, pulse, hasGames, keyOf, step, stoppedText, targetOf, waitingText } from './follow';
+import { type Follow, SETTLE_MS, TOURNAMENT_PAGE, countdownSeconds, endSentence, playerOf, pulse, hasGames, keyOf, siteLabel, sitePlaces, siteRankText, step, stepSite, stoppedText, strength, strongerOf, strongerSide, targetOf, waitingText } from './follow';
 import { initialTournamentState, reduceTournament } from './tournamentState';
-import type { Adjudication, GameEnd, GameView, Pairing, PairingStatus, TournamentView } from './types';
+import type { Adjudication, GameEnd, GameView, Pairing, PairingStatus, RankingView, SetupRow, StrongGame, TournamentView } from './types';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -287,5 +287,136 @@ describe('follow', () => {
     ];
     expect(playerOf(view, 'peter/ryzen/sf')).toEqual({ name: 'sf', owner: 'peter · ryzen', standing: '#2= · 4½ of 7' });
     expect(playerOf(view, 'anna/llmb/gaia').standing).toBe('');
+  });
+
+  describe('the strongest (F49)', () => {
+    const line = (entrant: string, place: number, played: number) => ({
+      place,
+      shared: false,
+      entrant,
+      points: 0,
+      sonnebornBerger: 0,
+      wins: 0,
+      played,
+      withdrawn: false,
+    });
+    const ranked = (games: Pairing[], lines = [line('a', 1, 3), line('b', 2, 3), line('c', 3, 3), line('d', 4, 3), line('e', 5, 3), line('f', 6, 3)]) => ({
+      ...tournament(games),
+      standings: { standings: lines, crosstable: [] },
+    });
+
+    it('round-trips the new dropdown values and refuses other variants', () => {
+      for (const target of [{ kind: 'strongest' }, { kind: 'site', variant: 'standard' }, { kind: 'site', variant: 'chess960' }] as const) {
+        expect(targetOf(keyOf(target))).toEqual(target);
+      }
+      expect(targetOf('site:dfrc')).toBeNull();
+      expect(siteLabel('standard')).toBe('Strongest on the site');
+      expect(siteLabel('chess960')).toBe('Strongest on the site (Chess960)');
+    });
+
+    it('orders the entrants by the standings, or by the site before any counted game', () => {
+      expect([...strength(ranked([])).keys()]).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+      const fresh = ranked([], [line('a', 1, 0), line('b', 1, 0), line('c', 1, 0), line('d', 1, 0)]);
+      expect([...strength(fresh, new Map([['c', 2], ['b', 7]])).keys()]).toEqual(['c', 'b', 'a', 'd']);
+    });
+
+    it('goes to the fresh game of the leader, else the fresh game with the best stronger side', () => {
+      const view = ranked([game(1, 'e', 'f', 'played', 'g1'), game(2, 'd', 'c', 'playing', 'g2'), game(3, 'b', 'f', 'playing', 'g3'), game(4, 'a', 'e', 'playing', 'g4')]);
+      expect(step(view, 'g1', follow({ kind: 'strongest' }, 'g1', []))).toEqual({ action: 'go', gameId: 'g4' });
+      expect(step(view, 'g1', follow({ kind: 'strongest' }, 'g1', ['g4']))).toEqual({ action: 'go', gameId: 'g3' });
+    });
+
+    it('breaks a tie of the stronger side by the weaker side, then by round, board and game', () => {
+      const view = ranked([game(1, 'e', 'f', 'played', 'g1'), game(2, 'b', 'f', 'playing', 'g2'), game(3, 'c', 'b', 'playing', 'g3'), game(4, 'd', 'e', 'playing', 'g4')]);
+      expect(step(view, 'g1', follow({ kind: 'strongest' }, 'g1', []))).toEqual({ action: 'go', gameId: 'g3' });
+      const twins = ranked([game(1, 'e', 'f', 'played', 'g1'), game(3, 'a', 'c', 'playing', 'g3'), game(2, 'c', 'a', 'playing', 'g2')]);
+      expect(step(twins, 'g1', follow({ kind: 'strongest' }, 'g1', []))).toEqual({ action: 'go', gameId: 'g2' });
+    });
+
+    it('takes the strongest of the older games only after the settle time', () => {
+      const view = ranked([game(1, 'e', 'f', 'played', 'g1'), game(2, 'c', 'd', 'playing', 'g2'), game(3, 'b', 'a', 'playing', 'g3')]);
+      const first = step(view, 'g1', follow({ kind: 'strongest' }, 'g1', ['g2', 'g3']), 1_000);
+      expect(first.action).toBe('wait');
+      const settling = first.action === 'wait' ? first.follow : follow({ kind: 'strongest' });
+      expect(step(view, 'g1', settling, 1_000 + SETTLE_MS)).toEqual({ action: 'go', gameId: 'g3' });
+    });
+
+    it('ends with the tournament, and with no game left', () => {
+      expect(step(ranked([game(1, 'a', 'b', 'played', 'g1')]), 'g1', follow({ kind: 'strongest' }, 'g1', []))).toEqual({ action: 'stop', notice: true });
+      expect(hasGames(ranked([game(1, 'a', 'b', 'playing', 'g1')]), 'g1', { kind: 'strongest' })).toBe(false);
+      expect(hasGames(ranked([game(1, 'a', 'b', 'playing', 'g1')]), 'g1', { kind: 'site', variant: 'standard' })).toBe(true);
+      expect(stoppedText({ ...ranked([]), status: 'finished' }, { kind: 'strongest' })).toBe('The tournament has ended, and with it your follow.');
+    });
+
+    it('rings the stronger side of a game', () => {
+      const ranks = strength(ranked([]));
+      expect(strongerOf(game(1, 'd', 'b', 'playing', 'g1'), ranks)).toBe('b');
+      expect(strongerOf(game(1, 'a', 'x', 'playing', 'g1'), ranks)).toBe('a');
+    });
+
+    it('takes an entrant\'s place on the site from its setup that played last', () => {
+      const row = (setup: string, place: number | null, lastPlayed: string) => ({ setup, place, lastPlayed }) as SetupRow;
+      const ranking = { setups: [row('u/c/sf', 1, '2026-12-01'), row('u/c/sf', 4, '2026-12-10'), row('u/c/lc0', null, '2026-12-10')] } as RankingView;
+      expect([...sitePlaces(ranking)]).toEqual([['u/c/sf', 4]]);
+      expect(sitePlaces(null).size).toBe(0);
+    });
+
+    const site = (id: string, tournament: string, white: number | null, black: number | null, wait = 20): StrongGame => ({
+      game: {
+        gameId: id,
+        tournament,
+        tournamentName: `Cup ${tournament}`,
+        round: '1.1.1',
+        startedAt: '2026-12-17T12:00:00Z',
+        resume: false,
+        white: { entrant: `w/${id}`, name: `W${id}`, client: 'u/w', place: white, provisional: false },
+        black: { entrant: `b/${id}`, name: `B${id}`, client: 'u/b', place: black, provisional: white == null },
+      },
+      followWaitSeconds: wait,
+    });
+    const siteFollow = (from: string, seen: string[] | null): Follow => ({ target: { kind: 'site', variant: 'standard' }, from, seen, to: null });
+
+    it('follows the site into the strongest fresh game of any tournament, and waits without end', () => {
+      // The server sends the games strongest first.
+      const games = [site('s1', 't2', 1, 5), site('s2', 't1', 3, 4), site('g1', 't1', 6, 7)];
+      expect(stepSite(games, 'g1', siteFollow('g1', null))).toEqual({ action: 'wait', follow: siteFollow('g1', ['s1', 's2']) });
+      const ended = games.filter((game) => game.game.gameId !== 'g1');
+      expect(stepSite(ended, 'g1', siteFollow('g1', ['s1']))).toEqual({ action: 'go', gameId: 's2' });
+      expect(stepSite(ended, 'g1', siteFollow('g1', []))).toEqual({ action: 'go', gameId: 's1' });
+      const older = stepSite(ended, 'g1', siteFollow('g1', ['s1', 's2']), 5_000);
+      expect(older).toEqual({ action: 'wait', follow: { ...siteFollow('g1', ['s1', 's2']), endedAt: 5_000 } });
+      expect(stepSite(ended, 'g1', older.action === 'wait' ? older.follow : siteFollow('g1', []), 5_000 + SETTLE_MS)).toEqual({ action: 'go', gameId: 's1' });
+      expect(stepSite([], 'g1', siteFollow('g1', []), 99_000).action).toBe('wait');
+      expect(stepSite(null, 'g1', siteFollow('g1', [])).action).toBe('wait');
+    });
+
+    it('counts the games already playing as seen when the site is chosen', () => {
+      const chosen: Follow = { ...siteFollow('g1', null), unseen: true };
+      expect(stepSite([site('s1', 't2', 1, 2)], 'g1', chosen)).toEqual({ action: 'wait', follow: siteFollow('g1', ['s1']) });
+      expect(stepSite([site('s1', 't2', 1, 2)], TOURNAMENT_PAGE, siteFollow(TOURNAMENT_PAGE, null))).toEqual({
+        action: 'wait',
+        follow: siteFollow(TOURNAMENT_PAGE, ['s1']),
+      });
+    });
+
+    it('names the sides of a site game by their place, and counts down its own tournament\'s wait', () => {
+      expect(strongerSide(site('s', 't', 4, 2))).toBe('black');
+      expect(strongerSide(site('s', 't', null, 2))).toBe('black');
+      expect(strongerSide(site('s', 't', 3, null))).toBe('white');
+      expect(siteRankText(3, false)).toBe('#3 on the site');
+      expect(siteRankText(12, true)).toBe('#12 on the site · provisional');
+      expect(siteRankText(null, false)).toBe('not ranked on the site');
+      expect(countdownSeconds(30)).toBe(25);
+      expect(countdownSeconds(10)).toBe(10);
+    });
+
+    it('tells what it waits for', () => {
+      const view = ranked([]);
+      expect(waitingText(view, { kind: 'strongest' })).toBe('You are following the strongest engine of this tournament into its next game as soon as it starts…');
+      expect(waitingText(view, { kind: 'site', variant: 'standard' }, false)).toBe(
+        'No ranked engine plays right now. You are following the strongest engine on the site into its next game as soon as one starts…',
+      );
+      expect(waitingText(view, { kind: 'site', variant: 'standard' })).toBe('You are following the strongest engine on the site into its next game as soon as one starts…');
+    });
   });
 });

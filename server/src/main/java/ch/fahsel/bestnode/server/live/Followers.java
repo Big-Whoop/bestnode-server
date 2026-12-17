@@ -1,5 +1,6 @@
 package ch.fahsel.bestnode.server.live;
 
+import ch.fahsel.bestnode.protocol.Variant;
 import ch.fahsel.bestnode.server.game.GameSetup;
 import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.StartGate;
@@ -52,19 +53,50 @@ public class Followers implements StartGate {
 	 * @param target the next game that starts, any game being played, or one entrant's games
 	 * @param from the game it is on and waits to end, or {@code null}
 	 * @param to the game it has chosen to go to once {@code from} has ended, or {@code null} while it has none
+	 * @param visible for a follow of the site (F49), the tournaments the viewer may see, whose games it may go to;
+	 *        {@code null} for a follow of one tournament
 	 */
-	public record Follow(UUID tournament, Target target, UUID from, UUID to) {
+	public record Follow(UUID tournament, Target target, UUID from, UUID to, Set<UUID> visible) {
+
+		public Follow {
+			visible = visible == null ? null : Set.copyOf(visible);
+		}
+
+		/** A follow of one tournament. */
+		public Follow(UUID tournament, Target target, UUID from, UUID to) {
+			this(tournament, target, from, to, null);
+		}
+
+		/** Whether a game of the tournament may be one it goes to. */
+		boolean covers(GameSetup setup) {
+			return target.site() ? visible != null && visible.contains(setup.tournamentId())
+					: setup.tournamentId().equals(tournament);
+		}
 	}
 
-	/** What a follow goes to: the next game that starts, any game being played, or the games of one entrant. */
-	public record Target(Kind kind, String entrant) {
+	/**
+	 * What a follow goes to: the next game that starts, any game being played, the games of one entrant, the strongest
+	 * game of the tournament, or the strongest game of a variant on the site (F49).
+	 *
+	 * @param kind the kind
+	 * @param entrant the entrant of {@link Kind#ENGINE}, else {@code null}
+	 * @param variant the variant of {@link Kind#SITE}, else {@code null}
+	 */
+	public record Target(Kind kind, String entrant, Variant variant) {
 
 		/** The kinds of target. */
 		public enum Kind {
-			NEXT, ANY, ENGINE
+			NEXT, ANY, ENGINE, STRONGEST, SITE
 		}
 
-		/** The target of the game page's value: {@code next}, {@code any} or {@code engine:<entrant>}; else null. */
+		Target(Kind kind, String entrant) {
+			this(kind, entrant, null);
+		}
+
+		/**
+		 * The target of the game page's value: {@code next}, {@code any}, {@code engine:<entrant>}, {@code strongest}
+		 * or {@code site:<variant>} for a variant with a ranking; else null.
+		 */
 		public static Target parse(String key) {
 			if (key == null) {
 				return null;
@@ -72,6 +104,9 @@ public class Followers implements StartGate {
 			return switch (key) {
 				case "next" -> new Target(Kind.NEXT, null);
 				case "any" -> new Target(Kind.ANY, null);
+				case "strongest" -> new Target(Kind.STRONGEST, null);
+				case "site:standard" -> new Target(Kind.SITE, null, Variant.STANDARD);
+				case "site:chess960" -> new Target(Kind.SITE, null, Variant.CHESS960);
 				default -> {
 					String entrant = key.startsWith("engine:") ? key.substring("engine:".length()) : "";
 					yield entrant.isEmpty() || entrant.length() > MAX_ENTRANT ? null : new Target(Kind.ENGINE, entrant);
@@ -79,15 +114,23 @@ public class Followers implements StartGate {
 			};
 		}
 
+		/** Whether it follows the site rather than one tournament (F49). */
+		public boolean site() {
+			return kind == Kind.SITE;
+		}
+
 		/**
 		 * Whether a viewer that has no game to go to yet may go to the game: for "next" a game that starts fresh,
-		 * not the replacement of an interrupted one (F06), for "any" every game, for an entrant a game of its own.
+		 * not the replacement of an interrupted one (F06), for "any" and the tournament's strongest every game, for an
+		 * entrant a game of its own, for the site's strongest every game of the variant. Which of several the page
+		 * takes for the strongest it names at once in {@code to}, as for "any" (ADR 0065).
 		 */
 		boolean matches(GameSetup setup) {
 			return switch (kind) {
 				case NEXT -> setup.continues() == null;
-				case ANY -> true;
+				case ANY, STRONGEST -> true;
 				case ENGINE -> plays(setup.white()) || plays(setup.black());
+				case SITE -> setup.variant() == variant;
 			};
 		}
 
@@ -197,7 +240,7 @@ public class Followers implements StartGate {
 		return viewers.entrySet().stream().filter(entry -> {
 			Viewer viewer = entry.getValue();
 			Follow follow = viewer.follow();
-			if (follow == null || !setup.tournamentId().equals(follow.tournament()) || viewer.watching(game)
+			if (follow == null || !follow.covers(setup) || viewer.watching(game)
 					|| !viewer.there(now, properties.grace())) {
 				return false;
 			}
