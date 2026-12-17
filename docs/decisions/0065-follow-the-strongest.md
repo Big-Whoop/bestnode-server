@@ -13,8 +13,9 @@ tournaments, and the page sees only the tournament it is on.
 ## Decision
 
 - Two targets: `strongest` (the tournament's, by place in the standings) and `site:<variant>` (by place in the
-  variant's ranking of setups, F46). Both go to the strongest game being played, a fresh one first, at the end of
-  the game on screen; a game is as strong as its stronger side, then its weaker side.
+  variant's ranking of setups, F46). Both go at the end of the game on screen, a fresh game first: the tournament's
+  only into a game of rank 1 (Peter, 2026-12-17, after the build), the site's into the strongest game being played,
+  a game being as strong as its stronger side, then its weaker side.
 - **In a tournament the page chooses**, as for every other target: its stream already carries the standings.
 - **Across the site the server chooses the order**: `GET /api/live/strongest` streams the visible running games of
   a variant strongest first, from the last computed ranking and the setup features recorded at each game's start.

@@ -8,8 +8,8 @@ import type { Adjudication, Color, GameView, Pairing, RankingView, StrongGame, T
 
 /**
  * What the game page follows once the game on screen has ended: the next game of the tournament that starts,
- * any other game being played, one entry (`<client>/<engine>`) through its remaining games, the strongest game of
- * the tournament by its standings, or the strongest game of a variant on the whole site by its ranking (F49).
+ * any other game being played, one entry (`<client>/<engine>`) through its remaining games, the games of rank 1 of
+ * the tournament's standings (whoever holds it at each switch), or the strongest game of a variant on the whole site by its ranking (F49).
  */
 export type FollowTarget =
   | { kind: 'next' }
@@ -144,20 +144,6 @@ export function strength(view: TournamentView, site: Map<string, number> = new M
   return new Map(order.map((line, index) => [line.entrant, index]));
 }
 
-/**
- * Orders two games stronger first: by their stronger side, then their weaker side (`rank` gives a side's rank, the
- * strongest lowest; none is weakest), then `tie`.
- */
-function stronger<T>(
-  sides: (game: T) => [number, number],
-  tie: (a: T, b: T) => number,
-): (a: T, b: T) => number {
-  return (a, b) => {
-    const [x, y] = [sides(a), sides(b)].map(([w, k]) => [Math.min(w, k), Math.max(w, k)]);
-    return x[0] - y[0] || x[1] - y[1] || tie(a, b);
-  };
-}
-
 const NONE = Number.MAX_SAFE_INTEGER;
 
 /** The stronger side of a game of the tournament, by `ranks` (from `strength`): its entrant. */
@@ -231,19 +217,17 @@ export function step(
     const [x, y] = [byId(a), byId(b)];
     return x.round - y.round || x.board - y.board || x.game - y.game;
   };
-  const rank = (entrant: string | null | undefined) => (entrant ? (ranks.get(entrant) ?? NONE) : NONE);
-  // The strongest by its sides' strength (F49), every other target by round, board and game.
-  const order =
-    target.kind === 'strongest'
-      ? stronger<string>((id) => [rank(byId(id).white), rank(byId(id).black)], byBoard)
-      : byBoard;
-  const isNew = (id: string) => !seen.includes(id);
+  // Rank 1 of the tournament now (Peter, 2026-12-17): the first of the order, also when the place is shared.
+  const leader = [...ranks].find(([, rank]) => rank === 0)?.[0] ?? null;
+    const isNew = (id: string) => !seen.includes(id);
   const fits = (id: string) => {
     switch (target.kind) {
       case 'next':
         return isNew(id) && !byId(id).resume;
       case 'engine':
         return involves(byId(id), target.entrant);
+      case 'strongest':
+        return leader != null && involves(byId(id), leader);
       case 'site':
         // the site is followed by `stepSite`, never here
         return false;
@@ -252,7 +236,7 @@ export function step(
     }
   };
   // By round, board and game, so that "next" from the start always opens 1.1.1.
-  const fitting = [...playing].sort(order).filter(fits);
+  const fitting = [...playing].sort(byBoard).filter(fits);
   const endedAt = waiting.endedAt ?? now;
   const next = fitting.find(isNew) ?? (target.kind !== 'next' && now - endedAt >= SETTLE_MS ? fitting[0] : undefined);
   if (next) {

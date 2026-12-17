@@ -320,22 +320,24 @@ describe('follow', () => {
       expect([...strength(fresh, new Map([['c', 2], ['b', 7]])).keys()]).toEqual(['c', 'b', 'a', 'd']);
     });
 
-    it('goes to the fresh game of the leader, else the fresh game with the best stronger side', () => {
-      const view = ranked([game(1, 'e', 'f', 'played', 'g1'), game(2, 'd', 'c', 'playing', 'g2'), game(3, 'b', 'f', 'playing', 'g3'), game(4, 'a', 'e', 'playing', 'g4')]);
+    it('goes only to the games of rank 1, waiting while it does not play', () => {
+      const view = ranked([game(1, 'e', 'f', 'played', 'g1'), game(2, 'd', 'c', 'playing', 'g2'), game(3, 'b', 'f', 'playing', 'g3'), game(4, 'e', 'a', 'playing', 'g4')]);
       expect(step(view, 'g1', follow({ kind: 'strongest' }, 'g1', []))).toEqual({ action: 'go', gameId: 'g4' });
-      expect(step(view, 'g1', follow({ kind: 'strongest' }, 'g1', ['g4']))).toEqual({ action: 'go', gameId: 'g3' });
+      const idle = ranked([game(1, 'e', 'f', 'played', 'g1'), game(2, 'd', 'c', 'playing', 'g2'), game(3, 'b', 'f', 'playing', 'g3'), game(4, 'a', 'e', 'pending', null)]);
+      expect(step(idle, 'g1', follow({ kind: 'strongest' }, 'g1', []), 0, strength(idle)).action).toBe('wait');
+      expect(step(idle, 'g1', follow({ kind: 'strongest' }, 'g1', []), 99_000).action).toBe('wait');
     });
 
-    it('breaks a tie of the stronger side by the weaker side, then by round, board and game', () => {
-      const view = ranked([game(1, 'e', 'f', 'played', 'g1'), game(2, 'b', 'f', 'playing', 'g2'), game(3, 'c', 'b', 'playing', 'g3'), game(4, 'd', 'e', 'playing', 'g4')]);
+    it('follows whoever holds rank 1 at the switch, the first of a shared place', () => {
+      const lines = [line('c', 1, 3), line('a', 1, 3), line('b', 3, 3), line('d', 4, 3)];
+      const view = ranked([game(1, 'b', 'd', 'played', 'g1'), game(2, 'a', 'b', 'playing', 'g2'), game(3, 'c', 'd', 'playing', 'g3')], lines);
       expect(step(view, 'g1', follow({ kind: 'strongest' }, 'g1', []))).toEqual({ action: 'go', gameId: 'g3' });
-      const twins = ranked([game(1, 'e', 'f', 'played', 'g1'), game(3, 'a', 'c', 'playing', 'g3'), game(2, 'c', 'a', 'playing', 'g2')]);
-      expect(step(twins, 'g1', follow({ kind: 'strongest' }, 'g1', []))).toEqual({ action: 'go', gameId: 'g2' });
     });
 
-    it('takes the strongest of the older games only after the settle time', () => {
+    it('takes an older game of rank 1 only after the settle time', () => {
       const view = ranked([game(1, 'e', 'f', 'played', 'g1'), game(2, 'c', 'd', 'playing', 'g2'), game(3, 'b', 'a', 'playing', 'g3')]);
       const first = step(view, 'g1', follow({ kind: 'strongest' }, 'g1', ['g2', 'g3']), 1_000);
+      // rank 1 (a) plays only in g3, which was already being played
       expect(first.action).toBe('wait');
       const settling = first.action === 'wait' ? first.follow : follow({ kind: 'strongest' });
       expect(step(view, 'g1', settling, 1_000 + SETTLE_MS)).toEqual({ action: 'go', gameId: 'g3' });
@@ -425,7 +427,7 @@ describe('follow', () => {
 
     it('tells what it waits for', () => {
       const view = ranked([]);
-      expect(waitingText(view, { kind: 'strongest' })).toBe('You are following the strongest engine of this tournament into its next game as soon as it starts…');
+      expect(waitingText(view, { kind: 'strongest' })).toBe('You are following rank 1 of this tournament into its next game as soon as it starts…');
       expect(waitingText(view, { kind: 'site', variant: 'standard' }, false)).toBe(
         'No ranked engine plays right now. You are following the strongest engine on the site into its next game as soon as one starts…',
       );

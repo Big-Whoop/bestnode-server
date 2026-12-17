@@ -13,9 +13,9 @@
 | # | Criterion | Checked by | Result |
 |---|---|---|---|
 | 1 | Game page and tournament page offer *Strongest in this tournament* and *Strongest on the site*; no other page | `FollowSelect` options (shared by game and tournament page); screenshots in `verification/` | pass |
-| 2 | The leader's fresh game is taken with the going dialog and countdown, and waits for the page | `follow.test.ts` "goes to the fresh game of the leader…"; `FollowersTests#theStrongestOfTheTournamentWaitsLikeAnyUntilThePageNamesItsGame`; `verification/tournament-strongest-light.png` | pass |
-| 3 | Leader idle: the fresh game with the best stronger side; only older games: the strongest after 2 s | `follow.test.ts` "goes to the fresh game of the leader…", "takes the strongest of the older games only after the settle time" | pass |
-| 4 | Ties: weaker side, then round, board, game | `follow.test.ts` "breaks a tie…"; server order `StrongestTests#ordersByTheStrongerSideThenTheWeakerThenTheEarlierStart` | pass |
+| 2 | The leader's fresh game is taken with the going dialog and countdown, and waits for the page | `follow.test.ts` "goes only to the games of rank 1…"; `FollowersTests#theStrongestOfTheTournamentWaitsLikeAnyUntilThePageNamesItsGame`; `verification/tournament-strongest-light.png` | pass |
+| 3 | Leader idle: the fresh game with the best stronger side; only older games: the strongest after 2 s | changed by Peter on 2026-12-17: rank 1 only, waiting while it does not play; `follow.test.ts` "goes only to the games of rank 1, waiting while it does not play", "takes an older game of rank 1 only after the settle time"; the site follow keeps the rule (`stepSite` tests) | pass (as changed) |
+| 4 | Ties: weaker side, then round, board, game | tournament: a shared place 1 is the first listed, `follow.test.ts` "follows whoever holds rank 1 at the switch…"; site: server order `StrongestTests#ordersByTheStrongerSideThenTheWeakerThenTheEarlierStart` | pass |
 | 5 | Before any counted game, the site ranking of the entries, unranked last | `follow.test.ts` "orders the entrants by the standings, or by the site…", "takes an entrant's place on the site…" | pass |
 | 6 | A change of the lead during the countdown does not change the game | `step` and `stepSite` return the game in `to` once it is set: `follow.test.ts` "keeps the game it chose when the lead changes during the countdown" | pass |
 | 7 | *Strongest in this tournament* ends with the tournament | `follow.test.ts` "ends with the tournament, and with no game left" | pass |

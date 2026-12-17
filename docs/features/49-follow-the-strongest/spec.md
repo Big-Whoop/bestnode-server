@@ -70,7 +70,12 @@ follow goes to **the strongest game being played that fits**, with the rule the 
 The choice is made once per switch: when the page has named the game it goes to (`to`), a change of the lead during
 the countdown does not change it.
 
-**Strongest in this tournament** ends with the tournament, like every tournament follow ("The tournament has ended,
+**Rank 1 in this tournament** (Peter, 2026-12-17 after the build; the option was called *Strongest in this
+tournament*): follows only the games of the entrant at place 1 of the standings at each switch (the first listed when
+place 1 is shared; before any counted game the best on the site), a fresh game first, an older one after 2 s; while
+rank 1 does not play, it waits. The "strongest game being played" rule above applies to the site follow only.
+
+**Rank 1 in this tournament** ends with the tournament, like every tournament follow ("The tournament has ended,
 and with it your follow."). It goes to a replacement game (F06) like "any".
 
 **Strongest on the site** never ends by itself: when no ranked setup plays, it waits ("No ranked engine plays right
@@ -160,6 +165,8 @@ least 10 s).
 - **Strongest by place, not by Elo estimate.** The standings' place is what everyone reads as "who leads"; the
   Elo estimate of F18 is shown but is noisy early in a tournament. On the site the ranking already is an Elo, so its
   place is used there.
+- **In a tournament strictly rank 1** (Peter, 2026-12-17, after the build; replaces the next point there). On the
+  site the next point stands.
 - **"Strongest who plays", not "only the leader".** A follow of only the leader would wait whenever the leader sits
   out a round (byes, Swiss, parallel limits) or plays while the page is still on another game; taking the strongest
   game being played always shows something, and the leader's game wins whenever there is one to take.
