@@ -64,7 +64,8 @@ class AdminNotificationsWithoutMailTests {
 		TestAccounts.http(port, database, null).post().uri("/api/account/confirmation").bodyValue(Map.of("token", token))
 			.exchange().expectStatus().isOk().expectBody().jsonPath("$.username").isEqualTo("unmailed");
 		Instant until = Instant.now().plus(WAIT);
-		while (!output.getAll().contains("An admin notification (new registration: unmailed) could not be sent")) {
+		while (!output.getAll().lines().anyMatch(line -> line.contains("WARN")
+				&& line.contains("An admin notification (new registration: unmailed) could not be sent"))) {
 			assertThat(Instant.now()).as("the failure in the log").isBefore(until);
 			pause();
 		}

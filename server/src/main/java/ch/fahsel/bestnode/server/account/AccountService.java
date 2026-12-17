@@ -174,7 +174,7 @@ class AccountService {
 				.switchIfEmpty(Mono.error(Refusal.invalid("token", "this link is used up or has expired")))
 				.flatMap(userId -> store.confirm(userId, now)
 					.flatMap(first -> store.userById(userId)
-						.flatMap(user -> first ? notifications.registrationConfirmed(user, now).thenReturn(user)
+						.flatMap(user -> first && !user.disabled() ? notifications.registrationConfirmed(user, now).thenReturn(user)
 								: Mono.just(user))))
 				.filter(user -> !user.disabled())
 				.switchIfEmpty(Mono.error(Refusal.invalid("token", "this account is disabled")))

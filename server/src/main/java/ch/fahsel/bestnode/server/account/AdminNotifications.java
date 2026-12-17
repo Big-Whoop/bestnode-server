@@ -29,6 +29,8 @@ class AdminNotifications implements SmartLifecycle {
 
 	private static final int WAITING = 256;
 
+	private static final int SPINS = 10_000;
+
 	private final AccountStore store;
 
 	private final Mailer mailer;
@@ -97,12 +99,14 @@ class AdminNotifications implements SmartLifecycle {
 					See the user:
 					%s""".formatted(user.username(), user.email(), utc(user.createdAt()), utc(confirmedAt),
 					site.link("/admin/users/" + user.id()));
-			try {
-				notifications.emitNext(new Notification("new registration: " + user.username(), text),
-						Sinks.EmitFailureHandler.busyLooping(Duration.ofSeconds(1)));
+			var notification = new Notification("new registration: " + user.username(), text);
+			Sinks.EmitResult result = notifications.tryEmitNext(notification);
+			// a concurrent emission is the only failure worth a retry; it lasts no longer than the other's onNext
+			for (int tries = 0; result == Sinks.EmitResult.FAIL_NON_SERIALIZED && tries < SPINS; tries++) {
+				result = notifications.tryEmitNext(notification);
 			}
-			catch (Sinks.EmissionException error) {
-				LOG.warn("The admin notification about {} was dropped: {}", user.username(), error.getReason());
+			if (result.isFailure()) {
+				LOG.warn("The admin notification about {} was dropped: {}", user.username(), result);
 			}
 		});
 	}
@@ -124,7 +128,7 @@ class AdminNotifications implements SmartLifecycle {
 							error.getMessage());
 					return Mono.empty();
 				}))
-			.subscribe();
+			.subscribe(null, error -> LOG.warn("The admin notifications stopped: {}", error.toString()));
 	}
 
 	@Override

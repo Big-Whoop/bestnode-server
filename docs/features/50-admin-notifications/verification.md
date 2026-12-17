@@ -2,7 +2,9 @@
 
 - **Pull requests:** server (this pull request). The protocol and the client do not change.
 - **Built by:** Claude (project thread "Notify admins of new registrations")
-- **Reviewed by:** a second Claude agent (see the pull request)
+- **Reviewed by:** a second Claude agent; fixed from its findings: a full buffer drops one notification with a
+  warning instead of ending the stream, a disabled account's confirmation sends none, the failure test checks the
+  WARN level
 
 ## Acceptance criteria
 
