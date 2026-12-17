@@ -138,7 +138,7 @@ function FoldButton({ folded, onFold }: { folded: boolean; onFold: (folded: bool
   );
 }
 
-/** How many running tournaments the list shows with their banner (Peter 2026-12-16); the rest are rows below them. */
+/** How many running tournaments the list shows before the line that shows the rest (Peter 2026-12-16). */
 const FEATURED_RUNNING = 3;
 
 /**
@@ -181,8 +181,8 @@ function RunningBanner({ tournament, now }: { tournament: TournamentSummary; now
 }
 
 /**
- * The running tournaments in one box that folds: the first ones with their banner, the others as rows that a line at
- * the bottom shows, lines between them all (Peter 2026-12-16).
+ * The running tournaments in one box that folds: the first ones with their banner, the others, also with their banner
+ * (Peter 2026-12-17), behind a line that shows them, lines between them all (Peter 2026-12-16).
  */
 function RunningSection({ running, action }: { running: TournamentSummary[]; action?: ReactNode }) {
   const [folded, setFolded] = useStoredFlag('bestnode.tournaments.running-folded', false);
@@ -219,9 +219,9 @@ function RunningSection({ running, action }: { running: TournamentSummary[]; act
             </button>
           )}
           {moreShown && rest.length > 0 && (
-            <div className="divide-y divide-border text-sm">
+            <div className="divide-y divide-border">
               {rest.map((tournament) => (
-                <TournamentRow key={tournament.id} tournament={tournament} now={now} />
+                <RunningBanner key={tournament.id} tournament={tournament} now={now} />
               ))}
             </div>
           )}
