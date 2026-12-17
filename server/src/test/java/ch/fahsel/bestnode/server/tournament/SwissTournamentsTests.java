@@ -219,6 +219,43 @@ class SwissTournamentsTests {
 			});
 	}
 
+	@Test
+	void anEntryWaitingForTheNextRoundKeepsItsRoomOnItsClient() {
+		// box has room for one game; its engine a plays the Swiss, its engine b may join another tournament
+		clients.connect("box", Fakes.limits(2, 1), Fakes.engine("a", "A 1", 500, true),
+				Fakes.engine("b", "B 1", 500, true));
+		List<String> names = names(3);
+		lobby(names);
+		UUID swiss = view(create(swiss("Swiss", null, null, 3))).id();
+		assertThat(tournaments.enter(swiss, YOLO, null, "box", "a", T0).failure()).isNull();
+		enter(swiss, names);
+		List<GameSetup> playing = new ArrayList<>(tournaments.start(swiss, YOLO, T0).launches.stream()
+			.map(Effects.Launch::setup)
+			.toList());
+
+		// a's games of round 1 end while the other board still plays: round 2 is not paired yet
+		while (playing.stream().anyMatch(setup -> setup.white().client().equals("box")
+				|| setup.black().client().equals("box"))) {
+			GameSetup boxGame = playing.stream()
+				.filter(setup -> setup.white().client().equals("box") || setup.black().client().equals("box"))
+				.findFirst()
+				.orElseThrow();
+			playing.remove(boxGame);
+			playing.addAll(tournaments.gameEnded(won(boxGame), T0).launches.stream().map(Effects.Launch::setup).toList());
+		}
+		assertThat(view(tournaments.view(swiss)).games()).allMatch(pairing -> pairing.round() == 1);
+		Presence presence = (Presence) tournaments.presence().reply();
+		assertThat(presence.reservations()).filteredOn(reservation -> reservation.client().equals("box"))
+			.singleElement()
+			.satisfies(reservation -> assertThat(reservation.waitsFor()).isEqualTo("next-round"));
+
+		// so b cannot take that room in another tournament, which would block both once round 2 is paired (F22)
+		UUID other = view(create(settings("Other", Format.ROUND_ROBIN, null, null, null, null))).id();
+		Effects refused = tournaments.enter(other, YOLO, null, "box", "b", T0);
+		assertThat(refused.failure()).isNotNull();
+		assertThat(refused.failure().reason()).contains("box cannot carry one more game per entry");
+	}
+
 	private static Entry entry(String client, int number) {
 		return new Entry(client, "engine", null, number, Entry.Status.ACTIVE, null, null, T0, null);
 	}

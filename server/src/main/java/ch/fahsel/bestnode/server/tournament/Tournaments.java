@@ -1522,7 +1522,8 @@ final class Tournaments {
 					&& (pairing.status() == Pairing.Status.PENDING || pairing.status() == Pairing.Status.INTERRUPTED))
 			.findFirst();
 		if (next.isEmpty()) {
-			return "no-game-left";
+			// a Swiss pairs its next round once the one before is done (F36)
+			return roundsToPair(tournament) ? "next-round" : "no-game-left";
 		}
 		if (tournament.settings().roundByRound() && next.get().round() > tournament.releasedRound()) {
 			return "next-round";
@@ -2193,7 +2194,7 @@ final class Tournaments {
 	/**
 	 * Whether a client will get no more game before the update: none of its engines plays or has an interrupted game
 	 * to continue, and every tournament that registers or runs with one of its engines has passed its cutoff, or has
-	 * no pending game left for it. A client without entries is free at once.
+	 * no pending game left for it and, if a Swiss, no round left to pair. A client without entries is free at once.
 	 */
 	private boolean free(String client, Instant now) {
 		for (Tournament tournament : tournaments.values()) {
@@ -2208,7 +2209,8 @@ final class Tournaments {
 				continue;
 			}
 			boolean past = pastCutoff(tournament, now);
-			if (!past && tournament.status() == TournamentStatus.REGISTERING) {
+			// a Swiss between its rounds gives the client games once the next round is paired (F36)
+			if (!past && (tournament.status() == TournamentStatus.REGISTERING || roundsToPair(tournament))) {
 				return false;
 			}
 			for (Pairing pairing : tournament.pairings()) {
@@ -4204,13 +4206,27 @@ final class Tournaments {
 		return measured == null ? LEAST_FOOTPRINT : measured;
 	}
 
-	/** Whether the entry has a game left to play: one pending, interrupted or running. */
+	/**
+	 * Whether the entry has a game left to play: one pending, interrupted or running, or, in a Swiss, one of a round
+	 * that is not paired yet (F36). An entry of a Swiss that waits for the next round keeps its reservation (F22), so
+	 * that no other tournament is admitted on its room and leaves its client overbooked once that round is paired.
+	 */
 	private static boolean open(Tournament tournament, Entry entry) {
-		return tournament.pairings()
+		return roundsToPair(tournament) || tournament.pairings()
 			.stream()
 			.anyMatch(pairing -> pairing.involves(entry.id()) && !pairing.bye()
 					&& (pairing.status() == Pairing.Status.PENDING || pairing.status() == Pairing.Status.INTERRUPTED
 							|| pairing.status() == Pairing.Status.PLAYING));
+	}
+
+	/** Whether a running Swiss pairs another round once the one paired last is done (F36), as nextSwissRound does. */
+	private static boolean roundsToPair(Tournament tournament) {
+		if (!tournament.settings().swissFormat() || tournament.status() != TournamentStatus.RUNNING
+				|| tournament.activeEntries().size() < 2) {
+			return false;
+		}
+		int paired = tournament.pairings().stream().mapToInt(Pairing::round).max().orElse(0);
+		return paired < tournament.settings().swiss().roundsFor(tournament.entries().size());
 	}
 
 	/**
