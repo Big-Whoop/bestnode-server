@@ -155,7 +155,14 @@ public class RankingsLifecycle implements SmartLifecycle {
 	}
 
 	/**
-	 * The periods that have ended before {@code now} since the first game's, oldest first; none without games.
+	 * How long after its end a period is frozen: games that ended just before midnight but were written a moment later
+	 * still count in it.
+	 */
+	static final Duration GRACE = Duration.ofMinutes(2);
+
+	/**
+	 * The periods that have ended at least {@link #GRACE} before {@code now} since the first game's, oldest first; none
+	 * without games.
 	 */
 	static List<Period> ended(Period.Kind kind, List<Rankings.RatedGame> games, Instant now) {
 		List<Period> ended = new ArrayList<>();
@@ -163,8 +170,7 @@ public class RankingsLifecycle implements SmartLifecycle {
 		if (first == null) {
 			return ended;
 		}
-		Period current = Period.containing(kind, now);
-		for (Period period = Period.containing(kind, first); period.end().compareTo(current.start()) <= 0; period = period
+		for (Period period = Period.containing(kind, first); !period.end().plus(GRACE).isAfter(now); period = period
 			.next()) {
 			ended.add(period);
 		}

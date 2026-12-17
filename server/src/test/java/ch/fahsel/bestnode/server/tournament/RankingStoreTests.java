@@ -238,7 +238,8 @@ class RankingStoreTests {
 				"\"wins\":[{\"setup\":42,\"kind\":\"month\",\"key\":\"2001-02\",\"label\":\"February 2001\"}]");
 		assertThat(json.writeValueAsString(month)).contains("\"period\":{\"kind\":\"month\",\"key\":\"2001-02\"",
 				"\"label\":\"February 2001\"", "\"from\":\"2001-02-01T00:00:00Z\"", "\"to\":\"2001-03-01T00:00:00Z\"",
-				"\"final\":true", "\"previous\":null", "\"next\":\"2001-03\"");
+				"\"final\":true", "\"previous\":null", "\"next\":\"2001-03\"")
+			.doesNotContain("isFinal");
 		assertThat(json.writeValueAsString(page)).contains("\"history\":[{\"day\":\"2001-03-02\",\"elo\":12.5",
 				"\"idNames\":[{\"displayName\":\"SF 18\",\"idName\":\"SF 18\"", "\"otherTournaments\":1",
 				"\"otherSetups\":[{", "\"current\":[]",

@@ -45,6 +45,10 @@ class PeriodStoreTests {
 				List.of(), List.of()), FROZEN)
 			.block(Duration.ofSeconds(10));
 
+		store.freeze(Variant.STANDARD, march, new Rankings.Ranking(march.end(), List.of(second), List.of(), List.of()),
+				FROZEN.plusSeconds(60))
+			.block(Duration.ofSeconds(10));
+
 		PeriodStore.Frozen frozen = store.frozen(Variant.STANDARD, march).block(Duration.ofSeconds(10));
 		assertThat(frozen.frozenAt()).isEqualTo(FROZEN);
 		assertThat(frozen.setups()).containsExactly(first, second, provisional, apart);

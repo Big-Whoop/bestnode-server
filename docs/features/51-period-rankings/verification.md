@@ -2,7 +2,9 @@
 
 - **Pull requests:** server (this pull request). The protocol and the client do not change.
 - **Built by:** Claude (project thread "Add monthly, seasonal and yearly rankings")
-- **Reviewed by:** a second Claude agent (see the pull request)
+- **Reviewed by:** a second Claude agent; no must-fix findings. Fixed from its should-fix and nits: freezing is
+  idempotent (`on conflict do nothing`, rows only with a new period), a two-minute grace before freezing, fewer queries
+  per request, games on the winner tile, `isFinal` pinned out of the JSON.
 
 ## Acceptance criteria
 
@@ -28,6 +30,10 @@ is unchanged and green. Screenshots are taken from the web UI with mocked API an
 
 - The hall of fame pages on the server, but a page is cut from the list of frozen periods in memory (a few dozen a
   year).
-- A period that has ended but is not frozen yet (the minute between its end and the next run) answers 404.
+- A period is frozen two minutes after its end at the earliest, so that a game that ended just before midnight but
+  was written a moment later still counts in it; until it is frozen (two to three minutes) the ended period answers
+  404.
+- A current period without any game answers 200 with empty lists, so the page can say so; only a period that has not
+  begun, or an ended one that is not frozen, answers 404.
 - The second tile of a finished period is its best user; the week's climber stays an all-time tile.
 - New texts are in English; F48 (languages) is not built yet, so they get translation keys with it.

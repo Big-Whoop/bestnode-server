@@ -169,14 +169,18 @@ class RankingsLifecycleTests {
 	@Test
 	void listsTheEndedPeriodsSinceTheFirstGame() {
 		var games = List.of(game(1, "u1/pc/a", "u2/pc/b", 1, Instant.parse("2026-11-30T23:59:59Z")));
-		assertThat(RankingsLifecycle.ended(Period.Kind.MONTH, games, Instant.parse("2027-01-01T00:00:00Z")))
+		assertThat(RankingsLifecycle.ended(Period.Kind.MONTH, games, Instant.parse("2027-01-01T00:02:00Z")))
 			.extracting(Period::key)
 			.containsExactly("2026-11", "2026-12");
+		assertThat(RankingsLifecycle.ended(Period.Kind.MONTH, games, Instant.parse("2027-01-01T00:01:59Z")))
+			.as("a game of December may still be written")
+			.extracting(Period::key)
+			.containsExactly("2026-11");
 		assertThat(RankingsLifecycle.ended(Period.Kind.MONTH, games, Instant.parse("2026-12-31T23:59:59Z")))
 			.extracting(Period::key)
 			.containsExactly("2026-11");
 		assertThat(RankingsLifecycle.ended(Period.Kind.YEAR, games, Instant.parse("2026-12-31T23:59:59Z"))).isEmpty();
-		assertThat(RankingsLifecycle.ended(Period.Kind.MONTH, List.of(), Instant.parse("2027-01-01T00:00:00Z")))
+		assertThat(RankingsLifecycle.ended(Period.Kind.MONTH, List.of(), Instant.parse("2027-01-01T00:05:00Z")))
 			.isEmpty();
 	}
 

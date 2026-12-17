@@ -428,7 +428,7 @@ export function RankingsPage({ variant, tab, period, periodKey }: { variant: Var
             mark={<PlaceNumber place={1} big />}
             row={best}
             value={<Rating elo={best.elo!} error={best.eloError} big />}
-            sub={owner(best)}
+            sub={shown ? `${owner(best)} · ${best.games} games` : owner(best)}
           />
         )}
         {secondTile === 'user' && bestUser && shown && <UserHighlight label={`Best user ${shown.label}`} row={bestUser} />}

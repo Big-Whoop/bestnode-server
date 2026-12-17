@@ -217,15 +217,15 @@ public class RankingController {
 		Mono<Boolean> hasPrevious = periods.frozenKeys(wanted, kind)
 			.any(key -> key.equals(wantedPeriod.previous().key()));
 		Mono<RankingView> frozen = periods.frozen(wanted, wantedPeriod)
-			.zipWith(Mono.zip(hasPrevious, wins(wanted)))
-			.map(all -> new RankingView(variant, all.getT1().frozenAt(), all.getT1().setups(), all.getT1().users(),
-					List.of(), PeriodView.of(wantedPeriod, true, all.getT2().getT1(), now), all.getT2().getT2()));
+			.flatMap(found -> Mono.zip(hasPrevious, wins(wanted))
+				.map(more -> new RankingView(variant, found.frozenAt(), found.setups(), found.users(), List.of(),
+						PeriodView.of(wantedPeriod, true, more.getT1(), now), more.getT2())));
 		Mono<RankingView> current = rankings.current(wanted, kind)
 			.filter(computed -> computed.period().equals(wantedPeriod))
-			.zipWith(Mono.zip(hasPrevious, wins(wanted)))
-			.map(all -> new RankingView(variant, all.getT1().ranking().computedAt(), all.getT1().ranking().setups(),
-					all.getT1().ranking().users(), List.of(),
-					PeriodView.of(wantedPeriod, false, all.getT2().getT1(), now), all.getT2().getT2()));
+			.flatMap(found -> Mono.zip(hasPrevious, wins(wanted))
+				.map(more -> new RankingView(variant, found.ranking().computedAt(), found.ranking().setups(),
+						found.ranking().users(), List.of(), PeriodView.of(wantedPeriod, false, more.getT1(), now),
+						more.getT2())));
 		return frozen.switchIfEmpty(current).map(ResponseEntity::ok).defaultIfEmpty(ResponseEntity.notFound().build());
 	}
 

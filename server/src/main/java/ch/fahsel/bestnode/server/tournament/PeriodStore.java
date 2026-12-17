@@ -39,13 +39,20 @@ class PeriodStore {
 
 	/**
 	 * Freezes a finished period with its final ranking, unless it already is: its setups and users, with names,
-	 * features and machines as they are now.
+	 * features and machines as they are now. A period frozen before is left as it is.
 	 */
 	Mono<Void> freeze(Variant variant, Period period, Rankings.Ranking ranking, Instant now) {
 		List<Mono<Void>> writes = new ArrayList<>();
-		writes.add(database.sql("""
+		for (int position = 0; position < ranking.setups().size(); position++) {
+			writes.add(setupRow(variant, period, position, ranking.setups().get(position)));
+		}
+		for (Rankings.UserRow user : ranking.users()) {
+			writes.add(userRow(variant, period, user));
+		}
+		Mono<Void> all = database.sql("""
 				insert into ranking_period (variant, kind, key, starts_at, ends_at, frozen_at)
 				values (:variant, :kind, :key, :from, :to, :now)
+				on conflict do nothing
 				""")
 			.bind("variant", name(variant))
 			.bind("kind", period.kind().value())
@@ -53,14 +60,10 @@ class PeriodStore {
 			.bind("from", period.start())
 			.bind("to", period.end())
 			.bind("now", now)
-			.then());
-		for (int position = 0; position < ranking.setups().size(); position++) {
-			writes.add(setupRow(variant, period, position, ranking.setups().get(position)));
-		}
-		for (Rankings.UserRow user : ranking.users()) {
-			writes.add(userRow(variant, period, user));
-		}
-		Mono<Void> all = Flux.concat(writes).then();
+			.fetch()
+			.rowsUpdated()
+			.filter(inserted -> inserted > 0)
+			.flatMap(inserted -> Flux.concat(writes).then());
 		return transaction == null ? all : all.as(transaction::transactional);
 	}
 
