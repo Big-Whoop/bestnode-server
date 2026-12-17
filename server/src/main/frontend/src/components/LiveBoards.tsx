@@ -8,6 +8,7 @@ import { EndOverlay } from '@/components/EndOverlay';
 import { Link } from '@/components/Link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { EvalBar } from '@/components/EvalBar';
 import { useBoardStream } from '@/lib/api';
 import { ARROW_COLORS, arrows, geometry, type Arrow } from '@/lib/arrows';
 import {
@@ -158,27 +159,12 @@ function MiniBar({ entry, color, now, stacked = false }: { entry: Received; colo
   );
 }
 
-/** Who stands better and by how much: White's share from the left, Black's from the right (Peter 2026-12-17). */
-function EvalBar({ board }: { board: BoardView }) {
-  // Each move clears the analysis until the new side to move reports: keep the last share meanwhile (one tile per game).
+/** The tile's eval bar: each move clears the analysis until the new side to move reports, so it keeps its last share meanwhile (one tile per game). */
+function TileEvalBar({ board }: { board: BoardView }) {
   const last = useRef(0.5);
   const share = whiteShare(board) ?? last.current;
   last.current = share;
-  const shown = formatEval(board);
-  return (
-    <div
-      className={cn('eval-bar relative h-1.5 shrink-0 overflow-hidden rounded-full', board.state === 'ended' && 'opacity-50')}
-      role="meter"
-      aria-label={shown ? t('boards.evaluation', { value: shown }) : t('boards.noEvaluation')}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(share * 100)}
-      data-eval-bar
-    >
-      <div className="eval-bar-white absolute inset-y-0 left-0 transition-[width] duration-500" style={{ width: `${share * 100}%` }} />
-      <div className="eval-bar-middle absolute inset-y-0 left-1/2 w-px" />
-    </div>
-  );
+  return <EvalBar share={share} text={formatEval(board) || null} dimmed={board.state === 'ended'} className="h-1.5" />;
 }
 
 function tooltip(board: BoardView): string {
@@ -211,7 +197,7 @@ function Tile({ entry, sort, now, showTournament, stacked }: { entry: Received; 
           <MiniBar entry={entry} color="black" now={now} />
         </div>
       )}
-      <EvalBar board={board} />
+      <TileEvalBar board={board} />
       <MiniBoard board={board} />
       {stacked && <MiniBar entry={entry} color="white" now={now} stacked />}
       <div className="text-muted-foreground flex min-w-0 justify-between gap-2 px-0.5 text-[10px] leading-tight tabular-nums">

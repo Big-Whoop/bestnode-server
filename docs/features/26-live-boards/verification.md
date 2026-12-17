@@ -56,3 +56,7 @@
   45 grid/window fit checks of criterion 3 pass again with the taller tile. Review found the bar fell back to half after
   every move (the server clears the analysis on a move) and on every ended game: it now keeps its last value until the
   new side to move reports and shows the result after the end ("shows the result on the eval bar of an ended game").
+- Eval bar on the game page (2026-12-17): `gameState.test.ts` "follows the side to move, keeps the last score after a
+  move and shows the result at the end", `score.test.ts` winShare; looked at 1600 × 1000 and a phone in the dark theme
+  with a mocked game (`/mnt/project-files/bestnode/grid-5x3/game-eval-bar-*`): the page still does not scroll
+  (`--board-chrome` grows by 1 rem).

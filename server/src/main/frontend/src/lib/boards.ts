@@ -1,7 +1,7 @@
 import { t } from './i18n';
 import { shortForm } from './clock';
 import { namedOf, ownerOf, shownNameOf } from './names';
-import { MATE_VALUE } from './score';
+import { MATE_VALUE, resultShare, winShare } from './score';
 import type { Clocks, Color, GameResult, Score, TimeControl } from './types';
 
 /** The live boards (F26): running games as mini boards, their filters, sorts, order and kept settings. */
@@ -127,22 +127,9 @@ export function evalPawns(board: BoardView): number | null {
  */
 export function whiteShare(board: BoardView): number | null {
   if (board.state === 'ended') {
-    const result = board.end?.result;
-    return result === '1-0' ? 1 : result === '0-1' ? 0 : result === '1/2-1/2' ? 0.5 : null;
+    return resultShare(board.end?.result);
   }
-  const score = board.eval;
-  if (score?.mate === 0) {
-    // the side to move is mated; from White's view the sign of 0 is lost
-    return toMove(board) === 'white' ? 0 : 1;
-  }
-  const pawns = evalPawns(board);
-  if (pawns == null) {
-    return null;
-  }
-  if (!Number.isFinite(pawns)) {
-    return pawns > 0 ? 1 : 0;
-  }
-  return 1 / (1 + Math.exp(-0.368208 * pawns));
+  return winShare(board.eval, toMove(board));
 }
 
 /** The best score as a sortable number from White's view, mates beyond every centipawn score. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCp, formatScore, formatWdl, graphValue, MATE_VALUE, numeric, whiteView } from './score';
+import { formatCp, formatScore, formatWdl, graphValue, MATE_VALUE, numeric, whiteView, resultShare, winShare } from './score';
 
 describe('score', () => {
   it('turns a score to White’s view', () => {
@@ -50,5 +50,19 @@ describe('score', () => {
     expect(formatWdl(score, 'white')).toBe('wdl 30 960 10');
     expect(formatWdl(score, 'black')).toBe('wdl 10 960 30');
     expect(formatWdl({ cp: 0 }, 'white')).toBe('');
+  });
+});
+
+describe('winShare', () => {
+  it("turns a score from White's view into White's share of the bar", () => {
+    expect(winShare(null, 'white')).toBeNull();
+    expect(winShare({ cp: 0 }, 'white')).toBe(0.5);
+    expect(winShare({ cp: 100 }, 'black')).toBeCloseTo(0.591, 3);
+    expect(winShare({ mate: 2 }, 'black')).toBe(1);
+    expect(winShare({ mate: -1 }, 'white')).toBe(0);
+    expect(winShare({ mate: 0 }, 'white')).toBe(0);
+    expect(winShare({ mate: 0 }, 'black')).toBe(1);
+    expect(resultShare('1-0')).toBe(1);
+    expect(resultShare(null)).toBeNull();
   });
 });
