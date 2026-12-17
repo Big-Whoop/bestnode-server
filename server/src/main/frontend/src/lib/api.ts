@@ -10,6 +10,7 @@ import type {
   SitePage,
   SitePageView,
   OnlineView,
+  StrongGame,
   Account,
   AccountClient,
   Closure,
@@ -568,6 +569,27 @@ export function useTournamentStream(id: string): TournamentState {
     return () => source.close();
   }, [id]);
   return state;
+}
+
+/**
+ * The running games of a variant that the viewer may see, strongest first by the site's ranking (F49), while
+ * `variant` is set; null until the first list. Opened with the tab's viewer id, so that it counts as one of its
+ * streams (ADR 0025); `EventSource` reconnects by itself.
+ */
+export function useStrongestStream(variant: Variant | null): StrongGame[] | null {
+  const [games, setGames] = useState<StrongGame[] | null>(null);
+  useEffect(() => {
+    setGames(null);
+    if (!variant) {
+      return undefined;
+    }
+    const source = new EventSource(`/api/live/strongest?variant=${encodeURIComponent(variant)}&viewer=${viewerId()}`);
+    source.addEventListener('games', (event) =>
+      setGames((JSON.parse((event as MessageEvent<string>).data) as { games: StrongGame[] }).games),
+    );
+    return () => source.close();
+  }, [variant]);
+  return games;
 }
 
 /** Follows the running games as boards over SSE, of one tournament or all; `EventSource` reconnects by itself. */

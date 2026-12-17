@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.live;
 
 import ch.fahsel.bestnode.protocol.Color;
 import ch.fahsel.bestnode.server.game.Analysis;
+import ch.fahsel.bestnode.server.game.Features;
 import ch.fahsel.bestnode.server.game.GameEvent;
 import ch.fahsel.bestnode.server.game.GameHeader;
 import java.time.Instant;
@@ -59,6 +60,9 @@ final class LiveGame {
 
 	private long sequence;
 
+	/** Each side's processor, threads and hash as its client reported them (F46), to find its setup (F49). */
+	private final Map<Color, Features> features = new EnumMap<>(Color.class);
+
 	LiveGame(GameHeader header, int subscriberBuffer) {
 		this.header = header;
 		this.subscriberBuffer = subscriberBuffer;
@@ -77,6 +81,12 @@ final class LiveGame {
 	synchronized void apply(GameEvent event) {
 		switch (event) {
 			case GameEvent.GameStarted started -> {
+				if (started.whiteFeatures() != null) {
+					features.put(Color.WHITE, started.whiteFeatures());
+				}
+				if (started.blackFeatures() != null) {
+					features.put(Color.BLACK, started.blackFeatures());
+				}
 				whiteBudgetMs = started.budgetMs();
 				blackBudgetMs = started.budgetMs();
 				emit(LiveEvent.CLOCKS, clocks());
@@ -169,6 +179,11 @@ final class LiveGame {
 	synchronized GameListEntry entry() {
 		return new GameListEntry(header, end == null ? GameStatus.RUNNING : GameStatus.FINISHED, moves.size(),
 				running, end, load.peak());
+	}
+
+	/** A side's processor, threads and hash as its client reported them when the game started, or {@code null}. */
+	synchronized Features features(Color color) {
+		return features.get(color);
 	}
 
 	synchronized GameHeader header() {

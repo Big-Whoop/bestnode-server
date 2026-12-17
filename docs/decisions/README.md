@@ -73,5 +73,5 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0062](0062-setups-by-fixed-features.md) | A setup is fixed by its features (engine version, processor, Threads, Hash); the rankings fit all rated games | accepted (F46) |
 | [0063](0063-site-pages-as-markdown-rendered-on-the-server.md) | Site pages are Markdown, rendered and escaped on the server | accepted (F47) |
 | [0064](0064-languages-as-one-file-each.md) | Languages are one file each, read by an own small translation layer | proposed (F48) |
-| [0065](0065-follow-the-strongest.md) | Following the strongest engine: the page chooses in a tournament, the server orders the site's games | proposed (F49) |
+| [0065](0065-follow-the-strongest.md) | Following the strongest engine: the page chooses in a tournament, the server orders the site's games | accepted (F49) |
 | [0066](0066-rankings-per-period.md) | Rankings per month, season and year, each its own fit, frozen at its end | proposed (F51) |

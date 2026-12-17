@@ -1,6 +1,6 @@
 # 0065: Following the strongest engine: the page chooses in a tournament, the server across the site
 
-- **Status:** proposed (F49)
+- **Status:** accepted (F49)
 - **Date:** 2026-12-17
 
 ## Context

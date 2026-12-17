@@ -92,6 +92,29 @@ class RankingsLifecycleTests {
 		assertThat(RankingsLifecycle.rating(ranking, "u2/pc/sf", "SF 17", null)).isNull();
 	}
 
+	@Test
+	void ranksAnEngineByThePlaceOfTheSetupOfItsFeatures() {
+		Instant t = Instant.parse("2026-12-10T10:00:00Z");
+		var listed = new Rankings.SetupRow(1, 2, "u1/pc/sf", "u1", "u1/pc", "sf", null, "SF 17", "Ryzen", 16L, 256L,
+				80.0, 20.0, 30, 0.7, false, true, t, "SF");
+		var provisional = new Rankings.SetupRow(2, 1, "u1/pc/sf", "u1", "u1/pc", "sf", null, "SF 17", "Ryzen", 8L, 256L,
+				90.0, 60.0, 5, 0.6, true, true, t.plusSeconds(60), "SF");
+		var apart = new Rankings.SetupRow(null, 3, "u2/pc/lc0", "u2", "u2/pc", "lc0", null, "Lc0", null, null, null,
+				null, null, 4, 0.5, true, false, t, "Lc0");
+		var ranking = new Rankings.Ranking(t, List.of(listed, provisional, apart), List.of(), List.of());
+
+		assertThat(RankingsLifecycle.rank(ranking, "u1/pc/sf", "SF 17", new Features("Ryzen", 16L, 256L)))
+			.isEqualTo(new RankingsLifecycle.SiteRank(1, false, 2));
+		assertThat(RankingsLifecycle.rank(ranking, "u1/pc/sf", "SF 17", new Features("Ryzen", 8L, 256L)))
+			.isEqualTo(new RankingsLifecycle.SiteRank(2, true, 1));
+		assertThat(RankingsLifecycle.rank(ranking, "u1/pc/sf", "SF 18", null))
+			.as("unknown features: the setup that played last").isEqualTo(new RankingsLifecycle.SiteRank(2, true, 1));
+		assertThat(RankingsLifecycle.rank(ranking, "u2/pc/lc0", "Lc0", null)).as("not connected, no place").isNull();
+		assertThat(RankingsLifecycle.rank(ranking, "u3/pc/sf", "SF 17", null)).isNull();
+		assertThat(new RankingsLifecycle(new FakeStore()).rank(Variant.STANDARD, "u1/pc/sf", "SF 17", null))
+			.as("before the first computation").isNull();
+	}
+
 	private static Rankings.RatedGame game(int round, String white, String black, int whiteHalves) {
 		return new Rankings.RatedGame(UUID.nameUUIDFromBytes(new byte[] { 1 }), "Cup", Visibility.PUBLIC, round, 1,
 				white.compareTo(black) < 0 ? 1 : 2, white, black, whiteHalves, Instant.parse("2026-12-10T10:00:00Z"),
