@@ -63,9 +63,6 @@ public record SeriesRule(List<String> days, List<String> times, String zone, Str
 	/** How many starts of a cron expression are looked at for two on one day. */
 	private static final int DAY_SAMPLES = 400;
 
-	/** The shortest gap between two starts of a cron expression, like {@value #MAX_TIMES} times a day. */
-	static final int MIN_CRON_GAP_MINUTES = 60;
-
 	public SeriesRule {
 		cron = cron == null || cron.isBlank() ? null : cron.strip().replaceAll("\\s+", " ");
 		backToBack = Boolean.TRUE.equals(backToBack) ? Boolean.TRUE : null;
@@ -151,10 +148,6 @@ public record SeriesRule(List<String> days, List<String> times, String zone, Str
 		}
 		if (cron != null && next(firstDay().minusNanos(1)).isEmpty()) {
 			return Optional.of(Failure.invalid("rule.cron", "server.series.expressionThatMatchesBetween"));
-		}
-		if (cron != null && shortestGapMinutes() < MIN_CRON_GAP_MINUTES) {
-			return Optional.of(Failure.invalid("rule.cron",
-					"server.series.startsAtLeastMinutes", "min", MIN_CRON_GAP_MINUTES));
 		}
 		return Optional.empty();
 	}
