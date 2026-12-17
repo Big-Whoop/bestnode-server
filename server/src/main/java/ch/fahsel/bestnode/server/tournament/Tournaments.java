@@ -2194,7 +2194,7 @@ final class Tournaments {
 	/**
 	 * Whether a client will get no more game before the update: none of its engines plays or has an interrupted game
 	 * to continue, and every tournament that registers or runs with one of its engines has passed its cutoff, or has
-	 * no pending game left for it. A client without entries is free at once.
+	 * no pending game left for it and, if a Swiss, no round left to pair. A client without entries is free at once.
 	 */
 	private boolean free(String client, Instant now) {
 		for (Tournament tournament : tournaments.values()) {
@@ -2209,7 +2209,8 @@ final class Tournaments {
 				continue;
 			}
 			boolean past = pastCutoff(tournament, now);
-			if (!past && tournament.status() == TournamentStatus.REGISTERING) {
+			// a Swiss between its rounds gives the client games once the next round is paired (F36)
+			if (!past && (tournament.status() == TournamentStatus.REGISTERING || roundsToPair(tournament))) {
 				return false;
 			}
 			for (Pairing pairing : tournament.pairings()) {
