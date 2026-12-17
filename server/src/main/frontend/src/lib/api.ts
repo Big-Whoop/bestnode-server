@@ -391,6 +391,8 @@ export const accountApi = {
   newToken: (name: string) => call<NewToken>('POST', `/api/account/clients/${encodeURIComponent(name)}/token`),
   renameClient: (name: string, to: string) =>
     call<AccountClient>('PUT', `/api/account/clients/${encodeURIComponent(name)}`, { name: to }),
+  /** Sets the signed-in user's language (F48): a language file's code, or null for the browser's. */
+  setLanguage: (language: string | null) => call<void>('PUT', '/api/account/language', { language }),
   setMachine: (name: string, machine: string) =>
     call<void>('PUT', `/api/account/clients/${encodeURIComponent(name)}/machine`, { machine }),
   deleteClient: (name: string) => call<void>('DELETE', `/api/account/clients/${encodeURIComponent(name)}`),

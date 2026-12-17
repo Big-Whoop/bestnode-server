@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+import { Rich } from '@/components/Rich';
 import { useEffect, useRef, useState } from 'react';
 import { Field, input, NewPassword, Notice, Panel, Problem, useSubmit } from '@/components/Form';
 import { Link } from '@/components/Link';
@@ -29,7 +31,7 @@ export function SignInPage() {
   const search = window.location.search;
   const unconfirmed = submit.problems.confirmation;
   return (
-    <Panel title="Sign in">
+    <Panel title={t('auth.signIn')}>
       <form
         className="flex flex-col gap-3"
         onSubmit={(event) => {
@@ -45,50 +47,56 @@ export function SignInPage() {
             });
         }}
       >
-        <Field label="Username or e-mail address">
+        <Field label={t('auth.login')}>
           <input className={input} autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} />
         </Field>
-        <Field label="Password">
+        <Field label={t('auth.password')}>
           <input className={input} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={stay} onChange={(e) => setStay(e.target.checked)} />
-          Stay signed in
+          {t('auth.stay')}
         </label>
         <Problem text={submit.failure} />
         {unconfirmed && (
           <div className="flex flex-col gap-2 rounded-md bg-warning/10 px-3 py-2 text-sm">
             <span>{unconfirmed}</span>
             {resent ? (
-              <span>If the address belongs to an account, a new confirmation mail is on its way.</span>
+              <span>{t('auth.resent')}</span>
             ) : (
               <Button
                 type="button"
                 variant="outline"
                 className="self-start"
                 disabled={!login.includes('@')}
-                title={login.includes('@') ? undefined : 'Sign in with your e-mail address to get a new mail'}
+                title={login.includes('@') ? undefined : t('auth.resendTitle')}
                 onClick={() => accountApi.resend(login.trim()).then(() => setResent(true))}
               >
-                Send the confirmation mail again
+                {t('auth.resend')}
               </Button>
             )}
           </div>
         )}
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={submit.busy || !login || !password}>
-            Sign in
+            {t('auth.signIn')}
           </Button>
           <Link href="/password-forgotten" className="text-muted-foreground text-sm hover:underline">
-            Password forgotten?
+            {t('auth.forgotten')}
           </Link>
         </div>
         {site?.registrationOpen && (
           <p className="text-muted-foreground text-sm">
-            No account yet?{' '}
-            <Link href={`/register${connectOf(search) ? `?connect=${connectOf(search)}` : ''}`} className="underline">
-              Register
-            </Link>
+            <Rich
+              k="auth.noAccount"
+              tags={{
+                link: (text) => (
+                  <Link href={`/register${connectOf(search) ? `?connect=${connectOf(search)}` : ''}`} className="underline">
+                    {text}
+                  </Link>
+                ),
+              }}
+            />
           </p>
         )}
       </form>
@@ -106,23 +114,22 @@ export function RegisterPage() {
   const connect = connectOf(window.location.search);
   if (site && !site.registrationOpen) {
     return (
-      <Panel title="Register">
-        <p className="text-sm">Registration on this site is closed. Ask its operator for an account.</p>
+      <Panel title={t('auth.register')}>
+        <p className="text-sm">{t('auth.closed')}</p>
       </Panel>
     );
   }
   if (sentTo) {
     return (
-      <Panel title="Check your mail">
+      <Panel title={t('auth.checkMail')}>
         <Notice>
-          A mail to {sentTo} has a link that confirms your account. It works for 24 hours.
-          {connect && ' The link brings you back to approving your client.'}
+          {t(connect ? 'auth.sentConnect' : 'auth.sent', { address: sentTo })}
         </Notice>
       </Panel>
     );
   }
   return (
-    <Panel title="Register">
+    <Panel title={t('auth.register')}>
       <form
         className="flex flex-col gap-3"
         onSubmit={(event) => {
@@ -131,20 +138,20 @@ export function RegisterPage() {
           void submit.run(() => accountApi.register(username.trim(), address, password, connect)).then((ok) => ok && setSentTo(address));
         }}
       >
-        <Field label="Username" problem={submit.problems.username} hint="3 to 32 of a-z, 0-9, _ and -, starting with a letter; everyone sees it">
+        <Field label={t('auth.username')} problem={submit.problems.username} hint={t('auth.usernameHint')}>
           <input className={input} autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} />
         </Field>
-        <Field label="E-mail address" problem={submit.problems.email}>
+        <Field label={t('auth.email')} problem={submit.problems.email}>
           <input className={input} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <NewPassword value={password} onChange={setPassword} problem={submit.problems.password} />
         <Problem text={submit.failure} />
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={submit.busy || !username || !email || !passwordOk(password)}>
-            Register
+            {t('auth.register')}
           </Button>
           <Link href={`/sign-in${connect ? `?connect=${connect}&next=${encodeURIComponent(`/connect?code=${connect}`)}` : ''}`} className="text-muted-foreground text-sm hover:underline">
-            I have an account
+            {t('auth.haveAccount')}
           </Link>
         </div>
       </form>
@@ -164,7 +171,7 @@ export function ConfirmPage() {
     sent.current = true;
     const { token, connect } = fragmentOf(window.location.hash);
     if (!token) {
-      setFailure('The link has no token. Open the link from the mail again.');
+      setFailure(t('auth.noToken'));
       return;
     }
     window.history.replaceState(null, '', '/confirm');
@@ -177,16 +184,25 @@ export function ConfirmPage() {
       .catch((error: Error) => setFailure(error.message));
   }, [refresh]);
   return (
-    <Panel title="Confirm your account">
+    <Panel title={t('auth.confirmTitle')}>
       {failure ? (
         <>
           <Problem text={failure} />
           <p className="text-sm">
-            A link works once and for 24 hours. <Link href="/sign-in" className="underline">Sign in</Link> to get a new one.
+            <Rich
+              k="auth.linkOnce"
+              tags={{
+                link: (text) => (
+                  <Link href="/sign-in" className="underline">
+                    {text}
+                  </Link>
+                ),
+              }}
+            />
           </p>
         </>
       ) : (
-        <p className="text-muted-foreground text-sm">Confirming…</p>
+        <p className="text-muted-foreground text-sm">{t('auth.confirming')}</p>
       )}
     </Panel>
   );
@@ -197,9 +213,9 @@ export function PasswordForgottenPage() {
   const [sent, setSent] = useState(false);
   const submit = useSubmit();
   return (
-    <Panel title="Password forgotten">
+    <Panel title={t('auth.forgottenTitle')}>
       {sent ? (
-        <Notice>If {email.trim()} belongs to an account, a mail with a link to set a new password is on its way. The link works once, within an hour.</Notice>
+        <Notice>{t('auth.resetSent', { address: email.trim() })}</Notice>
       ) : (
         <form
           className="flex flex-col gap-3"
@@ -208,12 +224,12 @@ export function PasswordForgottenPage() {
             void submit.run(() => accountApi.requestReset(email.trim())).then((ok) => ok && setSent(true));
           }}
         >
-          <Field label="E-mail address" problem={submit.problems.email}>
+          <Field label={t('auth.email')} problem={submit.problems.email}>
             <input className={input} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
           <Problem text={submit.failure} />
           <Button type="submit" className="self-start" disabled={submit.busy || !email}>
-            Send the link
+            {t('auth.sendLink')}
           </Button>
         </form>
       )}
@@ -233,8 +249,8 @@ export function ResetPage() {
     }
   }, []);
   return (
-    <Panel title="Set a new password">
-      {!token && <Problem text="The link has no token. Open the link from the mail again." />}
+    <Panel title={t('auth.newPasswordTitle')}>
+      {!token && <Problem text={t('auth.noToken')} />}
       <form
         className="flex flex-col gap-3"
         onSubmit={(event) => {
@@ -247,10 +263,10 @@ export function ResetPage() {
           });
         }}
       >
-        <NewPassword value={password} onChange={setPassword} problem={submit.problems.password} label="New password" />
+        <NewPassword value={password} onChange={setPassword} problem={submit.problems.password} label={t('auth.newPassword')} />
         <Problem text={submit.problems.token ?? submit.failure} />
         <Button type="submit" className="self-start" disabled={submit.busy || !token || !passwordOk(password)}>
-          Set the password
+          {t('auth.setPassword')}
         </Button>
       </form>
     </Panel>
@@ -270,7 +286,7 @@ export function SetupPage() {
   const submit = useSubmit();
   const mismatch = repeated !== '' && repeated !== password;
   return (
-    <Panel title="Set up your account">
+    <Panel title={t('auth.setupTitle')}>
       <form
         className="flex flex-col gap-3"
         onSubmit={(event) => {
@@ -284,23 +300,22 @@ export function SetupPage() {
         }}
       >
         <p className="text-sm">
-          You signed in with the initial password from the server&apos;s log. Choose your username, give an e-mail
-          address for password resets and set a password of your own. Until then this account can do nothing else.
+          {t('auth.setupText')}
         </p>
-        <Field label="Username" problem={submit.problems.username} hint="admin, or 3 to 32 of a-z, 0-9, _ and -, starting with a letter; everyone sees it">
+        <Field label={t('auth.username')} problem={submit.problems.username} hint={t('auth.setupUsernameHint')}>
           <input className={input} autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} />
         </Field>
-        <Field label="E-mail address" problem={submit.problems.email} hint="for password resets; it counts as confirmed">
+        <Field label={t('auth.email')} problem={submit.problems.email} hint={t('auth.setupEmailHint')}>
           <input className={input} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
-        <NewPassword value={password} onChange={setPassword} problem={submit.problems.password} label="New password" />
-        <Field label="New password again" problem={mismatch ? 'The two passwords differ.' : undefined}>
+        <NewPassword value={password} onChange={setPassword} problem={submit.problems.password} label={t('auth.newPassword')} />
+        <Field label={t('auth.again')} problem={mismatch ? t('auth.differ') : undefined}>
           <input className={input} type="password" autoComplete="new-password" value={repeated} onChange={(e) => setRepeated(e.target.value)} />
         </Field>
         <Problem text={submit.failure} />
         <div>
           <Button type="submit" disabled={submit.busy || !username || !email || !passwordOk(password) || repeated !== password}>
-            Set up
+            {t('auth.setUp')}
           </Button>
         </div>
       </form>
