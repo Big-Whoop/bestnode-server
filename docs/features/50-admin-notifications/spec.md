@@ -1,6 +1,6 @@
 # F50: Admin notifications
 
-- **Status:** draft
+- **Status:** built
 - **Repositories:** server only. The protocol and the client do not change.
 - **Builds on:** F05 (accounts, registration, mail, site settings), F13 (admins), F42 (*Users* page).
 

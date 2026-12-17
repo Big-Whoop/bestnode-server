@@ -1205,6 +1205,49 @@ export interface OnlineView {
   users: OnlineUser[];
 }
 
+/** The header's links to the site's own pages (F47). */
+export interface PagesHeader {
+  pages: { slug: string; title: string }[];
+  /** Whether the contact form is on. */
+  contact: boolean;
+  /** The path name of the published privacy notice, if any. */
+  privacy: string | null;
+}
+
+/** A page to show (F47): its Markdown already as safe HTML from the server. */
+export interface SitePageView {
+  slug: string;
+  title: string;
+  html: string;
+  updatedAt: string;
+}
+
+/** A page as admins edit it (F47). */
+export interface SitePage {
+  id: string;
+  slug: string;
+  title: string;
+  body: string;
+  published: boolean;
+  position: number;
+  privacy: boolean;
+  updatedAt: string;
+}
+
+/** The contact form's settings, for admins (F47). */
+export interface ContactSettings {
+  recipients: string[];
+  guests: boolean;
+  /** Whether this server sends mail at all. */
+  mail: boolean;
+}
+
+/** The contact form for this visitor (F47). */
+export interface ContactState {
+  open: boolean;
+  allowed: boolean;
+}
+
 /** One side of a running game with its setup's place on the site (F49). */
 export interface StrongSide {
   /** `<client>/<engine>`, as the tournament names it. */

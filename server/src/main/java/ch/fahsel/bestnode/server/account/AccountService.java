@@ -61,8 +61,11 @@ class AccountService {
 
 	private final SiteProperties site;
 
+	private final AdminNotifications notifications;
+
 	AccountService(AccountStore store, Passwords passwords, Sessions sessions, Mailer mailer, Throttle throttle,
-			ReactiveAuthenticationManager authentication, AccountProperties properties, SiteProperties site) {
+			ReactiveAuthenticationManager authentication, AccountProperties properties, SiteProperties site,
+			AdminNotifications notifications) {
 		this.store = store;
 		this.passwords = passwords;
 		this.sessions = sessions;
@@ -71,6 +74,7 @@ class AccountService {
 		this.authentication = authentication;
 		this.properties = properties;
 		this.site = site;
+		this.notifications = notifications;
 	}
 
 	// Registration
@@ -168,7 +172,10 @@ class AccountService {
 			Instant now = Instant.now();
 			return store.useToken("confirm", Secrets.hash(token), now)
 				.switchIfEmpty(Mono.error(Refusal.invalid("token", "this link is used up or has expired")))
-				.flatMap(userId -> store.confirm(userId, now).then(store.userById(userId)))
+				.flatMap(userId -> store.confirm(userId, now)
+					.flatMap(first -> store.userById(userId)
+						.flatMap(user -> first && !user.disabled() ? notifications.registrationConfirmed(user, now).thenReturn(user)
+								: Mono.just(user))))
 				.filter(user -> !user.disabled())
 				.switchIfEmpty(Mono.error(Refusal.invalid("token", "this account is disabled")))
 				.flatMap(user -> {
@@ -280,6 +287,7 @@ class AccountService {
 						.switchIfEmpty(Mono.error(Refusal.invalid("token", "this link is used up or has expired")))
 						.then(store.setPassword(user.id(), newHash)))
 					.then(store.confirm(user.id(), now))
+					.flatMap(first -> first ? notifications.registrationConfirmed(user, now) : Mono.<Void>empty())
 					.then(store.deleteSessions(user.id(), null))
 					.then(sessions.start(exchange, user.id(), true))
 					.then(store.userById(user.id()))

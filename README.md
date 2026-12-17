@@ -32,7 +32,8 @@ runs next to the engines is [bestnode-client](https://github.com/Big-Whoop/bestn
 - **Spectating**: live boards with clocks, evaluation graph and MultiPV arrows, a grid of up to 12 running games,
   following a tournament from game to game.
 - **Accounts**: registration with e-mail confirmation, clients signed in by device authorization, tournament owners
-  and visibility.
+  and visibility; admins get a mail about each newly confirmed registration at the notification address they set
+  on *Site settings*.
 
 The feature plan and every spec are in [`docs/features/`](docs/features/README.md), the decisions in
 [`docs/decisions/`](docs/decisions/README.md), the architecture in [`ARCHITECTURE.md`](ARCHITECTURE.md).

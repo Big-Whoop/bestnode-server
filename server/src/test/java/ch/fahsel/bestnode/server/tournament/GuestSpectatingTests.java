@@ -38,6 +38,11 @@ class GuestSpectatingTests {
 		guest.get().uri("/").exchange().expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status)
 			.isNotEqualTo(401));
 
+		// F47: the operator's pages and the contact form stay reachable
+		guest.get().uri("/api/pages").exchange().expectStatus().isOk();
+		guest.get().uri("/api/contact").exchange().expectStatus().isOk();
+		guest.get().uri("/api/pages/missing").exchange().expectStatus().isNotFound();
+
 		var user = TestAccounts.http(port, database, "watcher");
 		user.get().uri("/api/tournaments").exchange().expectStatus().isOk();
 		user.get().uri("/api/games").exchange().expectStatus().isOk();
