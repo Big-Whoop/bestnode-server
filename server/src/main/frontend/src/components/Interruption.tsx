@@ -1,7 +1,10 @@
+import { useEffect } from 'react';
 import { Link } from '@/components/Link';
 import { Card, CardContent } from '@/components/ui/card';
 import { fetchGames, tournamentsApi, usePolled } from '@/lib/api';
 import { moveNumber } from '@/lib/positions';
+import { forgetInterrupted, sawInterrupted } from '@/lib/reconnect';
+import { navigate } from '@/lib/router';
 import type { GameView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -28,11 +31,18 @@ export function GameInterruption({ id, view }: { id: string; view: GameView }) {
     lookUp && tournamentId ? 10_000 : null,
     [lookUp, tournamentId],
   );
+  const replacement = view.end?.continuedBy ?? running?.find((game) => game.header.continues === id)?.header.id ?? null;
+  // A page that saw this game interrupted (and reloaded after the restart) moves on to the replacement game.
+  useEffect(() => {
+    if (interrupted && replacement && sawInterrupted(id)) {
+      forgetInterrupted();
+      navigate(`/games/${encodeURIComponent(replacement)}`);
+    }
+  }, [id, interrupted, replacement]);
   const held = view.status === 'running' ? view.held : null;
   if (away.length === 0 && !interrupted && !continues && !held) {
     return null;
   }
-  const replacement = view.end?.continuedBy ?? running?.find((game) => game.header.continues === id)?.header.id ?? null;
   const pairing = tournament?.games.find((game) => game.gameId === id);
   const continuesSoon = tournament?.status === 'running' && pairing?.status === 'interrupted';
   const stoppedAt = moveNumber(view.header.startFen, view.moves.length);

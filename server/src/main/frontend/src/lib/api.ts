@@ -2,7 +2,7 @@ import { useEffect, useReducer, useState } from 'react';
 import { initialState, reduce, type GameState } from './gameState';
 import { initialTournamentState, reduceTournament, type TournamentState } from './tournamentState';
 import { reduceBoards, type BoardStreamState, type BoardView } from './boards';
-import { LOST, reloadWhenServerBack } from './reconnect';
+import { LOST, noteInterrupted, reloadWhenServerBack } from './reconnect';
 import type {
   OnlineView,
   Account,
@@ -125,6 +125,11 @@ export function useGameStream(id: string): [GameState, (ply: number | null) => v
       dispatch({ type: 'gameEnded', end, at: performance.now() });
       ended = true;
       source.close();
+      if (end.interrupted) {
+        // the server stops (F06): reload once it is back, then go on to the replacement game
+        noteInterrupted(id);
+        reloadWhenServerBack({ afterDown: true });
+      }
     });
     source.onerror = () => {
       if (!ended && source.readyState === EventSource.CLOSED) {

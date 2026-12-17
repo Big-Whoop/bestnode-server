@@ -5,6 +5,10 @@
  * proxy, the reconnect gets an error status (502) instead, and the browser gives the stream up for good. So once a
  * stream that had delivered data is closed, the page asks the server, ever less often, whether it is back, and then
  * reloads: the reload opens every stream again and loads the frontend of the version that now runs.
+ *
+ * A game page learns of a normal restart earlier: the server interrupts its games while it stops, so the stream
+ * ends with an interrupted `gameEnded` while the server still answers. That page waits until the server has been
+ * away once, and after the reload it moves on to the replacement game as soon as there is one (F06).
  */
 
 /** What a page says while it waits for the server to come back. */
@@ -35,12 +39,24 @@ const browser: Browser = {
   reload: () => window.location.reload(),
 };
 
-/** Asks until the server answers, then reloads once. */
-export function waitAndReload(using: Browser): void {
+/**
+ * Asks until the server answers, then reloads once. With `afterDown`, the server still answering does not count until
+ * it has failed to answer once: it is on its way down.
+ */
+export function waitAndReload(using: Browser, afterDown = false): void {
+  let wentDown = !afterDown;
   const ask = (waited: number | null) => {
     const ms = nextWaitMs(waited);
     using.wait(ms, () => {
-      void using.isBack().then((back) => (back ? using.reload() : ask(ms)));
+      void using.isBack().then((back) => {
+        if (back && wentDown) {
+          using.reload();
+          return;
+        }
+        wentDown ||= !back;
+        // until it went down, keep asking every second so that a short restart is not missed
+        ask(wentDown ? ms : null);
+      });
     });
   };
   ask(null);
@@ -48,11 +64,44 @@ export function waitAndReload(using: Browser): void {
 
 let waiting = false;
 
-/** Reloads the page once the server answers again; every stream of the page may call it, the page waits only once. */
-export function reloadWhenServerBack(): void {
+/**
+ * Reloads the page once the server answers again; every stream of the page may call it, the page waits only once.
+ * `afterDown` when the server is known to be stopping but may still answer.
+ */
+export function reloadWhenServerBack({ afterDown = false }: { afterDown?: boolean } = {}): void {
   if (waiting) {
     return;
   }
   waiting = true;
-  waitAndReload(browser);
+  waitAndReload(browser, afterDown);
+}
+
+/** Where the page keeps, across its reload, the game it saw interrupted. */
+const INTERRUPTED_KEY = 'bestnode.interrupted';
+
+/** Notes that this page saw `game` interrupted by a stopping server, so that it follows the replacement game. */
+export function noteInterrupted(game: string): void {
+  try {
+    window.sessionStorage.setItem(INTERRUPTED_KEY, game);
+  } catch {
+    // no storage: the page stays on the interrupted game, which links the replacement
+  }
+}
+
+/** Whether this page saw `game` interrupted and has not moved on to its replacement game yet. */
+export function sawInterrupted(game: string): boolean {
+  try {
+    return window.sessionStorage.getItem(INTERRUPTED_KEY) === game;
+  } catch {
+    return false;
+  }
+}
+
+/** Forgets the interrupted game once the page moved on, so that it moves on only once. */
+export function forgetInterrupted(): void {
+  try {
+    window.sessionStorage.removeItem(INTERRUPTED_KEY);
+  } catch {
+    // no storage, nothing kept
+  }
 }
