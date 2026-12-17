@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chipStates, connectedFor, DEFAULT_CHIPS, filterTree, gameCounts, loweringText, memory, summary } from '@/lib/online';
+import { chipStates, connectedFor, DEFAULT_CHIPS, filterTree, hiddenByStates, gameCounts, loweringText, memory, summary } from '@/lib/online';
 import type { OnlineEngine, OnlineUser } from '@/lib/types';
 
 function engine(name: string, state: OnlineEngine['state']): OnlineEngine {
@@ -55,6 +55,14 @@ describe('online overview', () => {
     const tree = filterTree(USERS, '', chipStates(new Set(DEFAULT_CHIPS)));
     expect(tree.map((user) => user.username)).toEqual(['peter', 'bob']);
     expect(tree[0].clients.map((client) => client.name)).toEqual(['peter/ryzen']);
+  });
+
+  it('keeps a client still starting its engines under Playing and counts the hidden engines', () => {
+    const fresh: OnlineUser[] = [{ username: 'dana', clients: [{ name: 'dana/pc', connectedAt: '2026-12-16T09:30:00Z', engines: [] }] }];
+    expect(filterTree(fresh, '', chipStates(new Set(DEFAULT_CHIPS))).map((user) => user.username)).toEqual(['dana']);
+    expect(filterTree(fresh, '', new Set(['idle']))).toEqual([]);
+    expect(hiddenByStates(USERS, chipStates(new Set(DEFAULT_CHIPS)))).toBe(1);
+    expect(hiddenByStates(USERS, new Set())).toBe(0);
   });
 
   it('keeps a matching user with all their engines and matching engines elsewhere', () => {

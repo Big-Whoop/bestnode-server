@@ -3,7 +3,7 @@ import { Link } from '@/components/Link';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { useOnlineStream } from '@/lib/api';
 import { formatClock } from '@/lib/clock';
-import { chipStates, CHIPS, connectedFor, DEFAULT_CHIPS, engineCount, filterTree, gameCounts, loweringText, memory, STATE_LABEL, summary, waitsFor } from '@/lib/online';
+import { chipStates, CHIPS, connectedFor, DEFAULT_CHIPS, engineCount, filterTree, gameCounts, hiddenByStates, loweringText, memory, STATE_LABEL, summary, waitsFor } from '@/lib/online';
 import { useSession } from '@/lib/session';
 import type { Footprint, OnlineClient, OnlineEngine, OnlineGame, OnlineState, OnlineUser } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -265,7 +265,9 @@ export function OnlinePage() {
     setFolded({ ...Object.fromEntries(Object.entries(folded).filter(([each]) => present.has(each))), [key]: !isFolded(key) });
   const keys = view.users.flatMap((user) => [`user:${user.username}`, ...user.clients.map((client) => `client:${client.name}`)]);
   const setAll = (value: boolean) => setFolded(Object.fromEntries(keys.map((key) => [key, value])));
-  const users = filterTree(view.users, query, chipStates(states));
+  const chosen = chipStates(states);
+  const users = filterTree(view.users, query, chosen);
+  const hidden = hiddenByStates(view.users, chosen);
   const elapsed = Math.max(0, now - receivedAt);
   const engines = view.users.flatMap((user) => user.clients.filter((client) => client.connectedAt != null).flatMap((client) => client.engines)).length;
   return (
@@ -323,7 +325,11 @@ export function OnlinePage() {
           })}
         </div>
         {users.length === 0 && (
-          <p className="py-3 text-sm text-muted-foreground">{view.users.length === 0 ? 'Nobody is connected.' : 'Nothing matches the filter.'}</p>
+          <p className="py-3 text-sm text-muted-foreground">{view.users.length === 0
+              ? 'Nobody is connected.'
+              : !query.trim() && hidden > 0
+                ? `${hidden} ${hidden === 1 ? 'engine is' : 'engines are'} hidden by the chosen states; choose Idle to see ${hidden === 1 ? 'it' : 'them'}.`
+                : 'Nothing matches the filter.'}</p>
         )}
         {users.map((user) => (
           <UserNode key={user.username} user={user} folded={isFolded} toggle={toggle} now={now} elapsed={elapsed} admin={admin} />

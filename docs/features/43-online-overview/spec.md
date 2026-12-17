@@ -199,6 +199,8 @@ view from the latest state filtered by what the viewer may see. No table, no mig
 
 1. A client that connects appears on `/online` within 2 seconds with its `user/client` and connected-since, for
    admins also its software and protocol version; when it disconnects it disappears within 2 seconds.
+   (Since 2026-12-17 the page opens without *Idle*: a client whose engines are all idle shows once *Idle* is chosen,
+   and the empty tree says how many engines the chips hide.)
 2. An engine of a connected client with no entry in a running tournament and no game is **idle**.
 3. An engine with an entry in a running tournament and no game is **reserved**, names the tournament and what its
    next game waits for, and its footprint counts in the client's "reserved" bar.

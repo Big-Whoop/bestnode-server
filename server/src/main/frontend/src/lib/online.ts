@@ -104,7 +104,7 @@ function engineMatches(engine: OnlineEngine, text: string, states: Set<OnlineSta
 /**
  * The tree cut to the filter: a user or client whose name matches keeps all its engines that are in the chosen
  * states; otherwise only the engines that match remain, with their parents. Users without a client match by name
- * when no state or idle is chosen.
+ * when no state or idle is chosen; a connected client still starting its engines matches when starting is chosen.
  */
 export function filterTree(users: OnlineUser[], query: string, states: Set<OnlineState>): OnlineUser[] {
   const text = query.trim().toLowerCase();
@@ -118,7 +118,8 @@ export function filterTree(users: OnlineUser[], query: string, states: Set<Onlin
     for (const client of user.clients) {
       const clientMatches = userMatches || client.name.toLowerCase().includes(text);
       const engines = client.engines.filter((engine) => engineMatches(engine, clientMatches ? '' : text, states));
-      if (engines.length > 0) {
+      const startingEngines = client.connectedAt != null && client.engines.length === 0 && states.has('starting');
+      if (engines.length > 0 || (startingEngines && clientMatches)) {
         clients.push({ ...client, engines });
       }
     }
@@ -129,6 +130,16 @@ export function filterTree(users: OnlineUser[], query: string, states: Set<Onlin
     }
   }
   return result;
+}
+
+/** How many engines of connected clients the state filter hides, none when no state is chosen. */
+export function hiddenByStates(users: OnlineUser[], states: Set<OnlineState>): number {
+  if (states.size === 0) {
+    return 0;
+  }
+  return users
+    .flatMap((user) => user.clients.filter((client) => client.connectedAt != null).flatMap((client) => client.engines))
+    .filter((engine) => !states.has(engine.state)).length;
 }
 
 /** The engines on the page. */
