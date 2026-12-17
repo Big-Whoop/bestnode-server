@@ -86,3 +86,4 @@ numbers in merged specs stay valid.
 | F48 | Languages | The web UIs, the client's tray and the server's mails and errors in the user's language: from the browser, settable in the account; one translation file per language, English and German (Swiss spelling) first. |
 | F49 | Follow the strongest | Follow goes after the strongest engine: in the tournament by its standings, or on the whole site by the rankings, into the strongest game being played, with the dialogs and waits of every follow. |
 | F50 | Admin notifications | An admin enters one e-mail address on *Site settings*; the server mails it about events admins should know of, first and for now only each new user registration. |
+| F51 | Period rankings | Besides all time, rankings per month, season and year of setups and users, each its own fit over the games that ended in it; finished periods frozen with their winners and kept in a hall of fame. |
