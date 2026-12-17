@@ -174,7 +174,7 @@ function PageEditor({ page, onSaved, onDeleted }: { page: SitePage; onSaved: () 
           Save
         </Button>
         <Button variant="outline" disabled={submit.busy || !validSlug(slug)} onClick={() => save({ published: !page.published })}>
-          {page.published ? 'Unpublish' : changed ? 'Save and publish' : 'Publish'}
+          {page.published ? (changed ? 'Save and unpublish' : 'Unpublish') : changed ? 'Save and publish' : 'Publish'}
         </Button>
         {confirmDelete ? (
           <>

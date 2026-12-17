@@ -12,14 +12,28 @@ import type { ContactState, SitePageView } from '@/lib/types';
 export function SitePage({ slug }: { slug: string }) {
   const [page, setPage] = useState<SitePageView | null>(null);
   const [missing, setMissing] = useState(false);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
+    setMissing(false);
+    setFailed(false);
     pagesApi
       .page(slug)
       .then(setPage)
       .catch((error: Error) => {
-        setMissing(error instanceof RequestFailed && error.failure.status === 404);
+        const notFound = error instanceof RequestFailed && error.failure.status === 404;
+        setMissing(notFound);
+        setFailed(!notFound);
       });
   }, [slug]);
+  if (failed) {
+    return (
+      <Card className="mx-auto max-w-2xl">
+        <CardContent className="py-4 text-sm">
+          <Problem text="The page could not be loaded. Try again later." />
+        </CardContent>
+      </Card>
+    );
+  }
   if (missing) {
     return (
       <Card className="mx-auto max-w-2xl">

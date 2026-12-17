@@ -130,6 +130,7 @@ class ContactForm {
 				LOG.info("A contact message from {} looked automatic and was dropped", ip);
 				return Mono.empty();
 			}
+			// A speed bump, not a quota: a message counts once it passed the checks, even if the mail then fails.
 			throttle.check("contact:ip:" + ip, PER_VISITOR, VISITOR_WINDOW, now);
 			throttle.check("contact:email:" + Usernames.normalEmail(address), PER_VISITOR, VISITOR_WINDOW, now);
 			throttle.check("contact:site", PER_SITE, SITE_WINDOW, now);

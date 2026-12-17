@@ -19,7 +19,7 @@
 | 9 | Without recipients or mail the form is off, `POST /api/contact` answers `503`, no *Contact* in the header | `SitePagesApiTests#aGuestWritesToTheRecipientsWhoStayHidden` (`open` false and `503` before recipients are set, `contact` true after); the header shows *Contact* only when `contact` is true (`App.tsx`) | pass |
 | 10 | Registration, client approval and account closing link the published privacy page, otherwise no link | `SitePagesApiTests#onePageIsThePrivacyNotice…` (`privacy` only once published); `PrivacyLink` renders nothing without it; screenshot `03` | pass |
 
-Also checked: guests off on *Site settings* (`#withGuestsOffOnlySignedInUsersWrite`), the admin's test message
+Also checked: guests off on *Site settings* (`#withGuestsOffOnlySignedInUsersWrite`), the limit per sender address (`#theFourthMessageFromOneAddressWithinAnHourIsRefusedFromAnyVisitor`), a taken path answering `409` (`#twoPagesCannotTakeOnePath`), the admin's test message
 (`#anAdminSendsATestMessage`), at most 20 pages and unique paths (`#atMostTwentyPages`,
 `#pagesKeepTheirOrderAndPathsStayUnique`). Only existing named palette colours are used (`palette.test.ts`
 unchanged and green).
@@ -30,6 +30,12 @@ Screenshots in [`verification/`](verification/), taken with the web UI on Vite a
 
 ## Deviations from the spec
 
-- No transactions: creating, moving and marking a page are a few single statements, as elsewhere in the server; the
-  unique indexes on `slug` and on the marked privacy page keep the table consistent if two admins race.
+- No transactions, as elsewhere in the server: marking the privacy page is one statement, and a path taken by another
+  admin between check and write is refused by the unique index and answered `409`.
 - The mail of the contact form is plain text; the subject is `[<site name>] Contact: <subject>`.
+- The contact settings have their own endpoints (`GET`/`PUT /api/admin/contact`, `POST /api/admin/contact/test`
+  for a test message) and are stored as the site settings `contact.recipients` and `contact.guests`; visitors read
+  only whether the form is open (`GET /api/contact`). `GET /api/pages` also names the privacy page, for the links of
+  criterion 10.
+- The subject of a contact message is required (1 to 120 characters), like the message itself.
+- A message counts towards the limits once it passed the checks, even if the mail then fails.

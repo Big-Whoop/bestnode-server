@@ -1,13 +1,16 @@
 package ch.fahsel.bestnode.server.account;
 
 import io.r2dbc.spi.Readable;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -85,7 +88,8 @@ class SitePages {
 							""")
 						.bind("id", id).bind("slug", slug).bind("title", title).bind("body", body)
 						.bind("position", (int) count[1] + 1).bind("by", admin.id()).bind("at", Instant.now())
-						.then())
+						.then()
+						.onErrorMap(DataIntegrityViolationException.class, SitePages::slugTaken))
 					.then(Mono.fromRunnable(() -> LOG.info("{} created the page /p/{}", admin.username(), slug)))
 					.then(byId(id));
 			});
@@ -99,20 +103,24 @@ class SitePages {
 			String body = edit.body() == null ? page.body() : body(edit.body());
 			boolean published = edit.published() == null ? page.published() : edit.published();
 			boolean privacy = edit.privacy() == null ? page.privacy() : edit.privacy();
-			Mono<Void> unmark = privacy && !page.privacy()
-					? database.sql("update site_page set privacy = false where privacy and id <> :id").bind("id", id).then()
-					: Mono.empty();
+			// One statement, so that two admins marking two pages at once cannot both win.
+			Mono<Void> mark = privacy == page.privacy() ? Mono.empty()
+					: privacy
+							? database.sql("update site_page set privacy = (id = :id) where privacy or id = :id")
+								.bind("id", id).then()
+							: database.sql("update site_page set privacy = false where id = :id").bind("id", id).then();
 			Mono<Void> update = database.sql("""
 					update site_page set slug = :slug, title = :title, body = :body, published = :published,
-					    privacy = :privacy, updated_by = :by, updated_at = :at
+					    updated_by = :by, updated_at = :at
 					where id = :id
 					""")
 				.bind("id", id).bind("slug", slug).bind("title", title).bind("body", body).bind("published", published)
-				.bind("privacy", privacy).bind("by", admin.id()).bind("at", Instant.now())
-				.then();
+				.bind("by", admin.id()).bind("at", Instant.now())
+				.then()
+				.onErrorMap(DataIntegrityViolationException.class, SitePages::slugTaken);
 			Mono<Void> move = edit.position() == null ? Mono.empty() : move(id, edit.position());
 			return slugFree(slug, id)
-				.then(unmark).then(update).then(move)
+				.then(update).then(mark).then(move)
 				.then(Mono.fromRunnable(() -> LOG.info("{} changed the page /p/{}", admin.username(), slug)))
 				.then(byId(id));
 		});
@@ -151,7 +159,12 @@ class SitePages {
 			.all()
 			.filter(other -> !other.equals(except))
 			.hasElements()
-			.flatMap(taken -> taken ? Mono.error(Refusal.conflict("slug", "another page has this path")) : Mono.empty());
+			.flatMap(taken -> taken ? Mono.error(slugTaken(null)) : Mono.empty());
+	}
+
+	/** A slug taken between the check and the write: the unique index refuses it. */
+	private static Refusal slugTaken(Throwable cause) {
+		return Refusal.conflict("slug", "another page has this path");
 	}
 
 	private static String title(String title) {
@@ -179,9 +192,9 @@ class SitePages {
 
 	/** A path name from a title: "Privacy notice" becomes "privacy-notice". */
 	static String slugOf(String title) {
-		String slug = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFD)
+		String slug = Normalizer.normalize(title, Normalizer.Form.NFD)
 			.replaceAll("\\p{M}", "")
-			.toLowerCase(java.util.Locale.ROOT)
+			.toLowerCase(Locale.ROOT)
 			.replaceAll("[^a-z0-9]+", "-")
 			.replaceAll("^-+|-+$", "");
 		slug = slug.length() > 40 ? slug.substring(0, 40).replaceAll("-+$", "") : slug;

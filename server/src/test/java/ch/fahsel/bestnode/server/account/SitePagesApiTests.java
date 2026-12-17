@@ -172,6 +172,25 @@ class SitePagesApiTests {
 	}
 
 	@Test
+	void theFourthMessageFromOneAddressWithinAnHourIsRefusedFromAnyVisitor() {
+		admin().put().uri("/api/admin/contact").bodyValue(Map.of("recipients", "op@example.org")).exchange()
+			.expectStatus().isOk();
+		for (int i = 1; i <= ContactForm.PER_VISITOR; i++) {
+			send(guest(), "192.0.2." + i, "same@example.org").expectStatus().isAccepted();
+		}
+		send(guest(), "192.0.2.99", "Same@Example.org").expectStatus().isEqualTo(429);
+	}
+
+	@Test
+	void twoPagesCannotTakeOnePath() {
+		WebTestClient admin = admin();
+		String first = create(admin, Map.of("title", "First"));
+		create(admin, Map.of("title", "Second"));
+		admin.put().uri("/api/admin/pages/" + first).bodyValue(Map.of("slug", "second")).exchange()
+			.expectStatus().isEqualTo(409).expectBody().jsonPath("$.field").isEqualTo("slug");
+	}
+
+	@Test
 	void botsAreAnsweredButNothingIsSent(CapturedOutput output) {
 		admin().put().uri("/api/admin/contact").bodyValue(Map.of("recipients", "op@example.org")).exchange()
 			.expectStatus().isOk();
