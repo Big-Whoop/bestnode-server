@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { FollowDialogs, FollowSelect, useFollow } from '@/components/Follow';
 import { Link } from '@/components/Link';
@@ -28,7 +29,7 @@ function Title({ view }: { view: TournamentView }) {
         {settings.variant === 'chess960' ? ' · Chess960' : ''} · {settingsShortForm(settings)}
       </p>
       <p className="text-muted-foreground truncate text-xs">
-        MultiPV {settings.multiPv} · Ponder {settings.ponder ? 'on' : 'off'}
+        {t('live.multiPv', { count: settings.multiPv, ponder: settings.ponder ? t('common.on') : t('common.off') })}
       </p>
     </div>
   );
@@ -81,7 +82,7 @@ function ActiveGame({
               href={`/games/${encodeURIComponent(game.gameId!)}`}
               className="rounded bg-info-strong px-1.5 text-xs font-semibold text-info-foreground uppercase hover:bg-info-strong/85"
             >
-              live
+              {t('rounds.live')}
             </Link>
           </div>
           <div className="text-muted-foreground font-mono text-xs tabular-nums">{Number.isNaN(started) ? '–' : formatDuration(Math.max(0, now - started))}</div>
@@ -98,7 +99,7 @@ function CompactStandings({ view, current }: { view: TournamentView; current: st
   const { standings } = view.standings;
   const name = displayNames(view.entries);
   if (standings.length === 0) {
-    return <p className="text-muted-foreground px-3 py-2 text-sm">No standings yet.</p>;
+    return <p className="text-muted-foreground px-3 py-2 text-sm">{t('live.noStandings')}</p>;
   }
   return (
     <ol className="py-1 text-sm tabular-nums">
@@ -163,7 +164,7 @@ export function LiveTournament({
   if (!view) {
     return (
       <Card>
-        <CardContent className="text-muted-foreground text-sm">{state.error ?? 'Loading the tournament…'}</CardContent>
+        <CardContent className="text-muted-foreground text-sm">{state.error ?? t('live.loading')}</CardContent>
       </Card>
     );
   }
@@ -191,9 +192,9 @@ export function LiveTournament({
         <CardContent className="text-sm">
           {view.games.length === 0 ? (
             <div className="flex items-center justify-between gap-2">
-              <span>No rounds yet</span>
+              <span>{t('live.noRounds')}</span>
               <Button variant="outline" className="h-7 px-2" onClick={onDetails}>
-                Details
+                {t('live.details')}
               </Button>
             </div>
           ) : (
@@ -201,7 +202,7 @@ export function LiveTournament({
               view={view}
               action={
                 <Button variant="outline" className="h-7 px-2" onClick={onDetails}>
-                  Details
+                  {t('live.details')}
                 </Button>
               }
             />
@@ -210,8 +211,8 @@ export function LiveTournament({
       </Card>
       <SharedLists>
         <SharedList
-          title={<h2 className="font-semibold">Standings</h2>}
-          name="the standings"
+          title={<h2 className="font-semibold">{t('live.standings')}</h2>}
+          name={t('live.standingsName')}
           open={standingsOpen}
           onOpen={setStandingsOpen}
           scrollKey={`${view.id}.compact.standings`}
@@ -219,15 +220,15 @@ export function LiveTournament({
           <CompactStandings view={view} current={current} />
         </SharedList>
         <SharedList
-          title={<h2 className="font-semibold">Running games</h2>}
-          name="the running games"
+          title={<h2 className="font-semibold">{t('live.runningGames')}</h2>}
+          name={t('live.runningGamesName')}
           controls={<span className="text-muted-foreground text-xs tabular-nums">{active.length}</span>}
           open={gamesOpen}
           onOpen={setGamesOpen}
           scrollKey={`${view.id}.compact.games`}
         >
           {active.length === 0 ? (
-            <p className="text-muted-foreground px-3 py-2 text-sm">No game is being played right now.</p>
+            <p className="text-muted-foreground px-3 py-2 text-sm">{t('rounds.noneNow')}</p>
           ) : (
             <div className="flex flex-col gap-2 p-2">
               {active.map((game) => (

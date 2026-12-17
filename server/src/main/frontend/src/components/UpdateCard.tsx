@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useContext, useEffect, useState } from 'react';
 import { SiteUpdateChanged } from '@/components/UpdateNotice';
 import { Field, Problem, input, useSubmit } from '@/components/Form';
@@ -66,64 +67,66 @@ export function UpdateCard() {
   const ended = update && (update.state === 'done' || update.state === 'failed') ? updateNotice(update) : null;
   return (
     <div className="flex flex-col gap-2" data-site-update>
-      <span className="text-sm font-semibold">Update server and clients</span>
+      <span className="text-sm font-semibold">{t('updateCard.title')}</span>
       <ReleaseSection update={update} onSkip={async () => show((await updateApi.skip()).update, true)} />
       {scheduled && update && !update.earlyAccess && (
         <span className="text-sm text-warning">
-          Scheduled {when(update.at)} by {update.by ?? 'an admin'}
-          {update.clientVersion ? `; clients need ${update.clientVersion}` : ''}. Clients reconnect from{' '}
-          {clockTime(update.reconnectAt)}.
+          {t(update.clientVersion ? 'updateCard.scheduledClients' : 'updateCard.scheduled', {
+            when: when(update.at),
+            by: update.by ?? t('updateCard.anAdmin'),
+            version: update.clientVersion ?? '',
+            time: clockTime(update.reconnectAt),
+          })}
         </span>
       )}
-      {underWay && <span className="text-sm text-warning">The update is under way.</span>}
+      {underWay && <span className="text-sm text-warning">{t('updateCard.underWay')}</span>}
       {ended && <span className="text-sm">{ended}</span>}
       {!underWay && (
         <>
           <div className="grid gap-2 sm:grid-cols-3">
-            <Field label="At" problem={submit.problems.at}>
+            <Field label={t('updateCard.at')} problem={submit.problems.at}>
               <input className={input} type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
             </Field>
-            <Field label="Server version" problem={submit.problems.serverVersion}>
+            <Field label={t('updateCard.serverVersion')} problem={submit.problems.serverVersion}>
               <input className={input} placeholder="0.11.0" value={serverVersion} onChange={(e) => setServerVersion(e.target.value)} />
             </Field>
-            <Field label="Client version" problem={submit.problems.clientVersion}>
-              <input className={input} placeholder="keep" value={clientVersion} onChange={(e) => setClientVersion(e.target.value)} />
+            <Field label={t('updateCard.clientVersion')} problem={submit.problems.clientVersion}>
+              <input className={input} placeholder={t('updateCard.keep')} value={clientVersion} onChange={(e) => setClientVersion(e.target.value)} />
             </Field>
           </div>
           {preview && preview.length > 0 && (
             <ul className="flex flex-col gap-0.5 text-sm" data-update-preview>
               {preview.map((cutoff) => (
                 <li key={cutoff.tournamentId}>
-                  {cutoff.name}:{' '}
                   {cutoff.passed
-                    ? `no new game from now on, ${cutoff.notStarted} not started yet`
-                    : `no new game after ${clockTime(cutoff.cutoff)}, ${cutoff.notStarted} not started yet`}
+                    ? t('updateCard.cutoffPassed', { name: cutoff.name, count: cutoff.notStarted })
+                    : t('updateCard.cutoff', { name: cutoff.name, time: clockTime(cutoff.cutoff), count: cutoff.notStarted })}
                 </li>
               ))}
             </ul>
           )}
-          {preview && preview.length === 0 && <span className="text-muted-foreground text-xs">No tournament registers or runs.</span>}
+          {preview && preview.length === 0 && <span className="text-muted-foreground text-xs">{t('updateCard.nothing')}</span>}
           {iso && occurrences.length > 0 && (
             <ul className="flex flex-col gap-0.5 text-sm" data-update-series>
               {occurrences.map((occurrence) => (
                 <li key={`${occurrence.name}-${occurrence.due}`}>
                   {occurrence.due ? (
-                    <>
-                      {occurrence.name} (series): opens {when(occurrence.opensAt)}, starts {clockTime(occurrence.due)}
-                      {new Date(occurrence.due) >= new Date(iso) ? ', after the update' : ''}
-                    </>
+                    t(new Date(occurrence.due) >= new Date(iso) ? 'updateCard.seriesAfterUpdate' : 'updateCard.seriesDue', {
+                      name: occurrence.name,
+                      opens: when(occurrence.opensAt),
+                      time: clockTime(occurrence.due),
+                    })
                   ) : (
-                    `${occurrence.name} (series) may start before the update, when ${occurrence.after ?? 'the one before'} ends`
+                    t('updateCard.seriesMay', { name: occurrence.name, after: occurrence.after ?? t('updateCard.theOneBefore') })
                   )}
                 </li>
               ))}
             </ul>
           )}
           <span className="text-muted-foreground text-xs">
-            Each tournament gets no new game after T − (2 × clock + 120 × increment) − the margin
-            {update ? ` (${Math.round(update.marginMs / 60_000)} min)` : ''}. At T the clients are told to update and to
-            reconnect a little later{update ? ` (at ${clockTime(update.reconnectAt)})` : ''}; games still running continue as
-            replacement games. Without self-update the server then stops: start the new version.
+            {update
+              ? t('updateCard.explainKnown', { minutes: Math.round(update.marginMs / 60_000), time: clockTime(update.reconnectAt) })
+              : t('updateCard.explain')}
           </span>
           <Problem text={submit.failure} />
           <div className="flex flex-wrap gap-2">
@@ -133,21 +136,21 @@ export function UpdateCard() {
                 void submit.run(async () => show((await updateApi.schedule(iso as string, serverVersion, clientVersion)).update, true))
               }
             >
-              {scheduled ? 'Change' : 'Schedule'}
+              {scheduled ? t('updateCard.change') : t('updateCard.schedule')}
             </Button>
             {scheduled && (
               <Button
                 variant="outline"
                 disabled={submit.busy}
                 onClick={() => {
-                  if (window.confirm('Cancel the update? Every tournament assigns games again at once.')) {
+                  if (window.confirm(t('updateCard.cancelQuestion'))) {
                     void submit.run(async () => {
                       show((await updateApi.cancel()).update, true);
                     });
                   }
                 }}
               >
-                Cancel update
+                {t('updateCard.cancel')}
               </Button>
             )}
           </div>

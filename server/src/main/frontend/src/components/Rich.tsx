@@ -11,7 +11,7 @@ export function Rich({
   tags,
 }: {
   k: MessageKey;
-  params?: Record<string, string | number>;
+  params?: Record<string, string | number | null | undefined>;
   tags: Record<string, (children: ReactNode) => ReactNode>;
 }) {
   return <>{rich(t(k, params), tags)}</>;

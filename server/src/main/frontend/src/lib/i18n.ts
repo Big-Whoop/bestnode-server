@@ -13,7 +13,7 @@ export type MessageKey = Exclude<keyof typeof en, '_language' | '_locale'>;
 
 type Plural = Partial<Record<Intl.LDMLPluralRule, string>>;
 type Messages = Record<string, string | Plural>;
-type Params = Record<string, string | number>;
+type Params = Record<string, string | number | null | undefined>;
 
 const files = import.meta.glob<Messages>('@i18n/*.json', { import: 'default', eager: true });
 
@@ -92,8 +92,8 @@ function lookup(key: string): string | Plural {
 export function fill(text: string, params: Params = {}): string {
   return text.replace(/\{(\w+)\}/g, (match, name: string) => {
     const value = params[name];
-    if (value === undefined) {
-      return match;
+    if (value == null) {
+      return name in params ? '' : match;
     }
     return typeof value === 'number' ? new Intl.NumberFormat(formatting).format(value) : value;
   });
