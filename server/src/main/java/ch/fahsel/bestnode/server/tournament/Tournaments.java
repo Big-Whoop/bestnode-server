@@ -98,15 +98,16 @@ final class Tournaments {
 	private final Map<UUID, Long> versions = new HashMap<>();
 
 	/**
-	 * Whether replacement games (F06) start without an engine that is away (F12): only once the clients had time to
-	 * come back after the server's start, since the server's outage is charged to no one.
+	 * Whether games start without an engine that is away (F12) although its client was not back since the server's
+	 * start, replacement games (F06) included: only once the clients had time to come back, since the server's outage
+	 * is charged to no one.
 	 */
-	private boolean replacementsGoOn;
+	private boolean restartGraceOver;
 
 	/**
-	 * The clients connected at some point since the server's start. Until the restart grace is over, no game starts
-	 * without an engine whose client has not been back since then: the server's outage is charged to no one, so its
-	 * clock does not run while it is still on its way back (F12, ADR 0059).
+	 * The clients that reported their engines at some point since the server's start. Until the restart grace is
+	 * over, no game starts without an engine whose client has not been back since then: the server's outage is
+	 * charged to no one, so its clock does not run while it is still on its way back (F12, ADR 0059).
 	 */
 	private final Set<String> backSinceStart = new HashSet<>();
 
@@ -1592,7 +1593,8 @@ final class Tournaments {
 		var effects = new Effects();
 		Lobby previous = lobby;
 		lobby = next;
-		backSinceStart.addAll(next.clients());
+		// a client counts as back once it has reported its engines: until then its engine is not here either
+		next.clients().stream().filter(next::reported).forEach(backSinceStart::add);
 		if (stopping) {
 			return effects;
 		}
@@ -2134,11 +2136,11 @@ final class Tournaments {
 	}
 
 	/**
-	 * The clients had time to come back after the server's start: replacement games whose engine is still away start
-	 * without it from now on, and its clock runs (F12).
+	 * The clients had time to come back after the server's start: replacement games and other due games whose engine
+	 * is still away start without it from now on, and its clock runs (F12).
 	 */
 	Effects restartGraceOver(Instant now) {
-		replacementsGoOn = true;
+		restartGraceOver = true;
 		var effects = new Effects();
 		schedule(effects, now);
 		return effects;
@@ -4367,7 +4369,7 @@ final class Tournaments {
 			return;
 		}
 		startGames(effects, id, pairing -> {
-			boolean replacement = replacementsGoOn && pairing.resumable();
+			boolean replacement = restartGraceOver && pairing.resumable();
 			boolean due = pending && pairing.status() == Pairing.Status.PENDING && pairing.round() <= upTo || replacement;
 			if (!due) {
 				return false;
@@ -4377,7 +4379,7 @@ final class Tournaments {
 			if (whiteHere && blackHere) {
 				return false;
 			}
-			if (!replacementsGoOn && !(backSinceStart(tournament, pairing.white())
+			if (!restartGraceOver && !(backSinceStart(tournament, pairing.white())
 					&& backSinceStart(tournament, pairing.black()))) {
 				// an engine whose client may still be on its way back after the server's start
 				return false;

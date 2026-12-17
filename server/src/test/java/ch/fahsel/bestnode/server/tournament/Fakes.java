@@ -132,6 +132,13 @@ final class Fakes {
 			return this;
 		}
 
+		/** A client that is signed in and has not reported its engines yet. */
+		Clients signIn(String client) {
+			++connections;
+			present.put(client, new Present(List.of(), null, null));
+			return this;
+		}
+
 		Clients disconnect(String client) {
 			present.remove(client);
 			return this;

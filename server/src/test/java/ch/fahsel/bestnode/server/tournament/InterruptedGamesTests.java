@@ -240,6 +240,18 @@ class InterruptedGamesTests {
 			.satisfies(launch -> assertThat(launch.setup().black()).isInstanceOf(AwayPlayer.class));
 	}
 
+	@Test
+	void aClientSignedInWithoutItsEnginesYetIsNotBack() {
+		var after = new Tournaments(List.of(pendingAB()), List.of(), PROPERTIES, UUID::randomUUID, new Effects(), T0);
+		var lobby = new Clients();
+		after.lobby(lobby.connect("a").lobby(), T0);
+
+		assertThat(after.lobby(lobby.signIn("b").lobby(), T0).launches)
+			.as("b is reporting its engines: its clock must not run yet").isEmpty();
+		assertThat(after.lobby(lobby.connect("b").lobby(), T0).launches).singleElement()
+			.satisfies(launch -> assertThat(launch.setup().black()).isNotInstanceOf(AwayPlayer.class));
+	}
+
 	/** A running tournament as stored, with its one game a - b not started yet. */
 	private static Tournament pendingAB() {
 		var settings = BergerTests.settings(Format.ROUND_ROBIN, List.of());
