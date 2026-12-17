@@ -624,5 +624,110 @@
   "lack.label.multiPvUpTo": "MultiPV up to {max}",
   "lack.label.noPonder": "no Ponder",
   "lack.label.noChess960": "no Chess960",
-  "app.nav.games": "Games"
+  "app.nav.games": "Games",
+  "delete.running": "Delete {name} while it runs? This cannot be undone.",
+  "delete.runningGame": "Delete {name} while it runs? Its running game is stopped. This cannot be undone.",
+  "delete.runningGames": "Delete {name} while it runs? Its {count} running games are stopped. This cannot be undone.",
+  "delete.runningPlayed": {
+    "one": "Delete {name} while it runs?{stopped} It is gone with its {count} played game. This cannot be undone.",
+    "other": "Delete {name} while it runs?{stopped} It is gone with its {count} played games. This cannot be undone."
+  },
+  "delete.stoppedOne": " Its running game is stopped.",
+  "delete.stoppedMany": " Its {count} running games are stopped.",
+  "delete.played": {
+    "one": "Delete {name} with its {count} played game? This cannot be undone.",
+    "other": "Delete {name} with its {count} played games? This cannot be undone."
+  },
+  "delete.plain": "Delete {name}? This cannot be undone.",
+  "enter.closed": "entries are closed",
+  "enter.entered": "already entered",
+  "enter.notConnected": "not connected",
+  "enter.lacksMultiPv": "lacks MultiPV",
+  "enter.lacksMultiPvAtLeast": "lacks MultiPV ≥ {multiPv}",
+  "enter.lacksPonder": "lacks Ponder",
+  "enter.lacksChess960": "lacks Chess960",
+  "enter.notReported": "has not reported its engines yet",
+  "enter.limits": "{client} cannot carry one more game per entry: its limits are {limits}",
+  "enter.signIn": "sign in to enter",
+  "enter.noSlot": "no slot is free",
+  "enter.noOpenSlot": "no open slot is free",
+  "autoJoin.openSlots": {
+    "one": "{count} free open slot",
+    "other": "{count} free open slots"
+  },
+  "autoJoin.invitedSlots": {
+    "one": "{count} invited slot",
+    "other": "{count} invited slots"
+  },
+  "autoJoin.nothing": "Auto-join: no free open or invited slot to fill.",
+  "autoJoin.noEngine": "no engine matches now",
+  "autoJoin.engines": {
+    "one": "{count} engine of {users} match now",
+    "other": "{count} engines of {users} match now"
+  },
+  "autoJoin.users": {
+    "one": "{count} user",
+    "other": "{count} users"
+  },
+  "autoJoin.line": {
+    "one": "Auto-join: {matching}. Up to {slots} is filled from them when the tournament starts.",
+    "other": "Auto-join: {matching}. Up to {slots} are filled from them when the tournament starts."
+  },
+  "autoJoin.lineFillers": {
+    "one": "Auto-join: {matching}. Up to {slots} is filled from fillers first, then from them, when the tournament starts.",
+    "other": "Auto-join: {matching}. Up to {slots} are filled from fillers first, then from them, when the tournament starts."
+  },
+  "limits.text": {
+    "one": "{count} thread, {memory}, auto-join {percent} %",
+    "other": "{count} threads, {memory}, auto-join {percent} %"
+  },
+  "pairing.playing": "playing",
+  "pairing.aborted": "aborted",
+  "pairing.interrupted": "interrupted",
+  "clock.timeOdds": " · time odds",
+  "paging.range": "{first}–{last} of {total}",
+  "game.arrowsLabel": "analysis arrows",
+  "game.endOverlay.hide": "Hide to see the final position",
+  "game.evalGraph": "evaluation graph",
+  "featured.engines": {
+    "one": "{count} engine",
+    "other": "{count} engines"
+  },
+  "featured.title": "The biggest tournament running",
+  "featured.live": "live",
+  "featured.gamesDone": "<b>{done}</b> of {all} games",
+  "featured.running": "{count} running",
+  "featured.white": "White {count}",
+  "featured.draws": "draws {count} ({percent} %)",
+  "featured.black": "Black {count}",
+  "moves.none": "No moves yet.",
+  "moves.bookTitle": "Book move",
+  "moves.book": "book",
+  "nav.first": "first move",
+  "nav.firstTitle": "Start (Home)",
+  "nav.previous": "previous move",
+  "nav.previousTitle": "Back (←)",
+  "nav.next": "next move",
+  "nav.nextTitle": "On (→)",
+  "nav.last": "last move",
+  "nav.lastTitle": "Last move (End)",
+  "nav.live": "Live",
+  "panel.movesWide": "Show the moves wide",
+  "panel.tournamentWide": "Show the tournament wide",
+  "panel.showTournament": "Show the tournament",
+  "panel.hideInfo": "Hide the game info",
+  "panel.showInfo": "Show the game info",
+  "panel.hideTournament": "Hide the tournament",
+  "pause.title.drain": "No new games; running games play to their end",
+  "pause.title.freeze": "No new games and no new moves once each engine to move has moved; the clients keep their engines loaded",
+  "pause.button": "Pause {mode}",
+  "pause.resume": "Resume",
+  "rankings.historyLabel": "rating history",
+  "theme.light": "Light",
+  "theme.system": "As the system",
+  "theme.dark": "Dark",
+  "theme.label": "Theme",
+  "list.fold": "Fold {name}",
+  "list.unfold": "Unfold {name}",
+  "form.password": "Password"
 }

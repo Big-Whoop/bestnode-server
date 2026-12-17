@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { useKeptScroll } from '@/lib/useKeptScroll';
@@ -72,7 +73,7 @@ export function SharedList({
     measure();
     return () => observer.disconnect();
   }, [open]);
-  const label = `${open ? 'Fold' : 'Unfold'} ${name}`;
+  const label = open ? t('list.fold', { name }) : t('list.unfold', { name });
   return (
     <Card
       className={cn('shared-list flex flex-col', className)}

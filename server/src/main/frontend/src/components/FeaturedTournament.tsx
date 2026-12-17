@@ -1,3 +1,5 @@
+import { Rich } from '@/components/Rich';
+import { t } from '@/lib/i18n';
 import { useState, type ReactNode } from 'react';
 import { Link } from '@/components/Link';
 import { PauseBadge } from '@/components/Pause';
@@ -22,11 +24,11 @@ export function chipsOf(view: TournamentView): string[] {
   return [
     gauntletText(view),
     settingsShortForm(s),
-    `${view.entries.filter((e) => e.status === 'active').length} engines`,
-    s.variant === 'chess960' ? 'Chess960' : null,
+    t('featured.engines', { count: view.entries.filter((e) => e.status === 'active').length }),
+    s.variant === 'chess960' ? t('common.chess960') : null,
     s.openings ? openingsText(s.openings) : null,
-    s.rated && !hasTimeOdds(s) ? 'Rated' : null,
-    s.autoJoin ? 'Auto-join' : null,
+    s.rated && !hasTimeOdds(s) ? t('series.chip.rated') : null,
+    s.autoJoin ? t('series.chip.autoJoin') : null,
   ].filter((chip): chip is string => chip != null);
 }
 
@@ -76,7 +78,7 @@ function Banner({ view }: { view: TournamentView }) {
   return (
     <div className="grid gap-x-8 gap-y-3 px-5 pt-5 pb-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-2">
-        <span className="text-muted-foreground text-xs uppercase tracking-wide">The biggest tournament running</span>
+        <span className="text-muted-foreground text-xs uppercase tracking-wide">{t('featured.title')}</span>
         <div className="flex items-center gap-3">
           <Link href={`/tournaments/${encodeURIComponent(view.id)}`} className="min-w-0 truncate text-3xl font-bold hover:underline">
             {view.settings.name}
@@ -84,7 +86,7 @@ function Banner({ view }: { view: TournamentView }) {
           {view.pause ? (
             <PauseBadge pause={view.pause} />
           ) : (
-            <span className="bg-info-strong text-info-foreground rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase">live</span>
+            <span className="bg-info-strong text-info-foreground rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase">{t('featured.live')}</span>
           )}
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -97,11 +99,11 @@ function Banner({ view }: { view: TournamentView }) {
         <div className="flex flex-col gap-1">
           <span className="flex justify-between tabular-nums">
             <span>
-              <b className="text-lg">{done}</b> of {all} games
+              <Rich k="featured.gamesDone" params={{ done, all }} tags={{ b: (text) => <b className="text-lg">{text}</b> }} />
             </span>
             <span className="flex gap-2">
               {released && playsInRounds(view) && progressOf(view).rounds.length > 1 && <span className="text-muted-foreground">{roundText(view, released.round)}</span>}
-              <span className="text-info">{total.running} running</span>
+              <span className="text-info">{t('featured.running', { count: total.running })}</span>
             </span>
           </span>
           <GamesBar view={view} />
@@ -109,11 +111,11 @@ function Banner({ view }: { view: TournamentView }) {
         {summary && summary.games > 0 && (
           <div className="flex flex-col gap-1">
             <span className="flex justify-between tabular-nums">
-              <span>White {summary.whiteWins}</span>
+              <span>{t('featured.white', { count: summary.whiteWins })}</span>
               <span className="text-muted-foreground">
-                draws {summary.draws} ({Math.round((100 * summary.draws) / summary.games)} %)
+                {t('featured.draws', { count: summary.draws, percent: Math.round((100 * summary.draws) / summary.games) })}
               </span>
-              <span>Black {summary.blackWins}</span>
+              <span>{t('featured.black', { count: summary.blackWins })}</span>
             </span>
             <ResultsBar view={view} />
           </div>

@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 const CARD = 'bg-card text-card-foreground max-w-[90%] rounded-md border border-border text-center shadow-md';
@@ -31,8 +32,8 @@ export function EndOverlay({
         <button
           type="button"
           className={cn(CARD, large ? 'px-6 py-3' : 'px-3 py-1.5', 'focus-visible:ring-ring cursor-pointer focus-visible:ring-2 focus-visible:outline-none')}
-          title="Hide to see the final position"
-          aria-label={`${result}${reason ? `, ${reason}` : ''}. Hide to see the final position`}
+          title={t('game.endOverlay.hide')}
+          aria-label={`${result}${reason ? `, ${reason}` : ''}. ${t('game.endOverlay.hide')}`}
           onClick={onHide}
         >
           {content}

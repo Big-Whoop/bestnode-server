@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useRef } from 'react';
 import { moveNumber } from '@/lib/positions';
 import { formatScore } from '@/lib/score';
@@ -26,7 +27,7 @@ export function MoveList({
     active.current?.scrollIntoView({ block: 'nearest' });
   }, [shownPly]);
   if (moves.length === 0) {
-    return <p className="text-muted-foreground text-sm">No moves yet.</p>;
+    return <p className="text-muted-foreground text-sm">{t('moves.none')}</p>;
   }
   return (
     <div className={cn('grid gap-y-0.5 text-sm', compact ? 'grid-cols-[auto_1fr_1fr] gap-x-1' : 'grid-cols-[auto_1fr_1fr] gap-x-2')}>
@@ -50,7 +51,7 @@ export function MoveList({
             ref={move.ply === shownPly ? active : undefined}
             type="button"
             onClick={() => onSelect(move.ply)}
-            title={move.book ? 'Book move' : undefined}
+            title={move.book ? t('moves.bookTitle') : undefined}
             data-book={move.book ? '' : undefined}
             className={cn(
               'flex min-w-0 items-baseline justify-between gap-1 rounded px-1 text-left whitespace-nowrap hover:bg-muted',
@@ -60,7 +61,7 @@ export function MoveList({
             )}
           >
             <span>{move.san}</span>
-            {move.book && !compact && <span className="text-muted-foreground text-xs">book</span>}
+            {move.book && !compact && <span className="text-muted-foreground text-xs">{t('moves.book')}</span>}
             {best && !move.book && !compact && (
               <span className="text-muted-foreground text-xs tabular-nums">
                 {formatScore(best.score, move.analysis!.color)}

@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { Chessground } from '@lichess-org/chessground';
 import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
@@ -69,7 +70,7 @@ export function Board({
       <svg
         className="pointer-events-none absolute inset-0 z-[3] h-full w-full"
         viewBox="0 0 8 8"
-        aria-label="analysis arrows"
+        aria-label={t('game.arrowsLabel')}
       >
         {arrows.map((arrow, index) => {
           const g = geometry(arrow, orientation);

@@ -1,9 +1,11 @@
+import { t } from '@/lib/i18n';
+
 /**
  * The bar between the moves and the tournament: it shows which of the two is wide and swaps them. The chevron
  * points the way the bar will move.
  */
 export function PanelSwitch({ wide, onSwap }: { wide: 'moves' | 'tournament'; onSwap: () => void }) {
-  const label = wide === 'tournament' ? 'Show the moves wide' : 'Show the tournament wide';
+  const label = wide === 'tournament' ? t('panel.movesWide') : t('panel.tournamentWide');
   return (
     <button
       type="button"
@@ -57,8 +59,8 @@ export function FoldSwitch({ fold, onFold }: { fold: Fold; onFold: (fold: Fold) 
   };
   return (
     <div className="bg-muted/60 text-muted-foreground flex w-5 flex-col items-center justify-center gap-1 self-stretch rounded-md border border-border">
-      {step(-1, fold === 'right' ? 'Show the tournament' : 'Hide the game info', 'M6 2 L2 8 L6 14')}
-      {step(1, fold === 'left' ? 'Show the game info' : 'Hide the tournament', 'M2 2 L6 8 L2 14')}
+      {step(-1, fold === 'right' ? t('panel.showTournament') : t('panel.hideInfo'), 'M6 2 L2 8 L6 14')}
+      {step(1, fold === 'left' ? t('panel.showInfo') : t('panel.hideTournament'), 'M2 2 L6 8 L2 14')}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import {
   CategoryScale,
   Chart,
@@ -195,7 +196,7 @@ export function EvalGraph({
   return (
     <div
       className={cn('graph-host relative w-full rounded-md p-1', vertical ? 'h-full min-h-32' : 'h-48')}
-      aria-label="evaluation graph"
+      aria-label={t('game.evalGraph')}
     >
       <canvas ref={canvas} />
     </div>

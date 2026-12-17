@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { CategoryScale, Chart, type ChartConfiguration, Filler, LinearScale, LineController, LineElement, PointElement, Tooltip } from 'chart.js';
 import { useEffect, useRef } from 'react';
 import { formatElo, formatError } from '@/lib/elo';
@@ -85,7 +86,7 @@ export function RatingHistory({ history, marks }: { history: HistoryPoint[]; mar
     return () => created.destroy();
   }, [history, marks, theme]);
   return (
-    <div className="relative h-56 w-full" aria-label="rating history">
+    <div className="relative h-56 w-full" aria-label={t('rankings.historyLabel')}>
       <canvas ref={canvas} />
     </div>
   );

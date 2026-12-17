@@ -74,7 +74,7 @@ export function settingsShortForm(settings: {
   timeControl?: TimeControl | null;
   timeOdds?: Record<string, number> | null;
 }): string {
-  return `${shortForm(controlOf(settings))}${hasTimeOdds(settings) ? ' · time odds' : ''}`;
+  return `${shortForm(controlOf(settings))}${hasTimeOdds(settings) ? t('clock.timeOdds') : ''}`;
 }
 
 /** Whether entries have time odds (F35): such a tournament is not rated. */
