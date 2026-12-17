@@ -90,7 +90,7 @@ export function roundText(view: Pick<TournamentView, 'settings' | 'roundsPerCycl
 /** The bar with one segment per round, the released round outlined; one plain bar when the rounds are too many. */
 export function RoundSegments({ progress, className }: { progress: Progress; className?: string }) {
   return (
-    <div className={cn('flex gap-0.5', className)} data-round-segments>
+    <span className={cn('flex gap-0.5', className)} data-round-segments>
       {progress.rounds.length > MOST_SEGMENTS ? (
         <Fill counts={progress.total} />
       ) : (
@@ -98,7 +98,7 @@ export function RoundSegments({ progress, className }: { progress: Progress; cla
           <Fill key={round.round} counts={round} title={titleOf(round)} outlined={progress.released?.round === round.round} />
         ))
       )}
-    </div>
+    </span>
   );
 }
 
