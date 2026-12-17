@@ -483,13 +483,17 @@ function countOf(games: Pairing[]): GameCounts {
 /** The progress of a tournament; settings stored before F11 play with available opponents. */
 export function progressOf(view: Pick<TournamentView, 'games' | 'settings' | 'status'> & Partial<Pick<TournamentView, 'roundsPerCycle'>>): Progress {
   const byRound = rounds(view.games).map(({ round, games }) => ({ round, ...countOf(games) }));
-  // a Swiss pairs each round when the one before is done (F36): the rounds not yet paired are empty, grey segments
+  const total = countOf(view.games);
+  // a Swiss pairs each round when the one before is done (F36): the rounds not yet paired are grey segments whose
+  // games, as many as in the last paired round, count as pending, so the total is the whole tournament's
   if (view.settings.format === 'swiss' && view.status === 'running') {
+    const last = byRound.at(-1);
+    const perRound = last ? last.completed + last.failed + last.running + last.pending : 0;
     for (let round = byRound.length + 1; round <= (view.roundsPerCycle ?? 0); round++) {
-      byRound.push({ round, completed: 0, failed: 0, running: 0, pending: 0 });
+      byRound.push({ round, completed: 0, failed: 0, running: 0, pending: perRound });
+      total.pending += perRound;
     }
   }
-  const total = countOf(view.games);
   const open = view.games.filter((game) => game.status === 'pending' || game.status === 'playing' || game.status === 'interrupted');
   const roundByRound = playsInRounds(view);
   const lowest = open.length > 0 ? Math.min(...open.map((game) => game.round)) : null;

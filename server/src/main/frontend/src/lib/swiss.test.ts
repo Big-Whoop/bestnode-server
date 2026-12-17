@@ -120,15 +120,24 @@ describe('the form of a Swiss (F36)', () => {
 });
 
 describe('the progress of a Swiss (F36)', () => {
-  it('shows the rounds not yet paired as empty segments', () => {
+  it('shows the rounds not yet paired as grey segments', () => {
     const settings = { format: 'swiss', roundMode: 'round-by-round' } as TournamentSettings;
     const progress = progressOf({ settings, status: 'running', roundsPerCycle: 4, games: [game(1, 1, 'a', 'b', 'played', '1-0'), game(2, 1, 'a', 'c', 'playing')] });
     expect(progress.rounds.map((round) => [round.round, round.completed + round.running + round.pending])).toEqual([
       [1, 1],
       [2, 1],
-      [3, 0],
-      [4, 0],
+      [3, 1],
+      [4, 1],
     ]);
     expect(progress.released?.round).toBe(2);
+  });
+
+  it('counts the games of the rounds not yet paired as pending', () => {
+    const settings = { format: 'swiss', roundMode: 'round-by-round' } as TournamentSettings;
+    const round = (n: number, status: Pairing['status']) => [game(n, 1, 'a', 'b', status), game(n, 2, 'c', 'd', status), game(n, 3, 'e', 'f', status)];
+    const games = [...round(1, 'played'), ...round(2, 'playing'), game(2, 4, 'g', null, 'bye')];
+    const progress = progressOf({ settings, status: 'running', roundsPerCycle: 4, games });
+    expect(progress.total).toEqual({ completed: 3, failed: 0, running: 3, pending: 6 });
+    expect(progress.rounds.map((r) => r.pending)).toEqual([0, 0, 3, 3]);
   });
 });
