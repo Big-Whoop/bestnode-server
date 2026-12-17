@@ -9,6 +9,7 @@ import {
   storageKey,
   storedSettings,
   formatEval,
+  whiteShare,
   endedOnTiles,
   heldOrder,
   kept,
@@ -201,6 +202,16 @@ describe('sorts', () => {
     expect(sortValue(b, 'load', 0, clock)).toBe('×4');
     expect(sortValue(b, 'order', 0, clock)).toBe('');
     expect(formatEval(board('z', { eval: { cp: 0 } }))).toBe('0.00');
+  });
+
+  it('fills the eval bar by the winning chance, White from the left', () => {
+    expect(whiteShare(board('z', { eval: null }))).toBe(0.5);
+    expect(whiteShare(board('z', { eval: { cp: 0 } }))).toBe(0.5);
+    expect(whiteShare(board('z', { eval: { cp: 100 } }))).toBeCloseTo(0.591, 3);
+    expect(whiteShare(board('z', { eval: { cp: -100 } }))).toBeCloseTo(0.409, 3);
+    expect(whiteShare(board('z', { eval: { cp: 1000 } }))).toBeGreaterThan(0.97);
+    expect(whiteShare(board('z', { eval: { mate: 3 } }))).toBe(1);
+    expect(whiteShare(board('z', { eval: { mate: -2 } }))).toBe(0);
   });
 });
 

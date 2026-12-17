@@ -87,6 +87,11 @@ Screenshots 01, 02, 06, 07. Everything in it reuses the game page's tokens and c
   the clocks meet in the middle. Each bar is 1.75 rem high and has only the shown name (F23, cut with an ellipsis) and
   the clock (`formatClock`, ticking in the browser from the last `clocks` as on the game page). The side to move's bar
   has the game page's turn ring (`.player-bar[data-turn]`), its clock is running blue (`bg-info-strong`).
+- **Eval bar** (Peter 2026-12-17), a thin horizontal bar between the engine bar(s) and the board: White's share
+  grows from the left in White's bar colour, Black's from the right in Black's, with a tick at equality. It follows
+  the side to move's best score (the board view's `eval`, from White's view) as a winning chance (Lichess's curve
+  `1 / (1 + e^(−0.368 × pawns))`), so a mate fills it; half and half while there is no score; dimmed after the end.
+  Only the existing bar tokens are used.
 - **Board**: chessground, view only, no coordinates, the last move marked, White at the bottom, pieces animated. A
   Chess960 position is shown as any other.
 - **Arrows**: at most three, the side to move's lines of rank 1 to 3 with the game page's kinds, weights and colours
@@ -240,6 +245,7 @@ viewer of the games page; a tournament's page only its own games.
 4. With more matching games than cells, paging shows the rest; the header says `n of m`.
 5. A mini board shows both names and clocks with the side to move's clock running blue and its bar ringed, the
    position with the last move, and at most three arrows in the game page's colours; no reply arrow, no coordinates.
+   Between the bars and the board an eval bar shows White's winning chance from the side to move's best score.
 6. A move, a clock and an end appear on the mini board within 0.5 s of the game page's; analysis at most once a
    second per board.
 7. Each filter of the table selects exactly the games its rule describes (unit tests per filter, and combined).

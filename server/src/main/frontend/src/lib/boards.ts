@@ -119,6 +119,21 @@ export function evalPawns(board: BoardView): number | null {
   return score.cp == null ? null : score.cp / 100;
 }
 
+/**
+ * White's share of the eval bar, 0 to 1: the score as a winning chance (Lichess's curve), so the bar moves most
+ * near equality and fills slowly towards a won game; a mate fills it. Half without a score.
+ */
+export function whiteShare(board: BoardView): number {
+  const pawns = evalPawns(board);
+  if (pawns == null) {
+    return 0.5;
+  }
+  if (!Number.isFinite(pawns)) {
+    return pawns > 0 ? 1 : 0;
+  }
+  return 1 / (1 + Math.exp(-0.368208 * pawns));
+}
+
 /** The best score as a sortable number from White's view, mates beyond every centipawn score. */
 function evalValue(board: BoardView): number | null {
   const score = board.eval;

@@ -51,3 +51,6 @@
   move whose clocks it carries; the browser counts on from receipt.
 - A user preferences feature can move the settings from `localStorage` (`bestnode.boards.<kind>`) to the account.
 - Names are truncated in small tiles; the full names, owners, round and opening are in the tile's tooltip.
+- Eval bar (2026-12-17): `boards.test.ts` "fills the eval bar by the winning chance, White from the left"; looked at
+  5 × 3 in both themes with mocked scores from −#2 to #4 (`/mnt/project-files/bestnode/grid-5x3/eval-bar-*`), and the
+  45 grid/window fit checks of criterion 3 pass again with the taller tile.
