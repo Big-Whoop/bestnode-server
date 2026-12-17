@@ -111,11 +111,14 @@ class AccountStore {
 			.map(rows -> rows > 0);
 	}
 
-	Mono<Void> confirm(UUID id, Instant at) {
+	/** Confirms the account's address; {@code true} when it was not confirmed before. */
+	Mono<Boolean> confirm(UUID id, Instant at) {
 		return database.sql("update app_user set confirmed_at = :at where id = :id and confirmed_at is null")
 			.bind("id", id)
 			.bind("at", at)
-			.then();
+			.fetch()
+			.rowsUpdated()
+			.map(rows -> rows > 0);
 	}
 
 	Mono<Void> setPassword(UUID id, String hash) {
@@ -474,6 +477,10 @@ class AccountStore {
 				    updated_at = excluded.updated_at
 				""").bind("key", key).bind("value", value).bind("at", at);
 		return (by == null ? spec.bindNull("by", UUID.class) : spec.bind("by", by)).then();
+	}
+
+	Mono<Void> deleteSetting(String key) {
+		return database.sql("delete from site_setting where key = :key").bind("key", key).then();
 	}
 
 	private static StoredUser user(Readable row) {

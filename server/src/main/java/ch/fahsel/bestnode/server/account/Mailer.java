@@ -46,6 +46,11 @@ class Mailer {
 		}
 	}
 
+	/** Whether mails go anywhere: to SMTP, or to the log with {@code bestnode.mail.log-only}. */
+	boolean canSend() {
+		return properties.logOnly() || sender.getIfAvailable() != null;
+	}
+
 	/** Sends a mail; a failure answers 503, so that the user can ask again. */
 	Mono<Void> send(String to, String subject, String text) {
 		String fullSubject = site.siteName() + ": " + subject;
