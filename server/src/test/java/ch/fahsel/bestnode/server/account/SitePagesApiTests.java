@@ -101,6 +101,9 @@ class SitePagesApiTests {
 		guest().get().uri("/api/pages/about-us").header("Accept-Language", "fr").exchange().expectBody()
 			.jsonPath("$.language").isEqualTo("en").jsonPath("$.title").isEqualTo("About us");
 
+		guest().get().uri("/api/pages/about-us").header("Accept-Language", "fr, de;q=0.8").exchange().expectBody()
+			.jsonPath("$.language").isEqualTo("de");
+
 		// German becomes the main language; then English can go, but never the main language's text
 		admin.put().uri("/api/admin/pages/{id}", id).bodyValue(Map.of("language", "de")).exchange().expectStatus().isOk();
 		var noEnglish = new HashMap<String, Object>();
@@ -109,6 +112,8 @@ class SitePagesApiTests {
 			.expectBody().jsonPath("$.texts.en").doesNotExist().jsonPath("$.texts.de.title").isEqualTo("Über uns");
 		guest().get().uri("/api/pages/about-us").header("Accept-Language", "en").exchange().expectBody()
 			.jsonPath("$.language").isEqualTo("de").jsonPath("$.title").isEqualTo("Über uns");
+		guest().get().uri("/api/pages/about-us").header("Accept-Language", "fr").exchange().expectBody()
+			.jsonPath("$.language").isEqualTo("de");
 		var noGerman = new HashMap<String, Object>();
 		noGerman.put("de", null);
 		admin.put().uri("/api/admin/pages/{id}", id).bodyValue(Map.of("texts", noGerman)).exchange()

@@ -111,6 +111,11 @@ public final class Messages {
 		return choose(null, accepted(request));
 	}
 
+	/** The subtags of the request's {@code Accept-Language}, best first, whether there are files for them or not. */
+	public static List<String> wanted(ServerHttpRequest request) {
+		return accepted(request).stream().map(Locale::getLanguage).filter(tag -> !tag.isEmpty()).distinct().toList();
+	}
+
 	/** The request's languages, best first; none for a header that cannot be read. */
 	static List<Locale> accepted(ServerHttpRequest request) {
 		try {

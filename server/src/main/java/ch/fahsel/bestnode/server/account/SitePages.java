@@ -50,7 +50,7 @@ class SitePages {
 
 	/** Every page in header order, with its texts in every language. */
 	Flux<Page> all() {
-		return texts(database.sql("select * from site_page order by position").map(SitePages::row).all());
+		return texts(database.sql("select * from site_page order by position, slug").map(SitePages::row).all());
 	}
 
 	/** The published pages in header order. */
@@ -116,11 +116,12 @@ class SitePages {
 			Map<String, PageText> texts = new TreeMap<>(page.texts());
 			if (edit.texts() != null) {
 				edit.texts().forEach((language, text) -> {
-					language(language);
+					// a language whose file is gone can still be removed
 					if (text == null) {
 						texts.remove(language);
 					}
 					else {
+						language(language);
 						texts.put(language, new PageText(title(text.title()), body(text.body() == null ? "" : text.body())));
 					}
 				});
@@ -316,9 +317,9 @@ class SitePages {
 			return texts.getOrDefault(language, new PageText("", ""));
 		}
 
-		/** The language a visitor of that language reads the page in: theirs if the page has it, else the main one. */
-		String shownIn(String visitor) {
-			return texts.containsKey(visitor) ? visitor : language;
+		/** The language a visitor reads the page in: the first of theirs the page has a text in, else the main one. */
+		String shownIn(List<String> visitor) {
+			return visitor.stream().filter(texts::containsKey).findFirst().orElse(language);
 		}
 	}
 

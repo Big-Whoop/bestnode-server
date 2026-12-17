@@ -45,7 +45,7 @@ public class PageController {
 	/** The header's links: the published pages in order, whether the contact form is on, the privacy notice. */
 	@GetMapping("/pages")
 	public Mono<Header> header(ServerWebExchange exchange) {
-		String language = Messages.BUNDLED.of(exchange.getRequest());
+		List<String> language = Messages.wanted(exchange.getRequest());
 		return pages.published().collectList().zipWith(contact.open()).map(both -> new Header(
 				both.getT1().stream()
 					.map(page -> new PageLink(page.slug(), page.texts().get(page.shownIn(language)).title()))
@@ -61,7 +61,7 @@ public class PageController {
 	@GetMapping("/pages/{slug}")
 	public Mono<PageView> page(@AuthenticationPrincipal Account account, @PathVariable String slug,
 			ServerWebExchange exchange) {
-		String visitor = Messages.BUNDLED.of(exchange.getRequest());
+		List<String> visitor = Messages.wanted(exchange.getRequest());
 		return pages.bySlug(slug, account != null && account.admin()).map(page -> {
 			String language = page.shownIn(visitor);
 			SitePages.PageText text = page.texts().get(language);
