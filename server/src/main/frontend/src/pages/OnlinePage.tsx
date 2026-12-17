@@ -271,7 +271,7 @@ export function OnlinePage() {
   const elapsed = Math.max(0, now - receivedAt);
   const engines = view.users.flatMap((user) => user.clients.filter((client) => client.connectedAt != null).flatMap((client) => client.engines)).length;
   return (
-    <Card className="mx-auto max-w-5xl">
+    <Card>
       <CardHeader>
         <h1 className="font-semibold">
           Online{' '}
