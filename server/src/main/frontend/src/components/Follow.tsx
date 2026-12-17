@@ -158,7 +158,7 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
   const siteGames = useStrongestStream(site);
   // Before anyone has played a counted game, the tournament's strongest is the strongest on the site (F49).
   const unplayed = view != null && view.standings.standings.every((line) => line.played === 0);
-  const [places, setPlaces] = useState<Map<string, number>>(() => new Map());
+  const [places, setPlaces] = useState<Map<string, number> | null>(null);
   const placesVariant = follow?.target.kind === 'strongest' && unplayed && view ? variantOf(view) : null;
   useEffect(() => {
     if (!placesVariant) {
@@ -168,14 +168,16 @@ export function useFollow(tournament: string, view: TournamentView | null, curre
     rankingsApi
       .ranking(placesVariant)
       .then((ranking) => current && setPlaces(sitePlaces(ranking)))
-      .catch(() => undefined);
+      // without the ranking, the order of the standings
+      .catch(() => current && setPlaces(new Map()));
     return () => {
       current = false;
     };
   }, [placesVariant]);
-  const ranks = view ? strength(view, places) : new Map<string, number>();
+  const ranks = view ? strength(view, places ?? new Map()) : new Map<string, number>();
   useEffect(() => {
-    if (!view || !follow) {
+    // Rank 1 before any counted game is the best on the site: not chosen before the ranking is there.
+    if (!view || !follow || (placesVariant != null && places == null)) {
       return;
     }
     const next = isSite(follow)

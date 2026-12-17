@@ -57,6 +57,8 @@ decides, then round, board and game (tournament) or the earlier start (site).
 
 ### Which game a follow goes to
 
+(For a tournament this section was replaced by *Rank 1 in this tournament* below; it holds for the site.)
+
 Once the game on screen has ended (or at once on the tournament's page or after choosing), the
 follow goes to **the strongest game being played that fits**, with the rule the other targets already have
 (ADR 0025):
@@ -70,7 +72,12 @@ follow goes to **the strongest game being played that fits**, with the rule the 
 The choice is made once per switch: when the page has named the game it goes to (`to`), a change of the lead during
 the countdown does not change it.
 
-**Strongest in this tournament** ends with the tournament, like every tournament follow ("The tournament has ended,
+**Rank 1 in this tournament** (Peter, 2026-12-17 after the build; the option was called *Strongest in this
+tournament*): follows only the games of the entrant at place 1 of the standings at each switch (the first listed when
+place 1 is shared; before any counted game the best on the site), a fresh game first, an older one after 2 s; while
+rank 1 does not play, it waits. The "strongest game being played" rule above applies to the site follow only.
+
+**Rank 1 in this tournament** ends with the tournament, like every tournament follow ("The tournament has ended,
 and with it your follow."). It goes to a replacement game (F06) like "any".
 
 **Strongest on the site** never ends by itself: when no ranked setup plays, it waits ("No ranked engine plays right
@@ -93,7 +100,7 @@ The dialogs are those of today (game end, going with countdown, stopped, leave g
 
 | Target | Waiting | Going (card shows the game as today) | Stopped |
 |---|---|---|---|
-| Strongest in this tournament | "You are following the strongest engine of this tournament into its next game as soon as it starts…" | the followed engine ringed is the stronger side | "The tournament has ended, and with it your follow." |
+| Rank 1 in this tournament | "You are following rank 1 of this tournament into its next game as soon as it starts…" | rank 1 ringed | "The tournament has ended, and with it your follow." |
 | Strongest on the site | "You are following the strongest engine on the site into its next game as soon as it starts…" | the card shows each side's rank, e.g. "#3 on the site", the stronger side ringed | never stops by itself |
 
 For the site follow the next game may be in another tournament; the going dialog then names that tournament above
@@ -128,13 +135,15 @@ least 10 s).
 
 ## Acceptance criteria
 
-1. On a game page of a running tournament, the dropdown offers *Strongest in this tournament* and *Strongest on the
+1. On a game page of a running tournament, the dropdown offers *Rank 1 in this tournament* and *Strongest on the
    site*; on the tournament's page too. No other page offers them.
-2. With *Strongest in this tournament*, when the game on screen ends and the leader of the standings starts a game,
+2. With *Rank 1 in this tournament*, when the game on screen ends and the leader of the standings starts a game,
    the page goes to that game with the going dialog and countdown, and that game waits for the page.
-3. When the leader does not play, the page goes to the fresh game whose stronger side has the best place; when only
-   older games are being played, to the strongest of them after 2 s.
-4. Two games with the same stronger side's place are ordered by the weaker side, then round, board and game.
+3. When the leader does not play, the page waits (Peter, 2026-12-17; also while rank 1 has no game left and others
+   are still played, since rank 1 may change when they end); a game of rank 1 that was already being played is taken
+   after 2 s.
+4. A shared place 1 is the entrant listed first in the standings. (Site: two games with the same stronger side's
+   place are ordered by the weaker side, then the earlier start.)
 5. Before any game is counted, the order is the site ranking of the entries (unranked last).
 6. A change of the lead during the countdown does not change the game the page goes to.
 7. *Strongest in this tournament* ends with the stopped dialog when the tournament ends.
@@ -160,6 +169,8 @@ least 10 s).
 - **Strongest by place, not by Elo estimate.** The standings' place is what everyone reads as "who leads"; the
   Elo estimate of F18 is shown but is noisy early in a tournament. On the site the ranking already is an Elo, so its
   place is used there.
+- **In a tournament strictly rank 1** (Peter, 2026-12-17, after the build; replaces the next point there). On the
+  site the next point stands.
 - **"Strongest who plays", not "only the leader".** A follow of only the leader would wait whenever the leader sits
   out a round (byes, Swiss, parallel limits) or plays while the page is still on another game; taking the strongest
   game being played always shows something, and the leader's game wins whenever there is one to take.
@@ -174,6 +185,6 @@ least 10 s).
 
 ## Open questions
 
-None. Answered by Peter on 2026-12-17: strongest by place (standings in a tournament, ranking on the site); the
-strongest engine that plays, not strictly the leader; before the first counted game the site ranking of the
+None. Answered by Peter on 2026-12-17: strongest by place (standings in a tournament, ranking on the site); on the
+site the strongest engine that plays, in a tournament strictly rank 1 (changed after the build); before the first counted game the site ranking of the
 entries; provisional setups count after the listed ones; offered only on the game page and the tournament's page.
