@@ -8,12 +8,13 @@ import { LiveTournament } from '@/components/LiveTournament';
 import { MoveList } from '@/components/MoveList';
 import { MoveNavigation } from '@/components/MoveNavigation';
 import { type Fold, FoldSwitch, PanelSwitch } from '@/components/PanelSwitch';
+import { EvalBar } from '@/components/EvalBar';
 import { EngineLines, linesHeight, PlayerBar } from '@/components/PlayerBar';
 import { controlOf, oddsBadge, toControlText } from '@/lib/clock';
 import { Card, CardContent } from '@/components/ui/card';
 import { useGameStream } from '@/lib/api';
 import { type ArrowMode, arrowOptions, arrows, storedArrowMode } from '@/lib/arrows';
-import { following, lineRows, lineSlots, panelAnalysis, scoreChart, shownAnalysis, shownPly, shownPonder, terminationText } from '@/lib/gameState';
+import { following, lineRows, lineSlots, panelAnalysis, scoreChart, shownAnalysis, shownEval, shownPly, shownPonder, terminationText } from '@/lib/gameState';
 import { positions } from '@/lib/positions';
 import { displayNames, entrantOf, namedOf } from '@/lib/names';
 import { loadBadge } from '@/lib/parallel';
@@ -178,6 +179,7 @@ export function GamePage({ id }: { id: string }) {
       </h1>
     </div>
   );
+  const evaluation = shownEval(state);
   const slots = lineSlots(view);
   const bar = (color: Color) => (
     <PlayerBar
@@ -235,6 +237,7 @@ export function GamePage({ id }: { id: string }) {
           {bar('white')}
           {bar('black')}
         </div>
+        <EvalBar share={evaluation?.share ?? 0.5} text={evaluation?.text ?? null} className="h-2" />
         <Board
           fen={position.fen}
           orientation={orientation}

@@ -93,6 +93,9 @@ Screenshots 01, 02, 06, 07. Everything in it reuses the game page's tokens and c
   `1 / (1 + e^(−0.368 × pawns))`), so a mate fills it. Right after a move, until the new side to move reports, it keeps what it showed; half and half
   before the game's first score. After the end it shows the result (1-0 full White, ½ half), dimmed.
   Only the existing bar tokens are used.
+  The game page has the same bar (`EvalBar`, 0.5 rem high) between the players' bars and the board (Peter
+  2026-12-17): the side to move's best score at the shown position, else the last score before it; the result at the
+  end of a finished game.
 - **Board**: chessground, view only, no coordinates, the last move marked, White at the bottom, pieces animated. A
   Chess960 position is shown as any other.
 - **Arrows**: at most three, the side to move's lines of rank 1 to 3 with the game page's kinds, weights and colours

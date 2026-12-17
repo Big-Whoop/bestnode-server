@@ -1,4 +1,4 @@
-import type { Color, Score } from './types';
+import type { Color, GameResult, Score } from './types';
 
 /** A mate counts as more than any centipawn score; a shorter mate as more than a longer one. */
 export const MATE_VALUE = 100_000;
@@ -93,4 +93,27 @@ export function count(value: number | null | undefined): string {
     return `${(value / 1_000).toFixed(1)}k`;
   }
   return String(value);
+}
+
+/**
+ * White's share of an eval bar, 0 to 1, from a score from White's view: the score as a winning chance (Lichess's
+ * curve), so the bar moves most near equality and fills slowly towards a won game; a mate fills it. `mate: 0` means the
+ * side to move is mated, which only the mover tells. Null without a score.
+ */
+export function winShare(white: Score | null | undefined, mover: Color): number | null {
+  if (!white) {
+    return null;
+  }
+  if (white.mate != null) {
+    return white.mate > 0 ? 1 : white.mate < 0 ? 0 : mover === 'white' ? 0 : 1;
+  }
+  if (white.cp == null) {
+    return null;
+  }
+  return 1 / (1 + Math.exp(-0.00368208 * white.cp));
+}
+
+/** The bar's share for a result: 1-0 full White, ½ half, 0-1 none; null for a game that does not count. */
+export function resultShare(result: GameResult | null | undefined): number | null {
+  return result === '1-0' ? 1 : result === '0-1' ? 0 : result === '1/2-1/2' ? 0.5 : null;
 }

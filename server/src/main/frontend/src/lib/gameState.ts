@@ -1,6 +1,6 @@
 import { has, t } from './i18n';
 import { bookPlies } from './openings';
-import { graphValue } from './score';
+import { formatScore, graphValue, resultShare, whiteView, winShare } from './score';
 import type { Analysis, AwayView, Clocks, Color, GameEnd, GameHeader, GameView, LoadView, MoveView, PonderView } from './types';
 
 /** A game page's state: the game as the server sent it, when the clocks arrived, and what is shown. */
@@ -137,6 +137,34 @@ export function shownAnalysis(state: GameState): Analysis | null {
     return view.analysis && view.analysis.ply === ply ? view.analysis : null;
   }
   return view.moves[ply]?.analysis ?? null;
+}
+
+/**
+ * The eval bar at the shown position (Peter 2026-12-17): the side to move's best score there; until it has one, the
+ * last score before it, so the bar does not fall back to equality after each move; the result at the end of a
+ * finished game. Null before the first score.
+ */
+export function shownEval(state: GameState): { share: number; text: string } | null {
+  const view = state.view;
+  if (!view) {
+    return null;
+  }
+  const ply = shownPly(state);
+  if (view.status !== 'running' && ply >= view.moves.length) {
+    const share = resultShare(view.end?.result);
+    if (share != null) {
+      return { share, text: view.end!.result! };
+    }
+  }
+  const analyses = [shownAnalysis(state), ...view.moves.slice(0, ply).reverse().map((move) => move.analysis ?? null)];
+  for (const analysis of analyses) {
+    const score = analysis?.lines[0]?.score;
+    const share = score ? winShare(whiteView(score, analysis.color), analysis.color) : null;
+    if (share != null) {
+      return { share, text: formatScore(score, analysis!.color) };
+    }
+  }
+  return null;
 }
 
 /**

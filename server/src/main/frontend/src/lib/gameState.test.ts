@@ -15,6 +15,7 @@ import {
   panelAnalysis,
   reduce,
   shownAnalysis,
+  shownEval,
   shownPly,
   shownPonder,
 } from './gameState';
@@ -285,5 +286,25 @@ describe('graphTicks', () => {
       expect(graphTicks(limit, false)).toContain(0);
       expect(graphTicks(limit, true)).toContain(0);
     }
+  });
+});
+
+describe('the eval bar', () => {
+  it('follows the side to move, keeps the last score after a move and shows the result at the end', () => {
+    // live: White to move with +0.30
+    expect(shownEval(live)).toEqual({ share: expect.closeTo(0.5276, 3), text: '+0.30' });
+    // after a move the new side to move has not reported yet: the last score, the analysis before it, stays
+    const moved = reduce(live, { type: 'move', move: { ...move(3, 'g1f3', false), fen: 'x' } });
+    expect(shownEval(moved)!.text).toBe('-0.20');
+    // stepped back to ply 1: Black's analysis of the move played from there (10 cp from Black's view)
+    expect(shownEval(reduce(live, { type: 'select', ply: 1 }))!.text).toBe('-0.20');
+    // the start position: White's analysis of its first move
+    expect(shownEval(reduce(live, { type: 'select', ply: 0 }))!.text).toBe('+0.10');
+    const ended = reduce(live, {
+      type: 'gameEnded',
+      end: { result: '0-1', termination: 'normal', reason: 'checkmate', whiteMs: 10, blackMs: 20, endedAt: 'now' },
+      at: 900,
+    });
+    expect(shownEval(ended)).toEqual({ share: 0, text: '0-1' });
   });
 });
