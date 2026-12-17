@@ -27,7 +27,9 @@ export function stateClass(state: UserState): string {
  * What closing an account will do, one line each, in the order the confirmation lists them; only what applies. The
  * account itself always goes, so the list is never empty.
  */
-export function closureLines(closure: Closure): string[] {
+/** What closing an account does, one line each; `theirs` words it for an admin deleting another user's account. */
+export function closureLines(closure: Closure, theirs = false): string[] {
+  const own = theirs ? ('closure.theirs' as const) : ('closure' as const);
   const t = closure.tournaments;
   const lines: string[] = [];
   if (t.entriesRunning > 0) {
@@ -38,13 +40,13 @@ export function closureLines(closure: Closure): string[] {
     lines.push(text('closure.entriesBeforeStart', { count: t.entriesBeforeStart }));
   }
   if (t.ownedUnstarted > 0) {
-    lines.push(text('closure.ownedUnstarted', { count: t.ownedUnstarted }));
+    lines.push(text(`${own}.ownedUnstarted`, { count: t.ownedUnstarted }));
   }
   if (t.ownedRunning > 0) {
-    lines.push(text('closure.ownedRunning', { count: t.ownedRunning }));
+    lines.push(text(`${own}.ownedRunning`, { count: t.ownedRunning }));
   }
   if (t.series > 0) {
-    lines.push(text('closure.series', { count: t.series }));
+    lines.push(text(`${own}.series`, { count: t.series }));
   }
   if (closure.clients > 0) {
     lines.push(text('closure.clients', { count: closure.clients }));

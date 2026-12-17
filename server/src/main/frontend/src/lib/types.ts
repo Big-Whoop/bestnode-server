@@ -1115,8 +1115,8 @@ export interface UserDetail {
   blockNote: string | null;
   closedBy: string | null;
   clients: { name: string; machine: string | null; lastSeen: string | null; connected: boolean }[];
-  tournaments: { id: string; name: string; status: string; owned: boolean; activeEntries: number }[];
-  series: { id: string; name: string; state: string }[];
+  tournaments: { id: string; name: string; status: TournamentStatus; owned: boolean; activeEntries: number }[];
+  series: { id: string; name: string; state: SeriesState }[];
   closure: Closure;
 }
 
