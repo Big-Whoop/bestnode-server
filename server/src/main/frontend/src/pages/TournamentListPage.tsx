@@ -1,7 +1,8 @@
-import { Fragment, type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { ListedFollow } from '@/components/Follow';
 import { Link } from '@/components/Link';
 import { LiveBoards } from '@/components/LiveBoards';
+import { Pager, usePage } from '@/components/Pager';
 import { PauseBadge } from '@/components/Pause';
 import { useStoredFlag } from '@/components/SharedList';
 import { Settings } from '@/components/TournamentDetail';
@@ -12,6 +13,7 @@ import { pauseApi, tournamentsApi, usePolled, useTournamentStream } from '@/lib/
 import { settingsShortForm } from '@/lib/clock';
 import { durationShort } from '@/lib/duration';
 import { openingsText } from '@/lib/openings';
+import { PAGE_SIZE, pageOf, pageWithin } from '@/lib/paging';
 import { pauseLine } from '@/lib/pause';
 import { scheduleText } from '@/lib/schedule';
 import { partsOf } from '@/lib/names';
@@ -20,7 +22,7 @@ import { queueBadge } from '@/lib/queue';
 import { startsColumn } from '@/lib/series';
 import { useSession } from '@/lib/session';
 import { useNow } from '@/lib/useNow';
-import type { TournamentStatus, TournamentSummary } from '@/lib/types';
+import type { TournamentPage, TournamentSummary } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 
@@ -90,22 +92,29 @@ function TournamentRow({ tournament, now }: { tournament: TournamentSummary; now
 function Section({
   title,
   tournaments,
+  total = tournaments.length,
+  pager,
   action,
+  status,
 }: {
   title: string;
   tournaments: TournamentSummary[];
+  /** How many the list has on all its pages. */
+  total?: number;
+  pager?: ReactNode;
   action?: ReactNode;
+  status: string;
 }) {
   const now = useNow(30_000, tournaments.some((tournament) => tournament.status === 'running'));
-  if (tournaments.length === 0) {
+  if (total === 0) {
     return null;
   }
   return (
-    <Card>
+    <Card data-tournaments={status}>
       <CardHeader>
         <h2 className="font-semibold">{title}</h2>
         <span className="flex items-center gap-3">
-          <span className="text-muted-foreground text-sm">{tournaments.length}</span>
+          <span className="text-muted-foreground text-sm">{total}</span>
           {action}
         </span>
       </CardHeader>
@@ -114,6 +123,7 @@ function Section({
           <TournamentRow key={tournament.id} tournament={tournament} now={now} />
         ))}
       </div>
+      {pager}
     </Card>
   );
 }
@@ -220,46 +230,67 @@ function RunningSection({ running, action }: { running: TournamentSummary[]; act
   );
 }
 
-const SECTIONS: [TournamentStatus, string][] = [
-  ['running', 'Running'],
-  ['registering', 'Open for entries'],
-  ['finished', 'Finished'],
-  ['cancelled', 'Cancelled'],
-];
+/** Those open for entries by their start time, those without one after them (F34). */
+function byStart(tournaments: TournamentSummary[]): TournamentSummary[] {
+  const at = (t: TournamentSummary) => (t.start?.startsAt ? Date.parse(t.start.startsAt) : Number.POSITIVE_INFINITY);
+  return [...tournaments].sort((a, b) => at(a) - at(b));
+}
+
+/** One page of a list the browser holds whole: the invitations and those open for entries. */
+function useLocalPage(name: string, tournaments: TournamentSummary[]): [TournamentSummary[], ReactNode] {
+  const [page, setPage] = usePage(name);
+  return [pageOf(tournaments, page, PAGE_SIZE), <Pager page={page} total={tournaments.length} pageSize={PAGE_SIZE} onPage={setPage} />];
+}
 
 /**
- * The tournaments of a section: registering ones by their start time, those without one after them (F34); occurrences
- * of a series cancelled before their start only on the series page.
+ * One page of the finished or cancelled tournaments from the server, which may be many; occurrences of a series
+ * cancelled before their start only on the series page.
  */
-function shown(tournaments: TournamentSummary[], status: TournamentStatus): TournamentSummary[] {
-  const of = tournaments.filter((t) => t.status === status);
-  if (status === 'cancelled') {
-    return of.filter((t) => !(t.start?.seriesId && t.start.note));
-  }
-  if (status !== 'registering') {
-    return of;
-  }
-  const at = (t: TournamentSummary) => (t.start?.startsAt ? Date.parse(t.start.startsAt) : Number.POSITIVE_INFINITY);
-  return [...of].sort((a, b) => at(a) - at(b));
+function useServerPage(status: 'finished' | 'cancelled', account: string | undefined): {
+  page: TournamentPage | null;
+  pager: ReactNode;
+  error: string | null;
+} {
+  const [page, setPage] = usePage(status);
+  const { data, error } = usePolled(() => tournamentsApi.page(status, page, PAGE_SIZE), 10_000, [status, page, account]);
+  const total = data?.total ?? 0;
+  useEffect(() => {
+    // a list that shrank below the page shown goes to its last page
+    if (data && page > 0 && pageWithin(page, total, PAGE_SIZE) !== page) {
+      setPage(pageWithin(page, total, PAGE_SIZE));
+    }
+  }, [data, page, total, setPage]);
+  return { page: data, pager: <Pager page={page} total={total} pageSize={PAGE_SIZE} onPage={setPage} />, error };
 }
 
 /**
  * Every tournament by status, the live boards below the running ones; refreshed every 10 s. The first running
- * tournaments show their card, live, the others fold in a list below them.
+ * tournaments show their card, live, the others fold in a list below them. Invitations and those open for entries,
+ * finished and cancelled ones are each in pages of 20.
  */
 export function TournamentListPage() {
   const { account } = useSession();
-  const { data, error } = usePolled(tournamentsApi.list, 10_000, [account?.username]);
-  const tournaments = data ?? [];
-  const invitations = tournaments.filter((t) => t.invited && t.status === 'registering');
+  const username = account?.username;
+  const running = usePolled(() => tournamentsApi.listOf('running'), 10_000, [username]);
+  const registering = usePolled(() => tournamentsApi.listOf('registering'), 10_000, [username]);
+  const finished = useServerPage('finished', username);
+  const cancelled = useServerPage('cancelled', username);
+  const open = byStart(registering.data ?? []);
+  const [invitationsShown, invitationsPager] = useLocalPage('invitations', open.filter((t) => t.invited));
+  const [openShown, openPager] = useLocalPage('open', open);
   const { data: site } = usePolled(pauseApi.site, 10_000, []);
-  const sections: [string, string, TournamentSummary[]][] = [
-    ['invitations', 'Invitations', invitations],
-    ...SECTIONS.map(([status, title]): [string, string, TournamentSummary[]] => [status, title, shown(tournaments, status)]),
+  const sections: { key: string; title: string; shown: TournamentSummary[]; total: number; pager?: ReactNode }[] = [
+    { key: 'invitations', title: 'Invitations', shown: invitationsShown, total: open.filter((t) => t.invited).length, pager: invitationsPager },
+    { key: 'running', title: 'Running', shown: running.data ?? [], total: (running.data ?? []).length },
+    { key: 'registering', title: 'Open for entries', shown: openShown, total: open.length, pager: openPager },
+    { key: 'finished', title: 'Finished', shown: finished.page?.tournaments ?? [], total: finished.page?.total ?? 0, pager: finished.pager },
+    { key: 'cancelled', title: 'Cancelled', shown: cancelled.page?.tournaments ?? [], total: cancelled.page?.total ?? 0, pager: cancelled.pager },
   ];
+  const error = running.error ?? registering.error ?? finished.error ?? cancelled.error;
   // the button sits in the header of the first list shown, so that it takes no row of its own
-  const first = sections.find(([, , of]) => of.length > 0)?.[0];
-  const empty = data !== undefined && data !== null && tournaments.length === 0;
+  const first = sections.find((section) => section.total > 0)?.key;
+  const loaded = running.data != null && registering.data != null && finished.page != null && cancelled.page != null;
+  const empty = loaded && !first;
   const newTournament = account && (
     <Button className="h-7 px-2.5" onClick={() => navigate('/tournaments/new')} data-new-tournament>
       New tournament
@@ -282,12 +313,12 @@ export function TournamentListPage() {
           </CardContent>
         </Card>
       )}
-      {sections.map(([key, title, of]) => (
+      {sections.map(({ key, title, shown, total, pager }) => (
         <Fragment key={key}>
           {key === 'running' ? (
-            <RunningSection running={of} action={key === first ? newTournament : undefined} />
+            <RunningSection running={shown} action={key === first ? newTournament : undefined} />
           ) : (
-            <Section title={title} tournaments={of} action={key === first ? newTournament : undefined} />
+            <Section title={title} status={key} tournaments={shown} total={total} pager={pager} action={key === first ? newTournament : undefined} />
           )}
           {key === 'running' && <LiveBoards kind="tournaments" />}
         </Fragment>

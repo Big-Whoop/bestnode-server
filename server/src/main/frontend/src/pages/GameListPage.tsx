@@ -1,11 +1,13 @@
-import type { MouseEvent } from 'react';
+import { type MouseEvent, useEffect } from 'react';
 import { LiveBoards } from '@/components/LiveBoards';
+import { Pager, usePage } from '@/components/Pager';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { useGames } from '@/lib/api';
+import { fetchGamePage, usePolled } from '@/lib/api';
 import { chess960Label, dfrcLabelOf } from '@/lib/chess960';
 import { headerShortForm } from '@/lib/clock';
 import { namedOf, ownerLine, shownNameOf } from '@/lib/names';
 import { openingLabel } from '@/lib/openings';
+import { PAGE_SIZE, pageWithin } from '@/lib/paging';
 import { navigate } from '@/lib/router';
 import type { GameListEntry } from '@/lib/types';
 
@@ -54,15 +56,26 @@ function Row({ game }: { game: GameListEntry }) {
   );
 }
 
-function Section({ title, games, empty }: { title: string; games: GameListEntry[]; empty: string }) {
+function Section({ title, status, empty }: { title: string; status: 'running' | 'finished'; empty: string }) {
+  const [page, setPage] = usePage(status);
+  const { data, error } = usePolled(() => fetchGamePage(status, page, PAGE_SIZE), 10_000, [status, page]);
+  const games = data?.games ?? [];
+  const total = data?.total ?? 0;
+  useEffect(() => {
+    // a list that shrank below the page shown goes to its last page
+    if (data && data.games.length === 0 && page > 0 && pageWithin(page, total, PAGE_SIZE) !== page) {
+      setPage(pageWithin(page, total, PAGE_SIZE));
+    }
+  }, [data, page, total, setPage]);
   return (
-    <Card>
+    <Card data-games={status}>
       <CardHeader>
         <h2 className="font-semibold">{title}</h2>
-        <span className="text-muted-foreground text-sm">{games.length}</span>
+        <span className="text-muted-foreground text-sm">{total}</span>
       </CardHeader>
-      {games.length === 0 ? (
-        <CardContent className="text-muted-foreground text-sm">{empty}</CardContent>
+      {error && <p className="mx-3 mb-2 rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
+      {total === 0 ? (
+        <CardContent className="text-muted-foreground text-sm">{data ? empty : '…'}</CardContent>
       ) : (
         <div className="divide-y divide-border text-sm">
           {games.map((game) => (
@@ -70,19 +83,19 @@ function Section({ title, games, empty }: { title: string; games: GameListEntry[
           ))}
         </div>
       )}
+      <Pager page={page} total={total} pageSize={PAGE_SIZE} onPage={setPage} />
     </Card>
   );
 }
 
-/** Running games, their live boards, then the finished games; refreshed every 10 s. */
+/** Running games, their live boards, then the finished games, each list in pages; refreshed every 10 s. */
 export function GameListPage() {
-  const { running, finished, error } = useGames();
   return (
     <div className="flex flex-col gap-4">
-      {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
-      <Section title="Running" games={running} empty="No game is running." />
+      {/* no title: the menu says which page this is */}
+      <Section title="Running" status="running" empty="No game is running." />
       <LiveBoards kind="games" />
-      <Section title="Finished" games={finished} empty="No game has finished yet." />
+      <Section title="Finished" status="finished" empty="No game has finished yet." />
     </div>
   );
 }

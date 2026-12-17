@@ -58,6 +58,8 @@ class VisibilityApiTests {
 				.jsonPath("$.length()").isEqualTo(0);
 			stranger.get().uri("/api/tournaments").exchange().expectStatus().isOk().expectBody()
 				.jsonPath("$[?(@.settings.name == '" + name + "')]").doesNotExist();
+			stranger.get().uri("/api/tournaments/page?status=registering&size=100").exchange().expectStatus().isOk()
+				.expectBody().jsonPath("$.tournaments[?(@.settings.name == '" + name + "')]").doesNotExist();
 		}
 		for (String allowed : List.of("hider", "invitee", "boss")) {
 			WebTestClient http = TestAccounts.http(port, database, allowed);
@@ -65,8 +67,14 @@ class VisibilityApiTests {
 			http.get().uri("/api/tournaments/{id}/pgn", id).exchange().expectStatus().isOk();
 			http.get().uri("/api/tournaments").exchange().expectStatus().isOk().expectBody()
 				.jsonPath("$[?(@.settings.name == '" + name + "')]").exists();
+			http.get().uri("/api/tournaments/page?status=registering&size=100").exchange().expectStatus().isOk()
+				.expectBody().jsonPath("$.tournaments[?(@.settings.name == '" + name + "')]").exists();
 		}
 		TestAccounts.http(port, database, "invitee").get().uri("/api/tournaments").exchange().expectBody()
 			.jsonPath("$[?(@.settings.name == '" + name + "')].invited").isEqualTo(List.of(true));
+		WebTestClient http = TestAccounts.http(port, database, "hider");
+		http.get().uri("/api/tournaments/page?status=paused").exchange().expectStatus().isBadRequest();
+		http.get().uri("/api/tournaments/page?status=finished&size=101").exchange().expectStatus().isBadRequest();
+		http.get().uri("/api/tournaments/page?status=finished&page=-1").exchange().expectStatus().isBadRequest();
 	}
 }

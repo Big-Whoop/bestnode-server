@@ -1224,6 +1224,29 @@ final class Tournaments {
 		return new Effects().reply(summaries);
 	}
 
+	/**
+	 * One page of the tournaments of one status the viewer may see, with how many there are: those open for entries by
+	 * the time they start at, those without one after them, the others newest first; occurrences of a series cancelled
+	 * before their start are left out, the series page shows them (F34).
+	 */
+	Effects page(TournamentStatus status, Account viewer, boolean guestSpectating, int page, int size) {
+		Comparator<TournamentSummary> newestFirst = Comparator.comparing(TournamentSummary::createdAt).reversed();
+		Comparator<TournamentSummary> order = status == TournamentStatus.REGISTERING
+				? Comparator.comparing(TournamentPage::startsAt, Comparator.nullsLast(Comparator.naturalOrder()))
+					.thenComparing(newestFirst)
+				: newestFirst;
+		List<TournamentSummary> all = tournaments.values()
+			.stream()
+			.filter(tournament -> tournament.status() == status)
+			.filter(tournament -> Visibility.canSee(tournament, viewer, guestSpectating))
+			.map(tournament -> summary(tournament, viewer))
+			.filter(summary -> !TournamentPage.cancelledBeforeItsStart(summary))
+			.sorted(order)
+			.toList();
+		return new Effects().reply(new TournamentPage(
+				all.stream().skip((long) page * size).limit(size).toList(), all.size(), page, size));
+	}
+
 	/** The ids of the tournaments the viewer may see. */
 	Effects visible(Account viewer, boolean guestSpectating) {
 		Set<UUID> visible = new HashSet<>();
