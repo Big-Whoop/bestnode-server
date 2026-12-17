@@ -65,11 +65,11 @@ export interface Received {
 export const ENDED_KEPT_MS = 10_000;
 export const SETTLE_MS = 10_000;
 
-export const MAX_BOARDS = 12;
-export const MAX_COLUMNS = 4;
-export const MAX_ROWS = 4;
+export const MAX_COLUMNS = 5;
+export const MAX_ROWS = 3;
+export const MAX_BOARDS = MAX_COLUMNS * MAX_ROWS;
 
-/** A grid of columns × rows is allowed with at most 4 of each and 12 boards: 4 × 3 and 3 × 4 at most. */
+/** A grid of columns × rows is allowed with at most 5 columns and 3 rows, so 15 boards at most (Peter 2026-12-17). */
 export function allowed(cols: number, rows: number): boolean {
   return (
     Number.isInteger(cols) &&

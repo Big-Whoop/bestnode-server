@@ -15,6 +15,8 @@ import {
   SETTLE_MS,
   SORTS,
   allowed,
+  MAX_COLUMNS,
+  MAX_ROWS,
   chipsOf,
   choicesOf,
   endedOnTiles,
@@ -207,6 +209,9 @@ function Tile({ entry, sort, now, showTournament, stacked }: { entry: Received; 
   );
 }
 
+const PICKER_COLUMNS = Array.from({ length: MAX_COLUMNS }, (_, i) => i + 1);
+const PICKER_ROWS = Array.from({ length: MAX_ROWS }, (_, i) => i + 1);
+
 function GridPicker({ cols, rows, onPick }: { cols: number; rows: number; onPick: (cols: number, rows: number) => void }) {
   const [hover, setHover] = useState<[number, number] | null>(null);
   const [hc, hr] = hover ?? [cols, rows];
@@ -218,9 +223,9 @@ function GridPicker({ cols, rows, onPick }: { cols: number; rows: number; onPick
           {hc} × {hr} = {hc * hr}
         </span>
       </div>
-      <div className="grid grid-cols-4 gap-1" onMouseLeave={() => setHover(null)}>
-        {[1, 2, 3, 4].flatMap((r) =>
-          [1, 2, 3, 4].map((c) => {
+      <div className="grid grid-cols-5 gap-1" onMouseLeave={() => setHover(null)}>
+        {PICKER_ROWS.flatMap((r) =>
+          PICKER_COLUMNS.map((c) => {
             const ok = allowed(c, r);
             const inside = c <= hc && r <= hr;
             return (
@@ -240,7 +245,7 @@ function GridPicker({ cols, rows, onPick }: { cols: number; rows: number; onPick
           }),
         )}
       </div>
-      <p className="text-muted-foreground mt-2 text-xs">Columns × rows, at most 12 boards. The boards are as large as the window lets them be.</p>
+      <p className="text-muted-foreground mt-2 text-xs">Columns × rows, at most {MAX_COLUMNS} × {MAX_ROWS}. The boards are as large as the window lets them be.</p>
     </div>
   );
 }

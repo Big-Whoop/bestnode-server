@@ -11,7 +11,7 @@
 
 A spectator sees many running games at once, as small boards in a grid, on the games page, the tournaments page and
 a tournament's page (Peter, 2026-12-14). Each board is a reduced version of the game page's board: the two clocks, the
-two names and at most three arrows. The viewer chooses how many boards fill the window, up to 4 × 3 or 3 × 4, filters
+two names and at most three arrows. The viewer chooses how many boards fill the window, up to 5 × 3 (first 4 × 3 or 3 × 4), filters
 and sorts the games by everything BestNode knows about them, and opens a game with a click.
 
 As many boards are shown as the filter yields or the window holds, whichever is fewer; the rest are a page away.
@@ -22,8 +22,8 @@ In:
 
 - A widget **Live games** (on a tournament's page: **Running games**) on three pages: the games page (`/`), the
   tournaments page (`/tournaments`) and a tournament's page (`/tournaments/{id}`).
-- Mini boards in a grid of up to 4 columns and 4 rows with at most 12 boards (so 4 × 3 and 3 × 4 at most), as large as
-  the window allows.
+- Mini boards in a grid of up to 5 columns and 3 rows, so at most 15 boards (Peter 2026-12-17; first up to 4 × 3 or
+  3 × 4), as large as the window allows.
 - Filters and sort keys over the values listed under "Filters" and "Sort".
 - Paging when more games match than the grid holds; full screen.
 - The viewer's choices kept in the browser.
@@ -233,8 +233,8 @@ viewer of the games page; a tournament's page only its own games.
 1. On the games page and the tournaments page, the widget shows every running game the viewer may see, and none of a
    tournament they may not see; on a tournament's page only that tournament's running games. Without a running game in
    scope it is not shown.
-2. The grid picker allows exactly the grids with at most 4 columns, 4 rows and 12 boards; 4 × 3 and 3 × 4 can be
-   chosen, 4 × 4 cannot.
+2. The grid picker allows exactly the grids with at most 5 columns and 3 rows; 5 × 3 can be chosen, 3 × 4 cannot
+   (Peter 2026-12-17; first at most 4 columns, 4 rows and 12 boards).
 3. At 1280 × 960, 1920 × 1080 and 1080 × 1920, every row of boards of each allowed grid fits the widget without
    scrolling, every board is square, and the board size does not change when games end or start.
 4. With more matching games than cells, paging shows the rest; the header says `n of m`.
