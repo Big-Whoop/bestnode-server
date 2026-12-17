@@ -10,10 +10,14 @@ const SECTION_IDS = ['format', 'entries', 'clock', 'openings', 'engines', 'adjud
 
 export type SectionId = (typeof SECTION_IDS)[number];
 
-export const SECTIONS: readonly { id: SectionId; readonly title: string }[] = SECTION_IDS.map((id) => ({
+export const SECTIONS: readonly { id: SectionId; readonly title: string; readonly short: string }[] = SECTION_IDS.map((id) => ({
   id,
   get title() {
     return t(`form.section.${id}`);
+  },
+  /** The title in the summary's narrow column. */
+  get short() {
+    return t(`form.sectionShort.${id}`);
   },
 }));
 
