@@ -39,3 +39,25 @@ Screenshots in [`verification/`](verification/), taken with the web UI on Vite a
   criterion 10.
 - The subject of a contact message is required (1 to 120 characters), like the message itself.
 - A message counts towards the limits once it passed the checks, even if the mail then fails.
+
+## Addendum: a text per language (F48)
+
+Asked by Peter after F48 (2026-12-17): an admin writes a page's title and text per language, one tab per language
+in the page editor. Visitors see the page in their language (the one the web UI shows them in); where it has no text
+in theirs, in the page's main language. Path, publishing, the privacy mark and the position stay once per page. A new
+page's main language is the admin's own; another language with a text can be made the main one, and a language
+emptied again is removed (never the main one). Migration `V33__site_page_languages.sql` copies the texts into
+`site_page_text`; pages written before become English. Only expanding (ADR 0047): `site_page.title` and `body` stay
+as a copy of the main language's text, so the release before still works after an undone update.
+
+Checked: `SitePagesApiTests.aPageHasATextPerLanguageAndVisitorsReadTheirsElseTheMainOne` (German, English, a
+language without a file, changing and removing languages, refusals) and, on a local server in the dark theme, the
+editor's tabs and the page seen from a German and an English browser:
+
+![Editor with a tab per language](verification/02-editor-language-tabs-dark.png)
+![The page in German](verification/03-page-in-german-dark.png)
+![The page in English](verification/04-page-in-english-dark.png)
+
+Found on the way: opening `/p/<slug>`, `/contact`, `/admin/users` or a period ranking straight from a link (or
+reloading it) answered 404, as the server did not hand those paths to the web UI. Fixed in `UiRoutes`, tested in
+`SitePagesApiTests.aLinkStraightToAPageOrTheFormOpensTheApp`.

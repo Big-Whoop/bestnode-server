@@ -49,7 +49,7 @@ export function SitePage({ slug }: { slug: string }) {
     return null;
   }
   return (
-    <Card className="mx-auto max-w-3xl" data-site-page-view={page.slug}>
+    <Card className="mx-auto max-w-3xl" data-site-page-view={page.slug} lang={page.language}>
       <CardHeader>
         <h1 className="font-semibold">{page.title}</h1>
       </CardHeader>
