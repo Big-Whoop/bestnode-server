@@ -11,6 +11,7 @@ import { GameListPage } from '@/pages/GameListPage';
 import { LandingPage } from '@/pages/LandingPage';
 import { GamePage } from '@/pages/GamePage';
 import { SiteSettingsPage } from '@/pages/SiteSettingsPage';
+import { ContactPage, SitePage } from '@/pages/SitePages';
 import { UserPage, UsersPage } from '@/pages/UsersPage';
 import { OnlinePage } from '@/pages/OnlinePage';
 import { SeriesListPage, SeriesPage } from '@/pages/SeriesPages';
@@ -25,7 +26,7 @@ import { navigate, route, usePath, type Route } from '@/lib/router';
 import { SessionProvider, useSession } from '@/lib/session';
 
 /** The pages a guest may open on a site without guest spectating. */
-const GUEST_PAGES: Route['page'][] = ['signIn', 'register', 'confirm', 'passwordForgotten', 'reset', 'connect', 'play'];
+const GUEST_PAGES: Route['page'][] = ['signIn', 'register', 'confirm', 'passwordForgotten', 'reset', 'connect', 'play', 'sitePage', 'contact'];
 
 function Page({ path }: { path: string }) {
   const { site, account, loaded } = useSession();
@@ -92,6 +93,10 @@ function Page({ path }: { path: string }) {
       return <RankedSetupPage key={`${current.variant}/${current.setup}`} variant={current.variant} setup={current.setup} />;
     case 'games':
       return <GameListPage />;
+    case 'sitePage':
+      return <SitePage key={current.slug} slug={current.slug} />;
+    case 'contact':
+      return <ContactPage />;
     default:
       return <LandingPage />;
   }
@@ -214,6 +219,29 @@ function OnlineLink({ active }: { active: boolean }) {
   );
 }
 
+/** The site's own pages and *Contact* in the header, after "Play with your engines" (F47). */
+function PageLinks({ path }: { path: string }) {
+  const { pages } = useSession();
+  if (!pages) {
+    return null;
+  }
+  const style = (active: boolean) => (active ? 'font-semibold' : 'text-muted-foreground hover:text-foreground');
+  return (
+    <>
+      {pages.pages.map((page) => (
+        <Link key={page.slug} href={`/p/${page.slug}`} className={style(path === `/p/${page.slug}`)}>
+          {page.title}
+        </Link>
+      ))}
+      {pages.contact && (
+        <Link href="/contact" className={style(path === '/contact')}>
+          Contact
+        </Link>
+      )}
+    </>
+  );
+}
+
 function Shell() {
   const path = usePath();
   const [update, setUpdate] = useSiteUpdate();
@@ -240,6 +268,7 @@ function Shell() {
           <OnlineLink active={path === '/online'} />
           <UpdateNotice update={update} />
           <span className="ml-auto">{link('/play', path === '/play', 'Play with your engines')}</span>
+          <PageLinks path={path} />
         </nav>
         <div className="ml-auto flex items-center gap-3 sm:ml-0">
           <ThemeToggle />
