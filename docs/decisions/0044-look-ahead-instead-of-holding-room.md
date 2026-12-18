@@ -1,6 +1,6 @@
 # 0044: Available opponents looks two rounds ahead instead of holding room
 
-- **Status:** accepted
+- **Status:** superseded by [0067](0067-available-opponents-without-look-ahead.md)
 - **Date:** 2026-12-14
 - **Decided by:** Peter (wants the rounds close together and the machines busy)
 - **Supersedes:** [0042](0042-earliest-waiting-game-holds-room.md) and [0043](0043-every-waiting-game-holds-room.md)

@@ -77,7 +77,7 @@ is a tournament game: `tournament` decides who plays.
 
 `Tournaments` is a plain state machine of all tournaments: entries (an engine of a client) and the capability
 check, pairings by format and cycle (ADR 0029), the schedule across tournaments within each client's hard limits
-(`Usage`, ADR 0035; with available opponents it looks two rounds ahead, ADR 0044),
+(`Usage`, ADR 0035; with available opponents every game whose engines are free, ADR 0067),
 held to the lowest round with games left in round by round mode (F11), due games started without an engine that
 is away (F12, `AwayPlayer`), withdrawals, standings. It returns `Effects` (writes, games to launch or abort,
 events). `TournamentDirector`, a `Lifecycle`, loads the state at start, serializes requests, lobby changes and

@@ -52,7 +52,7 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0041](0041-client-updates-itself.md) | The client updates itself, signed, between games, in its own JVM | accepted (F25) |
 | [0042](0042-earliest-waiting-game-holds-room.md) | The earliest game that waits for room on its machines holds that room | superseded by 0044 |
 | [0043](0043-every-waiting-game-holds-room.md) | Every game that waits for room holds it within its tournament | superseded by 0044 |
-| [0044](0044-look-ahead-instead-of-holding-room.md) | Available opponents looks two rounds ahead instead of holding room | accepted |
+| [0044](0044-look-ahead-instead-of-holding-room.md) | Available opponents looks two rounds ahead instead of holding room | superseded by 0067 |
 | [0045](0045-repository-protection.md) | Both repositories are protected by rulesets, and fork pull requests stay off the runners | accepted |
 | [0046](0046-scheduled-update.md) | An admin schedules updates; new games stop at a cutoff per time control, the rest is replaced | accepted (F27) |
 | [0047](0047-server-updates-itself.md) | The server updates itself at a scheduled update, signed, in its own JVM; migrations only expand | accepted (F28) |
@@ -75,3 +75,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0064](0064-languages-as-one-file-each.md) | Languages are one file each, read by an own small translation layer | accepted (F48) |
 | [0065](0065-follow-the-strongest.md) | Following the strongest engine: the page chooses in a tournament, the server orders the site's games | accepted (F49) |
 | [0066](0066-rankings-per-period.md) | Rankings per month, season and year, each its own fit, frozen at its end | accepted (F51) |
+| [0067](0067-available-opponents-without-look-ahead.md) | Available opponents starts every game whose engines are free, without a look-ahead | accepted |
