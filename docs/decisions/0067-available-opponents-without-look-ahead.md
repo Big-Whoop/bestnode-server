@@ -9,7 +9,7 @@
 ## Context
 
 0044 let a pending game start only if its round was at most two past the lowest round due, because games within one
-machine ran far ahead while games between machines waited for room. Since then every present entry without a game
+machine ran far ahead while games between machines waited for room. Every present entry without a game now
 reserves one game's footprint on its client (0035), so a game between two free engines takes no room that another
 entry needs for its next game, and a game between machines is no longer starved. The look-ahead only kept the rounds
 close together, and it did so by leaving free engines idle.

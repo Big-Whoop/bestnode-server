@@ -178,7 +178,7 @@ round; tiebreak games continue the game numbers). A match's pairings are created
 
 - **Round by round:** a bracket round starts when every match of the round before is decided.
 - **Available opponents:** a match starts as soon as both its entries are known, so one half of the bracket can be
-  ahead of the other. F11's two-rounds look-ahead (ADR 0044) does not apply: a match can start only when its feeders
+  ahead of the other. F11's two-rounds look-ahead (ADR 0044, since superseded by 0067) does not apply: a match can start only when its feeders
   are decided anyway.
 
 The games of one match are played one after another: the next game starts when the one before ends, so that the

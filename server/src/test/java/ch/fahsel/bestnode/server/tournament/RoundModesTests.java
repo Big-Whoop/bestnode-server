@@ -335,8 +335,8 @@ class RoundModesTests {
 
 	@Test
 	void availableOpponentsNeverLetsTwoFreeEnginesWaitAcrossTwoMachines() {
-		// As on the dev server: 9 engines on 12 threads and 8 on 8, two games per encounter. Each engine's reservation
-		// (ADR 0035) keeps the room for its next game, so a game between the machines is never starved of room.
+		// As on the dev server: 9 engines on 12 threads and 8 on 8, two games per encounter; room never limits here.
+		// With the look-ahead of ADR 0044 games between free engines of the two machines waited.
 		assertThat(freePairsWaiting(9, 12, 8, 8, 2, 2)).as("games left waiting while both engines were free").isZero();
 	}
 
