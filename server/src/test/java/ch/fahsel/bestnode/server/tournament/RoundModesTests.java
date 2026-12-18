@@ -327,43 +327,30 @@ class RoundModesTests {
 	}
 
 	@Test
-	void availableOpponentsKeepsRoomForAGameBetweenTwoClientsThatIsDue() {
-		// Two machines with a thread to spare each: without holding room, every freed thread would go to a later
-		// game within the machine, and the games between the machines would fall behind round after round.
-		// Without the look-ahead of ADR 0044 the games within a machine ran 27 rounds ahead here.
-		assertThat(roundsAhead(3, 4, 3, 4, 1, 6)).as("rounds a started game was ahead of the lowest pending one")
-			.isLessThanOrEqualTo(2);
+	void availableOpponentsNeverLetsTwoFreeEnginesWaitForAGameBetweenThem() {
+		// As in Unbalanced Forever #43: 10 engines on one machine, two games per encounter. With the look-ahead of
+		// ADR 0044 a free pair whose game lay more than two rounds ahead waited for others to finish (ADR 0067).
+		assertThat(freePairsWaiting(10, 10, 0, 0, 2, 1)).as("games left waiting while both engines were free").isZero();
 	}
 
 	@Test
-	void availableOpponentsStaysWithinTwoRoundsAlsoWhenAnIdleEngineCouldPlayFarAhead() {
-		// As on the dev server: 9 engines on 12 threads and 8 on 8, two games per encounter. An idle engine's kept
-		// room must not pay for a game far ahead while earlier games wait for room. Without the look-ahead of ADR 0044
-		// games within a machine ran 33 rounds ahead here.
-		assertThat(roundsAhead(9, 12, 8, 8, 2, 2)).as("rounds a started game was ahead of the lowest pending one")
-			.isLessThanOrEqualTo(2);
-	}
-
-	@Test
-	void availableOpponentsLetsAnEngineWithRoomOfItsOwnPlayOnlyAsFarAheadAsItsShare() {
-		// x has room for 4 games per engine, y for 1: x's engines may play games of 4 rounds at once, starting at most
-		// at the look-ahead's last round (ADR 0044)
-		assertThat(roundsAhead(3, 12, 3, 3, 1, 10)).isLessThanOrEqualTo(2 + 3);
-	}
-
-	@Test
-	void availableOpponentsLetsEnginesWithAShareOfTwoPlayOneRoundFurther() {
-		assertThat(roundsAhead(4, 8, 4, 8, 2, 4)).isLessThanOrEqualTo(2 + 1);
+	void availableOpponentsNeverLetsTwoFreeEnginesWaitAcrossTwoMachines() {
+		// As on the dev server: 9 engines on 12 threads and 8 on 8, two games per encounter. Each engine's reservation
+		// (ADR 0035) keeps the room for its next game, so a game between the machines is never starved of room.
+		assertThat(freePairsWaiting(9, 12, 8, 8, 2, 2)).as("games left waiting while both engines were free").isZero();
 	}
 
 	/**
 	 * Plays a round robin of the engines of two machines x and y to the end, games ending in a scrambled order, and
-	 * returns how many rounds a started game was ever ahead of the lowest round with a pending game.
+	 * returns how often a pending game did not start although both its engines were free; every engine has room for
+	 * its games.
 	 */
-	private int roundsAhead(int xEngines, int xThreads, int yEngines, int yThreads, int games, int cycles) {
-		tournaments.lobby(clients.connect("x", Fakes.limits(xThreads, xThreads), engines("x", xEngines))
-			.connect("y", Fakes.limits(yThreads, yThreads), engines("y", yEngines))
-			.lobby(), T0);
+	private int freePairsWaiting(int xEngines, int xThreads, int yEngines, int yThreads, int games, int cycles) {
+		var lobby = clients.connect("x", Fakes.limits(xThreads, xThreads), engines("x", xEngines));
+		if (yEngines > 0) {
+			lobby = lobby.connect("y", Fakes.limits(yThreads, yThreads), engines("y", yEngines));
+		}
+		tournaments.lobby(lobby.lobby(), T0);
 		var settings = new TournamentSettings("t", Format.ROUND_ROBIN, null, null, null, null, null, null, 64, null,
 				RoundMode.AVAILABLE_OPPONENTS, null, null, null, null, null, null, games, cycles);
 		UUID id = view(tournaments.create(settings, YOLO, T0)).id();
@@ -377,29 +364,29 @@ class RoundModesTests {
 		}
 		List<GameSetup> running = new ArrayList<>();
 		Effects effects = tournaments.start(id, YOLO, T0);
-		int ahead = 0;
+		int waiting = 0;
 		for (int step = 0; step < 10_000; step++) {
-			List<Pairing> pairings = view(tournaments.view(id)).games();
-			Set<UUID> launched = new HashSet<>();
-			effects.launches.forEach(launch -> launched.add(launch.setup().id()));
-			int lowest = pairings.stream()
-				.filter(pairing -> pairing.status() == Pairing.Status.PENDING
-						|| pairing.status() == Pairing.Status.PLAYING && launched.contains(pairing.gameId()))
-				.mapToInt(Pairing::round)
-				.min()
-				.orElse(Integer.MAX_VALUE);
-			for (Effects.Launch launch : effects.launches) {
-				running.add(launch.setup());
-				ahead = Math.max(ahead, Integer.parseInt(launch.setup().round().split("\\.")[0]) - lowest);
-			}
+			effects.launches.forEach(launch -> running.add(launch.setup()));
 			if (running.isEmpty()) {
 				break;
 			}
+			Set<String> busy = new HashSet<>();
+			for (Pairing pairing : view(tournaments.view(id)).games()) {
+				if (pairing.status() == Pairing.Status.PLAYING) {
+					busy.add(pairing.white());
+					busy.add(pairing.black());
+				}
+			}
+			waiting += (int) view(tournaments.view(id)).games()
+				.stream()
+				.filter(pairing -> pairing.status() == Pairing.Status.PENDING && !busy.contains(pairing.white())
+						&& !busy.contains(pairing.black()))
+				.count();
 			GameSetup done = running.remove((step * 7 + 3) % running.size());
 			effects = tournaments.gameEnded(played(done), T0.plusSeconds(step));
 		}
 		assertThat(view(tournaments.view(id)).status()).isEqualTo(TournamentStatus.FINISHED);
-		return ahead;
+		return waiting;
 	}
 
 	@Test
