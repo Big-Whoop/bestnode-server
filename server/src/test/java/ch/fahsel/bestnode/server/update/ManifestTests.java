@@ -49,7 +49,7 @@ class ManifestTests {
 
 	@Test
 	void theDefaultKeysAreBestNodes() {
-		assertThat(Manifest.keys(ReleaseProperties.BESTNODE_KEYS)).isNotEmpty()
+		assertThat(Manifest.keys(ReleaseProperties.BESTNODE_KEYS)).hasSize(2)
 			.allSatisfy(key -> assertThat(key.getAlgorithm()).isIn("Ed25519", "EdDSA"));
 	}
 

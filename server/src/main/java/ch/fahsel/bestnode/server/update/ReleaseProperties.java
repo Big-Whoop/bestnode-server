@@ -36,9 +36,10 @@ public record ReleaseProperties(@DefaultValue("true") boolean check,
 
 	/**
 	 * BestNode's public update keys, those compiled into the client (ADR 0041), separated by commas: a manifest counts
-	 * when one of them signed it (ADR 0069). The first signs releases; a backup key, kept offline, joins it here.
+	 * when one of them signed it (ADR 0069). The first signs releases; the second is the backup key, kept offline.
 	 */
-	public static final String BESTNODE_KEYS = "MCowBQYDK2VwAyEAIerYLyjUOWRrRbHD2Xt1E7pGYScfqUGqUCzLK92JNcQ=";
+	public static final String BESTNODE_KEYS = "MCowBQYDK2VwAyEAIerYLyjUOWRrRbHD2Xt1E7pGYScfqUGqUCzLK92JNcQ=,"
+			+ "MCowBQYDK2VwAyEAawYny9Gb1DbFsp5s1fzPQdEkKosz/bEBWvwaiBqeR/E=";
 
 	static final String SCHEDULED = "scheduled";
 
