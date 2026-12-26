@@ -234,6 +234,11 @@ body {
     align-items: start;
   }
 
+  /* without a tournament there is only the wide middle column beside the board column */
+  .game-layout[data-tournament='no'] {
+    --room: calc(100vw - var(--wide-min) - 2.25rem);
+  }
+
   .game-layout .board-column > .board-host {
     width: var(--board);
     margin-inline: auto;
