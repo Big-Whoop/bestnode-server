@@ -132,6 +132,15 @@ final class Tournaments {
 	 */
 	private final Map<UUID, ShownStart> shownBackToBack = new HashMap<>();
 
+	/** The rotations of back-to-back series (F52). */
+	private final Map<UUID, Rotation> rotations = new LinkedHashMap<>();
+
+	/** Since when each open tournament of a rotation is refused its start (F52); in memory only. */
+	private final Map<UUID, RotationWait> rotationWaits = new HashMap<>();
+
+	/** Why the next tournament of a rotation's series could not open, by series (F52); in memory only. */
+	private final Map<UUID, RotationProblem> rotationProblems = new HashMap<>();
+
 	/** What the page of an open back-to-back occurrence shows: the tournament it waits for, or its start time. */
 	private record ShownStart(UUID after, Instant startsAt) {
 	}
@@ -462,6 +471,7 @@ final class Tournaments {
 		shownCandidates.remove(id);
 		startAttempts.remove(id);
 		shownBackToBack.remove(id);
+		rotationWaits.remove(id);
 		if (running) {
 			refreshCandidates(effects);
 		}
@@ -1392,6 +1402,18 @@ final class Tournaments {
 				event(effects, id, TournamentEvent.STATUS, status(out));
 			}
 		}
+		for (Rotation each : List.copyOf(rotations.values())) {
+			if (!userId.equals(each.ownerId())) {
+				continue;
+			}
+			if (closing) {
+				save(effects, each.withMembers(List.of(), now).withNext(null)
+					.withState(Series.State.ENDED, now).withOwner(null, null));
+			}
+			else if (each.state() == Series.State.ACTIVE) {
+				save(effects, each.withState(Series.State.PAUSED, now));
+			}
+		}
 		for (Series each : List.copyOf(series.values())) {
 			if (!userId.equals(each.ownerId())) {
 				continue;
@@ -1461,6 +1483,11 @@ final class Tournaments {
 		for (Series each : List.copyOf(series.values())) {
 			if (userId.equals(each.ownerId())) {
 				series.put(each.id(), each.withOwner(userId, username));
+			}
+		}
+		for (Rotation each : List.copyOf(rotations.values())) {
+			if (userId.equals(each.ownerId())) {
+				rotations.put(each.id(), each.withOwner(userId, username));
 			}
 		}
 		return effects;
@@ -2381,6 +2408,10 @@ final class Tournaments {
 		for (Tournament tournament : List.copyOf(tournaments.values())) {
 			if (tournament.status() != TournamentStatus.REGISTERING) {
 				shownBackToBack.remove(tournament.id());
+				rotationWaits.remove(tournament.id());
+			}
+			if (tournament.status() == TournamentStatus.REGISTERING && rotationOf(tournament).isPresent()) {
+				continue;
 			}
 			Optional<Series> chain = backToBackSeries(tournament);
 			if (chain.isPresent() && tournament.status() == TournamentStatus.REGISTERING) {
@@ -2417,6 +2448,9 @@ final class Tournaments {
 			}
 		}
 		List<SeriesWork.Open> opens = new ArrayList<>();
+		for (Rotation rotation : List.copyOf(rotations.values())) {
+			rotationWork(effects, rotation, now, starts, opens);
+		}
 		for (Series each : List.copyOf(series.values())) {
 			if (each.state() != Series.State.ACTIVE || openOccurrence(each.id()).isPresent()) {
 				continue;
@@ -2495,12 +2529,15 @@ final class Tournaments {
 	Effects openOccurrence(UUID seriesId, Instant due, Account owner, Book book, Instant now) {
 		var effects = new Effects();
 		Series each = series.get(seriesId);
-		if (each == null || each.state() != Series.State.ACTIVE || openOccurrence(seriesId).isPresent()) {
+		Rotation rotation = rotationWith(seriesId).orElse(null);
+		if (each == null || rotation == null && each.state() != Series.State.ACTIVE
+				|| openOccurrence(seriesId).isPresent()) {
 			return effects.reply(null);
 		}
 		boolean chained = each.rule().runsBackToBack();
 		if (chained) {
-			if (!backToBackOpens(effects, each, now)) {
+			if (rotation != null ? nextToOpen(rotation, now).filter(seriesId::equals).isEmpty()
+					: !backToBackOpens(effects, each, now)) {
 				return effects.reply(null);
 			}
 			// the instant it opens is its key; one opened in the same instant before (and cancelled) keeps its own
@@ -2512,8 +2549,12 @@ final class Tournaments {
 			return effects.reply(null);
 		}
 		Integer number = chained ? nextNumber(each) : null;
-		Instant startsAt = chained ? backToBackFirstStartsAt(each, now) : due;
+		Instant startsAt = rotation != null ? opensWithStartAt(rotation, now)
+				: chained ? backToBackFirstStartsAt(each, now) : due;
 		if (owner == null && chained) {
+			if (rotation != null) {
+				rotationProblems.put(seriesId, new RotationProblem(now, Text.of("server.rotations.ownerGone")));
+			}
 			// tried again at every tick, so not recorded as missed each time
 			LOG.debug("Series {} cannot open its next tournament: its owner is gone", each.name());
 			return effects.reply(null);
@@ -2540,6 +2581,9 @@ final class Tournaments {
 				List.of()), book);
 		Optional<Failure> problem = settings.problem(properties).or(() -> bookProblem(settings, book, each.ownerId()));
 		if (problem.isPresent() && chained) {
+			if (rotation != null) {
+				rotationProblems.put(seriesId, new RotationProblem(now, problem.get().text()));
+			}
 			LOG.debug("Series {} cannot open its next tournament: {}", each.name(), problem.get().reason());
 			return effects.reply(null);
 		}
@@ -2550,7 +2594,12 @@ final class Tournaments {
 		}
 		var tournament = new Tournament(ids.get(), settings, TournamentStatus.REGISTERING, now, null, null, List.of(),
 				List.of(), each.ownerId(), owner.yolo() ? null : owner.username(), List.of())
-			.inSeries(seriesId);
+			.inSeries(seriesId)
+			.inRotation(rotation == null ? null : rotation.id());
+		if (rotation != null) {
+			rotationProblems.remove(seriesId);
+			save(effects, rotation.withNext(rotation.after(seriesId)));
+		}
 		tournaments.put(tournament.id(), tournament);
 		versions.put(tournament.id(), 0L);
 		effects.writes.add(new Effects.SaveTournament(tournament));
@@ -2575,6 +2624,9 @@ final class Tournaments {
 			return effects.reply(null);
 		}
 		noteAttempt(effects, tournament, new StartAttempt(now, reason));
+		if (rotationOf(tournament).isPresent()) {
+			rotationWaits.putIfAbsent(id, new RotationWait(now, false));
+		}
 		if (!ownerAdmin && !tournament.queued() && runningOf(tournament.ownerId()).isPresent()) {
 			Tournament queued = tournament.withQueuedAt(now);
 			tournaments.put(id, queued);
@@ -2587,6 +2639,548 @@ final class Tournaments {
 			LOG.info("Tournament {} could not start at its start time: {}", tournament.settings().name(), reason);
 		}
 		return effects.reply(null);
+	}
+
+	// Rotations of back-to-back series (F52, ADR 0068)
+
+	/** The note of an open tournament that a change of its rotation replaced; the pages show it in words. */
+	static final String ROTATION_CHANGED = "the rotation was changed";
+
+	/** The rotations stored when the server started (F52). */
+	void restoreRotations(List<Rotation> stored) {
+		stored.forEach(each -> rotations.put(each.id(), each));
+	}
+
+	/** The rotation a series is a member of, if any. */
+	private Optional<Rotation> rotationWith(UUID seriesId) {
+		return rotations.values().stream().filter(each -> each.has(seriesId)).findFirst();
+	}
+
+	/** The rotation a tournament was opened in or taken over by, if any; also after its series has left. */
+	private Optional<Rotation> rotationOf(Tournament tournament) {
+		return Optional.ofNullable(tournament.rotationId()).map(rotations::get);
+	}
+
+	private void save(Effects effects, Rotation rotation) {
+		rotations.put(rotation.id(), rotation);
+		effects.writes.add(new Effects.SaveRotation(rotation));
+	}
+
+	/** The running tournament of a rotation other than {@code self} that ends its wait, or the one its first follows. */
+	private Optional<Tournament> runningIn(Rotation rotation, UUID self) {
+		return tournaments.values()
+			.stream()
+			.filter(other -> rotation.id().equals(other.rotationId()) && other.status() == TournamentStatus.RUNNING
+					&& !other.id().equals(self))
+			.findFirst()
+			.or(() -> Optional.ofNullable(rotation.firstAfter())
+				.map(tournaments::get)
+				.filter(other -> other.status() == TournamentStatus.RUNNING));
+	}
+
+	/** The rotation's open tournaments, the longest open one first. */
+	private List<Tournament> openIn(Rotation rotation) {
+		return tournaments.values()
+			.stream()
+			.filter(each -> rotation.id().equals(each.rotationId()) && each.status() == TournamentStatus.REGISTERING)
+			.sorted(Comparator.comparing(Tournament::createdAt))
+			.toList();
+	}
+
+	/** The tournament of the rotation that started last, if one has. */
+	private Optional<Tournament> lastStartedIn(Rotation rotation) {
+		return tournaments.values()
+			.stream()
+			.filter(each -> rotation.id().equals(each.rotationId()) && each.startedAt() != null)
+			.max(Comparator.comparing(Tournament::startedAt));
+	}
+
+	/** When the break after the rotation's last tournament ends, if one has ended. */
+	private Optional<Instant> breakEnd(Rotation rotation) {
+		return tournaments.values()
+			.stream()
+			.filter(other -> rotation.id().equals(other.rotationId()) || other.id().equals(rotation.firstAfter()))
+			.filter(other -> other.startedAt() != null && other.endedAt() != null)
+			.map(Tournament::endedAt)
+			.max(Comparator.naturalOrder())
+			.map(ended -> ended.plus(rotation.breakBetween()));
+	}
+
+	/** When an open tournament of a rotation may start once none runs; {@code null} when nothing holds it. */
+	private Instant startsAt(Rotation rotation, Tournament tournament) {
+		return breakEnd(rotation)
+			.filter(end -> tournament.settings().startsAt() == null || end.isAfter(tournament.settings().startsAt()))
+			.orElse(tournament.settings().startsAt());
+	}
+
+	/** The start time a rotation's tournament gets when it opens now. */
+	private Instant opensWithStartAt(Rotation rotation, Instant now) {
+		if (rotation.firstStart() != null && rotation.firstStart().isAfter(now)) {
+			return rotation.firstStart();
+		}
+		if (runningIn(rotation, null).isPresent()) {
+			return null;
+		}
+		Tournament followed = lastStartedIn(rotation).isPresent() || rotation.firstAfter() == null ? null
+				: tournaments.get(rotation.firstAfter());
+		if (followed != null && followed.endedAt() != null
+				&& now.isBefore(followed.endedAt().plus(rotation.breakBetween()).plus(START_RETRY))) {
+			// the tournament the first one follows has just ended: it starts at once, after the break
+			return null;
+		}
+		return now.plus(rotation.opensBefore());
+	}
+
+	/** Whether the rotation opened another tournament beside this one because this one could not start. */
+	private boolean passedOver(Tournament tournament) {
+		RotationWait wait = rotationWaits.get(tournament.id());
+		return wait != null && wait.passedOver();
+	}
+
+	/**
+	 * The member whose tournament is to open now, if any: only while every open one was passed over, and not before
+	 * the registration of the first start. A member that already has an open tournament, or whose last one could not
+	 * open within the last minute, is left out.
+	 */
+	private Optional<UUID> nextToOpen(Rotation rotation, Instant now) {
+		if (rotation.state() != Series.State.ACTIVE
+				|| openIn(rotation).stream().anyMatch(open -> !passedOver(open))
+				|| rotation.firstStart() != null && now.isBefore(rotation.firstStart().minus(rotation.opensBefore()))) {
+			return Optional.empty();
+		}
+		return rotation.turnsFrom(rotation.next())
+			.stream()
+			.filter(id -> series.containsKey(id) && openOccurrence(id).isEmpty())
+			.filter(id -> !rotationProblems.containsKey(id)
+					|| !now.isBefore(rotationProblems.get(id).at().plus(START_RETRY)))
+			.findFirst();
+	}
+
+	/**
+	 * What is due in a rotation now: the next member's tournament to open, or the tournament to start, one at a time so
+	 * that never two start at once. While none runs, one refused for longer than the rotation waits is passed over.
+	 */
+	private void rotationWork(Effects effects, Rotation rotation, Instant now, List<SeriesWork.Start> starts,
+			List<SeriesWork.Open> opens) {
+		List<Tournament> open = openIn(rotation);
+		Optional<Tournament> running = runningIn(rotation, null);
+		for (Tournament each : open) {
+			ShownStart shown = new ShownStart(running.map(Tournament::id).orElse(null),
+					running.isPresent() ? null : startsAt(rotation, each));
+			if (!shown.equals(shownBackToBack.put(each.id(), shown))) {
+				event(effects, each.id(), TournamentEvent.STATUS, status(each));
+			}
+			RotationWait wait = rotationWaits.get(each.id());
+			if (running.isPresent()) {
+				// it waits for that one now, not for entries; one passed over is tried first once that one has ended
+				if (wait != null && !wait.passedOver()) {
+					rotationWaits.remove(each.id());
+				}
+				startAttempts.computeIfPresent(each.id(),
+						(id, attempt) -> new StartAttempt(now.minus(START_RETRY), attempt.reason()));
+			}
+			else if (wait != null && !wait.passedOver() && rotation.passOverMinutes() != null
+					&& !now.isBefore(wait.since().plus(Duration.ofMinutes(rotation.passOverMinutes())))) {
+				rotationWaits.put(each.id(), new RotationWait(wait.since(), true));
+				LOG.info("Rotation {} passes over {}, which cannot start: {}", rotation.name(), each.settings().name(),
+						Optional.ofNullable(startAttempts.get(each.id())).map(StartAttempt::reason).orElse(""));
+			}
+		}
+		if (running.isEmpty()) {
+			open.stream()
+				.filter(each -> startsNow(effects, rotation, each, now))
+				.findFirst()
+				.ifPresent(each -> {
+					StartAttempt attempt = startAttempts.get(each.id());
+					startAttempts.put(each.id(), new StartAttempt(now, attempt == null ? null : attempt.reason()));
+					starts.add(new SeriesWork.Start(each.id(), each.ownerId()));
+				});
+		}
+		nextToOpen(rotation, now).map(series::get)
+			.ifPresent(each -> opens.add(new SeriesWork.Open(each.id(), now, each.ownerId(),
+					each.settings().openings() == null ? null : each.settings().openings().book())));
+	}
+
+	private boolean startsNow(Effects effects, Rotation rotation, Tournament tournament, Instant now) {
+		Instant at = startsAt(rotation, tournament);
+		if (tournament.queued() || at != null && now.isBefore(at)) {
+			// F33 starts a queued one when the owner's running tournament ends
+			return false;
+		}
+		if (tournament.ownerId() != null && blockedOwners.contains(tournament.ownerId())) {
+			noteAttempt(effects, tournament, new StartAttempt(now, "the owner is blocked"));
+			return false;
+		}
+		StartAttempt attempt = startAttempts.get(tournament.id());
+		return attempt == null || !now.isBefore(attempt.at().plus(START_RETRY));
+	}
+
+	/** Remembers since when a rotation's tournament is refused its start, and why its member's could not open. */
+	private record RotationWait(Instant since, boolean passedOver) {
+	}
+
+	private record RotationProblem(Instant at, Text reason) {
+	}
+
+	/** Creates a rotation (F52); {@code userLimit} as for {@link #createSeries}: 0 when users may create none. */
+	Effects createRotation(RotationRequest request, Account actor, int userLimit, Instant now) {
+		var effects = new Effects();
+		if (actor == null) {
+			return effects.fail(Failure.unauthorized("server.account.signFirst"));
+		}
+		if (!actor.admin() && userLimit <= 0) {
+			return effects.fail(Failure.forbidden("server.tournaments.onlyAdminsCreateSeries"));
+		}
+		UUID owner = actor.yolo() ? null : actor.id();
+		Optional<Failure> problem = rotationProblem(request, null, owner, actor, now);
+		if (problem.isPresent()) {
+			return effects.fail(problem.get());
+		}
+		var created = new Rotation(ids.get(), owner, actor.yolo() ? null : actor.username(), request.name().strip(),
+				members(request), null, request.firstStart(), request.firstAfter(), request.breakOrDefault(),
+				request.passOverMinutes(), request.opensBeforeOrDefault(), Series.State.ACTIVE, now, now);
+		save(effects, created);
+		take(effects, created, now);
+		turnTo(effects, created, request.startWith() == null ? created.after(null) : request.startWith(), now);
+		LOG.info("Rotation {} created by {} ({})", created.name(), actor.username(), created.id());
+		return effects.reply(rotationView(rotations.get(created.id()), actor, true));
+	}
+
+	/** Changes a rotation (F52); a running tournament is never touched. */
+	Effects updateRotation(UUID id, RotationRequest request, Account actor, Instant now) {
+		var effects = new Effects();
+		Rotation before = rotations.get(id);
+		Optional<Failure> denied = rotationManageable(before, actor).or(() -> rotationEnded(before))
+			.or(() -> rotationProblem(request, before, before.ownerId(), actor, now));
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		var changed = new Rotation(id, before.ownerId(), before.owner(), request.name().strip(), members(request),
+				before.next(), request.firstStart(), request.firstAfter(), request.breakOrDefault(),
+				request.passOverMinutes(), request.opensBeforeOrDefault(), before.state(), before.createdAt(), now);
+		UUID next = request.startWith() != null ? request.startWith()
+				: before.members().equals(changed.members()) ? null : nextAfterChange(before, changed);
+		save(effects, changed);
+		take(effects, changed, now);
+		if (request.startWith() != null || !before.members().equals(changed.members())) {
+			turnTo(effects, changed, next, now);
+		}
+		LOG.info("Rotation {} changed by {}", changed.name(), actor.username());
+		return effects.reply(rotationView(rotations.get(id), actor, true));
+	}
+
+	/** Makes a member's tournament the next one; the order goes on from there (F52). */
+	Effects playNext(UUID id, UUID seriesId, Account actor, Instant now) {
+		var effects = new Effects();
+		Rotation rotation = rotations.get(id);
+		Optional<Failure> denied = rotationManageable(rotation, actor).or(() -> rotationEnded(rotation))
+			.or(() -> rotation.takesPart(seriesId) ? Optional.empty()
+					: Optional.of(Failure.invalid("seriesId", "server.rotations.takesPart")));
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		turnTo(effects, rotation, seriesId, now);
+		return effects.reply(rotationView(rotations.get(id), actor, true));
+	}
+
+	/** Pauses a rotation: nothing further opens, an open tournament still starts; or resumes it (F52). */
+	Effects pauseRotation(UUID id, boolean paused, Account actor, Instant now) {
+		var effects = new Effects();
+		Rotation rotation = rotations.get(id);
+		Optional<Failure> denied = rotationManageable(rotation, actor).or(() -> rotationEnded(rotation));
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		save(effects, rotation.withState(paused ? Series.State.PAUSED : Series.State.ACTIVE, now));
+		LOG.info("Rotation {} {}", rotation.name(), paused ? "paused" : "resumed");
+		return effects.reply(rotationView(rotations.get(id), actor, true));
+	}
+
+	/** Ends a rotation (F52): its series are free and stay paused; a running or open tournament stays. */
+	Effects endRotation(UUID id, Account actor, Instant now) {
+		var effects = new Effects();
+		Rotation rotation = rotations.get(id);
+		Optional<Failure> denied = rotationManageable(rotation, actor);
+		if (denied.isPresent()) {
+			return effects.fail(denied.get());
+		}
+		save(effects, rotation.withMembers(List.of(), now).withNext(null).withState(Series.State.ENDED, now));
+		LOG.info("Rotation {} ended", rotation.name());
+		return effects.reply(rotationView(rotations.get(id), actor, true));
+	}
+
+	/** The rotations the viewer may see, newest first (F52). */
+	Effects rotationList(Account viewer, boolean guestSpectating) {
+		return new Effects().reply(rotations.values()
+			.stream()
+			.filter(each -> rotationVisible(each, viewer, guestSpectating))
+			.sorted(Comparator.comparing(Rotation::createdAt).reversed())
+			.map(each -> rotationView(each, viewer, guestSpectating))
+			.toList());
+	}
+
+	/** One rotation as the viewer may see it (F52). */
+	Effects rotationOne(UUID id, Account viewer, boolean guestSpectating) {
+		Rotation rotation = rotations.get(id);
+		if (rotation == null || !rotationVisible(rotation, viewer, guestSpectating)) {
+			return new Effects().fail(Failure.unknown("server.rotations.unknown"));
+		}
+		return new Effects().reply(rotationView(rotation, viewer, guestSpectating));
+	}
+
+	/**
+	 * Takes the members in: each is stored as paused, and the tournaments it has open or running become the
+	 * rotation's.
+	 */
+	private void take(Effects effects, Rotation rotation, Instant now) {
+		for (Rotation.Member member : rotation.members()) {
+			Series each = series.get(member.seriesId());
+			if (each.state() == Series.State.ACTIVE) {
+				Series resting = each.withState(Series.State.PAUSED, each.after(), now);
+				series.put(resting.id(), resting);
+				effects.writes.add(new Effects.SaveSeries(resting));
+			}
+			for (Tournament tournament : List.copyOf(tournaments.values())) {
+				if (each.id().equals(tournament.seriesId()) && !rotation.id().equals(tournament.rotationId())
+						&& (tournament.status() == TournamentStatus.REGISTERING
+								|| tournament.status() == TournamentStatus.RUNNING)) {
+					Tournament taken = tournament.inRotation(rotation.id());
+					tournaments.put(taken.id(), taken);
+					effects.writes.add(new Effects.SaveTournament(taken));
+					event(effects, taken.id(), TournamentEvent.STATUS, status(taken));
+				}
+			}
+		}
+	}
+
+	/**
+	 * Makes {@code wanted} the member whose tournament comes next. An open tournament of another member is cancelled
+	 * when nobody has entered; one with entries is played first. One passed over keeps waiting as long as its series
+	 * takes part.
+	 */
+	private void turnTo(Effects effects, Rotation rotation, UUID wanted, Instant now) {
+		boolean open = false;
+		for (Tournament each : openIn(rotation)) {
+			if (each.seriesId() != null && each.seriesId().equals(wanted)) {
+				// it is open already, and no longer only waiting beside another one
+				rotationWaits.remove(each.id());
+				open = true;
+			}
+			else if (each.entries().isEmpty() && each.fillers().isEmpty() && each.requests().isEmpty()
+					&& !(passedOver(each) && rotation.takesPart(each.seriesId()))) {
+				cancelUnstarted(effects, each, ROTATION_CHANGED, now);
+			}
+		}
+		save(effects, rotation.withNext(open ? rotation.after(wanted) : wanted));
+	}
+
+	/**
+	 * The member whose turn is next once the members have changed: the one after the last that played. A member put
+	 * forward by hand before the change stays next while it takes part.
+	 */
+	private UUID nextAfterChange(Rotation before, Rotation changed) {
+		UUID last = lastStartedIn(before).map(Tournament::seriesId).orElse(null);
+		UUID due = openIn(before).stream()
+			.filter(open -> !passedOver(open))
+			.map(Tournament::seriesId)
+			.findFirst()
+			.orElse(before.next());
+		if (due != null && !due.equals(before.after(last)) && changed.takesPart(due)) {
+			return due;
+		}
+		if (last == null || changed.has(last)) {
+			return changed.after(last);
+		}
+		// the last one that played has left: go on with the first after it, in the order before, that takes part
+		return before.turnsFrom(before.after(last)).stream().filter(changed::takesPart).findFirst()
+			.orElse(changed.after(null));
+	}
+
+	/** Takes a series out of its rotation, if it is in one (F52): it has ended or is deleted. */
+	private void leaveRotation(Effects effects, UUID seriesId, Instant now) {
+		rotationWith(seriesId).ifPresent(before -> {
+			Rotation changed = before.withMembers(before.members().stream()
+				.filter(member -> !member.seriesId().equals(seriesId))
+				.toList(), now);
+			UUID next = nextAfterChange(before, changed);
+			save(effects, changed);
+			turnTo(effects, changed, next, now);
+		});
+	}
+
+	private static List<Rotation.Member> members(RotationRequest request) {
+		return request.members().stream()
+			.map(member -> new Rotation.Member(member.seriesId(), !Boolean.FALSE.equals(member.active())))
+			.toList();
+	}
+
+	private static Optional<Failure> rotationEnded(Rotation rotation) {
+		return rotation.state() == Series.State.ENDED ? Optional.of(Failure.conflict("server.rotations.ended"))
+				: Optional.empty();
+	}
+
+	private static Optional<Failure> rotationManageable(Rotation rotation, Account actor) {
+		if (actor == null) {
+			return Optional.of(Failure.unauthorized("server.account.signFirst"));
+		}
+		if (rotation == null) {
+			return Optional.of(Failure.unknown("server.rotations.unknown"));
+		}
+		return actor.admin() || owns(rotation, actor) ? Optional.empty()
+				: Optional.of(Failure.forbidden("server.rotations.onlyOwnerAdmin"));
+	}
+
+	private static boolean owns(Rotation rotation, Account actor) {
+		return actor.yolo() && rotation.ownerId() == null
+				|| rotation.ownerId() != null && rotation.ownerId().equals(actor.id());
+	}
+
+	private Optional<Failure> rotationProblem(RotationRequest request, Rotation before, UUID owner, Account actor,
+			Instant now) {
+		if (request.name() == null || request.name().isBlank()
+				|| request.name().strip().length() > RotationRequest.MAX_NAME
+				|| request.name().chars().anyMatch(Character::isISOControl)) {
+			return Optional.of(Failure.invalid("name", "server.books.betweenPrintableCharacters", "max",
+					RotationRequest.MAX_NAME));
+		}
+		if (rotations.values().stream().anyMatch(each -> (before == null || !each.id().equals(before.id()))
+				&& each.state() != Series.State.ENDED && each.name().equalsIgnoreCase(request.name().strip()))) {
+			return Optional.of(Failure.invalid("name", "server.rotations.nameTaken"));
+		}
+		Optional<Failure> members = membersProblem(request, before, owner);
+		if (members.isPresent()) {
+			return members;
+		}
+		if (request.startWith() != null && members(request).stream()
+			.noneMatch(member -> member.active() && member.seriesId().equals(request.startWith()))) {
+			return Optional.of(Failure.invalid("startWith", "server.rotations.takesPart"));
+		}
+		if (request.breakOrDefault() < 0 || request.breakOrDefault() > SeriesRule.MAX_BREAK) {
+			return Optional.of(Failure.invalid("breakMinutes", "server.series.minutes", "max", SeriesRule.MAX_BREAK));
+		}
+		if (request.passOverMinutes() != null
+				&& (request.passOverMinutes() < 0 || request.passOverMinutes() > RotationRequest.MAX_PASS_OVER)) {
+			return Optional.of(Failure.invalid("passOverMinutes", "server.series.minutes", "max",
+					RotationRequest.MAX_PASS_OVER));
+		}
+		if (request.opensBeforeOrDefault() < 0 || request.opensBeforeOrDefault() > MAX_OPENS_BEFORE) {
+			return Optional.of(Failure.invalid("opensBeforeMinutes", "server.series.minutes", "max", MAX_OPENS_BEFORE));
+		}
+		if (request.firstStart() != null && request.firstAfter() != null) {
+			return Optional.of(Failure.invalid("firstStart", "server.rotations.oneFirstStart"));
+		}
+		if (request.firstStart() != null && (before == null || !request.firstStart().equals(before.firstStart()))
+				&& startsAtProblem(request.firstStart(), now).isPresent()) {
+			return Optional.of(Failure.invalid("firstStart", "server.tournaments.atLeastMinuteAt"));
+		}
+		if (request.firstAfter() != null && (before == null || !request.firstAfter().equals(before.firstAfter()))) {
+			Tournament followed = tournaments.get(request.firstAfter());
+			boolean mine = followed != null && (actor.admin() || actor.yolo() && followed.ownerId() == null
+					|| actor.id().equals(followed.ownerId()));
+			if (!mine || followed.status() != TournamentStatus.RUNNING) {
+				return Optional.of(Failure.invalid("firstAfter", "server.tournaments.runningTournamentYours"));
+			}
+		}
+		return Optional.empty();
+	}
+
+	private Optional<Failure> membersProblem(RotationRequest request, Rotation before, UUID owner) {
+		List<RotationRequest.Member> members = request.members() == null ? List.of() : request.members();
+		if (members.size() < RotationRequest.MIN_MEMBERS || members.size() > RotationRequest.MAX_MEMBERS
+				|| members.stream().anyMatch(member -> member == null || member.seriesId() == null)
+				|| members.stream().map(RotationRequest.Member::seriesId).distinct().count() != members.size()) {
+			return Optional.of(Failure.invalid("members", "server.rotations.members", "min", RotationRequest.MIN_MEMBERS,
+					"max", RotationRequest.MAX_MEMBERS));
+		}
+		for (RotationRequest.Member member : members) {
+			Series each = series.get(member.seriesId());
+			if (each == null || !Objects.equals(each.ownerId(), owner)) {
+				return Optional.of(Failure.invalid("members", "server.rotations.ownSeries"));
+			}
+			if (each.state() == Series.State.ENDED || !each.rule().runsBackToBack()) {
+				return Optional.of(Failure.invalid("members", "server.rotations.backToBackOnly", "name", each.name()));
+			}
+			Optional<Rotation> other = rotationWith(each.id())
+				.filter(rotation -> before == null || !rotation.id().equals(before.id()));
+			if (other.isPresent()) {
+				return Optional.of(new Failure(409, "members", Text.of("server.rotations.inAnother", "name", each.name(),
+						"rotation", other.get().name())));
+			}
+		}
+		return Optional.empty();
+	}
+
+	/** Whether the viewer may see the rotation: its owner, admins, and whoever may see one of its series. */
+	private boolean rotationVisible(Rotation rotation, Account viewer, boolean guestSpectating) {
+		return viewer != null && (viewer.admin() || owns(rotation, viewer))
+				|| rotation.members().stream()
+					.map(member -> series.get(member.seriesId()))
+					.anyMatch(each -> seriesVisible(each, viewer, guestSpectating))
+				|| tournaments.values().stream()
+					.filter(each -> rotation.id().equals(each.rotationId()))
+					.anyMatch(each -> visibleIn(each, viewer, guestSpectating));
+	}
+
+	/** Whether a rotation's page names a tournament to the viewer: they may see it and its series. */
+	private boolean visibleIn(Tournament tournament, Account viewer, boolean guestSpectating) {
+		Series each = tournament.seriesId() == null ? null : series.get(tournament.seriesId());
+		return each != null && seriesVisible(each, viewer, guestSpectating)
+				&& view(tournament.id(), viewer, guestSpectating).reply() != null;
+	}
+
+	private RotationView rotationView(Rotation rotation, Account viewer, boolean guestSpectating) {
+		List<Tournament> shown = tournaments.values().stream()
+			.filter(each -> rotation.id().equals(each.rotationId()))
+			.filter(each -> visibleIn(each, viewer, guestSpectating))
+			.toList();
+		boolean runs = runningIn(rotation, null).isPresent();
+		List<RotationView.Member> members = rotation.members().stream()
+			.filter(member -> seriesVisible(series.get(member.seriesId()), viewer, guestSpectating))
+			.map(member -> member(member, viewer, guestSpectating))
+			.toList();
+		UUID next = rotation.turnsFrom(rotation.next()).stream()
+			.filter(id -> openOccurrence(id).isEmpty())
+			.findFirst()
+			.filter(id -> members.stream().anyMatch(member -> member.seriesId().equals(id)))
+			.orElse(null);
+		return new RotationView(rotation.id(), rotation.name(), rotation.owner(), rotation.state(), members, next,
+				rotation.firstStart(), rotation.firstAfter(), rotation.breakMinutes(), rotation.passOverMinutes(),
+				rotation.opensBeforeMinutes(),
+				shown.stream()
+					.filter(each -> each.status() == TournamentStatus.RUNNING)
+					.map(each -> new RotationView.Running(each.id(), each.settings().name(), each.seriesId(),
+							each.startedAt()))
+					.toList(),
+				shown.stream()
+					.filter(each -> each.status() == TournamentStatus.REGISTERING)
+					.sorted(Comparator.comparing(Tournament::createdAt))
+					.map(each -> {
+						StartAttempt attempt = startAttempts.get(each.id());
+						String reason = attempt == null ? null : attempt.reason();
+						return new RotationView.Open(each.id(), each.settings().name(), each.seriesId(),
+								runs || reason != null ? null : startsAt(rotation, each),
+								each.activeEntries().size() + each.fillers().size(), reason, passedOver(each));
+					})
+					.toList(),
+				shown.stream()
+					.sorted(Comparator.comparing(Tournament::createdAt).reversed())
+					.limit(100)
+					.map(each -> occurrence(new SeriesDue(each.seriesId(), each.createdAt(), SeriesDue.State.OPENED,
+							each.id())))
+					.toList(),
+				rotation.createdAt(), rotation.changedAt());
+	}
+
+	private RotationView.Member member(Rotation.Member member, Account viewer, boolean guestSpectating) {
+		String lastWinner = tournaments.values().stream()
+			.filter(each -> member.seriesId().equals(each.seriesId()) && each.status() == TournamentStatus.FINISHED)
+			.max(Comparator.comparing(Tournament::endedAt))
+			.filter(each -> visibleIn(each, viewer, guestSpectating))
+			.map(Tournaments::winner)
+			.orElse(null);
+		RotationProblem problem = rotationProblems.get(member.seriesId());
+		return new RotationView.Member(member.seriesId(), series.get(member.seriesId()).name(), member.active(),
+				lastWinner, problem == null ? null : problem.reason().english(), problem == null ? null : problem.reason());
 	}
 
 	// Back-to-back series (F45, ADR 0061)
@@ -2897,6 +3491,9 @@ final class Tournaments {
 		}
 		Optional<Failure> problem = seriesProblem(request, id, each.ownerId(), actor, book)
 			.or(() -> backToBackProblem(request.rule(), each, actor, now));
+		if (problem.isEmpty() && rotationWith(id).isPresent() && !request.rule().equals(each.rule())) {
+			return effects.fail(inRotation(id));
+		}
 		if (problem.isPresent()) {
 			return effects.fail(problem.get());
 		}
@@ -2926,6 +3523,7 @@ final class Tournaments {
 		if (occurred) {
 			return effects.fail(Failure.conflict("server.tournaments.seriesWithOccurrencesCan"));
 		}
+		leaveRotation(effects, id, Instant.now());
 		series.remove(id);
 		dues.remove(id);
 		effects.writes.add(new Effects.DeleteSeries(id));
@@ -2944,6 +3542,18 @@ final class Tournaments {
 		if (each.state() == Series.State.ENDED) {
 			return effects.fail(Failure.conflict("server.tournaments.seriesHasEnded"));
 		}
+		if (rotationWith(id).isPresent()) {
+			return effects.fail(inRotation(id));
+		}
+		if (!paused) {
+			// an open tournament left from a rotation it has left follows the series again (F52)
+			openOccurrence(id).filter(open -> open.rotationId() != null).ifPresent(open -> {
+				Tournament freed = open.inRotation(null);
+				tournaments.put(freed.id(), freed);
+				rotationWaits.remove(freed.id());
+				effects.writes.add(new Effects.SaveTournament(freed));
+			});
+		}
 		Series changed = paused ? each.withState(Series.State.PAUSED, each.after(), now)
 				: each.state() == Series.State.ACTIVE ? each
 						: each.withState(Series.State.ACTIVE, now.isAfter(each.after()) ? now : each.after(), now);
@@ -2951,6 +3561,11 @@ final class Tournaments {
 		effects.writes.add(new Effects.SaveSeries(changed));
 		LOG.info("Series {} {}", each.name(), paused ? "paused" : "resumed");
 		return effects.reply(seriesView(changed, now));
+	}
+
+	/** Why a series' schedule cannot change: its rotation decides (F52). */
+	private Failure inRotation(UUID id) {
+		return Failure.conflict("server.rotations.decides", "rotation", rotationWith(id).orElseThrow().name());
 	}
 
 	/** Ends a series: no more occurrences; one already open stays (F34). */
@@ -2964,6 +3579,7 @@ final class Tournaments {
 		Series ended = each.withState(Series.State.ENDED, each.after(), now);
 		series.put(id, ended);
 		effects.writes.add(new Effects.SaveSeries(ended));
+		leaveRotation(effects, id, now);
 		LOG.info("Series {} ended", each.name());
 		return effects.reply(seriesView(ended, now));
 	}
@@ -3038,6 +3654,13 @@ final class Tournaments {
 	/** The occurrences that start before {@code until}, for the update card (F27): name and start time. */
 	List<SeriesView.Upcoming> occurrencesBefore(Instant now, Instant until) {
 		List<SeriesView.Upcoming> found = new ArrayList<>();
+		for (Rotation rotation : rotations.values()) {
+			// an open one may start whenever the one before it ends (F52)
+			openIn(rotation).stream()
+				.map(this::rotationUpcoming)
+				.filter(upcoming -> upcoming.due() == null || !upcoming.due().isAfter(until))
+				.forEach(found::add);
+		}
 		for (Series each : series.values()) {
 			if (each.state() != Series.State.ACTIVE) {
 				continue;
@@ -3063,6 +3686,15 @@ final class Tournaments {
 		}
 		found.sort(Comparator.comparing(SeriesView.Upcoming::due, Comparator.nullsFirst(Comparator.naturalOrder())));
 		return found;
+	}
+
+	/** An open tournament of a rotation as its series page lists it (F52). */
+	private SeriesView.Upcoming rotationUpcoming(Tournament open) {
+		Rotation rotation = rotationOf(open).orElseThrow();
+		Optional<Tournament> before = runningIn(rotation, open.id());
+		return new SeriesView.Upcoming(before.isPresent() ? null : startsAt(rotation, open), open.createdAt(), false,
+				open.id(), open.settings().name(), before.filter(other -> atLeastAsOpen(other, open))
+					.map(other -> other.settings().name()).orElse(null));
 	}
 
 	/** The open occurrence of a back-to-back series as its series page lists it (F45). */
@@ -3099,7 +3731,11 @@ final class Tournaments {
 	private SeriesView seriesView(Series each, Instant now) {
 		Duration opensBefore = Duration.ofMinutes(each.opensBeforeMinutes());
 		List<SeriesView.Upcoming> upcoming = new ArrayList<>();
-		if (each.state() != Series.State.ENDED && each.rule().runsBackToBack()) {
+		Optional<Tournament> turn = openOccurrence(each.id()).filter(open -> rotationOf(open).isPresent());
+		if (turn.isPresent()) {
+			upcoming.add(rotationUpcoming(turn.get()));
+		}
+		else if (each.state() != Series.State.ENDED && each.rule().runsBackToBack()) {
 			upcoming.addAll(backToBackUpcoming(each, now));
 		}
 		else if (each.state() != Series.State.ENDED) {
@@ -3129,12 +3765,7 @@ final class Tournaments {
 			if (due.state() == SeriesDue.State.SKIPPED && due.due().isAfter(now)) {
 				continue;
 			}
-			Tournament tournament = due.tournamentId() == null ? null : tournaments.get(due.tournamentId());
-			occurrences.add(new SeriesView.Occurrence(due.due(), due.state(), tournament == null ? null : tournament.id(),
-					tournament == null ? null : tournament.settings().name(), tournament == null ? null : tournament.status(),
-					tournament == null ? 0 : tournament.activeEntries().size(),
-					tournament == null ? null : winner(tournament), tournament == null ? null : tournament.note(),
-					tournament == null ? null : tournament.startedAt(), tournament == null ? null : tournament.endedAt()));
+			occurrences.add(occurrence(due));
 		}
 		boolean lastMissed = each.state() == Series.State.ACTIVE && !occurrences.isEmpty()
 				&& occurrences.get(0).state() == SeriesDue.State.MISSED;
@@ -3148,7 +3779,18 @@ final class Tournaments {
 				each.opensBeforeMinutes(), each.lateStartMinutes(), each.waitForPrevious(), each.createdAt(),
 				each.changedAt(), upcoming.stream().filter(due -> !due.skipped()).map(SeriesView.Upcoming::due)
 					.filter(Objects::nonNull).findFirst().orElse(null),
-				upcoming, occurrences.stream().limit(100).toList(), warning);
+				upcoming, occurrences.stream().limit(100).toList(), warning, rotationWith(each.id())
+					.map(rotation -> new SeriesView.InRotation(rotation.id(), rotation.name())).orElse(null));
+	}
+
+	/** A due time that has come, with its tournament. */
+	private SeriesView.Occurrence occurrence(SeriesDue due) {
+		Tournament tournament = due.tournamentId() == null ? null : tournaments.get(due.tournamentId());
+		return new SeriesView.Occurrence(due.due(), due.state(), tournament == null ? null : tournament.id(),
+				tournament == null ? null : tournament.settings().name(), tournament == null ? null : tournament.status(),
+				tournament == null ? 0 : tournament.activeEntries().size(),
+				tournament == null ? null : winner(tournament), tournament == null ? null : tournament.note(),
+				tournament == null ? null : tournament.startedAt(), tournament == null ? null : tournament.endedAt());
 	}
 
 	/** The entrant in first place of a finished tournament, by display name, or {@code null}. */
@@ -3264,21 +3906,28 @@ final class Tournaments {
 		StartAttempt attempt = startAttempts.get(tournament.id());
 		boolean registering = tournament.status() == TournamentStatus.REGISTERING;
 		boolean waiting = registering && attempt != null && attempt.reason() != null;
-		boolean chained = backToBackSeries(tournament).isPresent();
-		Optional<Tournament> before = chained && registering ? runningBefore(each, tournament.id()) : Optional.empty();
+		Rotation rotation = rotationOf(tournament).orElse(null);
+		boolean chained = rotation != null || backToBackSeries(tournament).isPresent();
+		Optional<Tournament> before = !chained || !registering ? Optional.empty()
+				: rotation != null ? runningIn(rotation, tournament.id()) : runningBefore(each, tournament.id());
+		// a rotation's other series may be hidden from who sees this tournament
+		Optional<Tournament> named = before.filter(other -> rotation == null || atLeastAsOpen(other, tournament));
+		Duration pause = !chained ? Duration.ZERO : rotation != null ? rotation.breakBetween() : each.rule().breakBetween();
 		if (chained && registering) {
 			// it starts when the one before ends, or after its own start time or the break (F45)
-			startsAt = before.isPresent() || waiting ? null : backToBackStartsAt(each, tournament);
+			startsAt = before.isPresent() || waiting ? null
+					: rotation != null ? startsAt(rotation, tournament) : backToBackStartsAt(each, tournament);
 		}
-		boolean breaking = chained && registering && each.rule().breakBetween().toMinutes() > 0 && (before.isPresent()
-				|| startsAt != null && breakEnd(each).filter(startsAt::equals).isPresent());
+		boolean breaking = chained && registering && pause.toMinutes() > 0 && (before.isPresent() || startsAt != null
+				&& (rotation != null ? breakEnd(rotation) : breakEnd(each)).filter(startsAt::equals).isPresent());
 		return new StartView(registering ? startsAt : null,
 				each == null ? tournament.seriesId() : each.id(), each == null ? null : each.name(),
 				waiting ? attempt.reason() : null,
 				waiting && startsAt != null && !chained ? startsAt.plus(lateStart(tournament)) : null, tournament.note(),
-				numberOf(tournament), before.map(Tournament::id).orElse(null),
-				before.map(other -> other.settings().name()).orElse(null),
-				breaking ? (int) each.rule().breakBetween().toMinutes() : null);
+				numberOf(tournament), named.map(Tournament::id).orElse(null),
+				named.map(other -> other.settings().name()).orElse(null),
+				breaking ? (int) pause.toMinutes() : null, rotation == null ? null : rotation.id(),
+				rotation == null ? null : rotation.name());
 	}
 
 	/** Why a start at a start time waits, and since when it was last tried. */

@@ -618,6 +618,9 @@ export interface StartView {
   afterName?: string | null;
   /** The break after that end, while it waits for the end or during the break (F45). */
   breakMinutes?: number | null;
+  /** The rotation it takes a turn in (F52). */
+  rotationId?: string | null;
+  rotationName?: string | null;
 }
 
 /** When a series has its occurrences (F34): weekdays and local times, or a cron expression, in an IANA zone. */
@@ -638,6 +641,62 @@ export interface SeriesRule {
   firstAfter?: string | null;
   /** The break between two tournaments of a back-to-back series, 0 to 30 minutes. */
   breakMinutes?: number | null;
+}
+
+/** A series' place in a rotation (F52). */
+export interface RotationMember {
+  seriesId: string;
+  name: string;
+  /** Whether it takes part. */
+  active: boolean;
+  lastWinner?: string | null;
+  /** Why its next tournament could not open, or null. */
+  problem?: string | null;
+}
+
+/** A tournament of a rotation that is open for entries (F52). */
+export interface RotationOpen {
+  id: string;
+  name: string;
+  seriesId: string;
+  /** When it starts; null while it waits for a running one's end or for entries. */
+  startsAt?: string | null;
+  entries: number;
+  waitingReason?: string | null;
+  /** Whether the next member's tournament opened beside it because it could not start. */
+  passedOver: boolean;
+}
+
+/** Several back-to-back series that take turns (F52). */
+export interface RotationView {
+  id: string;
+  name: string;
+  owner?: string | null;
+  state: SeriesState;
+  members: RotationMember[];
+  /** The series whose tournament opens next, or null. */
+  next?: string | null;
+  firstStart?: string | null;
+  firstAfter?: string | null;
+  breakMinutes: number;
+  /** Null: a tournament that cannot start is never passed over. */
+  passOverMinutes?: number | null;
+  opensBeforeMinutes: number;
+  running: { id: string; name: string; seriesId: string; startedAt: string }[];
+  open: RotationOpen[];
+  occurrences: SeriesOccurrence[];
+}
+
+/** What creating or changing a rotation sends (F52). */
+export interface RotationRequest {
+  name: string;
+  members: { seriesId: string; active: boolean }[];
+  startWith?: string | null;
+  firstStart?: string | null;
+  firstAfter?: string | null;
+  breakMinutes: number;
+  passOverMinutes: number | null;
+  opensBeforeMinutes: number;
 }
 
 export type SeriesState = 'active' | 'paused' | 'ended';
@@ -686,6 +745,8 @@ export interface SeriesView {
   upcoming: SeriesUpcoming[];
   occurrences: SeriesOccurrence[];
   warning?: string | null;
+  /** The rotation it takes turns in, which then decides when its tournaments open and start (F52). */
+  rotation?: { id: string; name: string } | null;
 }
 
 /** What creating or changing a series sends (F34). */

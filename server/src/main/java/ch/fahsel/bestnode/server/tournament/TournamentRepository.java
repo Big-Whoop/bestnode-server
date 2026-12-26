@@ -171,7 +171,7 @@ class TournamentRepository {
 				(map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
 		Flux<Row> rows = database.sql("""
 				select t.id, t.settings::text as settings, t.status, t.created_at, t.started_at, t.ended_at, t.owner_id,
-				    u.username as owner, t.queued_at, t.queue_refused_at, t.queue_refusal, t.series_id, t.note
+				    u.username as owner, t.queued_at, t.queue_refused_at, t.queue_refusal, t.series_id, t.note, t.rotation_id
 				from tournament t left join app_user u on u.id = t.owner_id
 				""")
 			.map(row -> new Row(row.get("id", UUID.class),
@@ -182,7 +182,8 @@ class TournamentRepository {
 					row.get("queue_refused_at", Instant.class) == null ? null
 							: new Tournament.QueueRefusal(row.get("queue_refused_at", Instant.class),
 									row.get("queue_refusal", String.class)),
-					row.get("series_id", UUID.class), row.get("note", String.class)))
+					row.get("series_id", UUID.class), row.get("note", String.class),
+					row.get("rotation_id", UUID.class)))
 			.all();
 		return Mono.zip(rows.collectList(), entries, pairings, requests, fillers, positions)
 			.map(all -> all.getT1()
@@ -192,7 +193,7 @@ class TournamentRepository {
 						all.getT3().getOrDefault(row.id(), List.of()), row.ownerId(), row.owner(),
 						all.getT4().getOrDefault(row.id(), List.of()), all.getT5().getOrDefault(row.id(), List.of()),
 						row.queuedAt(), row.queueRefusal(), row.seriesId(), row.note(),
-						all.getT6().getOrDefault(row.id(), List.of())))
+						all.getT6().getOrDefault(row.id(), List.of()), row.rotationId()))
 				.toList());
 	}
 
@@ -250,6 +251,7 @@ class TournamentRepository {
 			case Effects.SaveUpdate(SiteUpdate update) -> saveUpdate(update);
 			case Effects.SaveSeries(Series series) -> saveSeries(series);
 			case Effects.DeleteSeries(UUID id) -> database.sql("delete from series where id = :id").bind("id", id).then();
+			case Effects.SaveRotation(Rotation rotation) -> saveRotation(rotation);
 			case Effects.SaveDue(SeriesDue due) -> saveDue(due);
 			case Effects.DeleteDue(UUID seriesId, Instant due) ->
 				database.sql("delete from series_due where series_id = :series and due = :due")
@@ -267,13 +269,14 @@ class TournamentRepository {
 	private Mono<Void> saveTournament(Tournament tournament) {
 		var spec = database.sql("""
 				insert into tournament (id, name, settings, status, created_at, started_at, ended_at, owner_id, queued_at,
-				    queue_refused_at, queue_refusal, series_id, note)
+				    queue_refused_at, queue_refusal, series_id, note, rotation_id)
 				values (:id, :name, cast(:settings as jsonb), :status, :createdAt, :startedAt, :endedAt, :ownerId, :queuedAt,
-				    :queueRefusedAt, :queueRefusal, :seriesId, :note)
+				    :queueRefusedAt, :queueRefusal, :seriesId, :note, :rotationId)
 				on conflict (id) do update set name = excluded.name, settings = excluded.settings, status = excluded.status,
 				    started_at = excluded.started_at, ended_at = excluded.ended_at, queued_at = excluded.queued_at,
 				    queue_refused_at = excluded.queue_refused_at, queue_refusal = excluded.queue_refusal,
-				    series_id = excluded.series_id, note = excluded.note, owner_id = excluded.owner_id
+				    series_id = excluded.series_id, note = excluded.note, owner_id = excluded.owner_id,
+				    rotation_id = excluded.rotation_id
 				""")
 			.bind("id", tournament.id())
 			.bind("name", tournament.settings().name())
@@ -289,6 +292,7 @@ class TournamentRepository {
 		spec = tournament.ownerId() == null ? spec.bindNull("ownerId", UUID.class) : spec.bind("ownerId", tournament.ownerId());
 		spec = tournament.seriesId() == null ? spec.bindNull("seriesId", UUID.class)
 				: spec.bind("seriesId", tournament.seriesId());
+		spec = uuid(spec, "rotationId", tournament.rotationId());
 		spec = text(spec, "note", tournament.note());
 		return spec.then();
 	}
@@ -318,6 +322,71 @@ class TournamentRepository {
 					row.get("created_at", Instant.class), row.get("changed_at", Instant.class)))
 			.all()
 			.collectList();
+	}
+
+	/** Every rotation with its members (F52). */
+	Mono<List<Rotation>> rotations() {
+		Mono<Map<UUID, List<Rotation.Member>>> members = database
+			.sql("select rotation_id, series_id, active from rotation_member order by rotation_id, position")
+			.map(row -> Map.entry(row.get("rotation_id", UUID.class), new Rotation.Member(row.get("series_id", UUID.class),
+					Boolean.TRUE.equals(row.get("active", Boolean.class)))))
+			.all()
+			.collect(HashMap::new,
+					(map, pair) -> map.computeIfAbsent(pair.getKey(), id -> new ArrayList<>()).add(pair.getValue()));
+		return members.flatMap(found -> database.sql("""
+				select r.id, r.owner_id, u.username as owner, r.name, r.next_series_id, r.first_start, r.first_after,
+				    r.break_minutes, r.pass_over, r.opens_before, r.state, r.created_at, r.changed_at
+				from rotation r left join app_user u on u.id = r.owner_id
+				order by r.created_at
+				""")
+			.map(row -> new Rotation(row.get("id", UUID.class), row.get("owner_id", UUID.class),
+					row.get("owner", String.class), row.get("name", String.class),
+					found.getOrDefault(row.get("id", UUID.class), List.of()), row.get("next_series_id", UUID.class),
+					row.get("first_start", Instant.class), row.get("first_after", UUID.class),
+					row.get("break_minutes", Integer.class), row.get("pass_over", Integer.class),
+					row.get("opens_before", Integer.class), Series.State.of(row.get("state", String.class)),
+					row.get("created_at", Instant.class), row.get("changed_at", Instant.class)))
+			.all()
+			.collectList());
+	}
+
+	private Mono<Void> saveRotation(Rotation rotation) {
+		var spec = database.sql("""
+				insert into rotation (id, owner_id, name, next_series_id, first_start, first_after, break_minutes, pass_over,
+				    opens_before, state, created_at, changed_at)
+				values (:id, :ownerId, :name, :next, :firstStart, :firstAfter, :breakMinutes, :passOver, :opensBefore, :state,
+				    :createdAt, :changedAt)
+				on conflict (id) do update set owner_id = excluded.owner_id, name = excluded.name,
+				    next_series_id = excluded.next_series_id, first_start = excluded.first_start,
+				    first_after = excluded.first_after, break_minutes = excluded.break_minutes,
+				    pass_over = excluded.pass_over, opens_before = excluded.opens_before, state = excluded.state,
+				    changed_at = excluded.changed_at
+				""")
+			.bind("id", rotation.id())
+			.bind("name", rotation.name())
+			.bind("breakMinutes", rotation.breakMinutes())
+			.bind("opensBefore", rotation.opensBeforeMinutes())
+			.bind("state", rotation.state().value())
+			.bind("createdAt", rotation.createdAt())
+			.bind("changedAt", rotation.changedAt());
+		spec = uuid(spec, "ownerId", rotation.ownerId());
+		spec = uuid(spec, "next", rotation.next());
+		spec = uuid(spec, "firstAfter", rotation.firstAfter());
+		spec = instant(spec, "firstStart", rotation.firstStart());
+		spec = integer(spec, "passOver", rotation.passOverMinutes());
+		return spec.then()
+			.then(database.sql("delete from rotation_member where rotation_id = :id").bind("id", rotation.id()).then())
+			.then(Flux.range(0, rotation.members().size())
+				.concatMap(position -> database.sql("""
+						insert into rotation_member (rotation_id, series_id, position, active)
+						values (:id, :series, :position, :active)
+						""")
+					.bind("id", rotation.id())
+					.bind("series", rotation.members().get(position).seriesId())
+					.bind("position", position)
+					.bind("active", rotation.members().get(position).active())
+					.then())
+				.then());
 	}
 
 	/** What became of the series' due times (F34). */
@@ -515,6 +584,11 @@ class TournamentRepository {
 		return value == null ? spec.bindNull(name, Long.class) : spec.bind(name, value);
 	}
 
+	private static DatabaseClient.GenericExecuteSpec uuid(DatabaseClient.GenericExecuteSpec spec, String name,
+			UUID value) {
+		return value == null ? spec.bindNull(name, UUID.class) : spec.bind(name, value);
+	}
+
 	private static DatabaseClient.GenericExecuteSpec text(DatabaseClient.GenericExecuteSpec spec, String name,
 			String value) {
 		return value == null ? spec.bindNull(name, String.class) : spec.bind(name, value);
@@ -527,6 +601,6 @@ class TournamentRepository {
 
 	private record Row(UUID id, TournamentSettings settings, TournamentStatus status, Instant createdAt,
 			Instant startedAt, Instant endedAt, UUID ownerId, String owner, Instant queuedAt,
-			Tournament.QueueRefusal queueRefusal, UUID seriesId, String note) {
+			Tournament.QueueRefusal queueRefusal, UUID seriesId, String note, UUID rotationId) {
 	}
 }

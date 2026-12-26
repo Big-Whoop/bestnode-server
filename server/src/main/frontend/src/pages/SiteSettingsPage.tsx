@@ -8,9 +8,9 @@ import { TablebaseCard } from '@/components/TablebaseCard';
 import { UpdateCard } from '@/components/UpdateCard';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { accountApi, pauseApi, seriesApi } from '@/lib/api';
+import { accountApi, pauseApi, rotationsApi, seriesApi } from '@/lib/api';
 import { pauseLine } from '@/lib/pause';
-import type { PauseView, SeriesView } from '@/lib/types';
+import type { PauseView, RotationView, SeriesView } from '@/lib/types';
 import { when } from '@/lib/update';
 import { useSession } from '@/lib/session';
 
@@ -25,6 +25,7 @@ export function SiteSettingsPage() {
   const [open, setOpen] = useState<boolean | null>(null);
   const [usersSeries, setUsersSeries] = useState<boolean | null>(null);
   const [soon, setSoon] = useState<SeriesView[]>([]);
+  const [rotations, setRotations] = useState<RotationView[]>([]);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [pause, setPause] = useState<PauseView | null | undefined>(undefined);
   const submit = useSubmit();
@@ -48,8 +49,14 @@ export function SiteSettingsPage() {
   useEffect(() => {
     if (!pause) {
       setSoon([]);
+      setRotations([]);
       return;
     }
+    // F52: a rotation goes on by itself like a back-to-back series
+    rotationsApi
+      .list()
+      .then((all) => setRotations(all.filter((each) => each.state === 'active')))
+      .catch(() => setRotations([]));
     const horizon = Date.now() + 24 * 3_600_000;
     seriesApi
       .list()
@@ -119,7 +126,7 @@ export function SiteSettingsPage() {
               ? pauseLine(pause)
               : t('site.pauseHint')}
           </span>
-          {soon.length > 0 && (
+          {soon.length + rotations.length > 0 && (
             <div className="flex flex-col gap-1 text-sm" data-pause-series-offer>
               <span>{t('site.soonSeries')}</span>
               <ul className="text-muted-foreground flex flex-col gap-0.5">
@@ -128,14 +135,20 @@ export function SiteSettingsPage() {
                     {each.name}: {each.nextStart ? when(each.nextStart) : t('site.backToBack')}
                   </li>
                 ))}
+                {rotations.map((each) => (
+                  <li key={each.id} data-pause-rotation>
+                    {t('site.rotation', { name: each.name })}
+                  </li>
+                ))}
               </ul>
               <div>
                 <Button
                   variant="outline"
                   onClick={() =>
                     void submit.run(async () => {
-                      await Promise.all(soon.map((each) => seriesApi.pause(each.id)));
+                      await Promise.all([...soon.map((each) => seriesApi.pause(each.id)), ...rotations.map((each) => rotationsApi.pause(each.id))]);
                       setSoon([]);
+                      setRotations([]);
                     })
                   }
                 >

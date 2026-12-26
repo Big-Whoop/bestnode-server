@@ -193,6 +193,49 @@ class TournamentRepositoryTests {
 			.containsExactly(new SeriesDue(seriesId, opened, SeriesDue.State.OPENED, null, 7));
 	}
 
+	/** F52: a rotation, its members in their order, the turn and which rotation a tournament belongs to. */
+	@Test
+	void aRotationKeepsItsMembersAndTurn() {
+		UUID first = UUID.randomUUID();
+		UUID second = UUID.randomUUID();
+		UUID rotationId = UUID.randomUUID();
+		UUID id = UUID.randomUUID();
+		var settings = new TournamentSettings("Turn " + id, null, null, null, null, null, null, List.of(), 2, null,
+				null).withDefaults(new TournamentProperties(64, 10_000));
+		var rule = new SeriesRule(null, null, "Europe/Zurich", null, null, null, true, T0, null, 0);
+		var rotation = new Rotation(rotationId, null, null, "Mix " + rotationId,
+				List.of(new Rotation.Member(second, true), new Rotation.Member(first, false)), second,
+				T0.plusSeconds(3600), id, 2, 10, 5, Series.State.ACTIVE, T0, T0);
+		var tournament = new Tournament(id, settings, TournamentStatus.REGISTERING, T0, null, null, List.of(),
+				List.of(), null, null, List.of(), List.of(), null, null, second, null).inRotation(rotationId);
+
+		repository.write(List.of(new Effects.SaveSeries(series(first, settings, rule)),
+				new Effects.SaveSeries(series(second, settings, rule)), new Effects.SaveRotation(rotation),
+				new Effects.SaveTournament(tournament)))
+			.block(Duration.ofSeconds(10));
+
+		assertThat(loadRotation(rotationId)).isEqualTo(rotation);
+		assertThat(load(id).rotationId()).isEqualTo(rotationId);
+
+		Rotation changed = new Rotation(rotationId, null, null, "Mix 2 " + rotationId,
+				List.of(new Rotation.Member(first, true), new Rotation.Member(second, true)), null, null, null, 0, null,
+				0, Series.State.PAUSED, T0, T0.plusSeconds(60));
+		repository.write(List.of(new Effects.SaveRotation(changed))).block(Duration.ofSeconds(10));
+		assertThat(loadRotation(rotationId)).isEqualTo(changed);
+
+		repository.write(List.of(new Effects.DeleteSeries(first))).block(Duration.ofSeconds(10));
+		assertThat(loadRotation(rotationId).members()).containsExactly(new Rotation.Member(second, true));
+	}
+
+	private Rotation loadRotation(UUID id) {
+		return repository.rotations().block(Duration.ofSeconds(10)).stream()
+			.filter(candidate -> candidate.id().equals(id)).findFirst().orElseThrow();
+	}
+
+	private static Series series(UUID id, TournamentSettings settings, SeriesRule rule) {
+		return new Series(id, null, null, "Series " + id, settings, rule, 60, 30, true, Series.State.PAUSED, T0, T0, T0);
+	}
+
 	private Tournament load(UUID id) {
 		return repository.load()
 			.block(Duration.ofSeconds(10))

@@ -22,10 +22,16 @@ import java.util.UUID;
  * @param upcoming the next starts, the open occurrence first
  * @param occurrences what became of the past due times, newest first, at most 100
  * @param warning why nobody might join it by themselves, or {@code null}
+ * @param rotation the rotation the series is a member of (F52), or {@code null}
  */
 public record SeriesView(UUID id, String name, String owner, Series.State state, TournamentSettings settings,
 		SeriesRule rule, int opensBeforeMinutes, int lateStartMinutes, boolean waitForPrevious, Instant createdAt,
-		Instant changedAt, Instant nextStart, List<Upcoming> upcoming, List<Occurrence> occurrences, String warning) {
+		Instant changedAt, Instant nextStart, List<Upcoming> upcoming, List<Occurrence> occurrences, String warning,
+		InRotation rotation) {
+
+	/** The rotation that decides when the series plays (F52). */
+	public record InRotation(UUID id, String name) {
+	}
 
 	/**
 	 * A start ahead.

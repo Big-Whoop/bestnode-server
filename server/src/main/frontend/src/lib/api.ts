@@ -48,6 +48,8 @@ import type {
   PeriodKind,
   PeriodsPage,
   RankingView,
+  RotationRequest,
+  RotationView,
   SeriesRequest,
   SeriesRule,
   SeriesUpcoming,
@@ -522,6 +524,19 @@ export const seriesApi = {
     call<SeriesUpcoming[]>('POST', '/api/series/preview', { rule, opensBeforeMinutes }),
   /** The occurrences that start before `until` plus 30 minutes, for the update card (F27). */
   occurrences: (until: string) => call<SeriesUpcoming[]>('GET', `/api/series/occurrences?until=${encodeURIComponent(until)}`),
+};
+
+/** Rotations of back-to-back series (F52). */
+export const rotationsApi = {
+  list: () => call<RotationView[]>('GET', '/api/rotations'),
+  get: (id: string) => call<RotationView>('GET', `/api/rotations/${encodeURIComponent(id)}`),
+  create: (request: RotationRequest) => call<RotationView>('POST', '/api/rotations', request),
+  update: (id: string, request: RotationRequest) => call<RotationView>('PUT', `/api/rotations/${encodeURIComponent(id)}`, request),
+  /** Makes a series' tournament the next one. */
+  next: (id: string, seriesId: string) => call<RotationView>('POST', `/api/rotations/${encodeURIComponent(id)}/next`, { seriesId }),
+  pause: (id: string) => call<RotationView>('POST', `/api/rotations/${encodeURIComponent(id)}/pause`),
+  resume: (id: string) => call<RotationView>('POST', `/api/rotations/${encodeURIComponent(id)}/resume`),
+  end: (id: string) => call<RotationView>('POST', `/api/rotations/${encodeURIComponent(id)}/end`),
 };
 
 /** Something loaded and loaded again every `intervalMs`, or once without one. */

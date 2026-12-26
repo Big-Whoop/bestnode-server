@@ -1,10 +1,10 @@
 # F52: Rotation of several back-to-back series
 
-- **Status:** draft
+- **Status:** built ([verification](verification.md))
 - **Repositories:** server (the client and the protocol do not change)
 - **Builds on:** F45 (back-to-back series), F34 (series, the scheduler, the series pages), F33 (queued start), F21 and
   F30 (auto-join and fillers at the start). Interacts with F24 (admin pause), F27 (scheduled update).
-- **Decision record:** [ADR 0068](../../decisions/0068-series-rotation.md) (proposed), which amends
+- **Decision record:** [ADR 0068](../../decisions/0068-series-rotation.md), which amends
   [ADR 0061](../../decisions/0061-back-to-back-series.md): in a rotation, a series' next tournament follows the
   tournament of another series instead of its own.
 
