@@ -323,6 +323,52 @@ class ArbiterPauseTests {
 		assertThat(stopped.events()).isEmpty();
 	}
 
+	@Test
+	void aSideThatIsBackButStillLoadingIsWaitedForAlsoWithoutTheAwayOne() {
+		heldAfterWhitesMove();
+		on(new Input.Disconnected(Color.WHITE));
+		on(new Input.Disconnected(Color.BLACK));
+		on(new Input.Freeze(Holding.FREE));
+		on(new Input.Returned(Color.BLACK));
+
+		Step loading = on(new Input.Freeze(Holding.FREE_WITHOUT_AWAY));
+		assertThat(loading.deadline()).as("black's clock stands while its engine loads").isNull();
+		assertThat(seat(Color.BLACK, new Ready(GAME, Color.BLACK)).messages())
+			.anyMatch(outgoing -> outgoing.message() instanceof Go);
+	}
+
+	@Test
+	void aSideThatLeavesWhileLoadingDoesNotKeepTheGameHeld() {
+		heldAfterWhitesMove();
+		on(new Input.Disconnected(Color.WHITE));
+		on(new Input.Disconnected(Color.BLACK));
+		on(new Input.Freeze(Holding.FREE));
+		on(new Input.Returned(Color.BLACK));
+		on(new Input.Freeze(Holding.FREE_WITHOUT_AWAY));
+
+		assertThat(on(new Input.Disconnected(Color.BLACK)).events()).anyMatch(GameEvent.GameResumed.class::isInstance);
+	}
+
+	/** Its client is there, only its engine is not: no clock runs for it, and it gets another engine. */
+	@Test
+	void aSideWhoseEngineEndsWhileLoadingGetsAnotherOne() {
+		heldAfterWhitesMove();
+		on(new Input.Disconnected(Color.WHITE));
+		on(new Input.Disconnected(Color.BLACK));
+		on(new Input.Freeze(Holding.FREE));
+		on(new Input.Returned(Color.BLACK));
+		Step ended = seat(Color.BLACK, new End(GAME, Color.BLACK, null, Termination.ABORTED, "the engine exited"));
+		assertThat(ended.messages()).as("not started over and over").isEmpty();
+
+		Step again = on(new Input.Freeze(Holding.FREE_WITHOUT_AWAY));
+
+		assertThat(again.deadline()).as("black's clock stands").isNull();
+		assertThat(again.messages()).singleElement()
+			.satisfies(outgoing -> assertThat(outgoing.to()).isEqualTo(Color.BLACK));
+		assertThat(seat(Color.BLACK, new Ready(GAME, Color.BLACK)).messages())
+			.anyMatch(outgoing -> outgoing.message() instanceof Go);
+	}
+
 	/** F53: a client that was away before the update is not waited for any longer than before: its clock runs. */
 	@Test
 	void aReleasedSeatWhoseClientIsAwayDoesNotKeepTheGameHeld() {

@@ -255,7 +255,10 @@ class ScheduledUpdateTournamentsTests {
 		Effects over = restarted.server.tick(lifted.plus(RETURN));
 
 		assertThat(over.freezes).containsExactly(new Effects.Freeze(restarted.game, Holding.NOT_CONTINUED));
-		assertThat(over.writes).as("the update is over").contains(new Effects.SaveHold(null));
+		assertThat(over.writes).as("its end is still to come").doesNotContain(new Effects.SaveHold(null));
+		restarted.server.held(restarted.game, Held.NO);
+		assertThat(restarted.server.tick(lifted.plus(RETURN).plusSeconds(1)).writes).as("the update is over")
+			.contains(new Effects.SaveHold(null));
 	}
 
 	@Test
@@ -364,7 +367,8 @@ class ScheduledUpdateTournamentsTests {
 		Effects over = tournaments.tick(later);
 		assertThat(over.freezes).contains(new Effects.Freeze(game, Holding.FREE));
 		assertThat(tournaments.maintenance().reply()).isEqualTo(new MaintenanceView(false, 0, 1, null));
-		// once the clients had their time, the waiting update holds the games itself
+		// once the game went on and the clients had their time, the waiting update holds the games itself
+		tournaments.held(game, Held.NO);
 		Instant after = later.plus(RETURN);
 		assertThat(tournaments.tick(after).freezes).containsExactly(new Effects.Freeze(game, Holding.FROZEN));
 		assertThat(tournaments.maintenance(after.plusSeconds(600), after).failure().status()).isEqualTo(409);
@@ -376,7 +380,7 @@ class ScheduledUpdateTournamentsTests {
 		var update = new SiteUpdate(UUID.randomUUID(), SiteUpdate.State.UPDATING, T, null, null, "peter", T0, null, null);
 		var restart = new Effects();
 
-		tournaments.restoreUpdate(update, T.plusSeconds(70), restart, null, null);
+		tournaments.restoreUpdate(update, T.plusSeconds(70), restart, null, version -> true);
 
 		assertThat(savedUpdate(restart).state()).isEqualTo(SiteUpdate.State.DONE);
 		assertThat(savedUpdate(restart).finishedAt()).isEqualTo(T.plusSeconds(70));
@@ -386,14 +390,14 @@ class ScheduledUpdateTournamentsTests {
 		var other = new Tournaments(List.of(), PROPERTIES, UUID::randomUUID, new Effects());
 		var timer = new Effects();
 		other.restoreUpdate(new SiteUpdate(UUID.randomUUID(), SiteUpdate.State.SCHEDULED, T, null, null, "peter", T0,
-				null, null), T0, timer, null, null);
+				null, null), T0, timer, null, version -> true);
 		assertThat(timer.updateTimerChanged).isTrue();
 		assertThat(timer.updateAt).isEqualTo(T);
 
 		var late = new Tournaments(List.of(), PROPERTIES, UUID::randomUUID, new Effects());
 		var afterT = new Effects();
 		late.restoreUpdate(new SiteUpdate(UUID.randomUUID(), SiteUpdate.State.SCHEDULED, T, null, null, "peter", T0,
-				null, null), T.plusSeconds(30), afterT, null, null);
+				null, null), T.plusSeconds(30), afterT, null, version -> true);
 		assertThat(afterT.updateTimerChanged).as("a start after T does not stop the server again").isFalse();
 		assertThat(savedUpdate(afterT).state()).isEqualTo(SiteUpdate.State.DONE);
 	}
@@ -439,7 +443,7 @@ class ScheduledUpdateTournamentsTests {
 				T0, null, null, true, null);
 		var restart = new Effects();
 
-		tournaments.restoreUpdate(update, T.plusSeconds(200), restart, "it did not start within 180 s", null);
+		tournaments.restoreUpdate(update, T.plusSeconds(200), restart, "it did not start within 180 s", version -> true);
 
 		assertThat(savedUpdate(restart).state()).isEqualTo(SiteUpdate.State.FAILED);
 		assertThat(savedUpdate(restart).outcome()).contains("180 s");
@@ -447,7 +451,7 @@ class ScheduledUpdateTournamentsTests {
 		var other = new Tournaments(List.of(), PROPERTIES, UUID::randomUUID, new Effects());
 		var pending = new Effects();
 		other.restoreUpdate(new SiteUpdate(UUID.randomUUID(), SiteUpdate.State.SCHEDULED, T0, "0.12.0", null,
-				"early access", T0, null, null, true, null), T, pending, null, null);
+				"early access", T0, null, null, true, null), T, pending, null, version -> true);
 		assertThat(pending.writes).as("not done although it was due").isEmpty();
 		assertThat(other.tick(T).updateVersion).as("this version has yet to prove itself").isNull();
 		other.proven(T);
@@ -546,16 +550,44 @@ class ScheduledUpdateTournamentsTests {
 	}
 
 	@Test
+	void aHeldGameWhoseEngineIsNeverReadyIsDrawnInTheEnd() {
+		Restarted restarted = restarted();
+		Instant lifted = T.plusSeconds(65);
+		restarted.server.proven(lifted);
+		restarted.server.lobby(clients.connect("a", "b").lobby(), lifted.plusSeconds(20));
+		assertThat(restarted.server.tick(lifted.plus(RETURN)).freezes).isEmpty();
+
+		assertThat(restarted.server.tick(lifted.plus(RETURN).plus(RETURN)).freezes)
+			.containsExactly(new Effects.Freeze(restarted.game, Holding.NOT_CONTINUED));
+	}
+
+	/** A game that goes on in this moment still counts as held: the next update must not stop the server on it. */
+	@Test
+	void theNextUpdateWaitsUntilTheGamesOfTheLastOneHaveGoneOnOrEnded() {
+		Restarted restarted = restarted();
+		Instant lifted = T.plusSeconds(65);
+		restarted.server.proven(lifted);
+		restarted.server.earlyAccess("0.12.0", null, null, lifted.plusSeconds(1));
+		restarted.server.lobby(clients.connect("a").lobby(), lifted.plusSeconds(20));
+
+		Effects over = restarted.server.tick(lifted.plus(RETURN));
+
+		assertThat(over.updateNow).isFalse();
+		assertThat(over.freezes).containsExactly(new Effects.Freeze(restarted.game, Holding.NOT_CONTINUED));
+		assertThat(restarted.server.tick(lifted.plus(RETURN).plusSeconds(1)).updateNow).isFalse();
+	}
+
+	@Test
 	void aScheduledUpdateThatACrashCameBeforeIsStillInstalled() {
 		var stored = new SiteUpdate(UUID.randomUUID(), SiteUpdate.State.SCHEDULED, T, "0.12.0", null, "peter", T0, null,
 				null);
 		var same = new Effects();
-		tournaments.restoreUpdate(stored, T.plusSeconds(60), same, null, "0.12.0");
+		tournaments.restoreUpdate(stored, T.plusSeconds(60), same, null, version -> true);
 		assertThat(savedUpdate(same).state()).isEqualTo(SiteUpdate.State.DONE);
 
 		var other = new Tournaments(List.of(), PROPERTIES, UUID::randomUUID, new Effects());
 		var old = new Effects();
-		other.restoreUpdate(stored, T.plusSeconds(60), old, null, "0.11.0");
+		other.restoreUpdate(stored, T.plusSeconds(60), old, null, version -> false);
 		assertThat(old.writes).isEmpty();
 		other.proven(T.plusSeconds(61));
 		assertThat(other.tick(T.plusSeconds(61)).updateVersion).isEqualTo("0.12.0");
@@ -618,7 +650,7 @@ class ScheduledUpdateTournamentsTests {
 		clients.disconnect("a").disconnect("b");
 		var server = new Tournaments(List.of(stored), List.of(running), new Pauses(null, Map.of(), hold), PROPERTIES,
 				UUID::randomUUID, restart, T.plusSeconds(50));
-		server.restoreUpdate(update, T.plusSeconds(50), restart, null, null);
+		server.restoreUpdate(update, T.plusSeconds(50), restart, null, version -> true);
 		if (held) {
 			assertThat(restart.launches).singleElement().satisfies(launch -> {
 				assertThat(launch.setup().id()).isEqualTo(game.id());

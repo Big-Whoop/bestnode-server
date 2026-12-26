@@ -50,13 +50,18 @@ at 10 s + 0.1 s, 30 games at once, 60 engine processes. All held games were comp
 
 ## Review
 
-The second agent found the normal path sound and these gaps, all closed with a test in `SU` or `AP`:
+In two rounds the second agent found the normal path sound and these gaps, all closed with a test in `SU` or `AP`:
 
 - A client that connected only during the pause, or was still on its way back after a crash, was not waited for afterwards.
 - After a crash with an update due, the server updated before any client was back and before it had proven itself.
 - A client too old for the new version that was away when the pause began was updated over in the middle of its game.
 - A game could stay held for good when a client gave its seat back and then left, or left again just after the 10 minutes.
 - A scheduled update that was waiting when the server crashed counted as done without being installed.
+- A next update could count games as held that were just going on, and an engine that never got ready kept its game held.
+  Now the pause ends only when each of its games went on or ended, after at most another 10 minutes.
+- An engine still loading at the end of the 10 minutes could pay for it with its clock.
+- An engine that ended while loading left its connected client counted as away. It gets another engine, and no clock
+  runs for it meanwhile.
 - A lost write of a move held all games for an hour every 6 hours; now for 2 minutes.
 
 The hand test ran before these changes, which concern crashes and clients coming and going, not its cases.

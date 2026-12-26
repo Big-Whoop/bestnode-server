@@ -375,7 +375,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 				tournaments.restoreRotations(loaded.getT6().getT2());
 				tournaments.restoreBlocked(loaded.getT8());
 				tournaments.restoreUpdate(loaded.getT4().orElse(null), Instant.now(), restart, loaded.getT5().orElse(null),
-						installer.version());
+						installer::runs);
 				LOG.info("{} tournaments loaded, {} games left behind by the last run", loaded.getT1().size(),
 						loaded.getT2().size());
 				// the queued tournaments found at the start wait for the clients to come back (F33)

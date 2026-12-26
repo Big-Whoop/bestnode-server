@@ -437,6 +437,11 @@ final class Arbiter {
 			return new Step(go.messages(), concat(events, go.events()), go.goSent(), go.deadline(), null,
 					new Away(color));
 		}
+		if (phase == Phase.HELD && withoutAway) {
+			// the game waited only for this side's engine
+			Step on = goOn(now, events);
+			return new Step(on.messages(), on.events(), on.goSent(), on.deadline(), null, new Away(color));
+		}
 		return new Step(List.of(), events, false, null, null, new Away(color));
 	}
 
@@ -847,10 +852,10 @@ final class Arbiter {
 	private Step goOn(long now, List<GameEvent> before) {
 		// Both engines are there: no side away, being assigned again or released. A side that came back during play
 		// is not in ready, which only counts the start and returns while held.
-		// Without the away sides (F53) only a present side whose fresh engine is on its way is waited for.
-		boolean waiting = withoutAway ? rejoining.stream().anyMatch(color -> !absent.contains(color))
-				: !absent.isEmpty() || !rejoining.isEmpty();
-		if (phase != Phase.HELD || frozen || waiting || released.stream().anyMatch(color -> !withoutAway || !absent.contains(color))) {
+		// Without the away sides (F53) only a side whose client is there and whose engine is on its way is waited for.
+		boolean waiting = !rejoining.isEmpty() || !withoutAway && !absent.isEmpty()
+				|| released.stream().anyMatch(color -> !withoutAway || !absent.contains(color));
+		if (phase != Phase.HELD || frozen || waiting) {
 			return new Step(List.of(), before, false, null, null);
 		}
 		// an away side's client gets the seat again when it comes back, released or not
@@ -870,7 +875,7 @@ final class Arbiter {
 	/** The client ended a held seat, released by its owner or its engine gone: no failure, a fresh engine follows. */
 	private Step release(Color color, End end) {
 		ready.remove(color);
-		rejoining.remove(color);
+		boolean returning = rejoining.remove(color);
 		LOG.info("Game {}: {}'s held seat was ended by its client ({}); it gets a fresh engine when the game goes on",
 				setup.id(), color.name().toLowerCase(), printable(end.reason()));
 		if (!frozen && !absent.contains(color)) {
@@ -879,6 +884,11 @@ final class Arbiter {
 			return new Step(List.of(new Outgoing(color, assign(color))), List.of(), false, null, null);
 		}
 		released.add(color);
+		if (returning && absent.remove(color)) {
+			// Its client is there, only the engine is not: the next change of the pause assigns the seat again. Not at
+			// once, or an engine that never starts would be started over and over.
+			return new Step(List.of(), List.of(new GameEvent.SeatBack(setup.id(), color)), false, null, null);
+		}
 		return Step.NOTHING;
 	}
 

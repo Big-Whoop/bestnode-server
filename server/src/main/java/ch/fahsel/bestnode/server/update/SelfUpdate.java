@@ -135,9 +135,13 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 		return view.get().selfUpdate();
 	}
 
-	/** The running version. */
 	@Override
-	public String version() {
+	public boolean runs(String serverVersion) {
+		return Versions.compare(version, serverVersion) >= 0;
+	}
+
+	/** The running version. */
+	String version() {
 		return version;
 	}
 
