@@ -24,7 +24,7 @@ class ManifestTests {
 	@Test
 	void verifiesAServerManifestWithTheKey() {
 		Manifest manifest = Manifest.verified(TestKeys.signed(MANIFEST, TestKeys.KEY),
-				Manifest.key(TestKeys.publicPem(TestKeys.KEY)));
+				Manifest.keys(TestKeys.publicPem(TestKeys.KEY)));
 		assertThat(manifest.version()).isEqualTo("0.11.0");
 		assertThat(manifest.client()).isEqualTo("0.10.0");
 		assertThat(manifest.runtime()).isEqualTo(25);
@@ -33,7 +33,7 @@ class ManifestTests {
 
 	@Test
 	void refusesAnotherKeyAClientManifestAndAChangedField() {
-		var key = Manifest.key(TestKeys.publicPem(TestKeys.KEY));
+		var key = Manifest.keys(TestKeys.publicPem(TestKeys.KEY));
 		assertThatThrownBy(() -> Manifest.verified(TestKeys.signed(MANIFEST, TestKeys.OTHER), key))
 			.isInstanceOf(ReleaseException.class)
 			.hasMessageContaining("does not verify");
@@ -48,8 +48,16 @@ class ManifestTests {
 	}
 
 	@Test
-	void theDefaultKeyIsBestNodes() {
-		assertThat(Manifest.key(ReleaseProperties.BESTNODE_KEY).getAlgorithm()).isIn("Ed25519", "EdDSA");
+	void theDefaultKeysAreBestNodes() {
+		assertThat(Manifest.keys(ReleaseProperties.BESTNODE_KEYS)).isNotEmpty()
+			.allSatisfy(key -> assertThat(key.getAlgorithm()).isIn("Ed25519", "EdDSA"));
+	}
+
+	@Test
+	void countsWhenEitherOfTwoKeysSigned() {
+		var keys = Manifest.keys(TestKeys.publicPem(TestKeys.KEY) + "," + TestKeys.publicPem(TestKeys.OTHER));
+		assertThat(Manifest.verified(TestKeys.signed(MANIFEST, TestKeys.KEY), keys).version()).isEqualTo("0.11.0");
+		assertThat(Manifest.verified(TestKeys.signed(MANIFEST, TestKeys.OTHER), keys).version()).isEqualTo("0.11.0");
 	}
 
 	@Test

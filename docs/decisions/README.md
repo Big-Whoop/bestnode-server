@@ -77,3 +77,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0066](0066-rankings-per-period.md) | Rankings per month, season and year, each its own fit, frozen at its end | accepted (F51) |
 | [0067](0067-available-opponents-without-look-ahead.md) | Available opponents starts every game whose engines are free, without a look-ahead | accepted |
 | [0068](0068-series-rotation.md) | Several back-to-back series take turns in a rotation | accepted (F52) |
+| [0069](0069-ready-for-new-vulnerabilities.md) | The update key belongs to main, dependencies are checked daily, installations learn of an outdated Java | accepted |

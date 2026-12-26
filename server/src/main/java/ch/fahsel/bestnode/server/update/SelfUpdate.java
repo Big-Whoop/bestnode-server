@@ -86,7 +86,7 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 
 	private final Path folder;
 
-	private final PublicKey key;
+	private final List<PublicKey> keys;
 
 	private final Clock clock = Clock.systemUTC();
 
@@ -106,8 +106,8 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 		this.context = context;
 		this.version = build.map(BuildProperties::getVersion).orElse("0.0.0");
 		this.folder = launcher.folder().orElse(properties.folder());
-		this.key = properties.publicKey() == null || properties.publicKey().isBlank() ? null
-				: Manifest.key(properties.publicKey());
+		this.keys = properties.publicKey() == null || properties.publicKey().isBlank() ? List.of()
+				: Manifest.keys(properties.publicKey());
 		boolean on = launcher.present() && folder != null;
 		// F31: a self-update on the volume runs instead of the image's own, older server; say so
 		String installed = launcher.installedVersion().filter(other -> !other.equals(version)).orElse(null);
@@ -117,7 +117,7 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 				: folder == null ? "no bestnode.update.folder: the operator replaces the server"
 						: "not started by its launcher: the operator replaces the server";
 		String checking = !properties.check() ? "checking for releases is switched off"
-				: key == null ? "no update key is configured" : null;
+				: keys.isEmpty() ? "no update key is configured" : null;
 		this.view = new AtomicReference<>(new ReleaseView(version, on, note, properties.mode(), checking, null, null,
 				null, null, List.of(), null, List.of(), null));
 	}
@@ -155,7 +155,7 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 		if (!Versions.valid(target)) {
 			return Mono.error(new UpdateRefusedException(target + " is no version"));
 		}
-		if (key == null) {
+		if (keys.isEmpty()) {
 			return Mono.error(new UpdateRefusedException("no update key is configured"));
 		}
 		return manifest(manifestUrl(target))
@@ -319,7 +319,7 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 
 	/** A release's manifest, fetched and verified. */
 	Mono<Manifest> manifest(URI url) {
-		return releases.fetch(url, Manifest.MAX_BYTES).map(bytes -> Manifest.verified(bytes, key));
+		return releases.fetch(url, Manifest.MAX_BYTES).map(bytes -> Manifest.verified(bytes, keys));
 	}
 
 	/**

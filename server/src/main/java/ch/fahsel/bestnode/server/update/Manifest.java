@@ -10,6 +10,7 @@ import java.security.spec.X509EncodedKeySpec;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -50,11 +51,11 @@ record Manifest(String version, Instant published, int runtime, String protocol,
 	static final int MAX_BYTES = 64 * 1024;
 
 	/**
-	 * The manifest in the bytes, if its signature verifies with the key.
+	 * The manifest in the bytes, if its signature verifies with one of the keys.
 	 *
 	 * @throws ReleaseException naming what is wrong with it
 	 */
-	static Manifest verified(byte[] bytes, PublicKey key) {
+	static Manifest verified(byte[] bytes, List<PublicKey> keys) {
 		JsonNode root;
 		try {
 			root = JSON.readTree(bytes);
@@ -74,22 +75,32 @@ record Manifest(String version, Instant published, int runtime, String protocol,
 		}
 		StringBuilder canonical = new StringBuilder();
 		write(root, canonical, true);
-		try {
-			Signature verifier = Signature.getInstance("Ed25519");
-			verifier.initVerify(key);
-			verifier.update(canonical.toString().getBytes(StandardCharsets.UTF_8));
-			if (!verifier.verify(signature)) {
-				throw new ReleaseException("the update manifest's signature does not verify");
-			}
-		}
-		catch (GeneralSecurityException ex) {
-			throw new ReleaseException("the update manifest's signature does not verify: " + ex.getMessage(), ex);
+		byte[] signed = canonical.toString().getBytes(StandardCharsets.UTF_8);
+		if (keys.stream().noneMatch(key -> signedBy(key, signed, signature))) {
+			throw new ReleaseException("the update manifest's signature does not verify");
 		}
 		return of(root);
 	}
 
-	/** BestNode's public update key from its PEM text or its Base64. */
-	static PublicKey key(String text) {
+	private static boolean signedBy(PublicKey key, byte[] signed, byte[] signature) {
+		try {
+			Signature verifier = Signature.getInstance("Ed25519");
+			verifier.initVerify(key);
+			verifier.update(signed);
+			return verifier.verify(signature);
+		}
+		catch (GeneralSecurityException ex) {
+			// a signature of the wrong length is no signature of this key
+			return false;
+		}
+	}
+
+	/** The public update keys, separated by commas, each its PEM text or its Base64. */
+	static List<PublicKey> keys(String text) {
+		return Arrays.stream(text.split(",")).map(Manifest::key).toList();
+	}
+
+	private static PublicKey key(String text) {
 		String base64 = text.replaceAll("-----[A-Z ]+-----", "").replaceAll("\\s", "");
 		try {
 			return KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(Base64.getDecoder()
