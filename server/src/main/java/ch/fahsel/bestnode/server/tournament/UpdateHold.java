@@ -33,6 +33,10 @@ record UpdateHold(Kind kind, Instant since, Instant until, Set<String> clients, 
 		return new UpdateHold(kind, since, moment, clients, liftedAt);
 	}
 
+	UpdateHold with(Set<String> connected) {
+		return new UpdateHold(kind, since, until, connected, liftedAt);
+	}
+
 	/** What the pause is for. */
 	enum Kind {
 

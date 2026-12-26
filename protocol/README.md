@@ -52,7 +52,7 @@ line itself from these typed fields, never from text the server sent.
 ## Versions and refusals
 
 `ProtocolVersion` is `MAJOR.MINOR` (now 0.18). Client and server agree on the major version in `hello`; a newer minor
-version only adds. Since 0.13 the server refuses older clients, whose limits it cannot read; an operator may ask for a newer minor
+version only adds. The server refuses clients older than 0.14, which cannot hold a game (F53); an operator may ask for a newer minor
 with `bestnode.link.minimum-protocol` (F27).
 
 The server ends a connection with a WebSocket close code:

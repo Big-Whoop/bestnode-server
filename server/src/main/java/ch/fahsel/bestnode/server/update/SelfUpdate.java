@@ -136,7 +136,8 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 	}
 
 	/** The running version. */
-	String version() {
+	@Override
+	public String version() {
 		return version;
 	}
 

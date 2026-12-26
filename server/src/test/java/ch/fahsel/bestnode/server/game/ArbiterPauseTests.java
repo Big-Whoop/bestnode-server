@@ -325,6 +325,20 @@ class ArbiterPauseTests {
 
 	/** F53: a client that was away before the update is not waited for any longer than before: its clock runs. */
 	@Test
+	void aReleasedSeatWhoseClientIsAwayDoesNotKeepTheGameHeld() {
+		heldAfterWhitesMove();
+		seat(Color.BLACK, new End(GAME, Color.BLACK, null, null, "released by its owner"));
+		on(new Input.Disconnected(Color.BLACK));
+		assertThat(on(new Input.Freeze(Holding.FREE)).goSent()).isFalse();
+
+		Step away = on(new Input.Freeze(Holding.FREE_WITHOUT_AWAY));
+
+		assertThat(away.events()).anyMatch(GameEvent.GameResumed.class::isInstance);
+		assertThat(on(new Input.Returned(Color.BLACK)).messages()).as("a fresh engine once it is back")
+			.anyMatch(outgoing -> outgoing.message() instanceof Assign);
+	}
+
+	@Test
 	void aGameHeldForAClientThatWasAwayBeforeGoesOnWithItsClockRunning() {
 		heldAfterWhitesMove();
 		on(new Input.Disconnected(Color.BLACK));

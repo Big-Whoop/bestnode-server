@@ -36,6 +36,9 @@ public interface UpdateInstaller {
 	 */
 	Mono<Void> proven();
 
+	/** The version of this server. */
+	String version();
+
 	/** Why the update to this version was undone by the launcher (F28 §5), empty when it was not. */
 	Mono<Optional<String>> undone(String serverVersion);
 

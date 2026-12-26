@@ -206,6 +206,15 @@ final class Tournaments {
 	/** The clients that were connected at some point since that pause was lifted. */
 	private final Set<String> backSinceHold = new HashSet<>();
 
+	/** The protocol each client spoke when it was connected last, since this start (F53). */
+	private final Map<String, String> protocols = new HashMap<>();
+
+	/** Whether this version has proven that it starts; until then its launcher may still undo it (F28 §5). */
+	private boolean proven = true;
+
+	/** The games that still had to go on when the clients' time was over, with both there, and until when (F53). */
+	private final Map<UUID, Instant> goingOn = new HashMap<>();
+
 	/** The games held but not written whole (F53): an update waits for them. */
 	private final Set<UUID> unwrittenGames = new HashSet<>();
 
@@ -1646,8 +1655,18 @@ final class Tournaments {
 		// a client counts as back once it has reported its engines: until then its engine is not here either
 		next.clients().stream().filter(next::reported).forEach(backSinceStart::add);
 		noteBackSinceHold();
+		for (String client : next.clients()) {
+			next.info(client).ifPresent(info -> protocols.put(client, info.protocol()));
+		}
 		if (stopping) {
 			return effects;
+		}
+		if (holding() && !hold.clients().containsAll(next.clients())) {
+			// one that connects during the pause is cut off by the update like the others
+			Set<String> clients = new HashSet<>(hold.clients());
+			clients.addAll(next.clients());
+			hold = hold.with(clients);
+			effects.writes.add(new Effects.SaveHold(hold));
 		}
 		syncLimits(effects, now);
 		for (Tournament tournament : List.copyOf(tournaments.values())) {
@@ -2044,8 +2063,11 @@ final class Tournaments {
 	/**
 	 * The update stored by the last run, at the start: one under way is done, or failed when the new version was
 	 * undone (F28: {@code undone} is why); a scheduled one keeps its timer.
+	 *
+	 * @param running the version of this server, or {@code null} when unknown
 	 */
-	void restoreUpdate(SiteUpdate stored, Instant now, Effects restart, String undone) {
+	void restoreUpdate(SiteUpdate stored, Instant now, Effects restart, String undone, String running) {
+		proven = false;
 		if (stored == null) {
 			return;
 		}
@@ -2061,8 +2083,8 @@ final class Tournaments {
 			LOG.info("The server started again after the update scheduled for {}", stored.at());
 		}
 		else if (stored.state() == SiteUpdate.State.SCHEDULED && !stored.earlyAccess() && !stored.at().isAfter(now)
-				&& hold == null) {
-			// the server was down across T (stopped early or crashed): any start after T counts as the update's
+				&& hold == null && (stored.serverVersion() == null || running == null || stored.serverVersion().equals(running))) {
+			// the server was down across T: a start after T counts as the update's, unless another version was asked for
 			update = stored.with(SiteUpdate.State.DONE, "the server started after T", now);
 			restart.writes.add(new Effects.SaveUpdate(update));
 			LOG.info("The server started after the update scheduled for {}; the update is done", stored.at());
@@ -2207,9 +2229,14 @@ final class Tournaments {
 			return;
 		}
 		if (hold != null && !hold.active()
-				&& (everyoneIsBack() || !now.isBefore(hold.liftedAt().plus(updateProperties.returnLimit())))) {
+				&& !now.isBefore(hold.liftedAt().plus(updateProperties.returnLimit()))) {
 			returnOver(effects, now);
 		}
+		else if (hold != null && !hold.active() && everyoneIsBack()) {
+			// a client that was not connected before the pause keeps the time a start gives it (ADR 0059)
+			endReturn(effects, now);
+		}
+		checkGoingOn(effects, now);
 		if (holding() && hold.kind() == UpdateHold.Kind.MAINTENANCE && !now.isBefore(hold.until())) {
 			LOG.warn("Nobody lifted the pause for maintenance until {}: the server lifts it", hold.until());
 			lift(effects, now, "its time is over");
@@ -2219,7 +2246,13 @@ final class Tournaments {
 			noteTooOld(now);
 			tellClients(effects);
 		}
-		if (!due(now)) {
+		if (!due(now) || !settledSinceStart()) {
+			return;
+		}
+		if (holding() && hold.kind() == UpdateHold.Kind.UPDATE && tooOldGames() > 0) {
+			// it was not connected when the pause began: the new version would refuse it in the middle of its game
+			lift(effects, now, "a client too old for the new version is back and finishes its games first");
+			schedule(effects, now);
 			return;
 		}
 		if (hold == null && tooOldGames() == 0) {
@@ -2231,14 +2264,41 @@ final class Tournaments {
 		if (holdReached()) {
 			updateNow(effects, now);
 		}
-		else if (!now.isBefore(hold.since().plus(updateProperties.holdLimit()))) {
+		else if (!now.isBefore(hold.since().plus(onlyWritesMissing() ? WRITE_LIMIT : updateProperties.holdLimit()))) {
 			LOG.warn("The update{} waits: {} games were not held within {}; it is tried again in {}", version(update),
-					notHeld(), updateProperties.holdLimit(), updateProperties.retryAfter());
+					notHeld(), Duration.between(hold.since(), now), updateProperties.retryAfter());
 			update = update.at(now.plus(updateProperties.retryAfter()));
 			effects.writes.add(new Effects.SaveUpdate(update));
 			updateChanged(effects, now);
 			schedule(effects, now);
 		}
+	}
+
+	/**
+	 * Whether the state is whole again after this start: this version has proven itself, and every client with a running
+	 * game is back or had its time (F53). An update before that would cut off clients nobody knows of yet.
+	 */
+	private boolean settledSinceStart() {
+		return proven && (restartGraceOver || tournaments.values()
+			.stream()
+			.filter(tournament -> tournament.status() == TournamentStatus.RUNNING)
+			.allMatch(tournament -> tournament.pairings()
+				.stream()
+				.filter(pairing -> pairing.status() == Pairing.Status.PLAYING
+						|| pairing.status() == Pairing.Status.INTERRUPTED)
+				.flatMap(pairing -> Stream.of(pairing.white(), pairing.black()))
+				.map(tournament::entry)
+				.flatMap(Optional::stream)
+				.map(Entry::client)
+				.allMatch(backSinceStart::contains)));
+	}
+
+	/** How long an update waits for games that are held but not written whole: a lost write is not repeated. */
+	private static final Duration WRITE_LIMIT = Duration.ofMinutes(2);
+
+	/** Whether every game is held and only the writing of some is missing. */
+	private boolean onlyWritesMissing() {
+		return playing().allMatch(pairing -> heldGames.contains(pairing.gameId()));
 	}
 
 	/** Whether games are held for an update of the server or its machine (F53). */
@@ -2253,6 +2313,17 @@ final class Tournaments {
 			// those the last update cut off and that are not back yet
 			hold.clients().stream().filter(client -> !backSinceHold.contains(client)).forEach(clients::add);
 		}
+		if (!restartGraceOver) {
+			// those a start nobody announced cut off and that are not back yet
+			tournaments.values()
+				.stream()
+				.filter(tournament -> tournament.status() == TournamentStatus.RUNNING)
+				.flatMap(tournament -> tournament.activeEntries().stream())
+				.map(Entry::client)
+				.filter(client -> !backSinceStart.contains(client))
+				.forEach(clients::add);
+		}
+		goingOn.clear();
 		hold = new UpdateHold(kind, now, until, clients, null);
 		effects.writes.add(new Effects.SaveHold(hold));
 		syncFreezes(effects);
@@ -2305,28 +2376,68 @@ final class Tournaments {
 					.flatMap(Optional::stream)
 					.map(Entry::client)
 					.toList();
-				if (away.stream().anyMatch(hold.clients()::contains)) {
+				if (away.isEmpty()) {
+					goingOn.put(pairing.gameId(), now.plus(updateProperties.returnLimit()));
+				}
+				else if (away.stream().anyMatch(hold.clients()::contains)) {
 					LOG.info("Tournament {}: game {} is drawn: {} did not come back after the update",
 							tournament.settings().name(), pairing.label(), away);
 					effects.freezes.add(new Effects.Freeze(pairing.gameId(), Holding.NOT_CONTINUED));
 				}
-				else if (!away.isEmpty()) {
+				else {
 					effects.freezes.add(new Effects.Freeze(pairing.gameId(), Holding.FREE_WITHOUT_AWAY));
 				}
 			}
 		}
-		hold = null;
-		backSinceHold.clear();
 		// the start was announced: the clients had their time, also those that were not connected before it
 		restartGraceOver = true;
+		endReturn(effects, now);
+	}
+
+	/** Nobody is waited for any more after the pause. */
+	private void endReturn(Effects effects, Instant now) {
+		hold = null;
+		backSinceHold.clear();
 		effects.writes.add(new Effects.SaveHold(null));
 		schedule(effects, now);
+	}
+
+	/**
+	 * A game whose engines were both there when the clients' time was over, but not yet ready, gets that time once more:
+	 * then it ends as a draw no ranking counts if one is gone again (F53), so that none stays held for good.
+	 */
+	private void checkGoingOn(Effects effects, Instant now) {
+		if (goingOn.isEmpty()) {
+			return;
+		}
+		Map<UUID, Boolean> held = new HashMap<>();
+		for (Tournament tournament : tournaments.values()) {
+			tournament.pairings()
+				.stream()
+				.filter(pairing -> pairing.status() == Pairing.Status.PLAYING && heldGames.contains(pairing.gameId())
+						&& !frozen(tournament))
+				.forEach(pairing -> held.put(pairing.gameId(),
+						here(tournament, pairing.white()) && here(tournament, pairing.black())));
+		}
+		goingOn.keySet().retainAll(held.keySet());
+		goingOn.replaceAll((game, until) -> {
+			if (now.isBefore(until)) {
+				return until;
+			}
+			if (!held.get(game)) {
+				LOG.info("Game {} is drawn: a client left again before it could go on after the update", game);
+				effects.freezes.add(new Effects.Freeze(game, Holding.NOT_CONTINUED));
+			}
+			return now.plus(updateProperties.returnLimit());
+		});
 	}
 
 	/** This version of the server has proven that it starts (F28 §5): the games held for the update may go on (F53). */
 	Effects proven(Instant now) {
 		var effects = new Effects();
-		if (holding() && hold.kind() == UpdateHold.Kind.UPDATE) {
+		proven = true;
+		// once the server stops for an update, only the version that starts next lets the games go on
+		if (!stopping && holding() && hold.kind() == UpdateHold.Kind.UPDATE) {
 			lift(effects, now, "this version of the server runs");
 			schedule(effects, now);
 		}
@@ -2378,17 +2489,16 @@ final class Tournaments {
 			tooOld.clear();
 			return;
 		}
-		for (String client : lobby.clients()) {
-			lobby.info(client).ifPresent(info -> {
-				if (!olderProtocol(info.protocol(), update.minimumProtocol())) {
-					tooOld.remove(client);
-				}
-				else if (tooOld.add(client)) {
-					LOG.info("Client {} speaks protocol {}, the new version needs {}: it finishes its games first",
-							client, info.protocol(), update.minimumProtocol());
-				}
-			});
-		}
+		// also one that is away just now: it comes back to its games
+		protocols.forEach((client, protocol) -> {
+			if (!olderProtocol(protocol, update.minimumProtocol())) {
+				tooOld.remove(client);
+			}
+			else if (tooOld.add(client)) {
+				LOG.info("Client {} speaks protocol {}, the new version needs {}: it finishes its games first", client,
+						protocol, update.minimumProtocol());
+			}
+		});
 	}
 
 	/** Whether {@code protocol} ({@code major.minor}) is older than {@code minimum}; unknown ones are not. */
@@ -2490,7 +2600,12 @@ final class Tournaments {
 			effects.writes.add(new Effects.SaveHold(hold));
 		}
 		else {
+			boolean playing = playing().findAny().isPresent();
 			beginHold(effects, UpdateHold.Kind.MAINTENANCE, until, now);
+			if (playing) {
+				// games of a pause lifted just now may still count as held: the next question answers it
+				return effects.reply(new MaintenanceView(false, notHeld(), heldGames.size(), until));
+			}
 		}
 		return effects.reply(maintenanceView());
 	}

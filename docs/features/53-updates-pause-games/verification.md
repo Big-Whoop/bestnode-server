@@ -48,8 +48,22 @@ at 10 s + 0.1 s, 30 games at once, 60 engine processes. All held games were comp
     once all are back and every game goes on (`SU#nobodyIsWaitedForAnyMoreOnceEveryClientIsBackAndItsGameGoesOn`).
 - Not tried by hand: a real reboot of play.bestnode.org. It follows with the machine's updater, when no tournament runs.
 
+## Review
+
+The second agent found the normal path sound and these gaps, all closed with a test in `SU` or `AP`:
+
+- A client that connected only during the pause, or was still on its way back after a crash, was not waited for afterwards.
+- After a crash with an update due, the server updated before any client was back and before it had proven itself.
+- A client too old for the new version that was away when the pause began was updated over in the middle of its game.
+- A game could stay held for good when a client gave its seat back and then left, or left again just after the 10 minutes.
+- A scheduled update that was waiting when the server crashed counted as done without being installed.
+- A lost write of a move held all games for an hour every 6 hours; now for 2 minutes.
+
+The hand test ran before these changes, which concern crashes and clients coming and going, not its cases.
+
 ## Deviations from the spec
 
+- **The 10 minutes end early** once every client is back and every game goes on, so that a next update need not wait.
 - **A client that is already leaving** (its own automatic update, or its user's "disconnect after the games") when the
   hold begins gives its held seat back. The game goes on with a fresh engine and the same clocks once the client is
   back, or becomes the draw after 10 minutes. Its engine's hash is lost.

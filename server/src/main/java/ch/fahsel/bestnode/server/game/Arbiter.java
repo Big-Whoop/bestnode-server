@@ -850,9 +850,11 @@ final class Arbiter {
 		// Without the away sides (F53) only a present side whose fresh engine is on its way is waited for.
 		boolean waiting = withoutAway ? rejoining.stream().anyMatch(color -> !absent.contains(color))
 				: !absent.isEmpty() || !rejoining.isEmpty();
-		if (phase != Phase.HELD || frozen || waiting || !released.isEmpty()) {
+		if (phase != Phase.HELD || frozen || waiting || released.stream().anyMatch(color -> !withoutAway || !absent.contains(color))) {
 			return new Step(List.of(), before, false, null, null);
 		}
+		// an away side's client gets the seat again when it comes back, released or not
+		released.clear();
 		phase = Phase.AWAITING_MOVE;
 		afterHold.addAll(EnumSet.allOf(Color.class));
 		var pause = new GamePause(moves.size(), heldSince, Instant.now());
