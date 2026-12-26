@@ -52,8 +52,9 @@ Not in:
 | Machine (system, Java, PostgreSQL, Caddy) | games are interrupted, or clocks run while clients are cut off | pause, update or reboot, go on |
 
 - F27's cutoff and its preview table go: nothing has to end before T any more.
-- Order at every update: no client too old for the new version plays any more (§5) → pause reached → clients get `maintenance {phase: "update"}` → connections closed (1001) → the
-  update → the server is up and has proven itself (F28 §5) → clients come back → the pause is lifted → games go on.
+- Order at every update: no client too old for the new version plays any more (§5) → pause reached → clients get
+  `maintenance {phase: "update"}` → connections closed (1001) → the update → the server is up and has proven itself
+  (F28 §5) → clients come back → the pause is lifted → games go on.
 - `reconnectAt` becomes the moment the server goes down plus 30 s (`bestnode.update.reconnect-delay`, today T + 2 min).
   A server that takes longer is found by the clients' usual backoff.
 - **An update that is undone** (F28 §5) goes the same way: the pause stays through the failed start and the return to
@@ -121,8 +122,8 @@ The machine's updater asks the server for the pause:
   The proxy in front of the server does not pass them on, so they are not reachable from the internet.
 - The pause outlasts any number of restarts, of the server and of the machine. When `until` passes and nobody lifted it,
   a running server lifts it itself, so that a failed updater does not stop the site.
-- Only one update at a time: from the pause for the server's own update until its end, `PUT` answers `409`, and the other way round the
-  server's own update waits.
+- Only one update at a time: from the pause for the server's own update until its end, `PUT` answers `409`, and the
+  other way round the server's own update waits.
 
 ### 7. What people see
 
