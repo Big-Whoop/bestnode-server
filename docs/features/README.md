@@ -88,3 +88,4 @@ numbers in merged specs stay valid.
 | F50 | Admin notifications | An admin enters one e-mail address on *Site settings*; the server mails it about events admins should know of, first and for now only each new user registration. |
 | F51 | Period rankings | Besides all time, rankings per month, season and year of setups and users, each its own fit over the games that ended in it; finished periods frozen with their winners and kept in a hall of fame. |
 | F52 | Series rotation | Several back-to-back series take turns, one tournament each, in a set order; which series take part can be changed at any time; a tournament that cannot start is passed over. |
+| F53 | Updates pause the games | Every planned update (self-update, scheduled, maintenance of the machine) holds the running games after the move under way and goes on with the same games and clocks; no playing engine loses time by it. |
