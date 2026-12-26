@@ -204,9 +204,11 @@ body {
  * margin (2.75rem, what the logo takes in it, + 0.75rem), the players' bars (4.125rem), the eval bar (0.5rem), the gaps (3 x 0.5rem)
  * and the lines, as high as
  * their rows need (--lines-h, set by the page): any less and the page is taller than the window and scrolls too.
- * The board column (--column) is as wide as the board, but in a wide and low window, such as a tablet's, at least
- * as wide as the bars need beside each other (--bars-min) where the other columns leave that (--room); the board
- * then sits centred under them. So the bars never go below each other here.
+ * Where the board column would be too narrow for the bars beside each other (BESIDE_REM in GamePage.tsx, measured
+ * on .beside-probe, which is as wide as the column would be: --beside-column), as in a tablet's wide and low
+ * window, White's bar and lines stand above the board and Black's below it (data-bars 'around'). Then
+ * --board-chrome has two bars of 3.5rem, both sides' lines and 5 gaps, and the column (--column) is at least
+ * --bars-min wide, with the board centred in it.
  * Below 1440px (FOLDED in GamePage.tsx) the other columns leave the board column more room, so that the bars
  * keep space for the names: it takes all the room they leave. By
  * default the middle and the tournament are both compact with the switch bar between them (data-fold
@@ -214,10 +216,20 @@ body {
  * edge, 'right'), and the other is wide.
  */
 .game-layout {
-  --board-chrome: calc(11.125rem + var(--lines-h, 1.5rem));
+  --beside-chrome: calc(11.125rem + var(--lines-h, 1.5rem));
+  --board-chrome: var(--beside-chrome);
   --strip: 13rem;
   --wide-min: 22rem;
-  --bars-min: 44rem;
+  --bars-min: 30rem;
+  --beside-column: min(100%, max(100dvh - var(--beside-chrome), 18rem));
+  position: relative;
+}
+
+.beside-probe {
+  position: absolute;
+  width: var(--beside-column);
+  height: 0;
+  visibility: hidden;
 }
 
 .board-column {
@@ -229,9 +241,15 @@ body {
   .game-layout {
     --room: calc(100vw - var(--strip) - var(--wide-min) - 1.25rem - 4.5rem);
     --board: min(calc(100dvh - var(--board-chrome)), var(--room));
-    --column: min(max(var(--board), var(--bars-min)), var(--room));
+    --beside-column: min(calc(100dvh - var(--beside-chrome)), var(--room));
+    --column: var(--board);
     grid-template-columns: var(--column) minmax(0, 1fr);
     align-items: start;
+  }
+
+  .game-layout[data-bars='around'] {
+    --board-chrome: calc(15rem + 2 * var(--lines-h, 1.5rem));
+    --column: min(max(var(--board), var(--bars-min)), var(--room));
   }
 
   /* without a tournament there is only the wide middle column beside the board column */
@@ -301,6 +319,7 @@ body {
 @media (min-width: 1024px) and (max-width: 1439.98px) {
   .game-layout[data-tournament='yes'][data-fold] {
     --room: calc(100vw - 2 * var(--strip) - 1.25rem - 4.5rem);
+    --beside-column: var(--room);
     --column: var(--room);
   }
 

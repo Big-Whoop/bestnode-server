@@ -29,7 +29,8 @@ function shownOf(analysis: Analysis | null, ponder?: PonderView | null): Analysi
  * numbers for its best line in four small rows (cp, wdl, nps, depth); the clock as high as the bar leaves it above
  * the tolerance budget for moves its client reports late (F12), which sits under it, halfway between the clock
  * and the bar's edge, flush with the clock's outer edge (right for White, left for Black). Where the
- * board is narrow (a phone) the bars go below each other, White's above, both the same way round.
+ * bars have no room beside each other (a phone, a tablet) White's is above the board and Black's below it, each as
+ * wide as the column and both the same way round (GamePage).
  * The three columns line up: the tops of the first rows' capitals with the clock's top, the baselines of the
  * last rows with the budget's (text-box trimmed to cap height and baseline). The running clock ticks every
  * 100 ms and its bar pulses gently.
@@ -47,6 +48,7 @@ export function PlayerBar({
   standing,
   toControl,
   odds,
+  beside,
 }: {
   color: Color;
   competitor: Competitor;
@@ -66,6 +68,8 @@ export function PlayerBar({
   toControl?: string | null;
   /** The side's time odds, "×2: 120+2" (F35); absent without odds. */
   odds?: string | null;
+  /** Whether the other side's bar is beside it, not on the other side of the board. */
+  beside: boolean;
 }) {
   const running = clocks.running === color;
   const [now, setNow] = useState(() => performance.now());
@@ -78,7 +82,7 @@ export function PlayerBar({
   }, [running]);
   const ms = remaining(clocks, color, clocksAt, running ? now : clocksAt);
   const budget = color === 'white' ? clocks.whiteBudgetMs : clocks.blackBudgetMs;
-  const mirrored = color === 'black';
+  const mirrored = beside && color === 'black';
 
   const shown = shownOf(analysis, ponder);
   const best = shown ? [...shown.lines].sort((a, b) => a.rank - b.rank)[0] : undefined;
@@ -92,14 +96,15 @@ export function PlayerBar({
   return (
     <div
       className={cn(
-        'player-bar flex h-[4.125rem] min-w-0 flex-1 items-stretch gap-x-2 rounded-lg px-2 py-2',
-        mirrored && '@[30rem]:flex-row-reverse',
+        'player-bar flex min-w-0 items-stretch gap-x-2 rounded-lg px-2',
+        beside ? 'h-[4.125rem] flex-1 py-2' : 'h-14 py-1.5',
+        mirrored && 'flex-row-reverse',
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
       )}
       data-turn={running || undefined}
     >
-      <div className={cn('flex min-w-0 shrink flex-col justify-between', mirrored && '@[30rem]:text-right')}>
-        <div className={cn('flex min-w-0 items-center gap-2 font-medium', mirrored && '@[30rem]:flex-row-reverse')}>
+      <div className={cn('flex min-w-0 shrink flex-col justify-between', mirrored && 'text-right')}>
+        <div className={cn('flex min-w-0 items-center gap-2 font-medium', mirrored && 'flex-row-reverse')}>
           <span className="[text-box:trim-both_cap_alphabetic] min-w-0 overflow-x-clip overflow-y-visible text-ellipsis whitespace-nowrap" title={nameTitle(competitor)}>
             {name}
           </span>
@@ -129,7 +134,7 @@ export function PlayerBar({
       <div
         className={cn(
           'flex w-[5.25rem] shrink-0 flex-col justify-between overflow-x-clip border-border text-[10px] tabular-nums whitespace-nowrap',
-          mirrored ? 'border-l pl-2 @[30rem]:border-l-0 @[30rem]:border-r @[30rem]:pr-2 @[30rem]:pl-0 @[30rem]:text-right' : 'border-l pl-2',
+          mirrored ? 'border-r pr-2 text-right' : 'border-l pl-2',
         )}
         aria-label={t('player.statsLabel', { side: t(`common.side.${color}`) })}
         title={ponder ? t('player.pondering', { move: ponder.san }) : undefined}
@@ -146,7 +151,7 @@ export function PlayerBar({
       </div>
       {/* Keeps the engine figures at least 10px off the clock: longer names are cut instead. */}
       <div className="min-w-2.5 flex-1" />
-      <div className={cn('flex shrink-0 flex-col items-end', mirrored && '@[30rem]:items-start')}>
+      <div className={cn('flex shrink-0 flex-col items-end', mirrored && 'items-start')}>
         <div
           className={cn(
             'flex min-h-0 flex-1 items-center rounded-md px-2 font-mono text-[1.75rem] leading-none tabular-nums',
@@ -158,7 +163,7 @@ export function PlayerBar({
         </div>
         {(budget != null || toControl) && (
           <span
-            className={cn('mt-2 flex gap-2 [text-box:trim-both_cap_alphabetic]', mirrored && '@[30rem]:flex-row-reverse')}
+            className={cn('mt-2 flex gap-2 [text-box:trim-both_cap_alphabetic]', mirrored && 'flex-row-reverse')}
           >
             {toControl && (
               <span className="text-muted-foreground text-[10px] tabular-nums whitespace-nowrap" aria-label={t('player.toControlLabel', { side: t(`common.side.${color}`) })} data-to-control>
@@ -182,7 +187,8 @@ export function PlayerBar({
 }
 
 /**
- * A side's lines below the board, in the colour of its pieces and half the board's width: two lines a row, as
+ * A side's lines, in the colour of its pieces beside the other side's or, where there is no room for
+ * that, under its own side's bar: two lines a row, as
  * many rows as the most lines the game had need (MultiPV 1 or 2 one row, 3 or 4 two, ...), all the same tiny
  * size, each cut where it overflows. Each line starts with its rank (MultiPV) in place of the move number of
  * its first move, which is the same in every line. The score is coloured like the line's arrow (best, good,
@@ -194,12 +200,15 @@ export function EngineLines({
   ponder,
   startFen,
   slots,
+  beside,
 }: {
   color: Color;
   analysis: Analysis | null;
   ponder?: PonderView | null;
   startFen: string;
   slots: number;
+  /** Whether the other side's lines are beside them. */
+  beside: boolean;
 }) {
   const shown = shownOf(analysis, ponder);
   const lines = shown ? [...shown.lines].sort((a, b) => a.rank - b.rank).slice(0, slots) : [];
@@ -208,7 +217,8 @@ export function EngineLines({
   return (
     <div
       className={cn(
-        'player-bar min-w-0 flex-1 rounded-lg px-2 py-1 text-[10px] leading-[0.875rem]',
+        'player-bar min-w-0 rounded-lg px-2 py-1 text-[10px] leading-[0.875rem]',
+        beside && 'flex-1',
         color === 'white' ? 'player-bar-white' : 'player-bar-black',
       )}
       style={{ height: linesHeight(rows) }}
