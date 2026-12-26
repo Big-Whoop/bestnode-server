@@ -1,7 +1,7 @@
 [versions]
 spring-boot = "4.2.1"
 archunit = "1.5.1"
-jackson-annotations = "2.21"
+jackson-annotations = "2.23"
 chesslib = "1.3.7"
 embedded-postgres = "2.2.3"
 embedded-postgres-binaries = "18.7.0"
