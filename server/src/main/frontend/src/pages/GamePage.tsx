@@ -1,5 +1,5 @@
 import { t } from '@/lib/i18n';
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Board } from '@/components/Board';
 import { EvalGraph } from '@/components/EvalGraph';
 import { GameInfo } from '@/components/GameInfo';
@@ -24,6 +24,8 @@ import type { Color, TournamentView } from '@/lib/types';
 import { useKeptScroll } from '@/lib/useKeptScroll';
 import { useMediaQuery } from '@/lib/useToggle';
 
+/** The board column's least width, in rem, for the players' bars beside each other: any less and the names are cut to a few letters. */
+const BESIDE_REM = 40;
 /** Desktop windows too narrow for a wide middle or tournament column beside the bars (index.css). */
 const FOLDED = '(min-width: 1024px) and (max-width: 1439.98px)';
 /** Pixels the board column may end above the window's room and still set the columns' height. */
@@ -32,7 +34,7 @@ const ROOM_SLACK = 8;
 /**
  * One game. The board as large as the window allows, with the players' bars side by side above it (White left,
  * Black right, the clocks in the middle, the engines' numbers between) and each engine's lines side by side
- * below it. Beside it, as high as board and bars or down to the window's bottom edge, the middle column and the live tournament, one compact and
+ * below it; where that has no room (a phone, a tablet), White's bar and lines above it and Black's below it. Beside it, as high as board and bars or down to the window's bottom edge, the middle column and the live tournament, one compact and
  * one wide, swapped by a bar between them and by stepping back. The middle column has the game's info box with
  * the board's options on top, then the moves with the buttons to step through them and the evaluation graph:
  * compact a short move list and the graph turned upright, wide the full move list and the graph lying.
@@ -60,7 +62,27 @@ export function GamePage({ id }: { id: string }) {
   const boardColumn = useRef<HTMLDivElement>(null);
   // the result card over the final position, until it is clicked away; it comes back after stepping back
   const [endHidden, setEndHidden] = useState(false);
+  const besideProbe = useRef<HTMLDivElement>(null);
+  const [beside, setBeside] = useState(true);
   const [stackHeight, setStackHeight] = useState<number | null>(null);
+
+  // Where the players' bars have no room beside each other, White's bar and lines go above the board and Black's
+  // below it (Peter, 2026-12-26). The probe is as wide as the board column is with the bars beside each other
+  // (index.css), whichever way they are now, so the answer does not change what it is measured on.
+  useLayoutEffect(() => {
+    const probe = besideProbe.current;
+    if (!probe) {
+      return undefined;
+    }
+    const measure = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      setBeside(probe.getBoundingClientRect().width >= BESIDE_REM * rem);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(probe);
+    return () => observer.disconnect();
+  }, [view != null]);
 
   // The middle and the tournament column are as high as the players' bars and the board between them, and reach
   // down to the window's bottom edge where the window's width keeps the board smaller (Peter, 2026-12-14).
@@ -185,6 +207,7 @@ export function GamePage({ id }: { id: string }) {
   const bar = (color: Color) => (
     <PlayerBar
       color={color}
+      beside={beside}
       competitor={header[color]}
       name={nameOf(color)}
       clocks={view.clocks}
@@ -201,6 +224,7 @@ export function GamePage({ id }: { id: string }) {
   const engine = (color: Color) => (
     <EngineLines
       color={color}
+      beside={beside}
       analysis={panelAnalysis(state, color)}
       ponder={shownPonder(state, color)}
       startFen={header.startFen}
@@ -224,6 +248,7 @@ export function GamePage({ id }: { id: string }) {
     <div
       className="game-layout grid gap-3"
       data-wide={shownWide}
+      data-bars={beside ? 'beside' : 'around'}
       data-fold={foldedHere ? fold : undefined}
       data-tournament={tournamentId ? 'yes' : 'no'}
       style={
@@ -233,11 +258,19 @@ export function GamePage({ id }: { id: string }) {
         } as CSSProperties
       }
     >
-      <div ref={boardColumn} className="board-column @container mx-auto flex w-full min-w-0 flex-col gap-2">
-        <div className="flex flex-col gap-2 @[30rem]:flex-row">
-          {bar('white')}
-          {bar('black')}
-        </div>
+      <div ref={besideProbe} className="beside-probe" aria-hidden />
+      <div ref={boardColumn} className="board-column mx-auto flex w-full min-w-0 flex-col gap-2">
+        {beside ? (
+          <div className="flex gap-2">
+            {bar('white')}
+            {bar('black')}
+          </div>
+        ) : (
+          <>
+            {bar('white')}
+            {engine('white')}
+          </>
+        )}
         <EvalBar share={evaluation?.share ?? 0.5} text={evaluation?.text ?? null} className="h-2" />
         <Board
           fen={position.fen}
@@ -248,10 +281,17 @@ export function GamePage({ id }: { id: string }) {
           arrows={shown}
           end={end}
         />
-        <div className="flex flex-col gap-2 @[30rem]:flex-row">
-          {engine('white')}
-          {engine('black')}
-        </div>
+        {beside ? (
+          <div className="flex gap-2">
+            {engine('white')}
+            {engine('black')}
+          </div>
+        ) : (
+          <>
+            {bar('black')}
+            {engine('black')}
+          </>
+        )}
       </div>
       <div className="game-middle flex min-w-0 flex-col gap-2">
         <GameInfo
