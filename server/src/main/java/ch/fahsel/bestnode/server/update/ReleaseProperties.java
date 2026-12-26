@@ -15,7 +15,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param check whether the server checks for releases at all
  * @param url the latest release's signed {@code update.json}
  * @param releases the GitHub REST list of the server's releases, pre-releases included (early access)
- * @param publicKey BestNode's public update key, Base64 of its X.509 form or PEM (the client's key, ADR 0041)
+ * @param publicKey BestNode's public update keys, separated by commas, each Base64 of its X.509 form or PEM (the
+ *        client's keys, ADR 0041, 0069)
  * @param allowedHosts the hosts manifests, release lists and jars may come from, also after a redirect
  * @param folder the app folder; self-update is on only when it is set (F28 §3)
  * @param interval how long between two checks
@@ -27,14 +28,17 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record ReleaseProperties(@DefaultValue("true") boolean check,
 		@DefaultValue("https://github.com/Big-Whoop/bestnode-server/releases/latest/download/update.json") URI url,
 		@DefaultValue("https://api.github.com/repos/Big-Whoop/bestnode-server/releases") URI releases,
-		@DefaultValue(BESTNODE_KEY) String publicKey,
+		@DefaultValue(BESTNODE_KEYS) String publicKey,
 		@DefaultValue({ "github.com", "api.github.com", "objects.githubusercontent.com",
 				"release-assets.githubusercontent.com" }) List<String> allowedHosts,
 		Path folder, @DefaultValue("24h") Duration interval, @DefaultValue("15m") Duration earlyAccessInterval,
 		@DefaultValue("scheduled") String mode, @DefaultValue("10m") Duration downloadTimeout) {
 
-	/** BestNode's public update key, the one compiled into the client (ADR 0041). */
-	public static final String BESTNODE_KEY = "MCowBQYDK2VwAyEAIerYLyjUOWRrRbHD2Xt1E7pGYScfqUGqUCzLK92JNcQ=";
+	/**
+	 * BestNode's public update keys, those compiled into the client (ADR 0041), separated by commas: a manifest counts
+	 * when one of them signed it (ADR 0069). The first signs releases; a backup key, kept offline, joins it here.
+	 */
+	public static final String BESTNODE_KEYS = "MCowBQYDK2VwAyEAIerYLyjUOWRrRbHD2Xt1E7pGYScfqUGqUCzLK92JNcQ=";
 
 	static final String SCHEDULED = "scheduled";
 
