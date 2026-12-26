@@ -42,6 +42,9 @@ export function RotationPage({ id }: { id: string }) {
   const submit = useSubmit();
   const now = useNow(30_000, true);
   const act = (run: () => Promise<unknown>, confirmation?: string | null) => {
+    if (submit.busy) {
+      return;
+    }
     if (confirmation && !window.confirm(confirmation)) {
       return;
     }
@@ -85,7 +88,7 @@ export function RotationPage({ id }: { id: string }) {
               <Now key={each.id} href={tournamentHref(each.id)} name={each.name} line={durationShort({ ...each, status: 'running' }, now)} kind="live" way={t('rotation.watch')} />
             ))}
             {rotation.open.map((each) => (
-              <Now key={each.id} href={tournamentHref(each.id)} name={each.name} line={<OpenLine open={each} running={rotation.running[0]?.name} />} kind="open" way={t('seriesPage.enter')} />
+              <Now key={each.id} href={tournamentHref(each.id)} name={each.name} line={<OpenLine open={each} />} kind="open" way={t('seriesPage.enter')} />
             ))}
             {rotation.running.length + rotation.open.length === 0 && !nobody && rotation.state === 'active' && (
               <p className="bg-muted text-muted-foreground rounded-lg px-5 py-4 text-sm">{t('rotation.opensSoon')}</p>
@@ -139,7 +142,7 @@ export function RotationPage({ id }: { id: string }) {
                   next={next === each.seriesId}
                   manages={manages}
                   busy={submit.busy}
-                  onActive={(active) => act(() => rotationsApi.update(id, withMember(rotation, each.seriesId, active)), active || next !== each.seriesId ? null : first(null))}
+                  onActive={(active) => act(() => switchMember(id, each.seriesId, active), active || next !== each.seriesId ? null : first(null))}
                   onNext={() => act(() => rotationsApi.next(id, each.seriesId), first(each.seriesId))}
                 />
               ))}
@@ -164,6 +167,11 @@ export function RotationPage({ id }: { id: string }) {
       </div>
     </div>
   );
+}
+
+/** Switches one series as the rotation stands now, not as the page loaded it last: another switch may just have changed. */
+async function switchMember(id: string, seriesId: string, active: boolean) {
+  return rotationsApi.update(id, withMember(await rotationsApi.get(id), seriesId, active));
 }
 
 /** A running or open tournament of the rotation, with the way in. */
@@ -191,12 +199,12 @@ function Now({ href, name, line, kind, way }: { href: string; name: string; line
 }
 
 /** When an open tournament starts, or why it waits. */
-function OpenLine({ open, running }: { open: RotationOpen; running?: string }) {
+function OpenLine({ open }: { open: RotationOpen }) {
   const entries = t('seriesPage.entries', { count: open.entries });
   return (
     <>
-      {running ? (
-        t('seriesPage.startsWhen', { name: running })
+      {open.waits ? (
+        t('seriesPage.startsWhen', { name: open.after ?? t('seriesPage.theOneBefore') })
       ) : open.waitingReason ? (
         <span className="text-warning">{t('series.start.waiting', { reason: open.waitingReason })}</span>
       ) : open.startsAt ? (
@@ -300,7 +308,7 @@ export function RotationFormPage({ id }: { id?: string }) {
   const follows = (running ?? []).filter((each) => account?.admin || (each.owner ?? null) === owner);
   const followed = form.firstAfter && !follows.some((each) => each.id === form.firstAfter) ? form.firstAfter : null;
   // once it has played, only what is next can be chosen, no first start
-  const started = rotation != null && rotation.firstAfter == null && rotation.occurrences.some((each) => each.startedAt != null) && form.first !== 'at';
+  const started = rotation != null && running != null && !running.some((each) => each.id === rotation.firstAfter) && rotation.occurrences.some((each) => each.startedAt != null) && form.first !== 'at';
   const entered = openWithEntries(series ?? [], form.members);
   const firsts: { value: FirstStart; label: string }[] = [
     { value: 'soon', label: t('rotation.first.soon') },

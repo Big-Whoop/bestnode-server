@@ -46,6 +46,8 @@ describe('rotation', () => {
     const form = rotationFormOf(null);
     expect(rotationRequestOf(form)).toMatchObject({ passOverMinutes: 10, opensBeforeMinutes: 5, breakMinutes: 0, firstStart: null });
     expect(rotationRequestOf({ ...form, passOver: false }).passOverMinutes).toBeNull();
+    // never "never" for a slip of the keyboard: the server names the range
+    expect(rotationRequestOf({ ...form, passOverMinutes: '1o' }).passOverMinutes).toBe(-1);
   });
 
   it('keeps a first start only while it is ahead', () => {

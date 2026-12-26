@@ -26,6 +26,13 @@
 Also: `#aRequestIsChecked`, `#aUsersRotationGoesOnToo`, `#aBlockedOwnersRotationIsPausedAndAClosedOnesEnds`,
 `#whoMayNotSeeASeriesDoesNotLearnItsName`, `RotationApiTests` (who may do what), `rotation.test.ts` (the web UI's logic).
 
+The review found that an open tournament kept its own start time when it was taken in or the first start moved, that a
+series put forward was forgotten by a later change, and that the owner's queue could cut a break short. All fixed, with
+a test each: `#aMovedFirstStartMovesTheOpenOne`, `#anOpenTournamentTakenInStartsWhenTheRotationSays`,
+`#aTournamentTakenInWithAFarStartDoesNotHoldUpTheRotation`, `#aSeriesPutForwardStaysNextAfterAnotherChange`,
+`#theOrderGoesOnAfterASeriesThatStopsTakingPartNotBackToOnePassedOver`,
+`#anotherTournamentOfTheOwnerDoesNotPassMembersOver`, `#theQueueOfItsOwnerDoesNotCutTheBreakShort`.
+
 Screenshots from the local run, dark theme: `/mnt/project-files/bestnode/f52/` (project files).
 
 ## Deviations from the spec
@@ -38,8 +45,15 @@ Screenshots from the local run, dark theme: `/mnt/project-files/bestnode/f52/` (
 - **The turn's next tournament opens at the scheduler's next tick** after a start, up to 5 s later, as in F45.
 - **A closed account's rotation ends, a blocked owner's is paused**, as F42 does with series.
 - **The note of a replaced tournament** is stored in English like the other notes; the web UI translates it.
+- **Waiting for another tournament of the same owner** (F33's queue) does not count towards "pass over": no other member
+  could start either.
+- **Open tournaments get the rotation's start time** when they are taken in or the first start moves; an earlier one of
+  their own is kept unless a first start is set.
+- **A rotation that has shrunk to one member**, because the series of the others ended, can still be changed.
 
 ## Notes for later features
 
 - Several tournaments per turn (open question 2) would be a number per member; `rotation_member` can take the column.
 - The other notes on cancelled tournaments ("not enough entries") are still shown in English in every language.
+- A series with slots for its owner's engines has entries as soon as its tournament opens, so a change or "Play next"
+  never replaces that one; it is played first.

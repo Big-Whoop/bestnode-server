@@ -69,11 +69,13 @@ public record RotationView(UUID id, String name, String owner, Series.State stat
 	 * @param name its name
 	 * @param seriesId its series
 	 * @param startsAt when it starts, or {@code null} while it waits for a running one's end or for entries
+	 * @param waits whether it waits for the end of a running one
+	 * @param after that one's name, or {@code null} when the viewer may not see it
 	 * @param entries how many engines have entered or are offered
 	 * @param waitingReason why its last start was refused, or {@code null}
 	 * @param passedOver whether the next member's tournament opened beside it because it could not start
 	 */
-	public record Open(UUID id, String name, UUID seriesId, Instant startsAt, int entries, String waitingReason,
+	public record Open(UUID id, String name, UUID seriesId, Instant startsAt, boolean waits, String after, int entries, String waitingReason,
 			boolean passedOver) {
 	}
 }

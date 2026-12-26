@@ -661,6 +661,9 @@ export interface RotationOpen {
   seriesId: string;
   /** When it starts; null while it waits for a running one's end or for entries. */
   startsAt?: string | null;
+  /** Whether it waits for the end of a running one, and that one's name where the viewer may see it. */
+  waits?: boolean;
+  after?: string | null;
   entries: number;
   waitingReason?: string | null;
   /** Whether the next member's tournament opened beside it because it could not start. */

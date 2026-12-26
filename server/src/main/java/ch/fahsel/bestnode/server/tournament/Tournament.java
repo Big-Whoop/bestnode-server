@@ -184,13 +184,13 @@ public record Tournament(UUID id, TournamentSettings settings, TournamentStatus 
 				owner, List.of(), List.of(), null, null, seriesId, reason, positions, rotationId);
 	}
 
-	/** An occurrence of the series (F34). */
 	/** In a rotation, or in none any more for {@code null} (F52). */
 	Tournament inRotation(UUID rotation) {
 		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner,
 				requests, fillers, queuedAt, queueRefusal, seriesId, note, positions, rotation);
 	}
 
+	/** An occurrence of the series (F34). */
 	Tournament inSeries(UUID series) {
 		return new Tournament(id, settings, status, createdAt, startedAt, endedAt, entries, pairings, ownerId, owner,
 				requests, fillers, queuedAt, queueRefusal, series, note, positions, rotationId);

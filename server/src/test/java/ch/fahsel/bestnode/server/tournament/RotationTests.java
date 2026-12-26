@@ -441,6 +441,147 @@ class RotationTests {
 	}
 
 	@Test
+	void anotherTournamentOfTheOwnerDoesNotPassMembersOver() {
+		UUID first = series("Alice's 960", ALICE);
+		UUID second = series("Alice's Swiss", ALICE);
+		UUID own = aliceRuns();
+		assertOk(run(tournaments.createRotation(with(request(first, second), 30, 10), ALICE, 2, now)));
+
+		pass(Duration.ofMinutes(60));
+		assertThat(openNames()).containsExactly("Alice's 960 #1");
+		assertThat(find("Alice's 960 #1").queued()).isTrue();
+
+		enterBoth(find("Alice's 960 #1").id());
+		queued(run(tournaments.cancel(own, ALICE, now)));
+		assertThat(running()).containsExactly("Alice's 960 #1");
+	}
+
+	@Test
+	void theQueueOfItsOwnerDoesNotCutTheBreakShort() {
+		UUID first = series("Alice's 960", ALICE);
+		UUID second = series("Alice's Swiss", ALICE);
+		assertOk(run(tournaments.createRotation(with(request(first, second), 30, 10), ALICE, 2, now)));
+		assertThat(playOne()).isEqualTo("Alice's 960 #1");
+		UUID own = aliceRuns();
+		UUID next = find("Alice's Swiss #1").id();
+		enterBoth(next);
+		assertOk(run(tournaments.queue(next, ALICE, now)));
+
+		queued(run(tournaments.cancel(own, ALICE, now)));
+		assertThat(running()).isEmpty();
+		pass(Duration.ofMinutes(28));
+		assertThat(running()).isEmpty();
+		pass(Duration.ofMinutes(3));
+		assertThat(running()).containsExactly("Alice's Swiss #1");
+	}
+
+	/** A tournament of Alice's own, outside the rotation, that runs. */
+	private UUID aliceRuns() {
+		UUID own = view(run(tournaments.create(settings("Own"), ALICE, now))).id();
+		enterBoth(own);
+		assertOk(run(tournaments.start(own, ALICE, now)));
+		return own;
+	}
+
+	/** Starts what the end of a tournament lets start from its owner's queue, as the director does. */
+	private void queued(Effects effects) {
+		effects.queuedStarts.forEach(id -> run(tournaments.startQueued(id, now, null, List.of())));
+	}
+
+	@Test
+	void aMovedFirstStartMovesTheOpenOne() {
+		RotationView rotation = create(firstStart(T0.plus(Duration.ofHours(1)), 120, chess960, unbalanced));
+		tick();
+		enterBoth(open("960 #1").id());
+
+		Instant later = T0.plus(Duration.ofHours(3));
+		update(rotation.id(), firstStart(later, 120, chess960, unbalanced));
+		assertThat(open("960 #1").start().startsAt()).isEqualTo(later);
+		pass(Duration.ofMinutes(170));
+		assertThat(running()).isEmpty();
+		pass(Duration.ofMinutes(12));
+		assertThat(running()).containsExactly("960 #1");
+	}
+
+	@Test
+	void anOpenTournamentTakenInStartsWhenTheRotationSays() {
+		resume(unbalanced);
+		tick();
+		UUID taken = open("Unbalanced #1").id();
+		enterBoth(taken);
+
+		create(firstStart(T0.plus(Duration.ofHours(5)), 5, unbalanced, chess960));
+
+		pass(Duration.ofMinutes(290));
+		assertThat(running()).isEmpty();
+		pass(Duration.ofMinutes(12));
+		assertThat(running()).containsExactly("Unbalanced #1");
+	}
+
+	@Test
+	void aTournamentTakenInWithAFarStartDoesNotHoldUpTheRotation() {
+		UUID far = ((SeriesView) run(tournaments.createSeries(new SeriesRequest("Far", settings("x"),
+				SeriesRule.ofBackToBack(T0.plus(Duration.ofDays(3)), null, 0, "Europe/Zurich", null), 10_080, 30, true),
+				ADMIN, 0, now, null)).reply()).id();
+		tick();
+		enterBoth(open("Far #1").id());
+
+		create(request(far, chess960));
+
+		pass(Duration.ofMinutes(6));
+		assertThat(running()).containsExactly("Far #1");
+	}
+
+	@Test
+	void aSeriesPutForwardStaysNextAfterAnotherChange() {
+		RotationView rotation = create(request(chess960, unbalanced, swiss, book));
+		startFirst();
+		tick();
+		enterBoth(open("Unbalanced #1").id());
+		assertOk(run(tournaments.playNext(rotation.id(), book, ADMIN, now)));
+
+		update(rotation.id(), members(Map.of(chess960, false)));
+
+		assertThat(view(rotation.id()).next()).isEqualTo(book);
+	}
+
+	@Test
+	void theOrderGoesOnAfterASeriesThatStopsTakingPartNotBackToOnePassedOver() {
+		RotationView rotation = create(request(chess960, unbalanced, swiss, book));
+		startFirst();
+		tick();
+		end(find("960 #1").id());
+		pass(Duration.ofMinutes(12));
+		assertThat(openNames()).containsExactly("Unbalanced #1", "Swiss #1");
+
+		update(rotation.id(), members(Map.of(swiss, false)));
+		tick();
+
+		assertThat(openNames()).containsExactly("Unbalanced #1", "Book #1");
+	}
+
+	@Test
+	void theOpenOneNamesTheTournamentOutsideTheRotationThatItWaitsFor() {
+		UUID other = view(run(tournaments.create(settings("Other"), ADMIN, now))).id();
+		enterBoth(other);
+		assertOk(run(tournaments.start(other, ADMIN, now)));
+		RotationView rotation = create(new RotationRequest("Mix", List.of(member(chess960), member(unbalanced)), null,
+				null, other, 0, 10, 5));
+		tick();
+
+		assertThat(view(rotation.id()).running()).isEmpty();
+		assertThat(view(rotation.id()).open()).singleElement().satisfies(open -> {
+			assertThat(open.waits()).isTrue();
+			assertThat(open.after()).isEqualTo("Other");
+		});
+	}
+
+	private static RotationRequest firstStart(Instant first, int opensBefore, UUID... series) {
+		return new RotationRequest("Mix", List.of(series).stream().map(RotationTests::member).toList(), null, first,
+				null, 0, 10, opensBefore);
+	}
+
+	@Test
 	void aRequestIsChecked() {
 		assertRefused(tournaments.createRotation(request(chess960, unbalanced), null, 0, now), 401);
 		assertRefused(tournaments.createRotation(request(chess960), ADMIN, 0, now), 400);

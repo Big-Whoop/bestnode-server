@@ -46,6 +46,11 @@ export function rotationFormOf(rotation: RotationView | null, now: number = Date
   };
 }
 
+/** A number as typed; -1 for anything else, which the server refuses with the range at the field. */
+function minutes(text: string): number {
+  return /^\d+$/.test(text.trim()) ? Number(text) : -1;
+}
+
 /** What the form sends. */
 export function rotationRequestOf(form: RotationForm): RotationRequest {
   const at = form.first === 'at' && form.firstStart ? new Date(form.firstStart) : null;
@@ -55,9 +60,9 @@ export function rotationRequestOf(form: RotationForm): RotationRequest {
     startWith: form.startWith || null,
     firstStart: at && !Number.isNaN(at.getTime()) ? at.toISOString() : null,
     firstAfter: form.first === 'after' ? form.firstAfter || null : null,
-    breakMinutes: Number(form.breakMinutes || 0),
-    passOverMinutes: form.passOver ? Number(form.passOverMinutes || 0) : null,
-    opensBeforeMinutes: Number(form.opensBefore || 0),
+    breakMinutes: minutes(form.breakMinutes || '0'),
+    passOverMinutes: form.passOver ? minutes(form.passOverMinutes || '0') : null,
+    opensBeforeMinutes: minutes(form.opensBefore || '0'),
   };
 }
 

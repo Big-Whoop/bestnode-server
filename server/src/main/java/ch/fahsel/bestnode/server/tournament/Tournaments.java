@@ -857,6 +857,15 @@ final class Tournaments {
 			queueNext(effects, tournament.ownerId());
 			return effects.reply(null);
 		}
+		if (rotationOf(tournament).filter(rotation -> holds(rotation, tournament, now)).isPresent()) {
+			// the break of its rotation, or another one of it: the rotation starts it when its time has come (F52)
+			Tournament handedBack = tournament.withQueuedAt(null);
+			tournaments.put(id, handedBack);
+			effects.writes.add(new Effects.SaveTournament(handedBack));
+			queueChanged(effects, handedBack.ownerId());
+			queueNext(effects, handedBack.ownerId());
+			return effects.reply(null);
+		}
 		Effects started = begin(effects, tournament, false, now, plan, book);
 		if (started.failure() == null) {
 			LOG.info("Tournament {} started from the queue of {}", tournament.settings().name(), tournament.owner());
@@ -2624,10 +2633,12 @@ final class Tournaments {
 			return effects.reply(null);
 		}
 		noteAttempt(effects, tournament, new StartAttempt(now, reason));
-		if (rotationOf(tournament).isPresent()) {
+		boolean ownerBusy = !ownerAdmin && runningOf(tournament.ownerId()).isPresent();
+		if (rotationOf(tournament).isPresent() && !ownerBusy) {
+			// behind another tournament of its owner it waits in the queue, and no other member could start either
 			rotationWaits.putIfAbsent(id, new RotationWait(now, false));
 		}
-		if (!ownerAdmin && !tournament.queued() && runningOf(tournament.ownerId()).isPresent()) {
+		if (ownerBusy && !tournament.queued()) {
 			Tournament queued = tournament.withQueuedAt(now);
 			tournaments.put(id, queued);
 			effects.writes.add(new Effects.SaveTournament(queued));
@@ -2779,7 +2790,7 @@ final class Tournaments {
 				startAttempts.computeIfPresent(each.id(),
 						(id, attempt) -> new StartAttempt(now.minus(START_RETRY), attempt.reason()));
 			}
-			else if (wait != null && !wait.passedOver() && rotation.passOverMinutes() != null
+			else if (wait != null && !wait.passedOver() && !each.queued() && rotation.passOverMinutes() != null
 					&& !now.isBefore(wait.since().plus(Duration.ofMinutes(rotation.passOverMinutes())))) {
 				rotationWaits.put(each.id(), new RotationWait(wait.since(), true));
 				LOG.info("Rotation {} passes over {}, which cannot start: {}", rotation.name(), each.settings().name(),
@@ -2801,6 +2812,12 @@ final class Tournaments {
 					each.settings().openings() == null ? null : each.settings().openings().book())));
 	}
 
+	/** Whether a rotation does not let its open tournament start yet: another one of it runs, or a time is ahead. */
+	private boolean holds(Rotation rotation, Tournament tournament, Instant now) {
+		Instant at = startsAt(rotation, tournament);
+		return runningIn(rotation, null).isPresent() || at != null && now.isBefore(at);
+	}
+
 	private boolean startsNow(Effects effects, Rotation rotation, Tournament tournament, Instant now) {
 		Instant at = startsAt(rotation, tournament);
 		if (tournament.queued() || at != null && now.isBefore(at)) {
@@ -2815,10 +2832,11 @@ final class Tournaments {
 		return attempt == null || !now.isBefore(attempt.at().plus(START_RETRY));
 	}
 
-	/** Remembers since when a rotation's tournament is refused its start, and why its member's could not open. */
+	/** Since when a rotation's tournament is refused its start, and whether another opened beside it for that. */
 	private record RotationWait(Instant since, boolean passedOver) {
 	}
 
+	/** Why a member's tournament could not open, and when that was tried. */
 	private record RotationProblem(Instant at, Text reason) {
 	}
 
@@ -2862,6 +2880,10 @@ final class Tournaments {
 				: before.members().equals(changed.members()) ? null : nextAfterChange(before, changed);
 		save(effects, changed);
 		take(effects, changed, now);
+		rotationProblems.keySet().removeIf(member -> rotationWith(member).isEmpty());
+		if (firstStartMoved(before, changed, now)) {
+			retime(effects, changed, openIn(changed).stream().map(Tournament::id).toList(), now);
+		}
 		if (request.startWith() != null || !before.members().equals(changed.members())) {
 			turnTo(effects, changed, next, now);
 		}
@@ -2933,6 +2955,7 @@ final class Tournaments {
 	 * rotation's.
 	 */
 	private void take(Effects effects, Rotation rotation, Instant now) {
+		List<UUID> open = new ArrayList<>();
 		for (Rotation.Member member : rotation.members()) {
 			Series each = series.get(member.seriesId());
 			if (each.state() == Series.State.ACTIVE) {
@@ -2948,9 +2971,53 @@ final class Tournaments {
 					tournaments.put(taken.id(), taken);
 					effects.writes.add(new Effects.SaveTournament(taken));
 					event(effects, taken.id(), TournamentEvent.STATUS, status(taken));
+					if (taken.status() == TournamentStatus.REGISTERING) {
+						open.add(taken.id());
+					}
 				}
 			}
 		}
+		retime(effects, rotation, open, now);
+	}
+
+	/**
+	 * Gives open tournaments the start time that the rotation sets, in place of the one they opened with. One that was
+	 * to start earlier keeps its time unless the rotation's first start is ahead.
+	 */
+	private void retime(Effects effects, Rotation rotation, List<UUID> open, Instant now) {
+		Instant at = opensWithStartAt(rotation, now);
+		boolean firstAhead = rotation.firstStart() != null && rotation.firstStart().isAfter(now);
+		for (UUID id : open) {
+			Tournament each = tournaments.get(id);
+			Instant own = each.settings().startsAt();
+			if (Objects.equals(own, at) || !firstAhead && at != null && own != null && own.isBefore(at)) {
+				continue;
+			}
+			Tournament timed = each.withSettings(each.settings().withStartsAt(at));
+			tournaments.put(id, timed);
+			startAttempts.remove(id);
+			rotationWaits.computeIfPresent(id, (key, wait) -> wait.passedOver() ? wait : null);
+			effects.writes.add(new Effects.SaveTournament(timed));
+			event(effects, id, TournamentEvent.STATUS, status(timed));
+		}
+	}
+
+	/** Whether a change moved the first start: another time ahead, or another running tournament to follow. */
+	private boolean firstStartMoved(Rotation before, Rotation changed, Instant now) {
+		return !Objects.equals(ahead(before.firstStart(), now), ahead(changed.firstStart(), now))
+				|| !Objects.equals(followed(before), followed(changed));
+	}
+
+	private static Instant ahead(Instant time, Instant now) {
+		return time != null && time.isAfter(now) ? time : null;
+	}
+
+	private UUID followed(Rotation rotation) {
+		return Optional.ofNullable(rotation.firstAfter())
+			.map(tournaments::get)
+			.filter(each -> each.status() == TournamentStatus.RUNNING)
+			.map(Tournament::id)
+			.orElse(null);
 	}
 
 	/**
@@ -2966,8 +3033,7 @@ final class Tournaments {
 				rotationWaits.remove(each.id());
 				open = true;
 			}
-			else if (each.entries().isEmpty() && each.fillers().isEmpty() && each.requests().isEmpty()
-					&& !(passedOver(each) && rotation.takesPart(each.seriesId()))) {
+			else if (!entered(each) && !(passedOver(each) && rotation.takesPart(each.seriesId()))) {
 				cancelUnstarted(effects, each, ROTATION_CHANGED, now);
 			}
 		}
@@ -2976,24 +3042,37 @@ final class Tournaments {
 
 	/**
 	 * The member whose turn is next once the members have changed: the one after the last that played. A member put
-	 * forward by hand before the change stays next while it takes part.
+	 * forward by hand, or reached because others were passed over, stays next while it takes part; when it no longer
+	 * does, the order goes on after it.
 	 */
 	private UUID nextAfterChange(Rotation before, Rotation changed) {
 		UUID last = lastStartedIn(before).map(Tournament::seriesId).orElse(null);
-		UUID due = openIn(before).stream()
-			.filter(open -> !passedOver(open))
-			.map(Tournament::seriesId)
-			.findFirst()
-			.orElse(before.next());
-		if (due != null && !due.equals(before.after(last)) && changed.takesPart(due)) {
+		Optional<Tournament> open = openIn(before).stream().filter(each -> !passedOver(each)).findFirst();
+		// one that somebody has entered is played first: what comes next is then the one after it
+		boolean kept = open.filter(Tournaments::entered).isPresent();
+		UUID due = kept || open.isEmpty() ? before.next() : open.get().seriesId();
+		boolean inOrder = due == null || due.equals(before.after(kept ? open.get().seriesId() : last));
+		if (!inOrder && changed.takesPart(due)) {
 			return due;
 		}
-		if (last == null || changed.has(last)) {
-			return changed.after(last);
+		if (due != null && !changed.takesPart(due) && !(kept && inOrder)) {
+			return firstAfter(due, before, changed);
 		}
-		// the last one that played has left: go on with the first after it, in the order before, that takes part
-		return before.turnsFrom(before.after(last)).stream().filter(changed::takesPart).findFirst()
+		return last == null || changed.has(last) ? changed.after(last) : firstAfter(last, before, changed);
+	}
+
+	/** The first member after {@code left}, in the order before, that still takes part and does not merely wait. */
+	private UUID firstAfter(UUID left, Rotation before, Rotation changed) {
+		return before.turnsFrom(before.after(left)).stream()
+			.filter(changed::takesPart)
+			.filter(id -> openOccurrence(id).filter(this::passedOver).isEmpty())
+			.findFirst()
 			.orElse(changed.after(null));
+	}
+
+	/** Whether somebody has entered an open tournament, was offered for it, or asks for a place. */
+	private static boolean entered(Tournament tournament) {
+		return !tournament.entries().isEmpty() || !tournament.fillers().isEmpty() || !tournament.requests().isEmpty();
 	}
 
 	/** Takes a series out of its rotation, if it is in one (F52): it has ended or is deleted. */
@@ -3086,7 +3165,10 @@ final class Tournaments {
 
 	private Optional<Failure> membersProblem(RotationRequest request, Rotation before, UUID owner) {
 		List<RotationRequest.Member> members = request.members() == null ? List.of() : request.members();
-		if (members.size() < RotationRequest.MIN_MEMBERS || members.size() > RotationRequest.MAX_MEMBERS
+		// one that has lost members, because their series ended, can still be changed
+		int least = before == null ? RotationRequest.MIN_MEMBERS
+				: Math.min(RotationRequest.MIN_MEMBERS, before.members().size());
+		if (members.size() < least || members.size() > RotationRequest.MAX_MEMBERS
 				|| members.stream().anyMatch(member -> member == null || member.seriesId() == null)
 				|| members.stream().map(RotationRequest.Member::seriesId).distinct().count() != members.size()) {
 			return Optional.of(Failure.invalid("members", "server.rotations.members", "min", RotationRequest.MIN_MEMBERS,
@@ -3125,7 +3207,7 @@ final class Tournaments {
 	private boolean visibleIn(Tournament tournament, Account viewer, boolean guestSpectating) {
 		Series each = tournament.seriesId() == null ? null : series.get(tournament.seriesId());
 		return each != null && seriesVisible(each, viewer, guestSpectating)
-				&& view(tournament.id(), viewer, guestSpectating).reply() != null;
+				&& Visibility.canSee(tournament, viewer, guestSpectating);
 	}
 
 	private RotationView rotationView(Rotation rotation, Account viewer, boolean guestSpectating) {
@@ -3133,7 +3215,10 @@ final class Tournaments {
 			.filter(each -> rotation.id().equals(each.rotationId()))
 			.filter(each -> visibleIn(each, viewer, guestSpectating))
 			.toList();
-		boolean runs = runningIn(rotation, null).isPresent();
+		Optional<Tournament> running = runningIn(rotation, null);
+		String after = running.filter(each -> Visibility.canSee(each, viewer, guestSpectating))
+			.map(each -> each.settings().name())
+			.orElse(null);
 		List<RotationView.Member> members = rotation.members().stream()
 			.filter(member -> seriesVisible(series.get(member.seriesId()), viewer, guestSpectating))
 			.map(member -> member(member, viewer, guestSpectating))
@@ -3158,7 +3243,8 @@ final class Tournaments {
 						StartAttempt attempt = startAttempts.get(each.id());
 						String reason = attempt == null ? null : attempt.reason();
 						return new RotationView.Open(each.id(), each.settings().name(), each.seriesId(),
-								runs || reason != null ? null : startsAt(rotation, each),
+								running.isPresent() || reason != null ? null : startsAt(rotation, each),
+								running.isPresent(), after,
 								each.activeEntries().size() + each.fillers().size(), reason, passedOver(each));
 					})
 					.toList(),
@@ -3505,6 +3591,7 @@ final class Tournaments {
 		// a changed rule takes effect from now on: what lay before is not made up as missed starts
 		changed = changed.withState(changed.state(), now.isAfter(each.after()) ? now : each.after(), now);
 		series.put(id, changed);
+		rotationProblems.remove(id);
 		effects.writes.add(new Effects.SaveSeries(changed));
 		LOG.info("Series {} changed", changed.name());
 		return effects.reply(seriesView(changed, now));
