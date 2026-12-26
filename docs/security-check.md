@@ -29,7 +29,7 @@ without either ends silently.
 
 The rules for every change apply: architecture rules stay, no test is disabled, the review is done by a second agent.
 A major version, a new dependency or a change of a rule goes to Peter. The live site gets updates through its own
-self-update (F28), never by hand, and nothing is installed there while games run.
+self-update (F28), never by hand; it holds the running games and lets them go on afterwards (F53).
 
 Never in a public place, that is, in an issue, a pull request, a commit or a branch name: that BestNode is vulnerable
 to something not yet fixed on play.bestnode.org. "Raise Netty to 4.2.22" is enough.

@@ -1,31 +1,23 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useEffect, useState } from 'react';
 import { updateApi } from '@/lib/api';
-import type { SiteUpdate } from '@/lib/types';
+import type { SiteUpdateView } from '@/lib/types';
 import { updateNotice } from '@/lib/update';
 
 /** How often every page asks for the scheduled update (F27). */
 const REFRESH_MS = 60_000;
 
-/** The scheduled update the shell asked for, for every page (F27). */
-export const SiteUpdateContext = createContext<SiteUpdate | null>(null);
-
 /** Tells the shell of an update an admin just scheduled, changed or cancelled, so the notice shows it at once. */
-export const SiteUpdateChanged = createContext<(update: SiteUpdate | null) => void>(() => undefined);
+export const SiteUpdateChanged = createContext<(update: SiteUpdateView | null) => void>(() => undefined);
 
-/** The scheduled update as the shell knows it; null when there is none. */
-export function useCurrentSiteUpdate(): SiteUpdate | null {
-  return useContext(SiteUpdateContext);
-}
-
-/** The scheduled update, asked for when the page opens and then every minute; null when there is none. */
-export function useSiteUpdate(): [SiteUpdate | null, (update: SiteUpdate | null) => void] {
-  const [update, setUpdate] = useState<SiteUpdate | null>(null);
+/** The update and the pause for it, asked for when the page opens and then every minute; null until it is known. */
+export function useSiteUpdate(): [SiteUpdateView | null, (update: SiteUpdateView | null) => void] {
+  const [update, setUpdate] = useState<SiteUpdateView | null>(null);
   useEffect(() => {
     let active = true;
     const load = () =>
       updateApi
         .get()
-        .then((answer) => active && setUpdate(answer.update ?? null))
+        .then((answer) => active && setUpdate(answer))
         .catch(() => undefined);
     void load();
     const timer = window.setInterval(load, REFRESH_MS);
@@ -38,11 +30,11 @@ export function useSiteUpdate(): [SiteUpdate | null, (update: SiteUpdate | null)
 }
 
 /**
- * The yellow notice at the top centre while an update is scheduled, under way or just done (F27, Peter's wish).
+ * The yellow notice at the top centre while an update is scheduled, games are held for it, or it is just done (F27, F53, Peter's wish).
  * It sits in the header's navigation line, between the links and "Play with your engines" (Peter: below the header
  * it sat too low); on narrower windows it takes a line of its own under the links.
  */
-export function UpdateNotice({ update }: { update: SiteUpdate | null }) {
+export function UpdateNotice({ update }: { update: SiteUpdateView | null }) {
   const [, setTick] = useState(0);
   useEffect(() => {
     // the countdown in the text moves on every half minute

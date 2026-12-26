@@ -4,28 +4,27 @@ import { SiteUpdateChanged } from '@/components/UpdateNotice';
 import { Field, Problem, input, useSubmit } from '@/components/Form';
 import { ReleaseSection } from '@/components/ReleaseSection';
 import { Button } from '@/components/ui/button';
-import { seriesApi, updateApi } from '@/lib/api';
+import { updateApi } from '@/lib/api';
 import { clockTime } from '@/lib/pause';
-import type { SeriesUpcoming, SiteUpdate, UpdateCutoff } from '@/lib/types';
+import type { SiteUpdate, SiteUpdateView } from '@/lib/types';
 import { isoToLocal, localToIso, updateNotice, when } from '@/lib/update';
 
 /**
- * The site settings' card "Update" (F27): an admin schedules an update of server and clients at T, sees what the
- * cutoffs mean for the tournaments, changes or cancels it until T; above it the server's own version and releases (F28).
+ * The site settings' card "Update" (F27): an admin schedules an update of server and clients at T, and changes or
+ * cancels it until then; the games are held for it (F53). Above it the server's own version and releases (F28).
  */
 export function UpdateCard() {
   const [update, setUpdate] = useState<SiteUpdate | null | undefined>(undefined);
   const [at, setAt] = useState('');
   const [serverVersion, setServerVersion] = useState('');
   const [clientVersion, setClientVersion] = useState('');
-  const [preview, setPreview] = useState<UpdateCutoff[] | null>(null);
-  const [occurrences, setOccurrences] = useState<SeriesUpcoming[]>([]);
   const submit = useSubmit();
   const changed = useContext(SiteUpdateChanged);
-  const show = (next: SiteUpdate | null | undefined, tell = false) => {
-    setUpdate(next ?? null);
+  const show = (answer: SiteUpdateView, tell = false) => {
+    const next = answer.update ?? null;
+    setUpdate(next);
     if (tell) {
-      changed(next ?? null);
+      changed(answer);
     }
     if (next && next.state === 'scheduled') {
       setAt(isoToLocal(next.at));
@@ -36,39 +35,20 @@ export function UpdateCard() {
   useEffect(() => {
     updateApi
       .get()
-      .then((answer) => show(answer.update))
+      .then((answer) => show(answer))
       .catch(() => setUpdate(null));
   }, []);
   const iso = localToIso(at);
-  useEffect(() => {
-    if (!iso) {
-      setPreview(null);
-      return;
-    }
-    let active = true;
-    updateApi
-      .preview(iso)
-      .then((cutoffs) => active && setPreview(cutoffs))
-      .catch(() => active && setPreview(null));
-    // F34: tournaments of series that open and start before T + 30 min; the open ones are among the cutoffs already
-    seriesApi
-      .occurrences(iso)
-      .then((found) => active && setOccurrences(found.filter((each) => !each.tournamentId)))
-      .catch(() => active && setOccurrences([]));
-    return () => {
-      active = false;
-    };
-  }, [iso]);
   if (update === undefined) {
     return null;
   }
   const scheduled = update?.state === 'scheduled';
   const underWay = update?.state === 'updating';
-  const ended = update && (update.state === 'done' || update.state === 'failed') ? updateNotice(update) : null;
+  const ended = update && (update.state === 'done' || update.state === 'failed') ? updateNotice({ update }) : null;
   return (
     <div className="flex flex-col gap-2" data-site-update>
       <span className="text-sm font-semibold">{t('updateCard.title')}</span>
-      <ReleaseSection update={update} onSkip={async () => show((await updateApi.skip()).update, true)} />
+      <ReleaseSection update={update} onSkip={async () => show(await updateApi.skip(), true)} />
       {scheduled && update && !update.earlyAccess && (
         <span className="text-sm text-warning">
           {t(update.clientVersion ? 'updateCard.scheduledClients' : 'updateCard.scheduled', {
@@ -78,6 +58,9 @@ export function UpdateCard() {
             time: clockTime(update.reconnectAt),
           })}
         </span>
+      )}
+      {scheduled && update && update.waitingGames > 0 && (
+        <span className="text-sm text-warning">{t('update.waiting', { count: update.waitingGames })}</span>
       )}
       {underWay && <span className="text-sm text-warning">{t('updateCard.underWay')}</span>}
       {ended && <span className="text-sm">{ended}</span>}
@@ -94,46 +77,13 @@ export function UpdateCard() {
               <input className={input} placeholder={t('updateCard.keep')} value={clientVersion} onChange={(e) => setClientVersion(e.target.value)} />
             </Field>
           </div>
-          {preview && preview.length > 0 && (
-            <ul className="flex flex-col gap-0.5 text-sm" data-update-preview>
-              {preview.map((cutoff) => (
-                <li key={cutoff.tournamentId}>
-                  {cutoff.passed
-                    ? t('updateCard.cutoffPassed', { name: cutoff.name, count: cutoff.notStarted })
-                    : t('updateCard.cutoff', { name: cutoff.name, time: clockTime(cutoff.cutoff), count: cutoff.notStarted })}
-                </li>
-              ))}
-            </ul>
-          )}
-          {preview && preview.length === 0 && <span className="text-muted-foreground text-xs">{t('updateCard.nothing')}</span>}
-          {iso && occurrences.length > 0 && (
-            <ul className="flex flex-col gap-0.5 text-sm" data-update-series>
-              {occurrences.map((occurrence) => (
-                <li key={`${occurrence.name}-${occurrence.due}`}>
-                  {occurrence.due ? (
-                    t(new Date(occurrence.due) >= new Date(iso) ? 'updateCard.seriesAfterUpdate' : 'updateCard.seriesDue', {
-                      name: occurrence.name,
-                      opens: when(occurrence.opensAt),
-                      time: clockTime(occurrence.due),
-                    })
-                  ) : (
-                    t('updateCard.seriesMay', { name: occurrence.name, after: occurrence.after ?? t('updateCard.theOneBefore') })
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          <span className="text-muted-foreground text-xs">
-            {update
-              ? t('updateCard.explainKnown', { minutes: Math.round(update.marginMs / 60_000), time: clockTime(update.reconnectAt) })
-              : t('updateCard.explain')}
-          </span>
+          <span className="text-muted-foreground text-xs">{t('updateCard.explain')}</span>
           <Problem text={submit.failure} />
           <div className="flex flex-wrap gap-2">
             <Button
               disabled={!iso || submit.busy}
               onClick={() =>
-                void submit.run(async () => show((await updateApi.schedule(iso as string, serverVersion, clientVersion)).update, true))
+                void submit.run(async () => show(await updateApi.schedule(iso as string, serverVersion, clientVersion), true))
               }
             >
               {scheduled ? t('updateCard.change') : t('updateCard.schedule')}
@@ -145,7 +95,7 @@ export function UpdateCard() {
                 onClick={() => {
                   if (window.confirm(t('updateCard.cancelQuestion'))) {
                     void submit.run(async () => {
-                      show((await updateApi.cancel()).update, true);
+                      show(await updateApi.cancel(), true);
                     });
                   }
                 }}

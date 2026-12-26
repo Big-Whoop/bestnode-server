@@ -22,10 +22,12 @@ import ch.fahsel.bestnode.server.support.PlayingClient;
 import ch.fahsel.bestnode.server.support.TestClient;
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -147,6 +149,9 @@ class RestartTests {
 				.getFirst();
 			assertThat(pairing.get("status")).isEqualTo("playing");
 			assertThat(pairing.get("gameId")).isEqualTo(game.toString());
+			// the start of the server is over a moment before its games are there
+			await("the held game is there", () -> http.get().uri("/api/games/{id}", game).exchange()
+				.returnResult(Void.class).getStatus().is2xxSuccessful());
 			http.get().uri("/api/games/{id}", game).exchange().expectStatus().isOk().expectBody()
 				.jsonPath("$.moves.length()").isEqualTo(2)
 				.jsonPath("$.held.since").exists();
@@ -166,6 +171,108 @@ class RestartTests {
 				.expectBody(String.class).returnResult().getResponseBody();
 			assertThat(pgn).containsPattern("1\\. e4 \\{[^}]*\\} e5 \\{[^}]*\\} \\{Paused \\d\\d:\\d\\d–\\d\\d:\\d\\d UTC\\}");
 		}
+	}
+
+	/**
+	 * F53: the machine's updater holds the games, restarts the server twice and lifts the pause: the game goes on as
+	 * the same game with its clocks to the millisecond.
+	 */
+	@Test
+	void aGameHeldForMaintenanceGoesOnAfterTwoRestartsWithTheSameClocks() {
+		Map<String, Object> database = new HashMap<>();
+		EmbeddedDatabase.register((name, value) -> database.put(name, value.get()));
+		database.put("bestnode.maintenance.token", TOKEN);
+		UUID tournament;
+		UUID game;
+		List<Integer> clocks;
+		try (ConfigurableApplicationContext first = start(database)) {
+			WebTestClient http = http(first);
+			try (var one = TestClient.connect(uri(first), stalling("one"));
+					var two = TestClient.connect(uri(first), stalling("two"))) {
+				one.send(hello("one"));
+				two.send(hello("two"));
+				one.next(Hello.class, WAIT);
+				two.next(Hello.class, WAIT);
+				tournament = startedTournament(http, "Maintenance cup " + UUID.randomUUID());
+				TestClient black = one.next(Assign.class, WAIT).color() == Color.BLACK ? one : two;
+				Go blackToMove = black.next(Go.class, WAIT);
+				game = blackToMove.gameId();
+
+				assertThat(hold(http)).containsEntry("reached", false).containsEntry("running", 1);
+				black.send(new BestMove(game, Color.BLACK, "e7e5", 5));
+				awaitHeld(http);
+				clocks = clocks(http, game);
+				first.close();
+			}
+		}
+		try (ConfigurableApplicationContext second = start(database)) {
+			// the machine starts once more before its updater is done
+			assertThat(maintenance(http(second))).containsEntry("reached", true).containsEntry("held", 1);
+		}
+		try (ConfigurableApplicationContext third = start(database)) {
+			WebTestClient http = http(third);
+			try (var one = TestClient.connect(uri(third), stalling("one"));
+					var two = TestClient.connect(uri(third), stalling("two"))) {
+				one.send(hello("one"));
+				two.send(hello("two"));
+				Assign assign = one.next(Assign.class, WAIT);
+				assertThat(assign.gameId()).isEqualTo(game);
+				TestClient white = assign.color() == Color.WHITE ? one : two;
+				assertThat(white.next(Hold.class, WAIT).gameId()).isEqualTo(game);
+				assertThat(white.receivesNo(Go.class, Duration.ofMillis(500))).as("still held").isTrue();
+
+				http.delete().uri("/api/site/maintenance").header("X-Maintenance-Token", TOKEN).exchange()
+					.expectStatus().isOk();
+
+				Go go = white.next(Go.class, WAIT);
+				assertThat(go.moves()).containsExactly("e2e4", "e7e5");
+				assertThat(List.of((int) go.whiteMs(), (int) go.blackMs())).isEqualTo(clocks);
+			}
+			http.post().uri("/api/tournaments/{id}/cancel", tournament).exchange().expectStatus().isOk();
+		}
+	}
+
+	private static final String TOKEN = "a-token-of-at-least-32-characters-for-tests";
+
+	private static Map<String, Object> hold(WebTestClient http) {
+		return http.put().uri("/api/site/maintenance").header("X-Maintenance-Token", TOKEN)
+			.bodyValue(Map.of("until", Instant.now().plus(Duration.ofMinutes(30)).toString())).exchange()
+			.expectStatus().isOk().expectBody(new ParameterizedTypeReference<Map<String, Object>>() {
+			}).returnResult().getResponseBody();
+	}
+
+	private static Map<String, Object> maintenance(WebTestClient http) {
+		return http.get().uri("/api/site/maintenance").header("X-Maintenance-Token", TOKEN).exchange()
+			.expectStatus().isOk().expectBody(new ParameterizedTypeReference<Map<String, Object>>() {
+			}).returnResult().getResponseBody();
+	}
+
+	private static void awaitHeld(WebTestClient http) {
+		await("the game is held", () -> Boolean.TRUE.equals(maintenance(http).get("reached")));
+	}
+
+	private static void await(String what, BooleanSupplier condition) {
+		long until = System.nanoTime() + WAIT.toNanos();
+		while (!condition.getAsBoolean()) {
+			assertThat(System.nanoTime()).as(what + " in time").isLessThan(until);
+			try {
+				Thread.sleep(100);
+			}
+			catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw new AssertionError("interrupted", e);
+			}
+		}
+	}
+
+	/** White's and black's clock as they stand. */
+	@SuppressWarnings("unchecked")
+	private static List<Integer> clocks(WebTestClient http, UUID game) {
+		Map<String, Object> view = http.get().uri("/api/games/{id}", game).exchange().expectStatus().isOk()
+			.expectBody(new ParameterizedTypeReference<Map<String, Object>>() {
+			}).returnResult().getResponseBody();
+		var clocks = (Map<String, Object>) view.get("clocks");
+		return List.of((Integer) clocks.get("whiteMs"), (Integer) clocks.get("blackMs"));
 	}
 
 	private static void awaitPause(WebTestClient http, UUID id, boolean reached) {

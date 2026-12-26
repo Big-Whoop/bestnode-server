@@ -2,6 +2,7 @@ package ch.fahsel.bestnode.server.game;
 
 import ch.fahsel.bestnode.protocol.BestMove;
 import ch.fahsel.bestnode.protocol.Color;
+import ch.fahsel.bestnode.protocol.Ready;
 import ch.fahsel.bestnode.server.game.Arbiter.Away;
 import ch.fahsel.bestnode.server.game.Arbiter.Deadline;
 import ch.fahsel.bestnode.server.game.Arbiter.Input;
@@ -28,6 +29,9 @@ import reactor.core.publisher.Sinks;
  */
 @Component
 public class GameRunner {
+
+	/** Why a held game ended that could not go on after an update (F53); the rankings leave these games out. */
+	public static final String NOT_CONTINUED = "not continued after an update";
 
 	private final ArbiterProperties properties;
 
@@ -104,7 +108,7 @@ public class GameRunner {
 					gate.open(setup, followWait).onErrorComplete().then(Mono.fromSupplier(Input.Released::new)),
 					abort.map(stop -> stop.interrupt() ? new Input.Interrupted(stop.reason())
 							: new Input.Aborted(stop.loser(), stop.reason())),
-					pausing.frozen().distinctUntilChanged().map(Input.Freeze::new),
+					pausing.holding().distinctUntilChanged().map(Input.Freeze::new),
 					// Last, so that the seats are listened to before anything is assigned.
 					Mono.just(new Input.Start()));
 			return inputs.timestamp()
@@ -161,7 +165,10 @@ public class GameRunner {
 	}
 
 	private static Flux<Input> seatInputs(Seat seat, Color color) {
-		return Flux.merge(seat.messages().map(message -> new Input.FromSeat(color, message)),
+		// ready counts once the round trip is measured, so that the first go has its lag credit (F53)
+		return Flux.merge(seat.messages()
+			.concatMap(message -> message instanceof Ready ? seat.measured().thenReturn(message) : Mono.just(message))
+			.map(message -> new Input.FromSeat(color, message)),
 				seat.gone().then(Mono.just(new Input.Disconnected(color))));
 	}
 
@@ -188,14 +195,9 @@ public class GameRunner {
 	private Mono<Step> carryOut(GameSetup setup, Instant startedAt, Step step, Arbiter arbiter, Map<Color, Seat> seats,
 			Sinks.Many<Deadline> deadlines, Sinks.Many<Away> aways, Pausing pausing) {
 		step.events().forEach(events::publish);
-		step.events().forEach(event -> {
-			switch (event) {
-				case GameEvent.GameHeld held -> pausing.heldChanged().accept(true);
-				case GameEvent.GameResumed resumed -> pausing.heldChanged().accept(false);
-				default -> {
-				}
-			}
-		});
+		if (step.events().stream().anyMatch(GameEvent.GameResumed.class::isInstance)) {
+			pausing.heldChanged().accept(Held.NO);
+		}
 		if (step.deadline() != null) {
 			deadlines.tryEmitNext(step.deadline());
 		}
@@ -210,7 +212,10 @@ public class GameRunner {
 				case GameEvent.GameStarted started -> running.started(setup, startedAt);
 				case GameEvent.PlayStarted playStarted -> running.playStarted(setup, playStarted.at());
 				case GameEvent.MoveMade made -> running.moved(setup, made);
-				case GameEvent.GameHeld held -> running.held(setup, held.since());
+				case GameEvent.GameHeld held -> running.held(setup, held.since(), arbiter.movesPlayed())
+					// an update waits until every game is held and written (F53)
+					.doOnNext(whole -> pausing.heldChanged().accept(whole ? Held.WRITTEN : Held.UNWRITTEN))
+					.then();
 				case GameEvent.GameResumed resumed -> running.resumed(setup, resumed.pause());
 				default -> Mono.<Void>empty();
 			})

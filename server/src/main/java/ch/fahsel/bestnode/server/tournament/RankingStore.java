@@ -23,6 +23,7 @@ class RankingStore {
 			where tg.status = 'played' and tg.outcome in ('1-0', '0-1', '1/2-1/2')
 			  and tg.white is not null and tg.black is not null
 			  and t.settings ->> 'rated' = 'true'
+			  and g.reason is distinct from 'not continued after an update'
 			""";
 
 	private final DatabaseClient database;

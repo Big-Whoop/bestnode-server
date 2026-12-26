@@ -225,7 +225,8 @@ export type PauseMode = 'drain' | 'freeze';
 /** A tournament's effective pause, or the site's (F24). */
 export interface PauseView {
   mode: PauseMode;
-  scope: 'site' | 'tournament';
+  /** `update`: the server holds the games for an update (F53). */
+  scope: 'site' | 'tournament' | 'update';
   since: string;
   by?: string | null;
   /** No game running after running games; every running game held after current moves. */
@@ -588,8 +589,6 @@ export interface TournamentView {
   pause?: PauseView | null;
   /** The held games that may go on but wait for their engines (F24). */
   waiting?: WaitingGame[];
-  /** While an update is scheduled, from when the tournament gets no new game before it (F27); else null. */
-  cutoff?: string | null;
   /** The engines offered for free open slots at the start, in the order they were offered (F30). */
   fillers?: Filler[];
   /** Where it stands in its owner's queue (F33), or null. */
@@ -1106,34 +1105,36 @@ export interface SetupView {
 /** Where a scheduled update stands (F27). */
 export type UpdateState = 'scheduled' | 'updating' | 'done' | 'failed';
 
-/** When a tournament gets its last new game before an update (F27). */
-export interface UpdateCutoff {
-  tournamentId: string;
-  name: string;
-  cutoff: string;
-  passed: boolean;
-  notStarted: number;
-}
-
 /** The scheduled update as everyone may see it (F27). */
 export interface SiteUpdate {
   id: string;
   state: UpdateState;
   /** T */
   at: string;
-  /** T + 2 minutes, when the clients connect again. */
+  /** When the clients connect again. */
   reconnectAt: string;
   serverVersion?: string | null;
   clientVersion?: string | null;
   by?: string | null;
-  marginMs: number;
   outcome?: string | null;
   finishedAt?: string | null;
-  cutoffs: UpdateCutoff[];
-  /** Started by early access (F28): it installs once no game runs, `at` is an estimate. */
+  /** Started by early access (F28): it installs once the running games are held. */
   earlyAccess?: boolean;
-  /** While early access waits, the games it waits for. */
-  runningGames?: number;
+  /** Once it is due, the games of clients too old for the new version, which it lets end first (F53). */
+  waitingGames: number;
+}
+
+/** The server's own pause for an update of itself or its machine (F53). */
+export interface UpdateHold {
+  since: string;
+  reached: boolean;
+  held: number;
+}
+
+/** What `GET /api/site/update` answers: the update and the pause for it, each null when there is none. */
+export interface SiteUpdateView {
+  update?: SiteUpdate | null;
+  hold?: UpdateHold | null;
 }
 
 /** The server's own version and its releases, for admins (F28). */

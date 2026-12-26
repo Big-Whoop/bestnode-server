@@ -27,8 +27,19 @@ class ManifestTests {
 				Manifest.keys(TestKeys.publicPem(TestKeys.KEY)));
 		assertThat(manifest.version()).isEqualTo("0.11.0");
 		assertThat(manifest.client()).isEqualTo("0.10.0");
+		assertThat(manifest.minimumProtocol()).as("releases before F53 do not name it").isNull();
 		assertThat(manifest.runtime()).isEqualTo(25);
 		assertThat(manifest.jar().size()).isEqualTo(61234567);
+	}
+
+	@Test
+	void namesTheOldestProtocolTheReleaseAccepts() {
+		var key = Manifest.keys(TestKeys.publicPem(TestKeys.KEY));
+		String with = MANIFEST.replace("\"client\"", "\"minimumProtocol\": \"0.14\", \"client\"");
+		assertThat(Manifest.verified(TestKeys.signed(with, TestKeys.KEY), key).minimumProtocol()).isEqualTo("0.14");
+		assertThatThrownBy(() -> Manifest.verified(TestKeys.signed(with.replace("0.14", "latest"), TestKeys.KEY), key))
+			.isInstanceOf(ReleaseException.class)
+			.hasMessageContaining("minimumProtocol");
 	}
 
 	@Test

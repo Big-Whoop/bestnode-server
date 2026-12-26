@@ -54,17 +54,23 @@ bestnode:
     ping-interval: 5s
     rtt-samples: 5
     max-frame: 64KB
-    minimum-protocol: "0.13"       # F27: clients below are refused; a release that needs newer clients raises it
-  update:                          # F27: a scheduled update of server and clients (ADR 0046)
-    margin: 5m                     # cutoff = T - (2 x initial + 120 x increment) - margin
-    reconnect-delay: 2m            # clients connect again from T + this
+    minimum-protocol: "0.14"       # F27: clients below are refused; a release that needs newer clients raises it
+  # maintenance:
+  #   token: ...                   # F53: lets the machine's updater hold the games (/api/site/maintenance)
+  update:                          # F27, F53: updates hold the running games (ADR 0046, 0070)
+    reconnect-delay: 30s           # clients connect again this long after the server went down
+    hold-limit: 60m                # F53: how long an update waits for every game to be held; then they go on
+    retry-after: 6h                # and it is tried again this much later
+    return-limit: 10m              # how long the tournaments wait for the clients after an update
+    maintenance-limit: 2h          # the longest pause the machine's updater may ask for at once
     check: true                    # F28: look for new releases of the server (ADR 0047)
-    mode: scheduled                # or early-access: install every release once no game runs
+    mode: scheduled                # or early-access: install every release, holding the running games
     interval: 24h                  # how often it looks in mode scheduled
     early-access-interval: 15m     # and in early access
     # folder: /var/lib/bestnode/app  # the app folder; the launcher passes its own (BESTNODE_UPDATE_FOLDER)
   arbiter:
     max-lag-compensation: 1s
+    after-hold: 5s                 # F53: delay not charged at each side's first move after a hold
     ready-timeout: 30s
     tolerance:                     # budget per side for moves the client reports late (F12, ADR 0022)
       percent: 5                   # gain per move, in percent of an average move

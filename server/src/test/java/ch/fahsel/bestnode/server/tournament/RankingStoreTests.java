@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.fahsel.bestnode.protocol.Notation;
 import ch.fahsel.bestnode.protocol.Variant;
+import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.support.EmbeddedDatabase;
 import java.time.Duration;
 import java.time.Instant;
@@ -90,6 +91,24 @@ class RankingStoreTests {
 		});
 		assertThat(fischer).singleElement().satisfies(game -> assertThat(game.tournament()).isEqualTo(chess960));
 		assertThat(store.fingerprint().block(Duration.ofSeconds(10))).isNotEqualTo(before);
+	}
+
+	/** F53: a game that could not go on after an update counts in its tournament, but in no ranking. */
+	@Test
+	void leavesOutADrawThatOnlyAnUpdateMade() {
+		UUID rated = tournament("Rated update", true, Variant.STANDARD);
+		Pairing drawn = played(rated, 1, "u1/pc/a", "u2/pc/b", Outcome.DRAW, T0);
+		repository.write(List.of(new Effects.SavePairings(rated,
+				List.of(drawn, played(rated, 2, "u2/pc/b", "u1/pc/a", Outcome.DRAW, T0))))).block(Duration.ofSeconds(10));
+		database.sql("update game set reason = :reason where id = :id")
+			.bind("reason", GameRunner.NOT_CONTINUED)
+			.bind("id", drawn.gameId())
+			.then()
+			.block(Duration.ofSeconds(10));
+		store.assignSetups().block(Duration.ofSeconds(10));
+
+		assertThat(store.games(Variant.STANDARD).filter(game -> game.tournament().equals(rated)).collectList()
+			.block(Duration.ofSeconds(10))).extracting(Rankings.RatedGame::round).containsExactly(2);
 	}
 
 	@Test

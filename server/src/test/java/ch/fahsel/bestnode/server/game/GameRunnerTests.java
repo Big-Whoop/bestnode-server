@@ -196,6 +196,22 @@ class GameRunnerTests {
 			.verify();
 	}
 
+	/** F53: right after an update the lag credit must be there from the first move. */
+	@Test
+	void theFirstGoWaitsUntilBothRoundTripsAreMeasured() {
+		Sinks.Empty<Void> pong = Sinks.empty();
+		black.measured = pong.asMono();
+
+		StepVerifier.withVirtualTime(() -> runner.play(setup))
+			.then(this::bothReady)
+			.thenAwait(Duration.ofSeconds(5))
+			.then(() -> assertThat(white.sent).noneMatch(Go.class::isInstance))
+			.then(pong::tryEmitEmpty)
+			.then(() -> assertThat(white.last()).isInstanceOf(Go.class))
+			.thenCancel()
+			.verify();
+	}
+
 	@Test
 	void aMoveOfAGameWithTablebasesGoesToTheArbiterOnAVirtualThread() {
 		var tables = Tablebases.withoutDownloads(new TablebaseProperties(List.of(TestTables.directory()), 7), EDGE);

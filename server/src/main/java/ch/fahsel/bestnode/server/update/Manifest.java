@@ -34,10 +34,12 @@ import tools.jackson.databind.json.JsonMapper;
  * @param runtime the Java feature version it needs
  * @param protocol the protocol version it speaks
  * @param client the client version it needs (F27), or {@code null}
+ * @param minimumProtocol the oldest client protocol it accepts, such as {@code 0.14} (F53), or {@code null}
  * @param jar the server jar
  * @param notes the release notes
  */
-record Manifest(String version, Instant published, int runtime, String protocol, String client, Download jar,
+record Manifest(String version, Instant published, int runtime, String protocol, String client,
+		String minimumProtocol, Download jar,
 		URI notes) {
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -201,7 +203,11 @@ record Manifest(String version, Instant published, int runtime, String protocol,
 		if (client != null && !Versions.valid(client)) {
 			throw new ReleaseException("the update manifest's client is no version: " + client);
 		}
-		return new Manifest(version, published, runtime, root.path("protocol").asString(""), client,
+		String minimumProtocol = root.path("minimumProtocol").asString(null);
+		if (minimumProtocol != null && !minimumProtocol.matches("[0-9]{1,4}\\.[0-9]{1,4}")) {
+			throw new ReleaseException("the update manifest's minimumProtocol is no protocol version: " + minimumProtocol);
+		}
+		return new Manifest(version, published, runtime, root.path("protocol").asString(""), client, minimumProtocol,
 				download(root.path("jar"), "jar"),
 				Optional.ofNullable(root.path("notes").asString(null)).map(URI::create).orElse(null));
 	}

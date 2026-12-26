@@ -21,6 +21,9 @@ final class FakeSeat implements Seat {
 
 	volatile long roundTrip;
 
+	/** Completes once the round trip is measured; at once unless a test says otherwise. */
+	volatile Mono<Void> measured = Mono.empty();
+
 	@Override
 	public Mono<Void> send(SeatMessage message) {
 		return Mono.fromRunnable(() -> {
@@ -42,6 +45,11 @@ final class FakeSeat implements Seat {
 	@Override
 	public long roundTripMillis() {
 		return roundTrip;
+	}
+
+	@Override
+	public Mono<Void> measured() {
+		return measured;
 	}
 
 	void client(SeatMessage message) {

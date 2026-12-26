@@ -6,6 +6,7 @@ import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameEvent;
 import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.game.GameSetup;
+import ch.fahsel.bestnode.server.game.Holding;
 import ch.fahsel.bestnode.server.game.MachineLoad;
 import ch.fahsel.bestnode.server.game.RunningGame;
 import java.time.Duration;
@@ -190,6 +191,10 @@ final class Effects {
 		}
 	}
 
+	/** Stores the server's own pause for an update, or removes it (F53). */
+	record SaveHold(UpdateHold hold) implements Write {
+	}
+
 	/** Stores the scheduled update (F27). */
 	record SaveUpdate(SiteUpdate update) implements Write {
 	}
@@ -206,7 +211,7 @@ final class Effects {
 	}
 
 	/** A running game is to be held after the move under way, or to go on (F24). */
-	record Freeze(UUID gameId, boolean frozen) {
+	record Freeze(UUID gameId, Holding holding) {
 	}
 
 	/** A running game to stop. */

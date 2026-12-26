@@ -1,47 +1,40 @@
 package ch.fahsel.bestnode.server.tournament;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 /**
- * The scheduled update as everyone may see it, {@code GET /api/site/update} (F27): {@code {"update": null}} when none
- * is scheduled and none ended within the last hour.
+ * The update as everyone may see it, {@code GET /api/site/update} (F27, F53): {@code {"update": null, "hold": null}}
+ * when none is scheduled, none ended within the last hour and no games are held for one.
  *
- * @param update the update, or {@code null}
+ * @param update the update of the server, or {@code null}
+ * @param hold the pause while the games are held for an update of the server or of its machine, or {@code null}
  */
-public record UpdateView(Update update) {
+public record UpdateView(Update update, Hold hold) {
 
 	/**
 	 * @param id the update
 	 * @param state {@code scheduled}, {@code updating}, {@code done}, {@code failed}
 	 * @param at T
-	 * @param reconnectAt T + 2 minutes, when the clients connect again
+	 * @param reconnectAt when the clients connect again
 	 * @param serverVersion the server version it installs, or {@code null}
 	 * @param clientVersion the client version it needs, or {@code null}
 	 * @param by who scheduled it
-	 * @param marginMs the margin of every cutoff, in milliseconds
 	 * @param outcome what happened, once it ended
 	 * @param finishedAt when it ended
-	 * @param cutoffs the tournaments that register or run, with their cutoffs, while it is scheduled
-	 * @param earlyAccess whether early access started it (F28 §7): it installs once no game runs, {@code at} is an
-	 *        estimate
-	 * @param runningGames while early access waits, the games it waits for
+	 * @param earlyAccess whether early access started it (F28 §7)
+	 * @param waitingGames once it is due, the running games of clients too old for the new version, which play them to
+	 *        their end first (F53)
 	 */
 	public record Update(UUID id, SiteUpdate.State state, Instant at, Instant reconnectAt, String serverVersion,
-			String clientVersion, String by, long marginMs, String outcome, Instant finishedAt, List<Cutoff> cutoffs,
-			boolean earlyAccess, long runningGames) {
+			String clientVersion, String by, String outcome, Instant finishedAt, boolean earlyAccess, long waitingGames) {
 	}
 
 	/**
-	 * When a tournament gets its last new game before an update.
-	 *
-	 * @param tournamentId the tournament
-	 * @param name its name
-	 * @param cutoff no new game from this moment until the update
-	 * @param passed whether the cutoff has passed
-	 * @param notStarted its games that have not started yet
+	 * @param since when the pause began
+	 * @param reached whether every running game is held
+	 * @param held the games held
 	 */
-	public record Cutoff(UUID tournamentId, String name, Instant cutoff, boolean passed, long notStarted) {
+	public record Hold(Instant since, boolean reached, long held) {
 	}
 }

@@ -6,6 +6,7 @@
   (auto-join), F24 (admin pause: `drain`), F25 (client self-update, ADR 0041),
   F28 (server self-update, the companion spec of this one).
 - **Decision record:** [ADR 0046](../../decisions/0046-scheduled-update.md).
+- **Changed by:** [F53](../53-updates-pause-games/spec.md): no cutoffs and no replacement games any more; the running games are held at T and go on afterwards.
 
 ## Goal
 

@@ -14,7 +14,7 @@ export function PauseBadge({ pause }: { pause: PauseView }) {
     >
       {pauseWord(pause)}
       <span className="ml-1 font-normal">
-        · {modeText(pause.mode)}
+        · {pause.scope === 'update' ? t('pause.forUpdate') : modeText(pause.mode)}
         {pause.scope === 'site' ? ' · site-wide' : ''}
       </span>
     </span>

@@ -18,4 +18,12 @@ public interface Seat {
 
 	/** The median round trip of the client's connection in milliseconds; 0 before the first one. */
 	long roundTripMillis();
+
+	/**
+	 * Completes once the connection's round trip is measured (F53), so that no clock starts without its lag credit;
+	 * at once where nothing is measured.
+	 */
+	default Mono<Void> measured() {
+		return Mono.empty();
+	}
 }

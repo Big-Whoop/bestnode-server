@@ -1,19 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { cutoffLine, estimateMs, isoToLocal, localToIso, until, updateNotice, when } from './update';
-import type { SiteUpdate } from './types';
+import { isoToLocal, localToIso, until, updateNotice, when } from './update';
+import type { SiteUpdate, SiteUpdateView } from './types';
 
 const time = (iso: string) => iso.slice(11, 16);
 
 const NOW = new Date('2026-12-20T00:50:00Z').getTime();
 
-const update = (change: Partial<SiteUpdate>): SiteUpdate => ({
-  id: 'u',
-  state: 'scheduled',
-  at: '2026-12-20T03:00:00Z',
-  reconnectAt: '2026-12-20T03:02:00Z',
-  marginMs: 300_000,
-  cutoffs: [],
-  ...change,
+const update = (change: Partial<SiteUpdate>): SiteUpdateView => ({
+  update: {
+    id: 'u',
+    state: 'scheduled',
+    at: '2026-12-20T03:00:00Z',
+    reconnectAt: '2026-12-20T03:00:30Z',
+    waitingGames: 0,
+    ...change,
+  },
 });
 
 describe('scheduled update texts', () => {
@@ -25,20 +26,25 @@ describe('scheduled update texts', () => {
   });
 
   it('says the notice for everyone at each state', () => {
+    const hold = 'Short pause for an update. All games go on in a few minutes, with the same clocks.';
+    const due = new Date('2026-12-20T03:00:30Z').getTime();
     expect(updateNotice(null, NOW)).toBeNull();
+    expect(updateNotice({ update: null, hold: null }, NOW)).toBeNull();
     expect(updateNotice(update({}), NOW, time)).toMatch(
-      /^Server update (today|tomorrow) at 03:00 \(in 2 h 10 min\)\. Games that would not end before it start afterwards\.$/,
+      /^Update (today|tomorrow) at 03:00: all games pause for a few minutes\.$/,
     );
-    expect(updateNotice(update({ state: 'updating' }), NOW, time)).toBe('Updating now; back at about 03:02.');
-    expect(updateNotice(update({}), new Date('2026-12-20T03:00:30Z').getTime(), time)).toBe(
-      'Updating now; back at about 03:02.',
-    );
+    expect(updateNotice(update({}), due, time)).toBe(hold);
+    expect(updateNotice(update({ waitingGames: 2 }), due, time)).toBe('An update waits for 2 running games of older clients.');
+    expect(updateNotice(update({ state: 'updating' }), NOW, time)).toBe(hold);
     expect(updateNotice(update({ state: 'done', finishedAt: '2026-12-20T03:01:10Z' }), NOW, time)).toBe('Updated at 03:01.');
     expect(updateNotice(update({ state: 'failed', outcome: 'the new version did not start' }), NOW, time)).toBe(
       'The update failed and was undone: the new version did not start.',
     );
-    expect(updateNotice(update({ earlyAccess: true, serverVersion: '0.11.0' }), NOW, time)).toBe(
-      'The server updates to 0.11.0 once the running games have ended. No new games start until then.',
+  });
+
+  it('says that games are held for an update of the machine, which has none of its own', () => {
+    expect(updateNotice({ update: null, hold: { since: '2026-12-20T00:49:00Z', reached: false, held: 3 } }, NOW)).toMatch(
+      /^Short pause for an update\./,
     );
   });
 
@@ -48,25 +54,6 @@ describe('scheduled update texts', () => {
     const nextDay = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1, 1, 0).toISOString();
     expect(when(sameDay, NOW, time)).toMatch(/^today at /);
     expect(when(nextDay, NOW, time)).toMatch(/^tomorrow at /);
-  });
-
-  it("counts Peter's estimate of a time control", () => {
-    expect(estimateMs(300_000, 3_000)).toBe(16 * 60_000);
-    expect(estimateMs(60_000, 600)).toBe(192_000);
-  });
-
-  it('says on the tournament page when its last game before the update starts', () => {
-    expect(cutoffLine(null, update({}), NOW, time)).toBeNull();
-    expect(cutoffLine('2026-12-20T02:39:00Z', update({}), NOW, time)).toBe(
-      'Server update at 03:00: no new game of this tournament starts after 02:39.',
-    );
-    expect(cutoffLine('2026-12-20T00:39:00Z', update({}), NOW, time)).toBe(
-      'No new games until the update at 03:00 (cutoff 00:39).',
-    );
-    expect(cutoffLine('2026-12-20T02:39:00Z', update({ state: 'updating' }), NOW, time)).toBeNull();
-    expect(cutoffLine('2026-12-20T00:39:00Z', update({ earlyAccess: true }), NOW, time)).toBe(
-      'No new games until the server has updated.',
-    );
   });
 
   it('turns the form field into an instant and back', () => {

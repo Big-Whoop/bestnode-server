@@ -266,13 +266,13 @@ class LinkTests {
 	}
 
 	@Test
-	void refusesAClientOlderThanHardLimitsWithAnUpdateMessage() {
+	void refusesAClientOlderThanTheHoldWithAnUpdateMessage() {
 		try (var client = TestClient.connect(uri())) {
-			client.send(new Hello(new Version(0, Limits.SINCE_MINOR - 1), "test", null, TOKEN_ONE));
+			client.send(new Hello(new Version(0, 13), "test", null, TOKEN_ONE));
 
 			var status = client.closeStatus(WAIT);
 			assertThat(status.getCode()).isEqualTo(4002);
-			assertThat(status.getReason()).isEqualTo("update the client: this server needs protocol 0.13");
+			assertThat(status.getReason()).isEqualTo("update the client: this server needs protocol 0.14");
 		}
 	}
 

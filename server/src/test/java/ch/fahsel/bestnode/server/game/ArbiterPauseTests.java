@@ -11,6 +11,7 @@ import ch.fahsel.bestnode.protocol.Hold;
 import ch.fahsel.bestnode.protocol.Notation;
 import ch.fahsel.bestnode.protocol.Ready;
 import ch.fahsel.bestnode.protocol.SeatMessage;
+import ch.fahsel.bestnode.protocol.Result;
 import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.protocol.TimeControl;
 import ch.fahsel.bestnode.server.game.Arbiter.Input;
@@ -32,6 +33,11 @@ class ArbiterPauseTests {
 	private static final GameSetup SETUP = new GameSetup(GAME, 1, new TestPlayer("white-client", "white-engine"),
 			new TestPlayer("black-client", "black-engine"), Notation.START_FEN, new TimeControl(60_000, 0));
 
+	private static final ArbiterProperties WITH_TOLERANCE = new ArbiterProperties(Duration.ofSeconds(1),
+			Duration.ofSeconds(30), new ArbiterProperties.Tolerance(5, 40, 3, 7));
+
+	private static final Instant SINCE = Instant.parse("2026-12-26T02:00:00Z");
+
 	private long now;
 
 	private Arbiter arbiter;
@@ -41,7 +47,7 @@ class ArbiterPauseTests {
 		started();
 		on(new Input.GoSent());
 
-		assertThat(on(new Input.Freeze(true))).isEqualTo(Step.NOTHING);
+		assertThat(on(new Input.Freeze(Holding.FROZEN))).isEqualTo(Step.NOTHING);
 		now += 1_000;
 		Step held = seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 1_000));
 
@@ -53,7 +59,7 @@ class ArbiterPauseTests {
 			.containsExactly(GameEvent.MoveMade.class, GameEvent.GameHeld.class);
 		// an hour later black's clock has not moved
 		now += 3_600_000;
-		Step resumed = on(new Input.Freeze(false));
+		Step resumed = on(new Input.Freeze(Holding.FREE));
 		assertThat(resumed.messages()).singleElement()
 			.isEqualTo(new Arbiter.Outgoing(Color.BLACK, new Go(GAME, Color.BLACK, List.of("e2e4"), 59_000, 60_000, 0, 0)));
 		assertThat(resumed.events()).singleElement().isInstanceOf(GameEvent.GameResumed.class);
@@ -64,7 +70,7 @@ class ArbiterPauseTests {
 	@Test
 	void aGameFrozenBeforeItsFirstMoveIsHeldOnceItsEnginesAreReady() {
 		arbiter = new Arbiter(SETUP, PROPERTIES, color -> 0, Instant.now());
-		on(new Input.Freeze(true));
+		on(new Input.Freeze(Holding.FROZEN));
 		on(new Input.Start());
 		seat(Color.WHITE, new Ready(GAME, Color.WHITE));
 
@@ -72,7 +78,7 @@ class ArbiterPauseTests {
 
 		assertThat(held.goSent()).isFalse();
 		assertThat(held.messages()).extracting(Arbiter.Outgoing::message).allMatch(Hold.class::isInstance).hasSize(2);
-		assertThat(on(new Input.Freeze(false)).messages()).singleElement()
+		assertThat(on(new Input.Freeze(Holding.FREE)).messages()).singleElement()
 			.satisfies(outgoing -> assertThat(outgoing.message()).isInstanceOf(Go.class));
 	}
 
@@ -81,7 +87,7 @@ class ArbiterPauseTests {
 		heldAfterWhitesMove();
 		on(new Input.Disconnected(Color.BLACK));
 
-		Step resumed = on(new Input.Freeze(false));
+		Step resumed = on(new Input.Freeze(Holding.FREE));
 		assertThat(resumed.messages()).isEmpty();
 		assertThat(resumed.events()).isEmpty();
 
@@ -114,7 +120,7 @@ class ArbiterPauseTests {
 		Step released = seat(Color.BLACK, new End(GAME, Color.BLACK, null, null, "released by its owner"));
 		assertThat(released).isEqualTo(Step.NOTHING);
 
-		Step resumed = on(new Input.Freeze(false));
+		Step resumed = on(new Input.Freeze(Holding.FREE));
 		assertThat(resumed.messages()).singleElement().satisfies(outgoing -> {
 			assertThat(outgoing.to()).isEqualTo(Color.BLACK);
 			assertThat(outgoing.message()).isInstanceOf(Assign.class);
@@ -132,11 +138,11 @@ class ArbiterPauseTests {
 		on(new Input.Disconnected(Color.BLACK));
 		on(new Input.Returned(Color.BLACK));
 		seat(Color.BLACK, new Ready(GAME, Color.BLACK));
-		on(new Input.Freeze(true));
+		on(new Input.Freeze(Holding.FROZEN));
 		now += 1_000;
 		seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 1_000));
 
-		Step resumed = on(new Input.Freeze(false));
+		Step resumed = on(new Input.Freeze(Holding.FREE));
 
 		assertThat(resumed.messages()).singleElement()
 			.satisfies(outgoing -> assertThat(outgoing.message()).isInstanceOf(Go.class));
@@ -146,7 +152,7 @@ class ArbiterPauseTests {
 	void aSeatReleasedAfterTheResumeIsAssignedAgainAtOnce() {
 		heldAfterWhitesMove();
 		on(new Input.Disconnected(Color.WHITE));
-		on(new Input.Freeze(false));
+		on(new Input.Freeze(Holding.FREE));
 
 		Step released = seat(Color.BLACK, new End(GAME, Color.BLACK, null, null, "released by its owner"));
 
@@ -176,7 +182,7 @@ class ArbiterPauseTests {
 	@Test
 	void anInterruptedGameKeepsItsPausesForThePgn() {
 		heldAfterWhitesMove();
-		on(new Input.Freeze(false));
+		on(new Input.Freeze(Holding.FREE));
 
 		Step interrupted = on(new Input.Interrupted("the server stops"));
 
@@ -203,7 +209,7 @@ class ArbiterPauseTests {
 			.containsExactly(GameEvent.GameStarted.class, GameEvent.MoveMade.class, GameEvent.MoveMade.class,
 					GameEvent.GameHeld.class);
 		assertThat(((GameEvent.GameHeld) start.events().getLast()).since()).isEqualTo(since);
-		on(new Input.Freeze(false));
+		on(new Input.Freeze(Holding.FREE));
 		assertThat(seat(Color.WHITE, new Ready(GAME, Color.WHITE)).messages()).isEmpty();
 		Step go = seat(Color.BLACK, new Ready(GAME, Color.BLACK));
 		assertThat(go.messages()).singleElement()
@@ -224,7 +230,7 @@ class ArbiterPauseTests {
 		arbiter = new Arbiter(SETUP, PROPERTIES, color -> 0, assigned, false, TablebaseProbe.NONE, restored);
 
 		Step start = on(new Input.Start());
-		on(new Input.Freeze(false));
+		on(new Input.Freeze(Holding.FREE));
 		seat(Color.WHITE, new Ready(GAME, Color.WHITE));
 		Step go = seat(Color.BLACK, new Ready(GAME, Color.BLACK));
 
@@ -241,7 +247,7 @@ class ArbiterPauseTests {
 		arbiter = new Arbiter(SETUP, PROPERTIES, color -> 0, assigned, false, TablebaseProbe.NONE, restored);
 
 		Step start = on(new Input.Start());
-		on(new Input.Freeze(false));
+		on(new Input.Freeze(Holding.FREE));
 		seat(Color.WHITE, new Ready(GAME, Color.WHITE));
 		Step go = seat(Color.BLACK, new Ready(GAME, Color.BLACK));
 
@@ -251,9 +257,101 @@ class ArbiterPauseTests {
 			.satisfies(started -> assertThat(((GameEvent.PlayStarted) started).at()).isAfter(assigned));
 	}
 
+	/** F53: a server that has just started answers slowly; nobody pays for that, not even with 100 ms left. */
+	@Test
+	void whatTheServerIsSlowAtTheFirstMoveAfterAHoldIsNotCharged() {
+		arbiter = new Arbiter(SETUP, WITH_TOLERANCE, color -> 0, SINCE, false, TablebaseProbe.NONE, restored(100, 100));
+		goesOnAfterTheRestart();
+		Step go = on(new Input.GoSent());
+		assertThat(go.deadline().afterMs()).as("the flag falls 5 s later").isGreaterThanOrEqualTo(5_100);
+
+		now += 4_050;
+		Step black = seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "g1f3", 50));
+
+		assertThat(black.messages().getFirst().message()).isEqualTo(new Go(GAME, Color.BLACK,
+				List.of("e2e4", "e7e5", "g1f3"), 50, 100, 0, 0));
+		on(new Input.GoSent());
+		now += 4_020;
+		Step white = seat(Color.BLACK, new BestMove(GAME, Color.BLACK, "b8c6", 20));
+		assertThat(white.messages().getFirst().message()).isEqualTo(new Go(GAME, Color.WHITE,
+				List.of("e2e4", "e7e5", "g1f3", "b8c6"), 50, 80, 0, 0));
+		// only the first move of each side: the next deadline is the usual one again
+		assertThat(on(new Input.GoSent()).deadline().afterMs()).isLessThan(5_000);
+	}
+
+	/** F53: the allowance is for the delay, not for the engine, and it ends after 5 s. */
+	@Test
+	void anEngineStillPaysItsOwnTimeAndDelaysBeyondTheAllowance() {
+		arbiter = new Arbiter(SETUP, PROPERTIES, color -> 0, SINCE, false, TablebaseProbe.NONE, restored(58_000, 57_000));
+		goesOnAfterTheRestart();
+		on(new Input.GoSent());
+
+		now += 9_000;
+		Step black = seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "g1f3", 3_000));
+
+		// 9 s measured, 3 s the engine's, 5 s forgiven: 4 s are charged
+		assertThat(black.messages().getFirst().message()).isEqualTo(new Go(GAME, Color.BLACK,
+				List.of("e2e4", "e7e5", "g1f3"), 54_000, 57_000, 0, 0));
+	}
+
+	/** F53: a client that the update cut off did not come back: the held game ends as a draw, a running one does not. */
+	@Test
+	void onlyAHeldGameEndsAsADrawBecauseItsClientDidNotComeBack() {
+		heldAfterWhitesMove();
+		on(new Input.Disconnected(Color.BLACK));
+		on(new Input.Freeze(Holding.FREE));
+
+		Step drawn = on(new Input.Freeze(Holding.NOT_CONTINUED));
+
+		assertThat(drawn.finished().result()).isEqualTo(Result.DRAW);
+		assertThat(drawn.finished().reason()).isEqualTo("not continued after an update");
+
+		started();
+		on(new Input.GoSent());
+		assertThat(on(new Input.Freeze(Holding.NOT_CONTINUED))).isEqualTo(Step.NOTHING);
+	}
+
+	/** F53: the machine may start twice in a row; the held game is not interrupted by the stop in between. */
+	@Test
+	void aRestoredGameStaysHeldWhenTheServerStopsBeforeItWasAssignedAgain() {
+		arbiter = new Arbiter(SETUP, PROPERTIES, color -> 0, SINCE, false, TablebaseProbe.NONE, restored(58_000, 57_000));
+
+		Step stopped = on(new Input.Interrupted("the server stops"));
+
+		assertThat(stopped.finished().held()).isTrue();
+		assertThat(stopped.finished().interruption()).isNull();
+		assertThat(stopped.events()).isEmpty();
+	}
+
+	/** F53: a client that was away before the update is not waited for any longer than before: its clock runs. */
+	@Test
+	void aGameHeldForAClientThatWasAwayBeforeGoesOnWithItsClockRunning() {
+		heldAfterWhitesMove();
+		on(new Input.Disconnected(Color.BLACK));
+		assertThat(on(new Input.Freeze(Holding.FREE)).goSent()).isFalse();
+
+		Step away = on(new Input.Freeze(Holding.FREE_WITHOUT_AWAY));
+
+		assertThat(away.events()).anyMatch(GameEvent.GameResumed.class::isInstance);
+		assertThat(away.deadline()).as("black's clock runs").isNotNull();
+	}
+
+	private void goesOnAfterTheRestart() {
+		on(new Input.Start());
+		on(new Input.Freeze(Holding.FREE));
+		seat(Color.WHITE, new Ready(GAME, Color.WHITE));
+		seat(Color.BLACK, new Ready(GAME, Color.BLACK));
+	}
+
+	private static RunningGame restored(long whiteMs, long blackMs) {
+		return new RunningGame(SETUP, SINCE, "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2", whiteMs,
+				blackMs, List.of(new PlayedMove("e2e4", "e4", whiteMs, 2_000, 0, null, 0, 0),
+						new PlayedMove("e7e5", "e5", blackMs, 3_000, 0, null, 0, 0)), SINCE, List.of());
+	}
+
 	private void heldAfterWhitesMove() {
 		started();
-		on(new Input.Freeze(true));
+		on(new Input.Freeze(Holding.FROZEN));
 		on(new Input.GoSent());
 		now += 1_000;
 		seat(Color.WHITE, new BestMove(GAME, Color.WHITE, "e2e4", 1_000));

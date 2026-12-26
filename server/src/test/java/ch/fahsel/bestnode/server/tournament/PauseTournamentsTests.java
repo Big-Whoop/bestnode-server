@@ -9,6 +9,8 @@ import ch.fahsel.bestnode.protocol.Termination;
 import ch.fahsel.bestnode.server.account.Account;
 import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameSetup;
+import ch.fahsel.bestnode.server.game.Held;
+import ch.fahsel.bestnode.server.game.Holding;
 import ch.fahsel.bestnode.server.tournament.Fakes.Clients;
 import java.time.Instant;
 import java.util.List;
@@ -66,15 +68,15 @@ class PauseTournamentsTests {
 
 		Effects paused = tournaments.pause(id, PauseMode.FREEZE, YOLO, T0);
 
-		assertThat(paused.freezes).containsExactly(new Effects.Freeze(game, true));
+		assertThat(paused.freezes).containsExactly(new Effects.Freeze(game, Holding.FROZEN));
 		assertThat(view(tournaments.view(id)).pause().reached()).isFalse();
-		tournaments.held(game, true);
+		tournaments.held(game, Held.WRITTEN);
 		PauseView pause = view(tournaments.view(id)).pause();
 		assertThat(pause.reached()).isTrue();
 		assertThat(pause.held()).isEqualTo(1);
 		assertThat(pause.heldGames()).containsExactly("1.1.1");
 
-		assertThat(tournaments.resume(id, YOLO, T0).freezes).containsExactly(new Effects.Freeze(game, false));
+		assertThat(tournaments.resume(id, YOLO, T0).freezes).containsExactly(new Effects.Freeze(game, Holding.FREE));
 	}
 
 	@Test
@@ -85,7 +87,7 @@ class PauseTournamentsTests {
 
 		Effects site = tournaments.pause(null, PauseMode.FREEZE, YOLO, T0);
 
-		assertThat(site.freezes).containsExactly(new Effects.Freeze(game, true));
+		assertThat(site.freezes).containsExactly(new Effects.Freeze(game, Holding.FROZEN));
 		PauseView pause = view(tournaments.view(id)).pause();
 		assertThat(pause.mode()).isEqualTo(PauseMode.FREEZE);
 		assertThat(pause.scope()).isEqualTo("site");
@@ -96,7 +98,7 @@ class PauseTournamentsTests {
 
 		// lifting the site's pause leaves the tournament's own
 		Effects resumed = tournaments.resume(null, YOLO, T0);
-		assertThat(resumed.freezes).containsExactly(new Effects.Freeze(game, false));
+		assertThat(resumed.freezes).containsExactly(new Effects.Freeze(game, Holding.FREE));
 		assertThat(resumed.launches).hasSize(1);
 		assertThat(view(tournaments.view(id)).pause().mode()).isEqualTo(PauseMode.DRAIN);
 	}
@@ -119,7 +121,7 @@ class PauseTournamentsTests {
 		UUID id = started("held");
 		GameSetup setup = lastStart.launches.getFirst().setup();
 		tournaments.pause(id, PauseMode.FREEZE, YOLO, T0);
-		tournaments.held(setup.id(), true);
+		tournaments.held(setup.id(), Held.WRITTEN);
 
 		Effects stopped = tournaments.gameEnded(new FinishedGame(setup, null, Termination.ABORTED, "the server stops",
 				List.of(), T0, T0, true, null, List.of(), true), T0);

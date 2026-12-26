@@ -69,7 +69,7 @@ export function ReleaseSection({ update, onSkip }: { update: SiteUpdate | null; 
       )}
       {waiting && (
         <span className="text-warning" data-early-access>
-          {t('release.earlyWaits', { version: waiting.serverVersion ?? '', count: waiting.runningGames ?? 0 })}
+          {t('release.earlyWaits', { version: waiting.serverVersion ?? '', when: when(waiting.at) })}
         </span>
       )}
       {release.skipped.length > 0 && (

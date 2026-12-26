@@ -16,32 +16,34 @@ import java.util.UUID;
  * @param createdAt when it was scheduled
  * @param outcome after the start: what happened, such as "done" or why it failed; {@code null} before
  * @param finishedAt when the next start found it, or when it was cancelled; {@code null} before
- * @param earlyAccess whether early access started it for a new release (F28 §7): no T chosen by an admin; it
- *        happens once no game runs, and {@code at} is only the estimate the clients are told until then
+ * @param earlyAccess whether early access started it for a new release (F28 §7): due at once, no T chosen by an admin
+ * @param minimumProtocol the oldest client protocol the new version accepts, such as {@code 0.14}, or {@code null} when
+ *        unknown: older clients finish their games before the update (F53)
  */
 record SiteUpdate(UUID id, State state, Instant at, String serverVersion, String clientVersion, String by,
-		Instant createdAt, String outcome, Instant finishedAt, boolean earlyAccess) {
+		Instant createdAt, String outcome, Instant finishedAt, boolean earlyAccess, String minimumProtocol) {
 
 	/** An update an admin scheduled. */
 	SiteUpdate(UUID id, State state, Instant at, String serverVersion, String clientVersion, String by,
 			Instant createdAt, String outcome, Instant finishedAt) {
-		this(id, state, at, serverVersion, clientVersion, by, createdAt, outcome, finishedAt, false);
+		this(id, state, at, serverVersion, clientVersion, by, createdAt, outcome, finishedAt, false, null);
 	}
 
 	SiteUpdate with(State changed, String why, Instant when) {
-		return new SiteUpdate(id, changed, at, serverVersion, clientVersion, by, createdAt, why, when, earlyAccess);
+		return new SiteUpdate(id, changed, at, serverVersion, clientVersion, by, createdAt, why, when, earlyAccess,
+				minimumProtocol);
 	}
 
-	/** This update at another moment: when early access starts it once no game runs. */
+	/** This update at another moment: when it really happens, or is tried again. */
 	SiteUpdate at(Instant moment) {
 		return new SiteUpdate(id, state, moment, serverVersion, clientVersion, by, createdAt, outcome, finishedAt,
-				earlyAccess);
+				earlyAccess, minimumProtocol);
 	}
 
 	/** Where a scheduled update stands. */
 	enum State {
 
-		/** Scheduled for T: new games stop at their tournament's cutoff. */
+		/** Scheduled for T, or due and waiting for the games to be held. */
 		@JsonProperty("scheduled")
 		SCHEDULED("scheduled"),
 
