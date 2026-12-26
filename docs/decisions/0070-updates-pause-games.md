@@ -18,12 +18,17 @@ wants automatic updates of the machine too, and that no playing engine loses tim
   update waits for the games, never the other way round.
 - After a hold, `go` waits for both engines and for both measured round trips, and the first move of each side has an
   allowance for a slow server.
-- Games of clients that an update cut off do not start or go on against a running clock while the client may still be on
-  its way back. The 15 minutes of 0059 stay for unannounced restarts.
+- Clients that the new version would refuse as too old finish their running games before the pause and get no new ones,
+  because updating a client unloads its engines. All others play on until then.
+- After the update the tournament waits 10 minutes for the clients that were connected. A held game that cannot go on by
+  then ends as a draw that no ranking counts; a game not yet started starts with the clock running. The 15 minutes of
+  0059 stay for unannounced restarts.
 - The machine's updater may ask for the pause with a token, on paths the proxy does not pass on.
 
 ## Consequences
 
 - Updates are quick also with games of many hours, and series without a gap between tournaments no longer delay them.
+  Only a release that raises the minimum protocol waits for the running games of older clients.
 - Everyone's games stand still for a few minutes at every release. Releases come at night by themselves.
-- A client that must update itself for a new protocol keeps its clock but loses its engine's hash.
+- No engine loses its hash by an update, neither the server's nor the one a new protocol asks of its client.
+- A client switched off during an update costs its opponent at most half a point, never the round its progress.

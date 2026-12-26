@@ -47,12 +47,12 @@ Not in:
 
 | Update | Today | From now on |
 |---|---|---|
-| New server version, early access (F28) | no new games, waits until every game has ended | pause, install, go on |
-| Scheduled for T (F27) | no new games from a cutoff before T; games still running at T are replaced | at T: pause, install, go on |
+| New server version, early access (F28) | no new games, waits until every game has ended | clients too old for it finish their games (§5), then pause, install, go on |
+| Scheduled for T (F27) | no new games from a cutoff before T; games still running at T are replaced | the same, from T on |
 | Machine (system, Java, PostgreSQL, Caddy) | games are interrupted, or clocks run while clients are cut off | pause, update or reboot, go on |
 
-- F27's cutoff, its preview table and the `free` clients go: nothing has to end before T any more.
-- Order at every update: pause reached → clients get `maintenance {phase: "update"}` → connections closed (1001) → the
+- F27's cutoff and its preview table go: nothing has to end before T any more.
+- Order at every update: no client too old for the new version plays any more (§5) → pause reached → clients get `maintenance {phase: "update"}` → connections closed (1001) → the
   update → the server is up and has proven itself (F28 §5) → clients come back → the pause is lifted → games go on.
 - `reconnectAt` becomes the moment the server goes down plus 30 s (`bestnode.update.reconnect-delay`, today T + 2 min).
   A server that takes longer is found by the clients' usual backoff.
@@ -77,24 +77,38 @@ Then `go` carries the clocks exactly as they stood, and:
 
 ### 4. Clients that do not come back
 
-An update must not make an engine lose because its client needs longer:
+A client that runs keeps its engines loaded and is normally back within a minute or two. The tournament waits **10
+minutes** (`bestnode.update.return-limit`), counted from the moment the pause is lifted, for every client that was
+connected when the pause began:
 
-- **Held games** wait with standing clocks for their client.
-- **Games that would start next** wait too, for every client that was connected when the pause began. Today they start
-  after 15 minutes with the clock running (ADR 0059); that stays only for starts nobody announced.
-- **Limit:** a client that has not even tried to connect for 60 minutes after the pause was lifted is away by itself.
-  F12 applies from then on: its clock runs. A client the server refuses as too old is trying; its games wait up to 24
-  hours, and the owner sees what to do (F27).
-- Meanwhile the tournament's other games go on. The tournament page names the clients it waits for (F24), and the owner
-  or an admin can withdraw an entry at any time.
+- **Held games** wait with standing clocks. If one of the two clients is still not connected after the 10 minutes, the
+  game ends as a **draw** with the reason "not continued after an update". It counts in the tournament and not for Elo.
+  Nobody loses by the update, and the game is not continued later.
+- **Games that would start next** wait too. After the 10 minutes they start as today, and the clock of a client that is
+  away runs (F12). The 15 minutes of ADR 0059 stay for restarts nobody announced.
+- Everything else in the tournament goes on meanwhile.
+- A client that is back within the limit but whose engine does not get ready, or that is lost again after `go`, is
+  treated by the existing rules (F24, F12).
 
-### 5. The client
+### 5. The client, and clients that are too old
 
 - A held seat keeps its engine and hash across the update, as in F24.
 - An automatic update of the client never starts while a seat is held.
-- **Exception:** when the new server refuses this client's version, the client updates itself at once. Its engine starts
-  fresh: it keeps its clock but loses its hash. This can only happen with a server release that raises the minimum
-  protocol.
+- **A new server version that would refuse connected clients as too old** does not interrupt their games, because such a
+  client has to restart and its engines would lose their hash:
+  1. As soon as the update is due, those clients get no new game. A game between one of them and a current client does
+     not start either. All others play on as usual, also new games.
+  2. A client among them whose running games have all ended is told so (`maintenance {phase: "free"}`, F27). With
+     automatic installation on it updates itself then, and once it is back with a version that is new enough, it gets
+     games again.
+  3. When none of them has a running game any more, the pause begins (§1). The update waits for that without a limit of
+     its own; the longest running game of such a client decides.
+- To know them before the update, the signed `update.json` of a server release names the oldest protocol it accepts
+  (`minimumProtocol`). Without that field, or in a scheduled update whose version the server does not know, nobody
+  counts as too old.
+- A client with automatic installation off finishes its games too. The new server refuses it until its owner updates it
+  (F27), and §4 applies to its games not yet started.
+- Maintenance of the machine (§6) changes no version, so this never happens there.
 - The minimum protocol becomes 0.14, because older clients do not know `hold`.
 
 ### 6. Maintenance of the machine
@@ -107,7 +121,7 @@ The machine's updater asks the server for the pause:
   The proxy in front of the server does not pass them on, so they are not reachable from the internet.
 - The pause outlasts any number of restarts, of the server and of the machine. When `until` passes and nobody lifted it,
   a running server lifts it itself, so that a failed updater does not stop the site.
-- Only one update at a time: while the server installs its own, `PUT` answers `409`, and the other way round the
+- Only one update at a time: from the pause for the server's own update until its end, `PUT` answers `409`, and the other way round the
   server's own update waits.
 
 ### 7. What people see
@@ -125,14 +139,16 @@ clocks." Before a scheduled update: "Update today at 03:00: all games pause for 
 3. After the update no `go` is sent before both engines are ready and both round trips are measured.
 4. With the server's answers delayed by 4 s at the first move after a hold, neither clock nor budget is charged for it,
    for a game with 100 ms left and for time per move.
-5. A client back after 30 minutes finds its held game with the same clocks. One that never tried again is away after 60
-   minutes; one that is refused is not, for 24 hours. The same for games not yet started. An unannounced restart keeps
-   ADR 0059's 15 minutes.
+5. A client back after 9 minutes finds its held game with the same clocks. With one that is not back after 10 minutes the
+   game ends as a draw that no ranking counts, and its games not yet started start with its clock running. The other
+   games go on meanwhile. An unannounced restart keeps ADR 0059's 15 minutes.
 6. A new version that does not start is undone and the held games go on under the previous one with the same clocks.
 7. An admin's pause outlasts an update pause and the other way round.
 8. Maintenance: `404` without the property, `403` with a wrong token, `409` during a self-update; outlasts two restarts;
    lifted by itself after `until`.
 9. The client keeps the same engine process across a server restart and starts no update of its own while a seat is held.
+   Before an update that raises the minimum protocol, a client below it finishes its running game, gets no new one,
+   updates itself and gets games again; the others play on until then; the pause begins only after the last such game.
 10. `./gradlew build` green in both repositories; rules unchanged; no test disabled; `palette.test.ts` unchanged.
 11. By hand, before play uses it: a tournament of Stockfish against Stockfish at 10 s + 0.1 s with 20 games at once.
     During it, one self-update, one undone update, one restart each of PostgreSQL and Caddy, and one reboot of the
@@ -146,11 +162,11 @@ clocks." Before a scheduled update: "Update today at 03:00: all games pause for 
 - An engine that was pondering when its game is held loses the pondering that had not ended, not its hash or its clock.
   The other side cannot gain time from it.
 - The 5 s allowance trusts the engine time a client reports, for one move per side and update.
+- Clients that are too old finish their games instead of updating in a held one, and a client that does not come back
+  is waited for 10 minutes only (Peter, 2026-12-26). Both keep the pause simple: no game stays open while the tournament
+  goes on without it. The price is that who stood better in such a game gets half a point.
 - Until this is built, updates behave as today.
 
 ## Open questions
 
-1. **How long does the tournament wait for a client that does not come back after an update?** Recommended: as in §4,
-   60 minutes, and 24 hours for a client the new server refuses as too old. A client that runs is back within a minute
-   or two, so one that has not tried for an hour is switched off, not held up by the update. Waiting without a limit
-   would be stricter, but one computer switched off in those minutes could stop a round for good.
+None.
