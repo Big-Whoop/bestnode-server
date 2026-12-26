@@ -50,7 +50,7 @@ at 10 s + 0.1 s, 30 games at once, 60 engine processes. All held games were comp
 
 ## Review
 
-In two rounds the second agent found the normal path sound and these gaps, all closed with a test in `SU` or `AP`:
+In three rounds the second agent found the normal path sound and these gaps, all closed with a test in `SU` or `AP`:
 
 - A client that connected only during the pause, or was still on its way back after a crash, was not waited for afterwards.
 - After a crash with an update due, the server updated before any client was back and before it had proven itself.
@@ -74,6 +74,8 @@ The hand test ran before these changes, which concern crashes and clients coming
   back, or becomes the draw after 10 minutes. Its engine's hash is lost.
 - **A client that is away while it is its turn** is held only after its move or its flag: its clock was running
   because it left, not because of the update.
+- **An admin's own pause** that holds a game of a client too old for the new version puts the update off until the admin
+  resumes the tournament.
 
 ## Notes for later features
 
