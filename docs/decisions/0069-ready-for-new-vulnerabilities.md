@@ -18,7 +18,8 @@ new versions of the Java libraries; and a client's self-update replaces the jar 
 - **The update key is a secret of the environment `release`**, which only `main` may use, in both repositories. The
   jobs that sign name that environment. The client is released only by a dispatch from main, no longer by a pushed tag.
 - **Server and client trust a list of public keys**; a manifest counts when one of them signed it. Beside the key that
-  signs there is a backup key, whose private half exists only offline. It allows changing the signing key without
+  signs a backup key joins the list, whose private half exists only offline; Peter makes it, and until its public half is
+  released the list holds one key. It allows changing the signing key without
   every client being installed again by hand.
 - **Dependabot proposes updates daily** for the libraries (Gradle), the web UIs (npm) and the base images, after a
   cooldown of 7 days (images 2), in which a manipulated package is usually found. **A daily security check** by an
@@ -27,7 +28,7 @@ new versions of the Java libraries; and a client's self-update replaces the jar 
 - **npm runs no install scripts** (`.npmrc`): no package of ours needs one, and they are the usual way in.
 - **`update.json` of the client names the Java its installations bring along** (`runtimeVersion`, the oldest among the
   packages and images). An installation whose own Java is older says so in its web UI: an AppImage with automatic
-  updates replaces itself for the next start, the others link the installer or ask for the new image. This happens
+  updates replaces itself for the next start, once the release's jar runs in it, the others link the installer or ask for the new image. This happens
   also when the client itself is current. Packages are built with the newest Java, not the runner's cached one.
 
 ## Consequences

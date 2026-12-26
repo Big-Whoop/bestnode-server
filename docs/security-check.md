@@ -23,7 +23,7 @@ without either ends silently.
 | A fixed vulnerability that BestNode does not reach | Raise the version the same day; the nightly releases it |
 | A Dependabot pull request, cooldown over, build green | Read the release notes, merge |
 | A Dependabot pull request that is red | Fix it on a branch of our own if it is small, else leave it open and note why |
-| A newer Java patch than the client's `runtimeVersion` | Dispatch `release.yml` of the client with the next patch version |
+| A newer Java patch than the client's `runtimeVersion` | Raise the image's digest in the client's `container/Containerfile` to one with that Java first (else `runtimeVersion`, the oldest of all, stays where it is), merge, then dispatch `release.yml` with the next patch version, once per Java version |
 | A vulnerability without a fix that BestNode reaches | Tell Peter at once, with a way to mitigate it. Nothing about it in public places |
 | A supplier with an open incident | No release that contains its files until it gives the all-clear |
 
@@ -37,10 +37,12 @@ to something not yet fixed on play.bestnode.org. "Raise Netty to 4.2.22" is enou
 ## 3. The update key
 
 The private half that signs is the secret `BESTNODE_UPDATE_KEY` of the environment `release` in both repositories; the
-backup key exists only offline with Peter. [`github/update-key.sh`](github/update-key.sh) makes keys and puts them in
+backup key exists only offline with Peter. Until its public half is in `BESTNODE_KEYS` and released, there is none, and a
+leaked key means installing every client again. [`github/update-key.sh`](github/update-key.sh) makes keys and puts them in
 place; only Peter runs it.
 
 **Changing the signing key** (planned, or when it is lost or leaked): the new public half joins `BESTNODE_KEYS` in the
 server's `ReleaseProperties` and the client's `UpdateProperties`; a release signed with a key that is already trusted
-carries it to the installations; then `update-key.sh protect` makes the new key the signing one. When the old key
+carries it to the installations; only then `update-key.sh protect` makes the new key the signing one (the release workflows refuse a signature that
+the release before does not trust). When the old key
 leaked, that release is signed with the backup key and drops the leaked one at the same time.

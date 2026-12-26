@@ -67,7 +67,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          verify-signature: true
           cache: gradle
       - env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -161,7 +160,6 @@ jobs:
           path: source
           sparse-checkout: |
             container
-            server/src/main/java/ch/fahsel/bestnode/server/update
       - uses: actions/download-artifact@v4
         with:
           name: jars
@@ -237,7 +235,9 @@ jobs:
           manifest["signature"] = base64.b64encode(pathlib.Path("signature.bin").read_bytes()).decode()
           pathlib.Path("release/update.json").write_text(json.dumps(manifest, indent=2) + "\n")
           PY
-      - name: The manifest verifies with a public key compiled into the server
+      - name: The installed servers trust the key that signed
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 - <<'PY'
           import base64, json, pathlib
@@ -246,13 +246,18 @@ jobs:
           pathlib.Path("check.json").write_bytes(json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
           pathlib.Path("check.sig").write_bytes(signature)
           PY
+          # the keys in the release that is out, not in this one: an installation takes an update only when its own
+          # version trusts the key, so a new key signs from the release after the one that brings it (ADR 0069)
+          latest=$(gh api "repos/$REPOSITORY/releases/latest" --jq .tag_name)
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$REPOSITORY/contents/server/src/main/java/ch/fahsel/bestnode/server/update/ReleaseProperties.java?ref=$latest" > trusted.java
           # 44 bytes in Base64 beginning as every Ed25519 public key does; one of them signed
-          keys=$(grep -oE 'MCowBQYDK2VwAyEA[A-Za-z0-9+/]{43}=' source/server/src/main/java/ch/fahsel/bestnode/server/update/ReleaseProperties.java)
+          keys=$(grep -oE 'MCowBQYDK2VwAyEA[A-Za-z0-9+/]{43}=' trusted.java)
           for key in $keys; do
             printf '%s\n' '-----BEGIN PUBLIC KEY-----' "$key" '-----END PUBLIC KEY-----' > public.pem
             if openssl pkeyutl -verify -pubin -inkey public.pem -rawin -in check.json -sigfile check.sig; then exit 0; fi
           done
-          echo "no key compiled into the server signed this manifest"; exit 1
+          echo "$latest trusts no key that signed this manifest: nobody could install this release"; exit 1
       - name: The Compose files (F31)
         run: |
           # with this release's version as the image's default tag (F31 §2): a download stays on what it got

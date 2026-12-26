@@ -23,7 +23,9 @@ if [ "$command" = new ]; then
 fi
 
 # only a key that installed servers and clients trust may sign, else they never update again
-grep -qF "$(public "$file")" "$root/server/src/main/java/ch/fahsel/bestnode/server/update/ReleaseProperties.java" \
+key=$(public "$file")
+[ "${#key}" = 60 ] || { echo "$file is not a private Ed25519 key"; exit 1; }
+grep -qF "$key" "$root/server/src/main/java/ch/fahsel/bestnode/server/update/ReleaseProperties.java" \
   || { echo "this key is not compiled into the server: release its public half first (see docs/security-check.md)"; exit 1; }
 for repo in Big-Whoop/bestnode-server Big-Whoop/bestnode-client; do
   echo "== $repo"
