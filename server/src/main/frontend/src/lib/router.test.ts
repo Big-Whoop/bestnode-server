@@ -23,6 +23,9 @@ describe('router', () => {
     expect(route('/series')).toEqual({ page: 'seriesList' });
     expect(route('/series/s1')).toEqual({ page: 'series', id: 's1' });
     expect(route('/series/s1/edit')).toEqual({ page: 'editSeries', id: 's1' });
+    expect(route('/rotations/new')).toEqual({ page: 'newRotation' });
+    expect(route('/rotations/r1')).toEqual({ page: 'rotation', id: 'r1' });
+    expect(route('/rotations/r1/edit')).toEqual({ page: 'editRotation', id: 'r1' });
     expect(route('/elsewhere')).toEqual({ page: 'landing' });
     expect(route('/admin/users')).toEqual({ page: 'users' });
     expect(route('/admin/users/')).toEqual({ page: 'users' });

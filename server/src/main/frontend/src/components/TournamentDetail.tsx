@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { tournamentsApi, usePolled } from '@/lib/api';
 import { pauseLine, waitingLines } from '@/lib/pause';
 import { queueBadge, queueLine, refusalLine, startAction } from '@/lib/queue';
+import { noteInWords } from '@/lib/rotation';
 import { mayCreateSeries, startLine } from '@/lib/series';
 import { cutoffLine } from '@/lib/update';
 import { rulesText, tablebaseWarning } from '@/lib/adjudication';
@@ -793,6 +794,21 @@ function StartLines({ view }: { view: TournamentView }) {
           />
         </CardContent>
       )}
+      {start.rotationId && (
+        <CardContent className="text-sm" data-rotation-line>
+          <Rich
+            k="startLine.rotation"
+            params={{ name: start.rotationName }}
+            tags={{
+              link: (text) => (
+                <Link href={`/rotations/${encodeURIComponent(start.rotationId!)}`} className="underline">
+                  {text}
+                </Link>
+              ),
+            }}
+          />
+        </CardContent>
+      )}
       {line && view.status === 'registering' && start.afterId ? (
         <CardContent className="text-muted-foreground text-sm" data-start-line>
           <Rich
@@ -816,7 +832,7 @@ function StartLines({ view }: { view: TournamentView }) {
       )}
       {start.note && (
         <CardContent className="text-sm text-danger" data-start-note>
-          {t('startLine.cancelled', { note: start.note })}
+          {t('startLine.cancelled', { note: noteInWords(start.note) })}
         </CardContent>
       )}
     </>

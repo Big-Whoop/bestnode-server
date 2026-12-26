@@ -104,6 +104,10 @@ final class Effects {
 	record DeleteSeries(UUID id) implements Write {
 	}
 
+	/** A rotation's row and its members (F52). */
+	record SaveRotation(Rotation rotation) implements Write {
+	}
+
 	/** What became of a due time of a series (F34). */
 	record SaveDue(SeriesDue due) implements Write {
 	}

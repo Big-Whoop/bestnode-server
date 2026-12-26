@@ -1,41 +1,24 @@
+import { Rich } from '@/components/Rich';
 import { locale, t } from '@/lib/i18n';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { Chip } from '@/components/FeaturedTournament';
 import { Problem, useSubmit } from '@/components/Form';
 import { Link } from '@/components/Link';
+import { RotationsCard } from '@/components/RotationsCard';
+import { Moment, OccurrenceBadge, OccurrenceRow, StateBadge } from '@/components/SeriesParts';
 import { PlaceNumber } from '@/components/TournamentStory';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { seriesApi, usePolled } from '@/lib/api';
-import { durationShort } from '@/lib/duration';
 import { navigate } from '@/lib/router';
-import { browserZone, countdown, localClock, mayCreateSeries, ruleInWords, seriesChips, stateClass, stateWord, winnersOf, backToBackState } from '@/lib/series';
+import { browserZone, countdown, mayCreateSeries, ruleInWords, seriesChips, winnersOf, backToBackState } from '@/lib/series';
 import { useSession } from '@/lib/session';
 import { when } from '@/lib/update';
 import { useNow } from '@/lib/useNow';
-import type { SeriesOccurrence, SeriesUpcoming, SeriesView } from '@/lib/types';
+import type { SeriesUpcoming } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 const seriesHref = (id: string) => `/series/${encodeURIComponent(id)}`;
-
-function StateBadge({ state }: { state: SeriesView['state'] }) {
-  return (
-    <span className={cn('inline-flex h-6 shrink-0 items-center rounded-md bg-muted px-2 text-xs font-semibold', stateClass(state))} data-series-state>
-      {stateWord(state)}
-    </span>
-  );
-}
-
-/** A moment in the viewer's zone, and in the series' zone when that is another one. */
-function Moment({ iso, zone }: { iso: string; zone: string }) {
-  const other = zone !== browserZone();
-  return (
-    <span>
-      {when(iso)}
-      {other && <span className="text-muted-foreground"> ({localClock(iso, zone)} {zone})</span>}
-    </span>
-  );
-}
 
 /** Every series the viewer may see, with its rule and next start (F34). */
 export function SeriesListPage() {
@@ -45,6 +28,7 @@ export function SeriesListPage() {
   return (
     <div className="flex flex-col gap-4">
       <Problem text={error} />
+      <RotationsCard />
       <Card>
         <CardHeader>
           <h1 className="font-semibold">{t('seriesPage.title')}</h1>
@@ -56,11 +40,17 @@ export function SeriesListPage() {
             <Link key={each.id} href={seriesHref(each.id)} className="flex flex-col gap-0.5 px-3 py-2 hover:bg-muted" data-series-row>
               <span className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{each.name}</span>
-                <StateBadge state={each.state} />
+                {each.rotation ? (
+                  <span className="bg-muted text-info inline-flex h-6 items-center rounded-md px-2 text-xs font-semibold" data-in-rotation>
+                    {t('rotation.in', { name: each.rotation.name })}
+                  </span>
+                ) : (
+                  <StateBadge state={each.state} />
+                )}
                 {each.owner && <span className="text-muted-foreground">{t('seriesPage.by', { owner: each.owner })}</span>}
               </span>
               <span className="text-muted-foreground">
-                {ruleInWords(each.rule, each.opensBeforeMinutes)}
+                {each.rotation ? t('rotation.takesTurns') : ruleInWords(each.rule, each.opensBeforeMinutes)}
                 {each.state === 'active' && each.nextStart ? ` · ${t('seriesPage.next', { when: when(each.nextStart) })}` : ''}
               </span>
             </Link>
@@ -111,10 +101,24 @@ export function SeriesPage({ id }: { id: string }) {
               <h1 className="min-w-0 truncate text-3xl font-bold" title={series.name}>
                 {series.name}
               </h1>
-              <StateBadge state={series.state} />
+              {!series.rotation && <StateBadge state={series.state} />}
             </div>
             <p className="text-lg" data-rule>
-              {ruleInWords(series.rule, series.opensBeforeMinutes)}
+              {series.rotation ? (
+                <Rich
+                  k="rotation.memberOf"
+                  params={{ name: series.rotation.name }}
+                  tags={{
+                    link: (text) => (
+                      <Link href={`/rotations/${encodeURIComponent(series.rotation!.id)}`} className="underline">
+                        {text}
+                      </Link>
+                    ),
+                  }}
+                />
+              ) : (
+                ruleInWords(series.rule, series.opensBeforeMinutes)
+              )}
             </p>
             {series.rule.backToBack && backToBackState(series.occurrences) && (
               <p className="text-info text-sm" data-back-to-back-state>
@@ -141,7 +145,7 @@ export function SeriesPage({ id }: { id: string }) {
                 {t('common.pause')}
               </Button>
             )}
-            {manages && series.state === 'paused' && (
+            {manages && series.state === 'paused' && !series.rotation && (
               <Button variant="outline" onClick={() => act(() => seriesApi.resume(id))} data-resume-series>
                 {t('common.resume')}
               </Button>
@@ -168,13 +172,15 @@ export function SeriesPage({ id }: { id: string }) {
               </Button>
             )}
             <span className="text-muted-foreground ml-auto text-xs">
-              {series.rule.backToBack
+              {series.rotation
+                ? t('rotation.memberRule')
+                : series.rule.backToBack
                 ? t('seriesPage.backToBackRule')
                 : t(series.waitForPrevious ? 'seriesPage.lateWait' : 'seriesPage.late', { minutes: series.lateStartMinutes })}
             </span>
           </div>
         )}
-        {series.state === 'paused' && (
+        {series.state === 'paused' && !series.rotation && (
           <CardContent className="border-t border-border px-5 text-sm text-warning">
             {t('seriesPage.paused')}
           </CardContent>
@@ -211,7 +217,7 @@ export function SeriesPage({ id }: { id: string }) {
                     }
                   />
                 ))}
-                {series.rule.backToBack && <div className="text-muted-foreground px-4 py-2 text-xs">{t('recurrence.oneAfterAnother')}</div>}
+                {series.rule.backToBack && !series.rotation && <div className="text-muted-foreground px-4 py-2 text-xs">{t('recurrence.oneAfterAnother')}</div>}
               </div>
             </Card>
           )}
@@ -269,76 +275,6 @@ function NextStart({ next, zone, now }: { next: SeriesUpcoming; zone: string; no
           {t('seriesPage.enter')}
         </Link>
       )}
-    </div>
-  );
-}
-
-function OccurrenceBadge({ kind, children }: { kind: 'live' | 'open' | 'finished' | 'muted' | 'error'; children: ReactNode }) {
-  const tone = {
-    live: 'bg-info-strong text-info-foreground',
-    open: 'bg-card text-foreground border border-border',
-    finished: 'bg-success/15 text-success',
-    muted: 'bg-muted text-muted-foreground',
-    error: 'bg-danger/15 text-danger',
-  }[kind];
-  return <span className={cn('inline-flex shrink-0 items-center justify-self-start rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase', tone)}>{children}</span>;
-}
-
-/** An occurrence's badge: live blue, finished green, missed red (the server was down), the rest grey. */
-function occurrenceBadge(occurrence: SeriesOccurrence): [string, 'live' | 'open' | 'finished' | 'muted' | 'error'] {
-  if (occurrence.state === 'missed') {
-    return [t('seriesPage.badge.missed'), 'error'];
-  }
-  if (occurrence.state === 'skipped') {
-    return [t('seriesPage.badge.skipped'), 'muted'];
-  }
-  switch (occurrence.status) {
-    case 'running':
-      return [t('seriesPage.badge.live'), 'live'];
-    case 'registering':
-      return [t('seriesPage.badge.open'), 'open'];
-    case 'finished':
-      return [t('seriesPage.badge.finished'), 'finished'];
-    case 'cancelled':
-      return [t('seriesPage.badge.cancelled'), 'muted'];
-    default:
-      return [t('seriesPage.badge.deleted'), 'muted'];
-  }
-}
-
-function OccurrenceRow({ occurrence, zone, now }: { occurrence: SeriesOccurrence; zone: string; now: number }) {
-  const [word, kind] = occurrenceBadge(occurrence);
-  const duration = occurrence.state === 'opened' ? durationShort(occurrence, now) : null;
-  const details = [occurrence.state === 'opened' ? t('seriesPage.entries', { count: occurrence.entries }) : null, duration].filter(Boolean).join(' · ');
-  const body = (
-    <>
-      <OccurrenceBadge kind={kind}>{word}</OccurrenceBadge>
-      <span className="min-w-0">
-        <span className="block truncate font-semibold">{occurrence.name ?? <Moment iso={occurrence.due} zone={zone} />}</span>
-        {occurrence.note ? (
-          <span className={cn('block text-xs', occurrence.state === 'missed' ? 'text-danger' : 'text-muted-foreground')}>{occurrence.note}</span>
-        ) : (
-          details && <span className={cn('block text-xs', occurrence.status === 'running' ? 'text-info' : 'text-muted-foreground')}>{details}</span>
-        )}
-      </span>
-      {occurrence.winner ? (
-        <span className="min-w-0 text-right">
-          <span className="text-muted-foreground block text-xs">{t('seriesPage.winner')}</span>
-          <b className="block truncate">{occurrence.winner}</b>
-        </span>
-      ) : (
-        <span />
-      )}
-    </>
-  );
-  const row = 'grid grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,auto)] items-center gap-4 px-4 py-2.5 text-sm';
-  return occurrence.tournamentId ? (
-    <Link href={`/tournaments/${encodeURIComponent(occurrence.tournamentId)}`} className={cn(row, 'hover:bg-muted')} data-occurrence>
-      {body}
-    </Link>
-  ) : (
-    <div className={cn(row, 'text-muted-foreground')} data-occurrence>
-      {body}
     </div>
   );
 }

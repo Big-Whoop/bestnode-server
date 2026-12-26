@@ -19,13 +19,16 @@ import java.util.UUID;
  * @param afterName that tournament's name, or {@code null}
  * @param breakMinutes the break after that tournament's end, while it waits for that end or during the break (F45);
  *        {@code null} otherwise
+ * @param rotationId the rotation it takes a turn in (F52), or {@code null}
+ * @param rotationName that rotation's name, or {@code null}
  */
 public record StartView(Instant startsAt, UUID seriesId, String seriesName, String waitingReason, Instant until,
-		String note, Integer seriesNumber, UUID afterId, String afterName, Integer breakMinutes) {
+		String note, Integer seriesNumber, UUID afterId, String afterName, Integer breakMinutes, UUID rotationId,
+		String rotationName) {
 
 	/** Without the back-to-back fields (F34). */
 	public StartView(Instant startsAt, UUID seriesId, String seriesName, String waitingReason, Instant until,
 			String note) {
-		this(startsAt, seriesId, seriesName, waitingReason, until, note, null, null, null, null);
+		this(startsAt, seriesId, seriesName, waitingReason, until, note, null, null, null, null, null, null);
 	}
 }

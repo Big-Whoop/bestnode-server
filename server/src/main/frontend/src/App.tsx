@@ -15,6 +15,7 @@ import { ContactPage, SitePage } from '@/pages/SitePages';
 import { UserPage, UsersPage } from '@/pages/UsersPage';
 import { OnlinePage } from '@/pages/OnlinePage';
 import { SeriesListPage, SeriesPage } from '@/pages/SeriesPages';
+import { RotationFormPage, RotationPage } from '@/pages/RotationPages';
 import { BooksPage } from '@/pages/BooksPage';
 import { RankingsPage } from '@/pages/RankingsPage';
 import { RankedSetupPage } from '@/pages/RankedSetupPage';
@@ -62,6 +63,12 @@ function Page({ path }: { path: string }) {
       return <SeriesPage key={current.id} id={current.id} />;
     case 'editSeries':
       return <TournamentFormPage key={`edit-${current.id}`} mode={{ kind: 'series', id: current.id }} />;
+    case 'newRotation':
+      return <RotationFormPage key="new-rotation" />;
+    case 'rotation':
+      return <RotationPage key={current.id} id={current.id} />;
+    case 'editRotation':
+      return <RotationFormPage key={`edit-${current.id}`} id={current.id} />;
     case 'signIn':
       return <SignInPage />;
     case 'register':
@@ -271,7 +278,7 @@ function Shell() {
         {/* on a phone the links take a line of their own below the logo, so nothing runs off the screen */}
         <nav className="order-last flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-sm sm:order-none sm:w-auto sm:flex-1">
           {link('/tournaments', path.startsWith('/tournaments'), t('app.nav.tournaments'))}
-          {link('/series', path.startsWith('/series'), t('app.nav.series'))}
+          {link('/series', path.startsWith('/series') || path.startsWith('/rotations'), t('app.nav.series'))}
           {link('/games', path === '/games' || path.startsWith('/games/'), t('app.nav.games'))}
           {link('/rankings', path.startsWith('/rankings'), t('app.nav.rankings'))}
           <OnlineLink active={path === '/online'} />

@@ -70,7 +70,7 @@ import {
   type TournamentForm,
 } from '@/lib/tournamentForm';
 import { timePerSide } from '@/lib/clock';
-import type { BookView, ClientView, SeriesRequest, Slot, TournamentSummary, TournamentView } from '@/lib/types';
+import type { BookView, ClientView, SeriesRequest, SeriesView, Slot, TournamentSummary, TournamentView } from '@/lib/types';
 import { isoToLocal } from '@/lib/update';
 import { cn } from '@/lib/utils';
 
@@ -115,6 +115,8 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
   const [picking, setPicking] = useState(false);
   // Make recurring on a running tournament: the first of a back-to-back series may follow it (F45)
   const [follow, setFollow] = useState<{ id: string; name: string } | null>(null);
+  // a series in a rotation (F52): the rotation decides when it plays, so its own schedule is kept as it is
+  const [member, setMember] = useState<SeriesView | null>(null);
   // bumped when a template or one of the user's tournaments replaces the form, so that sections with choices of their own start over
   const [replaced, setReplaced] = useState(0);
   const { data: clients } = usePolled(() => (account ? tournamentsApi.clients() : Promise.resolve([])), null, [account?.username]);
@@ -133,6 +135,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
     const load = async () => {
       if (mode.kind === 'series') {
         const series = await seriesApi.get(mode.id);
+        setMember(series.rotation ? series : null);
         loaded({
           form: { ...formOf(series.settings), name: series.name },
           startMode: 'series',
@@ -212,7 +215,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
   Object.assign(problems, serverProblems);
   const bySection = sectionProblems(problems);
   const seriesMode = mode.kind === 'series' || mode.kind === 'recurring';
-  const seriesRule = state.startMode === 'series' ? ruleInWords(ruleOfRecurrence(state.recurrence), Number(state.recurrence.opensBefore)) : null;
+  const seriesRule = member?.rotation ? t('rotation.takesTurnsIn', { name: member.rotation.name }) : state.startMode === 'series' ? ruleInWords(ruleOfRecurrence(state.recurrence), Number(state.recurrence.opensBefore)) : null;
   const lines = summaryOf(form, { books: books ?? [], serverPieces, startMode: state.startMode, startsAt: startsAt.iso ?? null, seriesRule, moment });
 
   const submit = async () => {
@@ -232,7 +235,7 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
         const request: SeriesRequest = {
           name: checked.settings.name,
           settings: { ...checked.settings, startsAt: null },
-          rule: ruleOfRecurrence(state.recurrence),
+          rule: member ? member.rule : ruleOfRecurrence(state.recurrence),
           opensBeforeMinutes: Number(state.recurrence.opensBefore),
           lateStartMinutes: Number(state.recurrence.lateStart),
           waitForPrevious: state.recurrence.waitForPrevious,
@@ -439,7 +442,8 @@ export function TournamentFormPage({ mode }: { mode: Mode }) {
                 <input type="datetime-local" className={cn(input, 'max-w-64')} value={state.startsAt} onChange={(e) => setStart({ startsAt: e.target.value })} data-starts-at />
               </Field>
             )}
-            {state.startMode === 'series' && (
+            {member?.rotation && <p className="text-muted-foreground text-sm">{t('rotation.scheduleRests', { name: member.rotation.name })}</p>}
+            {state.startMode === 'series' && !member && (
               <RecurrenceFields
                 form={state.recurrence}
                 onChange={(recurrence) => setStart({ recurrence })}

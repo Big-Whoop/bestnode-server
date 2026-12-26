@@ -360,14 +360,16 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 				}))
 				.orElse(Mono.just(Optional.empty())));
 			return Mono.zip(repository.load(), repository.leftBehind(), repository.pauses(), latest, undone,
-					repository.series(), repository.dues(), repository.blockedOwners())
+					repository.series().zipWith(repository.rotations()), repository.dues(),
+					repository.blockedOwners())
 				.flatMapMany(loaded -> {
 				var restart = new Effects();
 				var tournaments = new Tournaments(loaded.getT1(), loaded.getT2(), loaded.getT3(), properties,
 						UUID::randomUUID, restart, Instant.now());
 				tournaments.updateProperties(update);
 				tournaments.ratings(rankings::rating);
-				tournaments.restoreSeries(loaded.getT6(), loaded.getT7());
+				tournaments.restoreSeries(loaded.getT6().getT1(), loaded.getT7());
+				tournaments.restoreRotations(loaded.getT6().getT2());
 				tournaments.restoreBlocked(loaded.getT8());
 				tournaments.restoreUpdate(loaded.getT4().orElse(null), Instant.now(), restart, loaded.getT5().orElse(null));
 				LOG.info("{} tournaments loaded, {} games left behind by the last run", loaded.getT1().size(),

@@ -263,6 +263,56 @@ public class TournamentController {
 		return answer(tournaments -> tournaments.skip(id, due, false, account, Instant.now()), HttpStatus.OK);
 	}
 
+	// Rotations of series (F52)
+
+	@GetMapping("/rotations")
+	public Mono<ResponseEntity<Object>> rotations(@AuthenticationPrincipal Account account) {
+		return answer(tournaments -> tournaments.rotationList(account, access.guestSpectating()), HttpStatus.OK);
+	}
+
+	@GetMapping("/rotations/{id}")
+	public Mono<ResponseEntity<Object>> rotation(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.rotationOne(id, account, access.guestSpectating()), HttpStatus.OK);
+	}
+
+	@PostMapping("/rotations")
+	public Mono<ResponseEntity<Object>> createRotation(@AuthenticationPrincipal Account account,
+			@RequestBody RotationRequest request) {
+		Mono<Integer> limit = account == null || account.admin() ? Mono.just(0)
+				: users.usersMayCreateSeries().map(may -> may ? seriesProperties.maxPerUser() : 0);
+		return limit.flatMap(most -> answer(
+				tournaments -> tournaments.createRotation(request, account, most, Instant.now()), HttpStatus.CREATED));
+	}
+
+	@PutMapping("/rotations/{id}")
+	public Mono<ResponseEntity<Object>> updateRotation(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@RequestBody RotationRequest request) {
+		return answer(tournaments -> tournaments.updateRotation(id, request, account, Instant.now()), HttpStatus.OK);
+	}
+
+	/** Makes a member's tournament the next one. */
+	@PostMapping("/rotations/{id}/next")
+	public Mono<ResponseEntity<Object>> playNext(@AuthenticationPrincipal Account account, @PathVariable UUID id,
+			@RequestBody RotationRequest.Next request) {
+		return answer(tournaments -> tournaments.playNext(id, request.seriesId(), account, Instant.now()),
+				HttpStatus.OK);
+	}
+
+	@PostMapping("/rotations/{id}/pause")
+	public Mono<ResponseEntity<Object>> pauseRotation(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.pauseRotation(id, true, account, Instant.now()), HttpStatus.OK);
+	}
+
+	@PostMapping("/rotations/{id}/resume")
+	public Mono<ResponseEntity<Object>> resumeRotation(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.pauseRotation(id, false, account, Instant.now()), HttpStatus.OK);
+	}
+
+	@PostMapping("/rotations/{id}/end")
+	public Mono<ResponseEntity<Object>> endRotation(@AuthenticationPrincipal Account account, @PathVariable UUID id) {
+		return answer(tournaments -> tournaments.endRotation(id, account, Instant.now()), HttpStatus.OK);
+	}
+
 	/** The next start times of a rule, with when each opens; nothing is stored. */
 	@PostMapping("/series/preview")
 	public Mono<ResponseEntity<Object>> previewSeries(@AuthenticationPrincipal Account account,

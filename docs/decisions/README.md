@@ -76,4 +76,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0065](0065-follow-the-strongest.md) | Following the strongest engine: the page chooses in a tournament, the server orders the site's games | accepted (F49) |
 | [0066](0066-rankings-per-period.md) | Rankings per month, season and year, each its own fit, frozen at its end | accepted (F51) |
 | [0067](0067-available-opponents-without-look-ahead.md) | Available opponents starts every game whose engines are free, without a look-ahead | accepted |
-| [0068](0068-series-rotation.md) | Several back-to-back series take turns in a rotation | proposed (F52) |
+| [0068](0068-series-rotation.md) | Several back-to-back series take turns in a rotation | accepted (F52) |

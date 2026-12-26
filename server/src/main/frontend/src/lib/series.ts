@@ -231,7 +231,7 @@ export function recurrenceFormOf(rule: SeriesRule, opensBefore: number, lateStar
 }
 
 /** The default first start of a back-to-back series: the next full hour, in the browser's zone. */
-function defaultFirstStart(now: number = Date.now()): string {
+export function defaultFirstStart(now: number = Date.now()): string {
   return isoToLocalInput(new Date(now + 3_600_000 - (now % 3_600_000)).toISOString());
 }
 
@@ -254,7 +254,7 @@ export function backToBackState(occurrences: SeriesOccurrence[]): string {
 }
 
 /** An instant as the value of a `datetime-local` field in the browser's zone. */
-function isoToLocalInput(iso: string): string {
+export function isoToLocalInput(iso: string): string {
   const date = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;

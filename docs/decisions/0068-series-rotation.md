@@ -1,6 +1,6 @@
 # 0068: Several back-to-back series take turns in a rotation
 
-- **Status:** proposed (F52)
+- **Status:** accepted (F52)
 - **Date:** 2026-12-26
 - **Decided by:** Peter (asked for it; approved by merging the F52 spec)
 - **Amends:** [0061](0061-back-to-back-series.md) ("an occurrence of such a series opens when the previous one starts";

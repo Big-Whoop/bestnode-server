@@ -79,6 +79,9 @@ export type Route =
   | { page: 'seriesList' }
   | { page: 'series'; id: string }
   | { page: 'editSeries'; id: string }
+  | { page: 'newRotation' }
+  | { page: 'rotation'; id: string }
+  | { page: 'editRotation'; id: string }
   | { page: 'rankings'; variant: 'standard' | 'chess960'; tab: 'setups' | 'users'; period?: 'month' | 'season' | 'year'; key?: string }
   | { page: 'setup'; variant: 'standard' | 'chess960'; setup: string }
   | { page: 'users' }
@@ -162,6 +165,17 @@ export function route(path: string): Route {
   const series = /^\/series\/([^/]+)\/?$/.exec(path);
   if (series) {
     return { page: 'series', id: decodeURIComponent(series[1]) };
+  }
+  if (/^\/rotations\/new\/?$/.test(path)) {
+    return { page: 'newRotation' };
+  }
+  const editRotation = /^\/rotations\/([^/]+)\/edit\/?$/.exec(path);
+  if (editRotation) {
+    return { page: 'editRotation', id: decodeURIComponent(editRotation[1]) };
+  }
+  const rotation = /^\/rotations\/([^/]+)\/?$/.exec(path);
+  if (rotation) {
+    return { page: 'rotation', id: decodeURIComponent(rotation[1]) };
   }
   const tournament = /^\/tournaments\/([^/]+)\/?$/.exec(path);
   if (tournament) {
