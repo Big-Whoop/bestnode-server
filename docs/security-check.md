@@ -37,12 +37,12 @@ to something not yet fixed on play.bestnode.org. "Raise Netty to 4.2.22" is enou
 ## 3. The update key
 
 The private half that signs is the secret `BESTNODE_UPDATE_KEY` of the environment `release` in both repositories; the
-backup key exists only offline with Peter. Until its public half is in `BESTNODE_KEYS` and released, there is none, and a
-leaked key means installing every client again. [`github/update-key.sh`](github/update-key.sh) makes keys and puts them in
-place; only Peter runs it.
+backup key exists only offline with Peter. It protects only the installations that run a release with its public half in
+`BESTNODE_KEYS`; older ones trust the signing key alone. [`github/update-key.sh`](github/update-key.sh) makes keys and
+puts them in place; only Peter runs it.
 
 **Changing the signing key** (planned, or when it is lost or leaked): the new public half joins `BESTNODE_KEYS` in the
 server's `ReleaseProperties` and the client's `UpdateProperties`; a release signed with a key that is already trusted
-carries it to the installations; only then `update-key.sh protect` makes the new key the signing one (the release workflows refuse a signature that
-the release before does not trust). When the old key
-leaked, that release is signed with the backup key and drops the leaked one at the same time.
+carries it to the installations; only then `update-key.sh protect` makes the new key the signing one (the release
+workflows refuse a signature that the release before does not trust). When the old key leaked, that release is signed
+with the backup key and drops the leaked one at the same time.
