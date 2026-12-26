@@ -204,8 +204,11 @@ body {
  * margin (2.75rem, what the logo takes in it, + 0.75rem), the players' bars (4.125rem), the eval bar (0.5rem), the gaps (3 x 0.5rem)
  * and the lines, as high as
  * their rows need (--lines-h, set by the page): any less and the page is taller than the window and scrolls too.
+ * The board column (--column) is as wide as the board, but in a wide and low window, such as a tablet's, at least
+ * as wide as the bars need beside each other (--bars-min) where the other columns leave that (--room); the board
+ * then sits centred under them. So the bars never go below each other here.
  * Below 1440px (FOLDED in GamePage.tsx) the other columns leave the board column more room, so that the bars
- * keep space for the names (--column; the board, limited by the window's height, sits centred under them): by
+ * keep space for the names: it takes all the room they leave. By
  * default the middle and the tournament are both compact with the switch bar between them (data-fold
  * 'middle'); the bar folds one away, the middle (beside the board, 'left') or the tournament (at the right
  * edge, 'right'), and the other is wide.
@@ -214,6 +217,7 @@ body {
   --board-chrome: calc(11.125rem + var(--lines-h, 1.5rem));
   --strip: 13rem;
   --wide-min: 22rem;
+  --bars-min: 44rem;
 }
 
 .board-column {
@@ -223,17 +227,24 @@ body {
 
 @media (min-width: 1024px) {
   .game-layout {
-    --board: min(calc(100dvh - var(--board-chrome)), calc(100vw - var(--strip) - var(--wide-min) - 1.25rem - 4.5rem));
-    grid-template-columns: var(--board) minmax(0, 1fr);
+    --room: calc(100vw - var(--strip) - var(--wide-min) - 1.25rem - 4.5rem);
+    --board: min(calc(100dvh - var(--board-chrome)), var(--room));
+    --column: min(max(var(--board), var(--bars-min)), var(--room));
+    grid-template-columns: var(--column) minmax(0, 1fr);
     align-items: start;
   }
 
+  .game-layout .board-column > .board-host {
+    width: var(--board);
+    margin-inline: auto;
+  }
+
   .game-layout[data-tournament='yes'][data-wide='tournament'] {
-    grid-template-columns: var(--board) var(--strip) 1.25rem minmax(var(--wide-min), 1fr);
+    grid-template-columns: var(--column) var(--strip) 1.25rem minmax(var(--wide-min), 1fr);
   }
 
   .game-layout[data-tournament='yes'][data-wide='moves'] {
-    grid-template-columns: var(--board) minmax(var(--wide-min), 1fr) 1.25rem var(--strip);
+    grid-template-columns: var(--column) minmax(var(--wide-min), 1fr) 1.25rem var(--strip);
   }
 
   .board-column {
@@ -284,13 +295,8 @@ body {
 
 @media (min-width: 1024px) and (max-width: 1439.98px) {
   .game-layout[data-tournament='yes'][data-fold] {
-    --column: calc(100vw - 2 * var(--strip) - 1.25rem - 4.5rem);
-    --board: min(calc(100dvh - var(--board-chrome)), var(--column));
-  }
-
-  .game-layout[data-tournament='yes'][data-fold] .board-column > .board-host {
-    width: var(--board);
-    margin-inline: auto;
+    --room: calc(100vw - 2 * var(--strip) - 1.25rem - 4.5rem);
+    --column: var(--room);
   }
 
   .game-layout[data-tournament='yes'][data-fold='middle'] {
