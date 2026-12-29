@@ -28,7 +28,9 @@ new versions of the Java libraries; and a client's self-update replaces the jar 
 - **`update.json` of the client names the Java its installations bring along** (`runtimeVersion`, the oldest among the
   packages and images). An installation whose own Java is older says so in its web UI: an AppImage with automatic
   updates replaces itself for the next start, once the release's jar runs in it, the others link the installer or ask for the new image. This happens
-  also when the client itself is current. Packages are built with the newest Java, not the runner's cached one.
+  also when the client itself is current. Packages are built with exactly
+  the JDK files whose SHA-256 is pinned in the client's repository (amended 2026-12-29, after the break-in at Temurin:
+  Peter approved releasing with pinned files that are older than an incident instead of waiting for its all-clear).
 
 ## Consequences
 
