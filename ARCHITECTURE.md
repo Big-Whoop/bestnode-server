@@ -43,7 +43,7 @@ Each appeared with the feature that needed it. They are plain packages under
 | `link` | WebSocket endpoint for clients; the only package that talks to them | F02 |
 | `game` | One game: position, clocks with lag compensation, adjudication, result | F02 |
 | `live` | SSE streams for games (F03) and tournaments (F04), the games' read API, the UI's routes | F03 |
-| `tournament` | Tournaments, entries, capability checks, pairings, standings | F04 |
+| `tournament` | Tournaments, entries, capability checks, pairings, standings; updates that hold every running game (F53, ADR 0070) | F04 |
 | `account` | Users, registration, sessions and Spring Security, clients and their tokens, device authorization (ADR 0023), the `/play` page's links | F05 |
 | `book` | Opening books: uploaded EPD and PGN suites and the positions a tournament plays from them (ADR 0031) | F19 |
 | `tablebase` | Syzygy WDL probing for adjudication (ADR 0028) | F16 |

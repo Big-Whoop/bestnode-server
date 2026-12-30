@@ -23,13 +23,13 @@ without either ends silently.
 | A fixed vulnerability that BestNode does not reach | Raise the version the same day; the nightly releases it |
 | A Dependabot pull request, cooldown over, build green | Read the release notes, merge |
 | A Dependabot pull request that is red | Fix it on a branch of our own if it is small, else leave it open and note why |
-| A newer Java patch than the client's `runtimeVersion` | Raise the image's digest in the client's `container/Containerfile` to one with that Java first (else `runtimeVersion`, the oldest of all, stays where it is), merge, then dispatch `release.yml` with the next patch version, once per Java version |
+| A newer Java patch than the client's `runtimeVersion` | Raise the five checksums in the client's `.github/actions/pinned-java/temurin.sha256` (its `docs/releasing.md`) and the image's digest in `container/Containerfile` to that Java first (else `runtimeVersion`, the oldest of all, stays where it is), merge, then dispatch `release.yml` with the next patch version, once per Java version |
 | A vulnerability without a fix that BestNode reaches | Tell Peter at once, with a way to mitigate it. Nothing about it in public places |
-| A supplier with an open incident | No release that contains its files until it gives the all-clear |
+| A supplier with an open incident | Nothing new from it until it gives the all-clear: no pin moves to a file published after the incident began. Releases with files pinned before go on (ADR 0069) |
 
 The rules for every change apply: architecture rules stay, no test is disabled, the review is done by a second agent.
 A major version, a new dependency or a change of a rule goes to Peter. The live site gets updates through its own
-self-update (F28), never by hand, and nothing is installed there while games run.
+self-update (F28), never by hand; it holds the running games and lets them go on afterwards (F53).
 
 Never in a public place, that is, in an issue, a pull request, a commit or a branch name: that BestNode is vulnerable
 to something not yet fixed on play.bestnode.org. "Raise Netty to 4.2.22" is enough.

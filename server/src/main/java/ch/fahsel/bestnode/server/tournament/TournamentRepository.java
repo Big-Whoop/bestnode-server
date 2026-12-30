@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -52,8 +53,38 @@ class TournamentRepository {
 		return running.load().collectList();
 	}
 
-	/** The pauses admins set (F24). */
+	/** The pauses admins set (F24) and the server's own for an update (F53). */
 	Mono<Pauses> pauses() {
+		return adminPauses().zipWith(hold().map(Optional::of).defaultIfEmpty(Optional.empty()),
+				(pauses, hold) -> new Pauses(pauses.site(), pauses.tournaments(), hold.orElse(null)));
+	}
+
+	private Mono<UpdateHold> hold() {
+		return database.sql("select kind, since, until, clients::text as clients, lifted_at from update_hold")
+			.map(row -> new UpdateHold(UpdateHold.Kind.of(row.get("kind", String.class)), row.get("since", Instant.class),
+					row.get("until", Instant.class),
+					Set.of(json.readValue(row.get("clients", String.class), String[].class)),
+					row.get("lifted_at", Instant.class)))
+			.one();
+	}
+
+	private Mono<Void> saveHold(UpdateHold hold) {
+		if (hold == null) {
+			return database.sql("delete from update_hold").then();
+		}
+		var spec = database.sql("""
+				insert into update_hold (kind, since, until, clients, lifted_at)
+				values (:kind, :since, :until, cast(:clients as jsonb), :liftedAt)
+				on conflict (id) do update set kind = excluded.kind, since = excluded.since, until = excluded.until,
+				    clients = excluded.clients, lifted_at = excluded.lifted_at
+				""")
+			.bind("kind", hold.kind().value())
+			.bind("since", hold.since())
+			.bind("clients", json.writeValueAsString(hold.clients()));
+		return instant(instant(spec, "until", hold.until()), "liftedAt", hold.liftedAt()).then();
+	}
+
+	private Mono<Pauses> adminPauses() {
 		return database.sql("select scope, mode, since, set_by from pause")
 			.map(row -> Map.entry(row.get("scope", String.class),
 					new Pause(PauseMode.of(row.get("mode", String.class)), row.get("since", Instant.class),
@@ -71,7 +102,7 @@ class TournamentRepository {
 						own.put(UUID.fromString(row.getKey()), row.getValue());
 					}
 				}
-				return new Pauses(site, own);
+				return new Pauses(site, own, null);
 			});
 	}
 
@@ -79,27 +110,28 @@ class TournamentRepository {
 	Mono<SiteUpdate> latestUpdate() {
 		return database.sql("""
 				select id, state, at, server_version, client_version, set_by, created_at, outcome, finished_at,
-				    started_by
+				    started_by, minimum_protocol
 				from site_update order by created_at desc limit 1
 				""")
 			.map(row -> new SiteUpdate(row.get("id", UUID.class), SiteUpdate.State.of(row.get("state", String.class)),
 					row.get("at", Instant.class), row.get("server_version", String.class),
 					row.get("client_version", String.class), row.get("set_by", String.class),
 					row.get("created_at", Instant.class), row.get("outcome", String.class),
-					row.get("finished_at", Instant.class), "early-access".equals(row.get("started_by", String.class))))
+					row.get("finished_at", Instant.class), "early-access".equals(row.get("started_by", String.class)),
+					row.get("minimum_protocol", String.class)))
 			.one();
 	}
 
 	private Mono<Void> saveUpdate(SiteUpdate update) {
 		var spec = database.sql("""
 				insert into site_update (id, state, at, server_version, client_version, set_by, created_at, outcome,
-				    finished_at, started_by)
+				    finished_at, started_by, minimum_protocol)
 				values (:id, :state, :at, :serverVersion, :clientVersion, :by, :createdAt, :outcome, :finishedAt,
-				    :startedBy)
+				    :startedBy, :minimumProtocol)
 				on conflict (id) do update set state = excluded.state, at = excluded.at,
 				    server_version = excluded.server_version, client_version = excluded.client_version,
 				    set_by = excluded.set_by, outcome = excluded.outcome, finished_at = excluded.finished_at,
-				    started_by = excluded.started_by
+				    started_by = excluded.started_by, minimum_protocol = excluded.minimum_protocol
 				""")
 			.bind("id", update.id())
 			.bind("startedBy", update.earlyAccess() ? "early-access" : "admin")
@@ -110,6 +142,7 @@ class TournamentRepository {
 		spec = text(spec, "clientVersion", update.clientVersion());
 		spec = text(spec, "by", update.by());
 		spec = text(spec, "outcome", update.outcome());
+		spec = text(spec, "minimumProtocol", update.minimumProtocol());
 		spec = instant(spec, "finishedAt", update.finishedAt());
 		return spec.then();
 	}
@@ -249,6 +282,7 @@ class TournamentRepository {
 				database.sql("delete from tournament_filler where id = :id").bind("id", fillerId).then();
 			case Effects.SavePause(UUID id, Pause pause) -> savePause(id, pause);
 			case Effects.SaveUpdate(SiteUpdate update) -> saveUpdate(update);
+			case Effects.SaveHold(UpdateHold hold) -> saveHold(hold);
 			case Effects.SaveSeries(Series series) -> saveSeries(series);
 			case Effects.DeleteSeries(UUID id) -> database.sql("delete from series where id = :id").bind("id", id).then();
 			case Effects.SaveRotation(Rotation rotation) -> saveRotation(rotation);

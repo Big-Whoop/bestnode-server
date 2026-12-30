@@ -58,9 +58,8 @@ import type {
   Site,
   ReleaseView,
   TablebaseDownload,
-  SiteUpdate,
+  SiteUpdateView,
   SlotRequest,
-  UpdateCutoff,
   Standings,
   StatusView,
   TournamentPage,
@@ -302,13 +301,12 @@ export const pauseApi = {
 
 /** The scheduled update of server and clients (F27): everyone reads it, admins schedule and cancel it. */
 export const updateApi = {
-  get: () => call<{ update?: SiteUpdate | null }>('GET', '/api/site/update'),
+  get: () => call<SiteUpdateView>('GET', '/api/site/update'),
   schedule: (at: string, serverVersion: string, clientVersion: string) =>
-    call<{ update?: SiteUpdate | null }>('PUT', '/api/site/update', { at, serverVersion, clientVersion }),
-  cancel: () => call<{ update?: SiteUpdate | null }>('DELETE', '/api/site/update'),
-  preview: (at: string) => call<UpdateCutoff[]>('GET', `/api/site/update/preview?at=${encodeURIComponent(at)}`),
+    call<SiteUpdateView>('PUT', '/api/site/update', { at, serverVersion, clientVersion }),
+  cancel: () => call<SiteUpdateView>('DELETE', '/api/site/update'),
   /** Early access leaves out the version it waits to install (F28). */
-  skip: () => call<{ update?: SiteUpdate | null }>('POST', '/api/site/update/skip'),
+  skip: () => call<SiteUpdateView>('POST', '/api/site/update/skip'),
 };
 
 /** The server's own version and releases (F28), for admins. */
@@ -522,8 +520,6 @@ export const seriesApi = {
     call<SeriesView>('DELETE', `/api/series/${encodeURIComponent(id)}/skips/${encodeURIComponent(due)}`),
   preview: (rule: SeriesRule, opensBeforeMinutes: number) =>
     call<SeriesUpcoming[]>('POST', '/api/series/preview', { rule, opensBeforeMinutes }),
-  /** The occurrences that start before `until` plus 30 minutes, for the update card (F27). */
-  occurrences: (until: string) => call<SeriesUpcoming[]>('GET', `/api/series/occurrences?until=${encodeURIComponent(until)}`),
 };
 
 /** Rotations of back-to-back series (F52). */

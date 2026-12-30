@@ -78,4 +78,4 @@ consequences. A decision is changed by a new record that supersedes the old one.
 | [0067](0067-available-opponents-without-look-ahead.md) | Available opponents starts every game whose engines are free, without a look-ahead | accepted |
 | [0068](0068-series-rotation.md) | Several back-to-back series take turns in a rotation | accepted (F52) |
 | [0069](0069-ready-for-new-vulnerabilities.md) | The update key belongs to main, dependencies are checked daily, installations learn of an outdated Java | accepted |
-| [0070](0070-updates-pause-games.md) | Every planned update holds the running games and takes no time from them | proposed |
+| [0070](0070-updates-pause-games.md) | Every planned update holds the running games and takes no time from them | accepted (F53) |

@@ -1,4 +1,4 @@
-import type { SiteUpdate } from './types';
+import type { SiteUpdateView } from './types';
 import { clockTime } from './pause';
 import { formatDuration } from './duration';
 import { locale, t } from './i18n';
@@ -26,50 +26,31 @@ export function when(iso: string, now: number = Date.now(), time: (iso: string) 
 }
 
 /**
- * The yellow notice at the top centre for everyone (F27), or null when there is nothing to say: scheduled, under way,
- * or ended within the hour.
+ * The yellow notice at the top centre for everyone (F27, F53), or null when there is nothing to say: games held for an
+ * update, one scheduled, one that waits for older clients' games, or one that ended within the hour.
  */
-export function updateNotice(update: SiteUpdate | null | undefined, now: number = Date.now(),
+export function updateNotice(view: SiteUpdateView | null | undefined, now: number = Date.now(),
   time: (iso: string) => string = clockTime): string | null {
+  if (view?.hold) {
+    return t('update.hold');
+  }
+  const update = view?.update;
   if (!update) {
     return null;
   }
   switch (update.state) {
     case 'scheduled':
-      if (update.earlyAccess) {
-        return update.serverVersion
-          ? t('update.earlyAccessTo', { version: update.serverVersion })
-          : t('update.earlyAccess');
+      if (new Date(update.at).getTime() > now) {
+        return t('update.scheduled', { when: when(update.at, now, time) });
       }
-      return new Date(update.at).getTime() <= now
-        ? t('update.updating', { time: time(update.reconnectAt) })
-        : t('update.scheduled', { when: when(update.at, now, time), until: until(update.at, now) });
+      return update.waitingGames > 0 ? t('update.waiting', { count: update.waitingGames }) : t('update.hold');
     case 'updating':
-      return t('update.updating', { time: time(update.reconnectAt) });
+      return t('update.hold');
     case 'done':
       return t('update.done', { time: time(update.finishedAt ?? update.at) });
     case 'failed':
       return update.outcome ? t('update.failedWhy', { outcome: update.outcome }) : t('update.failed');
   }
-}
-
-/** The estimate of a time control in milliseconds, as the cutoff counts it: both whole clocks and 60 moves per side. */
-export function estimateMs(initialMs: number, incrementMs: number): number {
-  return 2 * initialMs + 120 * incrementMs;
-}
-
-/** The tournament page's line while an update is scheduled, from its cutoff; null when there is none. */
-export function cutoffLine(cutoff: string | null | undefined, update: SiteUpdate | null | undefined,
-  now: number = Date.now(), time: (iso: string) => string = clockTime): string | null {
-  if (!cutoff || !update || update.state !== 'scheduled') {
-    return null;
-  }
-  if (update.earlyAccess) {
-    return t('update.cutoff.early');
-  }
-  return new Date(cutoff).getTime() <= now
-    ? t('update.cutoff.passed', { at: time(update.at), cutoff: time(cutoff) })
-    : t('update.cutoff.ahead', { at: time(update.at), cutoff: time(cutoff) });
 }
 
 /** A `datetime-local` value as an ISO instant in the viewer's time zone; null when empty or invalid. */

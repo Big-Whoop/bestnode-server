@@ -94,6 +94,9 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 
 	private final Sinks.Many<Boolean> checks = Sinks.many().multicast().onBackpressureBuffer(16, false);
 
+	/** Completes once this version has proven its start (F53). */
+	private final Sinks.Empty<Void> proven = Sinks.empty();
+
 	private volatile Disposable running;
 
 	public SelfUpdate(ReleaseProperties properties, Releases releases, LauncherBridge launcher, BlockingEdge edge,
@@ -132,6 +135,11 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 		return view.get().selfUpdate();
 	}
 
+	@Override
+	public boolean runs(String serverVersion) {
+		return Versions.compare(version, serverVersion) >= 0;
+	}
+
 	/** The running version. */
 	String version() {
 		return version;
@@ -148,9 +156,9 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 	}
 
 	@Override
-	public Mono<Optional<String>> prepare(String target) {
+	public Mono<Needs> prepare(String target) {
 		if (!enabled()) {
-			return Mono.just(Optional.empty());
+			return Mono.just(Needs.UNKNOWN);
 		}
 		if (!Versions.valid(target)) {
 			return Mono.error(new UpdateRefusedException(target + " is no version"));
@@ -165,7 +173,7 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 				}
 				return prepared(manifest);
 			})
-			.map(manifest -> Optional.ofNullable(manifest.client()))
+			.map(manifest -> new Needs(manifest.client(), manifest.minimumProtocol()))
 			.onErrorMap(ReleaseException.class, error -> new UpdateRefusedException(error.getMessage(), error));
 	}
 
@@ -205,6 +213,11 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 				.doFinally(signal -> change(current -> current.preparing(null)))
 				.flatMap(ready -> readFolders().thenReturn(ready));
 		});
+	}
+
+	@Override
+	public Mono<Void> proven() {
+		return proven.asMono();
 	}
 
 	@Override
@@ -267,10 +280,12 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 
 	@Override
 	public void start() {
-		Mono<Void> confirmed = enabled() ? confirmStart().onErrorResume(error -> {
-			LOG.warn("The start of this version cannot be noted: {}", error.getMessage());
-			return Mono.empty();
-		}) : Mono.empty();
+		// a start that cannot be noted is no proof: the launcher undoes the version, and games held for it stay held (F53)
+		Mono<Void> confirmed = (enabled() ? confirmStart() : Mono.<Void>empty()).doOnSuccess(done -> proven.tryEmitEmpty())
+			.onErrorResume(error -> {
+				LOG.error("The start of this version cannot be noted: {}", error.getMessage());
+				return Mono.empty();
+			});
 		Flux<Void> checking = view.get().checking() != null ? Flux.empty()
 				: Flux.merge(Flux.interval(Duration.ZERO, properties.interval()).map(tick -> false), checks.asFlux())
 					.onBackpressureLatest()
@@ -343,9 +358,14 @@ public class SelfUpdate implements UpdateInstaller, SmartLifecycle {
 				Files.writeString(at.resolve(STARTED), clock.instant().toString());
 				LOG.info("BestNode server {} started", started.get());
 			}
+			return true;
+		}).then(edge.blocking(() -> {
 			cleanUp(started.get());
 			return true;
-		}).then();
+		}).then().onErrorResume(error -> {
+			LOG.warn("Older versions could not be deleted: {}", error.getMessage());
+			return Mono.empty();
+		}));
 	}
 
 	/** Deletes every version folder below the running one except the newest that started before it. */

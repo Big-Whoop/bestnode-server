@@ -223,6 +223,7 @@ jobs:
               "notes": f"https://github.com/{os.environ['REPOSITORY']}/releases/tag/v{version}",
           }
           manifest["client"] = os.environ["CLIENT"]
+          manifest["minimumProtocol"] = os.environ["MINIMUM"]
           canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
           pathlib.Path("canonical.json").write_bytes(canonical.encode("utf-8"))
           pathlib.Path("manifest.json").write_text(json.dumps(manifest))

@@ -139,9 +139,9 @@ class SelfUpdateTests {
 	void downloadsAndVerifiesTheVersionBeforeAnUpdateToItAndHandsOverAtTheUpdate() throws IOException {
 		MANIFEST.set(signed("0.11.0", 25, sha256(JAR), JAR.length));
 
-		Optional<String> client = update.prepare("0.11.0").block(WAIT);
+		UpdateInstaller.Needs needs = update.prepare("0.11.0").block(WAIT);
 
-		assertThat(client).contains("0.10.0");
+		assertThat(needs).isEqualTo(new UpdateInstaller.Needs("0.10.0", "0.14"));
 		Path folder = app.resolve("0.11.0");
 		assertThat(folder.resolve(SelfUpdate.JAR)).hasBinaryContent(JAR);
 		assertThat(Files.readString(folder.resolve(SelfUpdate.VERIFIED))).isEqualTo(sha256(JAR));
@@ -203,7 +203,7 @@ class SelfUpdateTests {
 	private static byte[] signed(String version, int runtime, String sha256, long size) {
 		return TestKeys.signed("""
 				{"product": "server", "version": "%s", "published": "2026-12-20T10:00:00Z", "runtime": %d,
-				 "protocol": "0.15", "client": "0.10.0",
+				 "protocol": "0.15", "client": "0.10.0", "minimumProtocol": "0.14",
 				 "jar": {"url": "http://127.0.0.1:%d/server.jar", "sha256": "%s", "size": %d},
 				 "notes": "https://example.org/notes"}
 				""".formatted(version, runtime, SERVER.port(), sha256, size), TestKeys.KEY);

@@ -1,6 +1,6 @@
 # 0070: Every planned update holds the running games and takes no time from them
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-26
 - **Decided by:** Peter ("auch bei regulären Updates die Partien nach dem laufenden Zug pausieren", 2026-12-26)
 - **Amends:** [0037](0037-admin-pause.md), [0046](0046-scheduled-update.md), [0047](0047-server-updates-itself.md),

@@ -5,7 +5,6 @@ import { HeadToHeadDialog, MatchBox, summaryText } from '@/components/HeadToHead
 import { LiveBoards } from '@/components/LiveBoards';
 import { Link } from '@/components/Link';
 import { PauseBadge, PauseButtons } from '@/components/Pause';
-import { useCurrentSiteUpdate } from '@/components/UpdateNotice';
 import { RoundProgress } from '@/components/RoundProgress';
 import { SharedList, SharedLists, useStoredFlag } from '@/components/SharedList';
 import { FormBoxes, MoveMark, PlaceNumber, Podium, TournamentBanner, TournamentResults } from '@/components/TournamentStory';
@@ -17,7 +16,6 @@ import { pauseLine, waitingLines } from '@/lib/pause';
 import { queueBadge, queueLine, refusalLine, startAction } from '@/lib/queue';
 import { noteInWords } from '@/lib/rotation';
 import { mayCreateSeries, startLine } from '@/lib/series';
-import { cutoffLine } from '@/lib/update';
 import { rulesText, tablebaseWarning } from '@/lib/adjudication';
 import { positionsText } from '@/lib/chess960';
 import { openingsText, positionsPerText } from '@/lib/openings';
@@ -875,9 +873,6 @@ export function TournamentCard({
 }) {
   const id = view.id;
   const { account, site } = useSession();
-  const siteUpdate = useCurrentSiteUpdate();
-  // the polled update has every tournament's cutoff, also after the admin changed T; the view's is the snapshot's
-  const updateLine = cutoffLine(siteUpdate?.cutoffs.find((cutoff) => cutoff.tournamentId === view.id)?.cutoff ?? view.cutoff, siteUpdate);
   const owner = manages(account, view.owner);
   const actions = allowedActions(view.status, startingEntries(view)).filter(
     (action) => owner || action === 'enter' || action === 'remove' || action === 'withdraw',
@@ -936,7 +931,7 @@ export function TournamentCard({
         <div className="flex flex-wrap items-center gap-2">
           {account?.admin && (view.status === 'running' || view.status === 'registering') && (
             <PauseButtons
-              mode={view.pause?.mode}
+              mode={view.pause?.scope === 'update' ? null : view.pause?.mode}
               resumable={view.pause?.scope === 'tournament'}
               onPause={(mode) => act(() => tournamentsApi.pause(id, mode))}
               onResume={() => act(() => tournamentsApi.resume(id))}
@@ -1005,11 +1000,6 @@ export function TournamentCard({
       {single && view.status !== 'registering' && view.games.length > 0 && (
         <CardContent>
           <RoundProgress view={view} />
-        </CardContent>
-      )}
-      {updateLine && (view.status === 'running' || view.status === 'registering') && (
-        <CardContent className="text-sm text-warning" data-update-cutoff>
-          {updateLine}
         </CardContent>
       )}
       <StartLines view={view} />

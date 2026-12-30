@@ -95,6 +95,7 @@ const SIMPLE: Record<string, Parameters<typeof t>[0]> = {
   'forfeited for a withdrawn entry': 'reason.forfeited',
   'continued by a replacement game': 'reason.continued',
   'played again': 'reason.playedAgain',
+  'not continued after an update': 'reason.notContinued',
   withdrawn: 'reason.withdrawnByOwner',
 };
 

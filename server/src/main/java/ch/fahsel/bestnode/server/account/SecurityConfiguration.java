@@ -49,9 +49,12 @@ class SecurityConfiguration {
 			+ "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; "
 			+ "form-action 'self'; frame-ancestors 'none'";
 
-	/** Called by clients, which have neither a cookie nor a session: no CSRF there. */
-	private static final ServerWebExchangeMatcher CLIENT_ENDPOINTS = ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST,
-			"/api/client-authorizations", "/api/client-authorizations/token");
+	/** Called by clients and the machine's updater, which have neither a cookie nor a session: no CSRF there. */
+	private static final ServerWebExchangeMatcher CLIENT_ENDPOINTS = new OrServerWebExchangeMatcher(
+			ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/client-authorizations",
+					"/api/client-authorizations/token"),
+			// the machine's updater, with a token in a header that no browser sends by itself (F53)
+			ServerWebExchangeMatchers.pathMatchers("/api/site/maintenance"));
 
 	/**
 	 * What the initial admin may do before its setup (F13): see itself and the site, spectate as a guest may, set

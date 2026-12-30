@@ -9,8 +9,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * {@code bestnode.update.*} of the self-update (F28, ADR 0047); F27's timing ({@code margin}, {@code reconnect-delay})
- * is in the tournaments' own properties under the same prefix.
+ * {@code bestnode.update.*} of the self-update (F28, ADR 0047); the updates' timing ({@code hold-limit},
+ * {@code reconnect-delay}) is in the tournaments' own properties under the same prefix.
  *
  * @param check whether the server checks for releases at all
  * @param url the latest release's signed {@code update.json}

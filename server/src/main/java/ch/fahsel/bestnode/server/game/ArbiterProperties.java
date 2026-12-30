@@ -12,14 +12,25 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxLagCompensation the most a move's time is reduced for the network
  * @param readyTimeout from {@code assign} to {@code ready}
  * @param tolerance the tolerance budget for moves reported late (F12)
+ * @param afterHold on the first move of each side after a hold, how much of what the server measures beyond the
+ *        engine's own time is not charged (F53): a server that has just started answers slowly at first
  */
 @ConfigurationProperties("bestnode.arbiter")
 public record ArbiterProperties(@DefaultValue("1s") Duration maxLagCompensation,
-		@DefaultValue("30s") Duration readyTimeout, @DefaultValue Tolerance tolerance) {
+		@DefaultValue("30s") Duration readyTimeout, @DefaultValue Tolerance tolerance,
+		@DefaultValue("5s") Duration afterHold) {
+
+	/** What F53 leaves uncharged after a hold. */
+	private static final Duration AFTER_HOLD = Duration.ofSeconds(5);
 
 	/** The arbiter with the default tolerance. */
 	public ArbiterProperties(Duration maxLagCompensation, Duration readyTimeout) {
 		this(maxLagCompensation, readyTimeout, Tolerance.DEFAULT);
+	}
+
+	/** The arbiter with the default allowance after a hold. */
+	public ArbiterProperties(Duration maxLagCompensation, Duration readyTimeout, Tolerance tolerance) {
+		this(maxLagCompensation, readyTimeout, tolerance, AFTER_HOLD);
 	}
 
 	@ConstructorBinding
@@ -29,6 +40,9 @@ public record ArbiterProperties(@DefaultValue("1s") Duration maxLagCompensation,
 		}
 		if (!readyTimeout.isPositive()) {
 			throw new IllegalArgumentException("bestnode.arbiter.ready-timeout must be positive");
+		}
+		if (afterHold.isNegative()) {
+			throw new IllegalArgumentException("bestnode.arbiter.after-hold must not be negative");
 		}
 	}
 

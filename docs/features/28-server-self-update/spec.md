@@ -5,6 +5,7 @@
 - **Builds on:** F25 §7 and ADR 0041 (the client's self-update, which this one mirrors), F27 (scheduled update, which
   decides *when* the server updates), F06 (restart, replacement games), F24 (held games across a restart).
 - **Decision record:** [ADR 0047](../../decisions/0047-server-updates-itself.md).
+- **Changed by:** [F53](../53-updates-pause-games/spec.md): early access no longer waits until no game runs; it holds the running games.
 
 ## Goal
 

@@ -53,6 +53,47 @@ class InterruptedGamesStorageTests {
 		EmbeddedDatabase.register(registry);
 	}
 
+	/** F53: an update waits until a held game and all its moves are written. */
+	@Test
+	void aHeldGameIsWrittenOnlyWithAllItsMoves() {
+		UUID gameId = UUID.randomUUID();
+		UUID id = UUID.randomUUID();
+		var settings = new TournamentSettings("Held " + id, Format.ROUND_ROBIN, 60_000L, 0L, 1, false, null, null, 64,
+				List.of(), RoundMode.AVAILABLE_OPPONENTS);
+		repository.write(List.of(new Effects.SaveTournament(new Tournament(id, settings, TournamentStatus.FINISHED, T0, T0,
+				T0, List.of(), List.of())))).block(WAIT);
+		var setup = new GameSetup(gameId, id, settings.name(), "1.1.1",
+				new Fakes.FakePlayer("a", Fakes.engine("a 1.0", 0, false), 1),
+				new Fakes.FakePlayer("b", Fakes.engine("b 1.0", 0, false), 1), Notation.START_FEN, settings.timeControl(),
+				1, false);
+		assertThat(running.held(setup, T0, 0).block(WAIT)).as("not started in the database").isFalse();
+		running.started(setup, T0).block(WAIT);
+		assertThat(running.held(setup, T0, 1).block(WAIT)).as("its move is missing").isFalse();
+		running.moved(setup, new GameEvent.MoveMade(gameId, 1, Color.WHITE,
+				new PlayedMove("e2e4", "e4", 58_000, 2_000, 0, null), "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+				58_000, 60_000)).block(WAIT);
+		assertThat(running.held(setup, T0, 1).block(WAIT)).isTrue();
+		repository.write(List.of(new Effects.ForgetRunningGame(gameId))).block(WAIT);
+	}
+
+	/** F53: the pause for an update outlasts restarts, with the clients that were connected when it began. */
+	@Test
+	void thePauseForAnUpdateAndItsMinimumProtocolAreKept() {
+		var hold = new UpdateHold(UpdateHold.Kind.MAINTENANCE, T0, T0.plusSeconds(600), Set.of("u/a", "u/\"b\""), null);
+		repository.write(List.of(new Effects.SaveHold(hold))).block(WAIT);
+		assertThat(repository.pauses().block(WAIT).hold()).isEqualTo(hold);
+		UpdateHold lifted = hold.lifted(T0.plusSeconds(60));
+		repository.write(List.of(new Effects.SaveHold(lifted))).block(WAIT);
+		assertThat(repository.pauses().block(WAIT).hold()).isEqualTo(lifted);
+		repository.write(List.of(new Effects.SaveHold(null))).block(WAIT);
+		assertThat(repository.pauses().block(WAIT).hold()).isNull();
+
+		var update = new SiteUpdate(UUID.randomUUID(), SiteUpdate.State.CANCELLED, T0, "1.1.0", null, "root",
+				Instant.now().plusSeconds(3600), null, T0, false, "0.14");
+		repository.write(List.of(new Effects.SaveUpdate(update))).block(WAIT);
+		assertThat(repository.latestUpdate().block(WAIT).minimumProtocol()).isEqualTo("0.14");
+	}
+
 	@Test
 	void aGameWrittenMoveByMoveIsContinuedAfterACrashAndItsPartIsStored() {
 		UUID id = UUID.randomUUID();

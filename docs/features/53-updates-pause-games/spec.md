@@ -1,6 +1,6 @@
 # F53: Every update pauses the games and takes nothing from them
 
-- **Status:** draft
+- **Status:** built ([verification](verification.md))
 - **Repositories:** server, client (the spec lives here, in server); play.bestnode.org's part is a plan in `nixos-infra`
 - **Builds on:** F24 (admin pause, held games), F27 (scheduled update), F28 (server self-update), F12 (clocks and
   disconnects), F06 (interrupted games).

@@ -24,7 +24,7 @@ import org.springframework.util.unit.DataSize;
 @ConfigurationProperties("bestnode.link")
 public record LinkProperties(@DefaultValue("10s") Duration helloTimeout, @DefaultValue("5s") Duration pingInterval,
 		@DefaultValue("5") int rttSamples, @DefaultValue("64KB") DataSize maxFrame,
-		Boolean open, @DefaultValue("64") int maxEnginesPerClient, @DefaultValue("0.13") String minimumProtocol) {
+		Boolean open, @DefaultValue("64") int maxEnginesPerClient, @DefaultValue("0.14") String minimumProtocol) {
 
 	public LinkProperties {
 		if (open != null) {

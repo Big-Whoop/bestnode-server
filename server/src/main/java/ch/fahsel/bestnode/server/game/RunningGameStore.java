@@ -143,16 +143,35 @@ public class RunningGameStore implements GameJournal {
 			.then(), setup.id(), "the start of its clock");
 	}
 
-	/** Marks a tournament game held by an admin's pause since {@code since} (F24), so that a restart keeps it. */
+	/**
+	 * Marks a tournament game held by a pause since {@code since} (F24), so that a restart keeps it. Emits whether the
+	 * game and all its moves are written: writes are logged and not repeated, so an earlier one may be missing (F53).
+	 */
 	@Override
-	public Mono<Void> held(GameSetup setup, Instant since) {
+	public Mono<Boolean> held(GameSetup setup, Instant since, int moves) {
 		if (setup.tournamentId() == null) {
-			return Mono.empty();
+			return Mono.just(true);
 		}
-		return logged(database.sql("update running_game set held_since = :since where id = :id")
+		return database.sql("""
+				update running_game set held_since = :since where id = :id
+				returning (select count(*) from running_game_move where game_id = :id) as written
+				""")
 			.bind("since", since)
 			.bind("id", setup.id())
-			.then(), setup.id(), "its pause");
+			.map(row -> row.get("written", Long.class))
+			.one()
+			.map(written -> written == moves)
+			.defaultIfEmpty(false)
+			.doOnNext(whole -> {
+				if (!whole) {
+					LOG.error("Game {} is held but not written whole; an update waits for it", setup.id());
+				}
+			})
+			.onErrorResume(error -> {
+				LOG.error("Writing the pause of game {} failed; an update waits for it: {}", setup.id(),
+						error.getMessage(), error);
+				return Mono.just(false);
+			});
 	}
 
 	/** The held game went on: it is no longer held, and the pause is kept for its PGN (F24). */

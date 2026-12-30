@@ -36,6 +36,9 @@ export function pauseLine(pause: PauseView, time: (iso: string) => string = cloc
         : t('pause.state.finishing', { finishing: t('pause.games.finishing', { count: pause.running }) })
       : t('pause.state.running', { running: t('pause.games.running', { count: pause.running }) });
   const what = t(`pause.what.${pause.scope === 'site' ? 'site' : 'tournament'}.${pause.reached ? 'paused' : 'pausing'}`);
+  if (pause.scope === 'update') {
+    return t('pause.lineUpdate', { state });
+  }
   const params = { what, mode: modeText(pause.mode), time: time(pause.since), state };
   return pause.by ? t('pause.lineBy', { ...params, by: pause.by }) : t('pause.line', params);
 }

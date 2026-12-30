@@ -346,18 +346,6 @@ public class TournamentController {
 		return Mono.just(ResponseEntity.ok(upcoming));
 	}
 
-	/** The occurrences that start before {@code until} plus 30 minutes, for the update card (F27, F34). */
-	@GetMapping("/series/occurrences")
-	public Mono<ResponseEntity<Object>> occurrences(@AuthenticationPrincipal Account account,
-			@RequestParam Instant until) {
-		if (account == null || !account.admin()) {
-			return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN).body(Failure.forbidden("server.tournaments.adminsOnly")));
-		}
-		return director.ask(tournaments -> new Effects()
-			.reply(tournaments.occurrencesBefore(Instant.now(), until.plus(Duration.ofMinutes(30)))))
-			.map(effects -> ResponseEntity.ok(effects.reply()));
-	}
-
 	/** The site's pause (F24), for everyone: {@code {"pause": null}} when there is none. */
 	@GetMapping("/site/pause")
 	public Mono<ResponseEntity<Object>> sitePause() {
@@ -378,7 +366,7 @@ public class TournamentController {
 		return answer(tournaments -> tournaments.resume(null, account, Instant.now()), HttpStatus.OK);
 	}
 
-	/** The scheduled update (F27), for everyone: {@code {"update": null}} when there is none. */
+	/** The scheduled update (F27), for everyone: with the pause that holds the games for it (F53). */
 	@GetMapping("/site/update")
 	public Mono<ResponseEntity<Object>> siteUpdate() {
 		return answer(tournaments -> tournaments.siteUpdate(Instant.now()), HttpStatus.OK);
@@ -393,16 +381,16 @@ public class TournamentController {
 		}
 		if (account == null || !account.admin() || request.serverVersion() == null || request.serverVersion().isBlank()) {
 			return answer(tournaments -> tournaments.scheduleUpdate(request.at(), request.serverVersion(),
-					request.clientVersion(), account, Instant.now()), HttpStatus.OK);
+					request.clientVersion(), null, account, Instant.now()), HttpStatus.OK);
 		}
 		// with self-update the version's jar is downloaded and verified first (F28 §4.1); its manifest names the
 		// client version, unless the admin gave one
 		String serverVersion = request.serverVersion().strip();
 		return installer.prepare(serverVersion)
-			.flatMap(client -> answer(tournaments -> tournaments.scheduleUpdate(request.at(), serverVersion,
+			.flatMap(needs -> answer(tournaments -> tournaments.scheduleUpdate(request.at(), serverVersion,
 					request.clientVersion() != null && !request.clientVersion().isBlank() ? request.clientVersion()
-							: client.orElse(null),
-					account, Instant.now()), HttpStatus.OK))
+							: needs.client(),
+					needs.minimumProtocol(), account, Instant.now()), HttpStatus.OK))
 			.onErrorResume(UpdateInstaller.UpdateRefusedException.class, refused -> Mono
 				.just(ResponseEntity.badRequest().body(Failure.invalid("serverVersion", "server.problem", "problem", refused.getMessage()))));
 	}
@@ -440,13 +428,6 @@ public class TournamentController {
 		// cancelling what early access waits for leaves that version out, else it would come back at the next look
 		return pendingEarlyAccess().flatMap(version -> version.map(installer::skip).orElse(Mono.empty())
 			.then(answer(tournaments -> tournaments.cancelUpdate(account, Instant.now()), HttpStatus.OK)));
-	}
-
-	/** For an admin, the cutoffs an update at {@code at} would give (F27). */
-	@GetMapping("/site/update/preview")
-	public Mono<ResponseEntity<Object>> updatePreview(@AuthenticationPrincipal Account account,
-			@RequestParam(required = false) Instant at) {
-		return answer(tournaments -> tournaments.updatePreview(at, account, Instant.now()), HttpStatus.OK);
 	}
 
 	/**

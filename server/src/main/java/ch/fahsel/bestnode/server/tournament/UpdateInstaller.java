@@ -11,12 +11,33 @@ public interface UpdateInstaller {
 
 	/**
 	 * Gets the server version ready before an update to it can be scheduled: downloads and verifies its jar when the
-	 * server updates itself (F28 §4.1). Emits the client version that release needs, if its manifest names one;
-	 * empty without self-update.
+	 * server updates itself (F28 §4.1). Emits what that release needs of its clients, as its manifest names it;
+	 * {@link Needs#UNKNOWN} without self-update.
 	 *
 	 * @throws UpdateRefusedException (as the error) when the version cannot be installed
 	 */
-	Mono<Optional<String>> prepare(String serverVersion);
+	Mono<Needs> prepare(String serverVersion);
+
+	/**
+	 * What a server release needs of its clients, each {@code null} when unknown.
+	 *
+	 * @param client the client version it needs
+	 * @param minimumProtocol the oldest protocol it accepts (F53)
+	 */
+	record Needs(String client, String minimumProtocol) {
+
+		/** Nothing is known. */
+		public static final Needs UNKNOWN = new Needs(null, null);
+	}
+
+	/**
+	 * Completes once this server has proven that it starts, so that its launcher keeps it (F28 §5); a server the
+	 * launcher may still undo lets no game go on that is held for the update (F53).
+	 */
+	Mono<Void> proven();
+
+	/** Whether this server is that version or a newer one. */
+	boolean runs(String serverVersion);
 
 	/** Why the update to this version was undone by the launcher (F28 §5), empty when it was not. */
 	Mono<Optional<String>> undone(String serverVersion);

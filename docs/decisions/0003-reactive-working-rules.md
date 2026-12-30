@@ -3,6 +3,7 @@
 - **Status:** accepted
 - **Date:** 2026-12-11
 - **Decided by:** Peter
+- **Amended by:** client ADR 1011 (the client reads its engines' output on platform threads)
 
 ## Context
 

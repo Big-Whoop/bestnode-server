@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from '@/components/Link';
 import { Logo } from '@/components/Logo';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { SiteUpdateChanged, SiteUpdateContext, UpdateNotice, useSiteUpdate } from '@/components/UpdateNotice';
+import { SiteUpdateChanged, UpdateNotice, useSiteUpdate } from '@/components/UpdateNotice';
 import { AccountPage } from '@/pages/AccountPage';
 import { ConfirmPage, PasswordForgottenPage, RegisterPage, ResetPage, SetupPage, SignInPage } from '@/pages/AuthPages';
 import { ConnectPage } from '@/pages/ConnectPage';
@@ -292,11 +292,9 @@ function Shell() {
         </div>
       </header>
       <main>
-        <SiteUpdateContext.Provider value={update}>
-          <SiteUpdateChanged.Provider value={setUpdate}>
-            <Page path={path} />
-          </SiteUpdateChanged.Provider>
-        </SiteUpdateContext.Provider>
+        <SiteUpdateChanged.Provider value={setUpdate}>
+          <Page path={path} />
+        </SiteUpdateChanged.Provider>
       </main>
     </div>
   );

@@ -9,6 +9,7 @@ import ch.fahsel.bestnode.protocol.UciOption;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.Player;
 import ch.fahsel.bestnode.server.game.Seat;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -95,6 +96,8 @@ final class Fakes {
 
 		private final Map<String, Present> present = new HashMap<>();
 
+		private final Map<String, String> protocols = new HashMap<>();
+
 		private int connections;
 
 		/** A client with one engine, as before F09: one game at a time. */
@@ -139,6 +142,12 @@ final class Fakes {
 			return this;
 		}
 
+		/** The protocol version the client speaks (F53), until it is said otherwise. */
+		Clients speaks(String client, String protocol) {
+			protocols.put(client, protocol);
+			return this;
+		}
+
 		Clients disconnect(String client) {
 			present.remove(client);
 			return this;
@@ -146,7 +155,15 @@ final class Fakes {
 
 		Lobby lobby() {
 			Map<String, Present> copy = Map.copyOf(present);
+			Map<String, String> speaking = Map.copyOf(protocols);
 			return new Lobby() {
+
+				@Override
+				public Optional<ClientInfo> info(String client) {
+					return Optional.ofNullable(copy.get(client))
+						.map(found -> new ClientInfo(Instant.EPOCH, null, speaking.getOrDefault(client, "0.18")));
+				}
+
 				@Override
 				public Set<String> clients() {
 					return copy.keySet();

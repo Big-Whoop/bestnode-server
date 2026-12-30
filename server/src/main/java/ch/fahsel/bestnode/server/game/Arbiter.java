@@ -106,6 +106,14 @@ final class Arbiter {
 	/** Whether the tournament is paused after current moves (F24): the game is held once the move under way is made. */
 	private boolean frozen;
 
+	/** Whether the held game goes on without the sides that are away, which were so before the pause (F53). */
+	private boolean withoutAway;
+
+	private final long afterHoldMs;
+
+	/** The sides that have not moved since the last hold: their next move has the allowance of F53. */
+	private final Set<Color> afterHold = EnumSet.noneOf(Color.class);
+
 	/** The sides whose client ended its seat while the game was held: they get a fresh engine when it goes on (F24). */
 	private final Set<Color> released = EnumSet.noneOf(Color.class);
 
@@ -178,6 +186,7 @@ final class Arbiter {
 		this.tablebase = tablebase;
 		this.held = held;
 		this.maxLagCompensationMs = properties.maxLagCompensation().toMillis();
+		this.afterHoldMs = properties.afterHold().toMillis();
 		this.roundTripMs = roundTripMs;
 		this.startedAt = startedAt;
 		// A game written with engine moves but without the start of its clock was written before it was kept: it counts
@@ -217,13 +226,18 @@ final class Arbiter {
 			case Input.Interrupted(String reason) -> interrupt(reason);
 			case Input.ReadyTimedOut timedOut -> readyTimedOut();
 			case Input.Released released -> released(now);
-			case Input.Freeze(boolean freeze) -> freeze(freeze, now);
+			case Input.Freeze(Holding holding) -> freeze(holding, now);
 			case Input.DeadlineReached(int ply) -> ply == moves.size() && phase == Phase.AWAITING_MOVE
 					? flagFell(sideToMove(), true) : Step.NOTHING;
 			case Input.Aborted(Color loser, String reason) -> loser == null
 					? finish(null, Termination.ABORTED, reason, List.of())
 					: finish(Result.winner(loser.opponent()), Termination.ABANDONED, reason, List.of());
 		};
+	}
+
+	/** The moves played so far, book moves included. */
+	int movesPlayed() {
+		return moves.size();
 	}
 
 	/** The latest search output of a side, if any. */
@@ -395,11 +409,12 @@ final class Arbiter {
 
 	/**
 	 * When the side's flag falls: its time, the lag allowance of ADR 0014 and its tolerance budget (F12), so that a
-	 * move reported late within the budget is not too late.
+	 * move reported late within the budget is not too late; after a hold also F53's allowance.
 	 */
 	private Deadline deadline(Color color) {
 		long allowance = Math.min(roundTripMs.applyAsLong(color), maxLagCompensationMs);
-		return new Deadline(moves.size(), remainingMs.get(color) + allowance + budgetMs.get(color));
+		return new Deadline(moves.size(), remainingMs.get(color) + allowance + budgetMs.get(color)
+				+ (afterHold.contains(color) ? afterHoldMs : 0));
 	}
 
 	/**
@@ -421,6 +436,11 @@ final class Arbiter {
 			Step go = play(now);
 			return new Step(go.messages(), concat(events, go.events()), go.goSent(), go.deadline(), null,
 					new Away(color));
+		}
+		if (phase == Phase.HELD && withoutAway) {
+			// the game waited only for this side's engine
+			Step on = goOn(now, events);
+			return new Step(on.messages(), on.events(), on.goSent(), on.deadline(), null, new Away(color));
 		}
 		return new Step(List.of(), events, false, null, null, new Away(color));
 	}
@@ -488,6 +508,10 @@ final class Arbiter {
 		long engineTime = Math.max(0, bestMove.engineTimeMs());
 		long credit = Math.max(0, Math.min(Math.min(roundTripMs.applyAsLong(color), measured - engineTime),
 				maxLagCompensationMs));
+		// F53: after a hold the server itself may be slow; its delay is credited like the network's
+		if (afterHold.remove(color)) {
+			credit += Math.min(Math.max(0, measured - engineTime - credit), afterHoldMs);
+		}
 		// F12: the disagreement beyond the lag credit is paid from the budget as far as it reaches.
 		long budget = budgetMs.get(color);
 		long remaining = remainingMs.get(color);
@@ -755,7 +779,8 @@ final class Arbiter {
 	 * the position and clocks before the interrupted half-move.
 	 */
 	private Step interrupt(String reason) {
-		if (phase == Phase.HELD) {
+		// a held game that a restart restored stays held also when the server stops before it was assigned again
+		if (phase == Phase.HELD || phase == Phase.CREATED && restored != null) {
 			return stopHeld(reason);
 		}
 		phase = Phase.FINISHED;
@@ -777,9 +802,13 @@ final class Arbiter {
 	// The admin's pause (F24)
 
 	/** The tournament is paused after current moves, or no longer: a held game goes on once both engines are back. */
-	private Step freeze(boolean freeze, long now) {
-		frozen = freeze;
-		if (!freeze && phase == Phase.HELD) {
+	private Step freeze(Holding holding, long now) {
+		frozen = holding == Holding.FROZEN;
+		withoutAway = holding == Holding.FREE_WITHOUT_AWAY;
+		if (holding == Holding.NOT_CONTINUED && phase == Phase.HELD) {
+			return finish(Result.DRAW, Termination.ADJUDICATION, GameRunner.NOT_CONTINUED, List.of());
+		}
+		if (!frozen && phase == Phase.HELD) {
 			// A side whose client ended its seat while held gets a fresh engine now: the seat is assigned again.
 			List<Outgoing> messages = new ArrayList<>();
 			for (Color color : List.copyOf(released)) {
@@ -823,10 +852,16 @@ final class Arbiter {
 	private Step goOn(long now, List<GameEvent> before) {
 		// Both engines are there: no side away, being assigned again or released. A side that came back during play
 		// is not in ready, which only counts the start and returns while held.
-		if (phase != Phase.HELD || frozen || !absent.isEmpty() || !rejoining.isEmpty() || !released.isEmpty()) {
+		// Without the away sides (F53) only a side whose client is there and whose engine is on its way is waited for.
+		boolean waiting = !rejoining.isEmpty() || !withoutAway && !absent.isEmpty()
+				|| released.stream().anyMatch(color -> !withoutAway || !absent.contains(color));
+		if (phase != Phase.HELD || frozen || waiting) {
 			return new Step(List.of(), before, false, null, null);
 		}
+		// an away side's client gets the seat again when it comes back, released or not
+		released.clear();
 		phase = Phase.AWAITING_MOVE;
+		afterHold.addAll(EnumSet.allOf(Color.class));
 		var pause = new GamePause(moves.size(), heldSince, Instant.now());
 		pauses.add(pause);
 		heldSince = null;
@@ -840,7 +875,7 @@ final class Arbiter {
 	/** The client ended a held seat, released by its owner or its engine gone: no failure, a fresh engine follows. */
 	private Step release(Color color, End end) {
 		ready.remove(color);
-		rejoining.remove(color);
+		boolean returning = rejoining.remove(color);
 		LOG.info("Game {}: {}'s held seat was ended by its client ({}); it gets a fresh engine when the game goes on",
 				setup.id(), color.name().toLowerCase(), printable(end.reason()));
 		if (!frozen && !absent.contains(color)) {
@@ -849,6 +884,11 @@ final class Arbiter {
 			return new Step(List.of(new Outgoing(color, assign(color))), List.of(), false, null, null);
 		}
 		released.add(color);
+		if (returning && absent.remove(color)) {
+			// Its client is there, only the engine is not: the next change of the pause assigns the seat again. Not at
+			// once, or an engine that never starts would be started over and over.
+			return new Step(List.of(), List.of(new GameEvent.SeatBack(setup.id(), color)), false, null, null);
+		}
 		return Step.NOTHING;
 	}
 
@@ -997,7 +1037,7 @@ final class Arbiter {
 		}
 
 		/** The tournament is paused after current moves, or no longer (F24). */
-		record Freeze(boolean frozen) implements Input {
+		record Freeze(Holding holding) implements Input {
 		}
 
 		/** {@code ready-timeout} has passed since the start. */

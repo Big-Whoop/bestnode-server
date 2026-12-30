@@ -16,6 +16,8 @@ import ch.fahsel.bestnode.server.game.FinishedGame;
 import ch.fahsel.bestnode.server.game.GameEvents;
 import ch.fahsel.bestnode.server.game.GameRunner;
 import ch.fahsel.bestnode.server.game.GameSetup;
+import ch.fahsel.bestnode.server.game.Held;
+import ch.fahsel.bestnode.server.game.Holding;
 import ch.fahsel.bestnode.server.game.LimitsDesk;
 import ch.fahsel.bestnode.server.game.Lobby;
 import ch.fahsel.bestnode.server.game.Pausing;
@@ -187,11 +189,12 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 	}
 
 	/**
-	 * Early access found a new release, downloaded and verified (F28 §7): the server updates to it once no game runs.
+	 * Early access found a new release, downloaded and verified (F28 §7): the server updates to it once every running
+	 * game is held (F53).
 	 * Emits the update as everyone may see it.
 	 */
-	public Mono<Object> earlyAccess(String serverVersion, String clientVersion) {
-		return ask(tournaments -> tournaments.earlyAccess(serverVersion, clientVersion, Instant.now()))
+	public Mono<Object> earlyAccess(String serverVersion, String clientVersion, String minimumProtocol) {
+		return ask(tournaments -> tournaments.earlyAccess(serverVersion, clientVersion, minimumProtocol, Instant.now()))
 			.map(Effects::reply);
 	}
 
@@ -311,7 +314,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 		return Flux.defer(() -> {
 			Sinks.Many<Running> launches = Sinks.many().unicast().onBackpressureBuffer();
 			Map<UUID, Sinks.One<GameRunner.Abort>> aborts = new HashMap<>();
-			Map<UUID, Sinks.Many<Boolean>> freezes = new HashMap<>();
+			Map<UUID, Sinks.Many<Holding>> freezes = new HashMap<>();
 			var stopping = new Stopping();
 			// T of the scheduled update (F27): the latest one counts, an empty one clears the timer.
 			Sinks.Many<Optional<Instant>> updateTimer = Sinks.many().replay().latest();
@@ -319,7 +322,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 			Sinks.One<Optional<String>> updating = Sinks.one();
 			Flux<Input> updateInputs = Flux.merge(
 					updateTimer.asFlux()
-						.switchMap(at -> at.map(time -> Mono.delay(until(time)).<Input>map(tick -> new Input.UpdateNow()))
+						.switchMap(at -> at.map(time -> Mono.delay(until(time)).<Input>map(tick -> new Input.Tick()))
 							.orElse(Mono.empty())),
 					Flux.interval(update.tick(), update.tick()).onBackpressureLatest().map(tick -> new Input.Tick()));
 			Mono<Void> stopForUpdate = updating.asMono()
@@ -332,8 +335,8 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 			Flux<Input> ended = launches.asFlux()
 				.flatMap(game -> runner
 					.play(game.setup(), game.abort().asMono(), game.followWait(),
-							new Pausing(game.frozen().asFlux(),
-									held -> submit(new Input.Held(game.setup().id(), held)), game.restored()))
+							new Pausing(game.holding().asFlux(),
+									held -> submit(new Input.HeldChanged(game.setup().id(), held)), game.restored()))
 					.onErrorResume(error -> {
 						LOG.error("Game {} failed: {}", game.setup().id(), error.getMessage(), error);
 						return Mono.just(notPlayed(game.setup(), error.getMessage()));
@@ -371,7 +374,8 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 				tournaments.restoreSeries(loaded.getT6().getT1(), loaded.getT7());
 				tournaments.restoreRotations(loaded.getT6().getT2());
 				tournaments.restoreBlocked(loaded.getT8());
-				tournaments.restoreUpdate(loaded.getT4().orElse(null), Instant.now(), restart, loaded.getT5().orElse(null));
+				tournaments.restoreUpdate(loaded.getT4().orElse(null), Instant.now(), restart, loaded.getT5().orElse(null),
+						installer::runs);
 				LOG.info("{} tournaments loaded, {} games left behind by the last run", loaded.getT1().size(),
 						loaded.getT2().size());
 				// the queued tournaments found at the start wait for the clients to come back (F33)
@@ -381,8 +385,10 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 						: Mono.delay(RESTART_GRACE).map(tick -> new Input.QueuedLater(queued));
 				// replacement games whose engine is still away go on without it after the grace (F12)
 				Mono<Input> graceOver = Mono.delay(REPLACEMENT_GRACE).map(tick -> new Input.RestartGraceOver());
+				// the games held for an update go on once this version has proven that it starts (F53)
+				Mono<Input> proven = installer.proven().then(Mono.fromSupplier(Input.Proven::new));
 				Flux<Input> inputs = Flux.merge(requests.asFlux(), directory.lobby().map(Input.LobbyChanged::new),
-						ended, updateInputs, queuedLater, graceOver);
+						ended, updateInputs, queuedLater, graceOver, proven);
 				// One input at a time, each carried out before the next is handled.
 				tournaments.refreshPauses(restart);
 				return carryOut(new Handled(restart, null), launches, aborts, freezes, updateTimer, updating)
@@ -409,9 +415,9 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 					aborts.remove(game.setup().id());
 					yield new Handled(tournaments.gameEnded(game, now), null);
 				}
-				case Input.Held(UUID gameId, boolean held) -> new Handled(tournaments.held(gameId, held), null);
+				case Input.HeldChanged(UUID gameId, Held held) -> new Handled(tournaments.held(gameId, held), null);
 				case Input.Tick() -> new Handled(tournaments.tick(now), null);
-				case Input.UpdateNow() -> new Handled(tournaments.updateNow(now), null);
+				case Input.Proven() -> new Handled(tournaments.proven(now), null);
 				case Input.RestartGraceOver() -> new Handled(tournaments.restartGraceOver(now), null);
 				case Input.QueuedLater(List<UUID> ids) -> {
 					var later = new Effects();
@@ -419,6 +425,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 					yield new Handled(later, null);
 				}
 			};
+			tournaments.advance(handled.effects(), now);
 			tournaments.refreshPauses(handled.effects());
 			return handled;
 		}
@@ -431,7 +438,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 	}
 
 	private Mono<Void> carryOut(Handled handled, Sinks.Many<Running> launches,
-			Map<UUID, Sinks.One<GameRunner.Abort>> aborts, Map<UUID, Sinks.Many<Boolean>> freezes,
+			Map<UUID, Sinks.One<GameRunner.Abort>> aborts, Map<UUID, Sinks.Many<Holding>> freezes,
 			Sinks.Many<Optional<Instant>> updateTimer, Sinks.One<Optional<String>> updating) {
 		Effects effects = handled.effects();
 		// The state in memory has changed already and is what the games follow, so a failed write must not stop
@@ -447,13 +454,13 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 			for (Effects.Launch launch : effects.launches) {
 				Sinks.One<GameRunner.Abort> abort = Sinks.one();
 				aborts.put(launch.setup().id(), abort);
-				Sinks.Many<Boolean> frozen = Sinks.many().replay().latest();
-				frozen.tryEmitNext(launch.frozen());
-				freezes.put(launch.setup().id(), frozen);
-				launches.tryEmitNext(new Running(launch.setup(), abort, launch.followWait(), frozen, launch.restored()));
+				Sinks.Many<Holding> holding = Sinks.many().replay().latest();
+				holding.tryEmitNext(launch.frozen() ? Holding.FROZEN : Holding.FREE);
+				freezes.put(launch.setup().id(), holding);
+				launches.tryEmitNext(new Running(launch.setup(), abort, launch.followWait(), holding, launch.restored()));
 			}
 			for (Effects.Freeze freeze : effects.freezes) {
-				Optional.ofNullable(freezes.get(freeze.gameId())).ifPresent(frozen -> frozen.tryEmitNext(freeze.frozen()));
+				Optional.ofNullable(freezes.get(freeze.gameId())).ifPresent(holding -> holding.tryEmitNext(freeze.holding()));
 			}
 			// a game that has ended needs no more
 			freezes.keySet().retainAll(aborts.keySet());
@@ -503,7 +510,7 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 
 	/** A game being played and the way to stop it. */
 	private record Running(GameSetup setup, Sinks.One<GameRunner.Abort> abort, Duration followWait,
-			Sinks.Many<Boolean> frozen, RunningGame restored) {
+			Sinks.Many<Holding> holding, RunningGame restored) {
 	}
 
 	/**
@@ -557,16 +564,16 @@ public class TournamentDirector implements SmartLifecycle, ClientUse, BookUse, U
 		record GameEnded(FinishedGame game) implements Input {
 		}
 
-		/** An admin's pause holds a running game, or it goes on (F24). */
-		record Held(UUID gameId, boolean held) implements Input {
+		/** A pause holds a running game, or it goes on (F24). */
+		record HeldChanged(UUID gameId, Held held) implements Input {
 		}
 
-		/** Time passes while an update is scheduled (F27). */
+		/** Time passes: an update may be due, held or over (F27, F53). */
 		record Tick() implements Input {
 		}
 
-		/** T of the scheduled update has come (F27). */
-		record UpdateNow() implements Input {
+		/** This version of the server has proven that it starts (F28 §5). */
+		record Proven() implements Input {
 		}
 
 		/** The queued tournaments the server found at its start, once the clients had time to come back (F33). */

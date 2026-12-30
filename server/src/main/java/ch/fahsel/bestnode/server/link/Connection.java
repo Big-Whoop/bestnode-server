@@ -67,6 +67,9 @@ final class Connection {
 
 	private final Sinks.Empty<Void> closed = Sinks.empty();
 
+	/** Completes with the first round trip measured (F53). */
+	private final Sinks.Empty<Void> measured = Sinks.empty();
+
 	private final Sinks.One<CloseStatus> closing = Sinks.one();
 
 	private final Set<SeatKey> seats = ConcurrentHashMap.newKeySet();
@@ -129,7 +132,10 @@ final class Connection {
 			case Engines engines -> registry.engines(this, checked(engines.engines()), checked(engines.limits()),
 					checked(engines.lowering()), processor(engines.processor()));
 			case Pong pong -> {
-				if (!roundTrips.answered(pong.nonce(), at)) {
+				if (roundTrips.answered(pong.nonce(), at)) {
+					measured.tryEmitEmpty();
+				}
+				else {
 					LOG.debug("Client {} answered an unknown ping {}", client, pong.nonce());
 				}
 			}
@@ -346,6 +352,11 @@ final class Connection {
 		@Override
 		public long roundTripMillis() {
 			return connection.roundTrips.median();
+		}
+
+		@Override
+		public Mono<Void> measured() {
+			return connection.measured.asMono();
 		}
 	}
 }

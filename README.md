@@ -89,7 +89,8 @@ The site is then at `http://localhost:8080`, reachable from this machine only.
   - *A new image:* `docker compose pull && docker compose up -d`. `BESTNODE_VERSION` in `.env` chooses the tag:
     `latest`, a version to stay on (`0.11.0`, `0.11`, `0`) or `early-access` (pre-releases).
   - *Self-update (on by default):* when an admin schedules an update on *Site settings* (F27), the server downloads
-    the release, checks its signature and installs it into its volume at that time (F28). A newer image always wins
+    the release, checks its signature and installs it into its volume at that time (F28). The running games are
+    held for it and go on afterwards with the same clocks (F53). A newer image always wins
     over what the volume holds. `BESTNODE_UPDATE_FOLDER=` (empty) in `.env` switches this off: the image is then
     exactly what runs, and at a scheduled update the server stops for you to start the new image.
 - **Backup:** `docker compose exec db pg_dump -U bestnode bestnode > backup.sql`.
@@ -122,6 +123,7 @@ Configuration comes from environment variables, or from a file of your own passe
 | `bestnode.mail.from` | `BESTNODE_MAIL_FROM` | `BestNode <noreply@localhost>` | |
 | `bestnode.mail.log-only` | | `false` | mails go to the log, for local runs; refused on a public https site |
 | `bestnode.proxy.trusted` | `BESTNODE_PROXY_TRUSTED` | `127.0.0.1,::1` | reverse proxies (IP addresses) whose `X-Forwarded-For` names the visitor, for the limits on sign-ins, mails and client authorizations; from any other address the header is ignored |
+| `bestnode.maintenance.token` | `BESTNODE_MAINTENANCE_TOKEN` | none | at least 32 characters: lets the updater of the machine hold the games while it restarts something, see below; none: off |
 | `bestnode.access.guest-spectating` | | `true` | `false`: guests see only the account pages and `/play` |
 | `bestnode.tablebases.syzygy-paths` | `BESTNODE_SYZYGY_PATHS` | none | directories with Syzygy WDL files (`*.rtbw`), comma-separated |
 | `bestnode.tablebases.download.folder` | `BESTNODE_TABLEBASE_FOLDER` | `~/.bestnode-server/syzygy` | where the server keeps the Syzygy tables an admin has it download on *Site settings* (3 to 5 pieces: 378 MiB, 3 to 6: 68.2 GiB); empty: downloads off |
@@ -131,6 +133,22 @@ Configuration comes from environment variables, or from a file of your own passe
 | `bestnode.client-download.compose-url` | | the Compose file of the client's latest release | what `/play` has visitors download for Docker and Podman |
 | `bestnode.client-download.container-docs-url` | | the client README's section on Docker and Podman | linked from `/play` beside the commands |
 | `bestnode.account.yolo` | | `false` | `true`: no sign-in, everyone is one admin; only for local tests, refused with users |
+
+**Updating the machine without interrupting games** (F53). With `bestnode.maintenance.token` set, a script can hold the
+running games before it restarts the server, PostgreSQL, the proxy or the machine itself:
+
+```sh
+api=http://127.0.0.1:8080/api/site/maintenance
+curl -fsS -X PUT "$api" -H "X-Maintenance-Token: $token" -H 'Content-Type: application/json' \
+  -d "{\"until\": \"$(date -u -d '+1 hour' +%FT%TZ)\"}"
+curl -fsS "$api" -H "X-Maintenance-Token: $token"        # wait until "reached" is true: every game is held and stored
+# ... restart what must be restarted, as often as needed ...
+curl -fsS -X DELETE "$api" -H "X-Maintenance-Token: $token"
+```
+
+The clocks stand still until both engines of a game are back. When nobody lifts the pause, the server does at `until`
+(at most 2 hours ahead). A `409` says that the server updates itself: try again later. Do not let your proxy pass this
+path on to the internet.
 
 The server listens on port 8080 (`server.port`). Behind a reverse proxy that terminates TLS:
 

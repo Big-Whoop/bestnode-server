@@ -16,8 +16,8 @@ import reactor.core.publisher.Mono;
 /**
  * Early access (F28 §7, Peter's instance): every {@code bestnode.update.early-access-interval} the server lists its
  * releases, pre-releases included, takes the newest one newer than itself whose manifest verifies and that is neither
- * skipped nor undone, downloads and verifies it, and starts an update to it that happens once no game runs (F27 with
- * a drain instead of a T). Only with {@code bestnode.update.mode: early-access} and self-update on.
+ * skipped nor undone, downloads and verifies it, and starts an update to it that is due at once: it happens as
+ * soon as every running game is held (F53). Only with {@code bestnode.update.mode: early-access} and self-update on.
  */
 @Component
 class EarlyAccess implements SmartLifecycle {
@@ -54,7 +54,7 @@ class EarlyAccess implements SmartLifecycle {
 					update.view().checking() != null ? update.view().checking() : update.view().selfUpdateNote());
 			return;
 		}
-		LOG.info("Early access: the server installs every new release once no game runs");
+		LOG.info("Early access: the server installs every new release once the running games are held");
 		running = Flux.interval(FIRST, properties.earlyAccessInterval())
 			.onBackpressureDrop()
 			.concatMap(tick -> look().onErrorResume(error -> {
@@ -92,7 +92,8 @@ class EarlyAccess implements SmartLifecycle {
 					LOG.warn("Early access leaves BestNode server {} out: {}", manifest.version(), error.getMessage());
 					return Mono.empty();
 				}))
-			.flatMap(manifest -> director.earlyAccess(manifest.version(), manifest.client()))
+			.flatMap(manifest -> director.earlyAccess(manifest.version(), manifest.client(),
+					manifest.minimumProtocol()))
 			.then();
 	}
 

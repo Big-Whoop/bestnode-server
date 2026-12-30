@@ -34,9 +34,12 @@ public interface GameJournal {
 		return Mono.empty();
 	}
 
-	/** An admin's pause held the game since {@code since} (F24). */
-	default Mono<Void> held(GameSetup setup, Instant since) {
-		return Mono.empty();
+	/**
+	 * A pause held the game since {@code since}, after {@code moves} moves (F24). Emits whether the game is written
+	 * whole, so that it outlasts a stop of the server (F53).
+	 */
+	default Mono<Boolean> held(GameSetup setup, Instant since, int moves) {
+		return Mono.just(true);
 	}
 
 	/** The held game went on after {@code pause} (F24). */
